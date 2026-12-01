@@ -41,7 +41,9 @@ export type ElementKind =
   | "keg"
   | "plant"
   | "deco"
-  | "text";
+  | "text"
+  // Modelo 3D importado (Meus móveis): o id do modelo fica em `variant`
+  | "custom";
 
 export interface LocalPt {
   x: number;

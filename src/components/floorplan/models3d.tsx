@@ -7,6 +7,7 @@ import { variantOf } from "@/floorplan/catalog";
 import { STATE_META } from "@/floorplan/day";
 import type { PlanElement, TableState } from "@/floorplan/types";
 import { GameShelfModel } from "./shelf3d";
+import { CustomModel3D } from "./customFurniture3d";
 import { B, Ball, CYL, Cyl, mat, RB, Ring, type MatOpts } from "./mesh3d";
 import { texRepeat, type TexName } from "./textures3d";
 
@@ -1336,6 +1337,8 @@ export function ElementModel({ el, ctx }: { el: PlanElement; ctx: BuildCtx }) {
       return <Plant el={el} />;
     case "deco":
       return <Deco el={el} v={v} wallH={ctx.wallH} />;
+    case "custom":
+      return <CustomModel3D el={el} selected={ctx.selected} />;
     default:
       return null;
   }

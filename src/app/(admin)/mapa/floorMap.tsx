@@ -109,6 +109,11 @@ import ShelfFront, { type DragPayload } from "@/components/floorplan/shelfFront"
 import ShelfPanel, { type ShelfActions } from "./shelfPanel";
 import GamesPanel from "./gamesPanel";
 import ClientMapSection from "./clientMapSection";
+import FurnitureImport from "./furnitureImport";
+import { deleteFurnitureFiles } from "@/services/repositories/FurnitureFiles";
+import { customItem } from "./paletteGrid";
+import { setCustomFurnitureLocally, useCustomFurnitureList } from "@/components/floorplan/customFurnitureStore";
+import { customModelId, type CustomFurniture } from "@/floorplan/furniture";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import PlanCanvas, { BG_ID, type GroupOutline, type HandleId, type MeasureOverlay } from "@/components/floorplan/planCanvas";
 import DayPanel, { unitTitle, type DayActions, type DayTool, type TimeScope } from "./dayPanel";
@@ -230,6 +235,9 @@ export default function FloorMap() {
   const [uploading, setUploading] = useState(false);
   const [remoteNewer, setRemoteNewer] = useState(false);
   const [editTool, setEditTool] = useState<EditTool>({ kind: "none" });
+  const furnitureList = useCustomFurnitureList();
+  const [furnitureEditing, setFurnitureEditing] = useState<{ model: CustomFurniture | null } | null>(null);
+  const [furnitureSaving, setFurnitureSaving] = useState(false);
   const draft = hist.present;
   const dirty = mode === "edit" && draft !== editBase.plan;
   const step = snapOn ? 0.05 : 0.01;
@@ -443,6 +451,57 @@ export default function FloorMap() {
       setEditTool({ kind: "none" });
       addAlert(`Escala acertada: a imagem agora tem ${formatMeters(bg.w)} de largura.`);
     },
+    editFurniture: (id) => setFurnitureEditing({ model: id ? furnitureList.find((f) => f.id === id) ?? null : null }),
+  };
+
+  // ───────────── Meus móveis (modelos 3D importados) ─────────────
+  const furnitureUses = (id: string) => draft.elements.filter((e) => customModelId(e) === id).length;
+  const saveFurniture = async (f: CustomFurniture) => {
+    const isNew = !furnitureList.some((x) => x.id === f.id);
+    const next = isNew ? [...furnitureList, { ...f, updatedAt: Date.now() }] : furnitureList.map((x) => (x.id === f.id ? { ...f, updatedAt: Date.now() } : x));
+    const before = furnitureList;
+    const old = furnitureList.find((x) => x.id === f.id);
+    // Arquivos que este salvamento deixa de usar (o .glb ou as imagens trocadas)
+    const filesOf = (m: CustomFurniture | undefined) => (m ? [m.path, m.topPath, m.thumbPath] : []);
+    const kept = new Set(filesOf(f));
+    setFurnitureSaving(true);
+    setCustomFurnitureLocally(next);
+    try {
+      await FloorPlanRepository.saveCustomFurniture(next);
+      void deleteFurnitureFiles(filesOf(old).filter((p) => !kept.has(p)));
+      setFurnitureEditing(null);
+      if (isNew && mode === "edit") {
+        // Modelo novo já entra na planta, no meio da tela
+        editActions.add(customItem(f));
+        addAlert(`“${f.name}” importado e colocado no meio da tela. Ele também fica em Adicionar → Meus.`);
+      } else addAlert(isNew ? `“${f.name}” importado em Adicionar → Meus.` : `“${f.name}” salvo. Os móveis dele na planta já mudaram.`);
+    } catch (error) {
+      console.error(error);
+      setCustomFurnitureLocally(before);
+      // O que foi enviado agora não ficou em uso
+      void deleteFurnitureFiles(filesOf(f).filter((p) => !filesOf(old).includes(p)));
+      addAlert("Não foi possível salvar o móvel. Confira a conexão (e se seu perfil pode editar a planta).");
+    } finally {
+      setFurnitureSaving(false);
+    }
+  };
+  const deleteFurniture = async (f: CustomFurniture) => {
+    const n = furnitureUses(f.id);
+    const warn = n ? `\n\n${n} ${n === 1 ? "móvel da planta usa" : "móveis da planta usam"} este modelo: ${n === 1 ? "ele vai aparecer" : "eles vão aparecer"} como um contorno com “?” até você apagar ou trocar.` : "";
+    if (!window.confirm(`Apagar “${f.name}” de Meus móveis?${warn}`)) return;
+    const before = furnitureList;
+    const next = furnitureList.filter((x) => x.id !== f.id);
+    setCustomFurnitureLocally(next);
+    try {
+      await FloorPlanRepository.saveCustomFurniture(next);
+      void deleteFurnitureFiles([f.path, f.topPath, f.thumbPath]);
+      setFurnitureEditing(null);
+      addAlert(`“${f.name}” apagado de Meus móveis.`);
+    } catch (error) {
+      console.error(error);
+      setCustomFurnitureLocally(before);
+      addAlert("Não foi possível apagar o móvel agora.");
+    }
   };
 
   // Gestos no 2D (modo planta)
@@ -1576,6 +1635,17 @@ export default function FloorMap() {
               <LuMinimize2 size={16} /> Sair da tela cheia
             </button>
           )}
+          {furnitureEditing && (
+            <FurnitureImport
+              key={furnitureEditing.model?.id ?? "novo"}
+              initial={furnitureEditing.model}
+              inUse={furnitureEditing.model ? furnitureUses(furnitureEditing.model.id) : 0}
+              saving={furnitureSaving}
+              onSave={saveFurniture}
+              onDelete={furnitureEditing.model ? () => deleteFurniture(furnitureEditing.model!) : undefined}
+              onClose={() => setFurnitureEditing(null)}
+            />
+          )}
           {mode === "games" && openShelfRef && shelfReady && (
             <ShelfFront
               key={openShelfRef.el.id}
@@ -1692,8 +1762,8 @@ export default function FloorMap() {
                   onCreateCategory={(n, c, r) => shelfActions.createCategory(n, c, r)}
                   onUpdateCategory={shelfActions.updateCategory}
                   onDeleteCategory={shelfActions.deleteCategory}
+                  siteSection={canMapConfig ? <ClientMapSection settings={settings} setSettings={setSettings} located={located} /> : undefined}
                 />
-                {canMapConfig && <ClientMapSection settings={settings} setSettings={setSettings} located={located} />}
               </>
             )
           ) : (

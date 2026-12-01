@@ -266,6 +266,13 @@ export const KINDS: Record<ElementKind, KindInfo> = {
     showsLabel: true,
     layer: 9,
   },
+  custom: {
+    label: "Modelo 3D importado",
+    category: "moveis",
+    size: { w: 1, d: 0.6 },
+    showsLabel: true,
+    layer: 3,
+  },
 };
 
 export const CATEGORY_LABEL: Record<KindCategory, string> = {

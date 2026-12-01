@@ -3,7 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
-import { LuSearch, LuX } from "react-icons/lu";
+import { LuPencil, LuPlus, LuSearch, LuX } from "react-icons/lu";
+import { customModelId, type CustomFurniture } from "@/floorplan/furniture";
+import { useCustomFurnitureList } from "@/components/floorplan/customFurnitureStore";
 import { CATEGORY_LABEL, CATEGORY_ORDER, KINDS, type KindCategory } from "@/floorplan/catalog";
 import { boundsOf } from "@/floorplan/geometry";
 import { PALETTE, searchPalette, type PaletteItem } from "@/floorplan/palette";
@@ -138,22 +140,40 @@ function useHoverPreview() {
   return { bind, node };
 }
 
-type Tab = KindCategory | "armarios";
+type Tab = KindCategory | "armarios" | "meus";
 /** Nomes curtos nas abas (o nome completo fica na dica). */
-const SHORT: Record<Tab, string> = { armarios: "Jogos", lugares: "Lugares", moveis: "Móveis", estrutura: "Estrutura", detalhes: "Detalhes" };
+const SHORT: Record<Tab, string> = { armarios: "Jogos", lugares: "Lugares", moveis: "Móveis", estrutura: "Estrutura", detalhes: "Detalhes", meus: "Meus" };
 const TABS: { id: Tab; label: string; title: string }[] = [
   { id: "armarios", label: SHORT.armarios, title: "Onde guardar jogos: armários, baús e pufes que abrem" },
   ...CATEGORY_ORDER.map((c) => ({ id: c as Tab, label: SHORT[c], title: CATEGORY_LABEL[c] })),
+  { id: "meus", label: SHORT.meus, title: "Meus móveis: modelos 3D que você importou da internet" },
 ];
 
+/** Um modelo de "Meus móveis" como item da paleta (tamanho = as medidas reais dele). */
+export function customItem(f: CustomFurniture): PaletteItem {
+  return { id: `custom-${f.id}`, label: f.name, category: f.category, kind: "custom", variant: f.id, w: f.w, d: f.d };
+}
+const foldText = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
 /** Lista "Adicionar": miniaturas por categoria (armários de jogos primeiro), com busca. */
-export default function PaletteGrid({ onAdd }: { onAdd: (item: PaletteItem) => void }) {
+export default function PaletteGrid({
+  onAdd,
+  onEditFurniture,
+}: {
+  onAdd: (item: PaletteItem) => void;
+  /** Abre a importação de modelo (null = modelo novo). Sem isso, não aparece "Importar modelo". */
+  onEditFurniture?: (id: string | null) => void;
+}) {
   const [cat, setCat] = useState<Tab>("lugares");
   const [q, setQ] = useState("");
   const preview = useHoverPreview();
+  const mine = useCustomFurnitureList().map(customItem);
+  const words = foldText(q).split(/\s+/).filter(Boolean);
   const items = q.trim()
-    ? searchPalette(q)
-    : cat === "armarios"
+    ? [...mine.filter((it) => words.every((w) => foldText(`${it.label} meus moveis`).includes(w))), ...searchPalette(q)]
+    : cat === "meus"
+      ? mine
+      : cat === "armarios"
       ? PALETTE.filter((p) => p.kind === "gameshelf")
       : // Os pufes-baú também aparecem em Lugares (são assentos)
         PALETTE.filter((p) => p.category === cat && (p.kind !== "gameshelf" || cat === "lugares"));
@@ -175,7 +195,7 @@ export default function PaletteGrid({ onAdd }: { onAdd: (item: PaletteItem) => v
         )}
       </label>
       {!q.trim() && (
-        <div role="tablist" aria-label="Categorias" className="grid grid-cols-5 gap-1">
+        <div role="tablist" aria-label="Categorias" className="grid grid-cols-6 gap-1">
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -189,6 +209,8 @@ export default function PaletteGrid({ onAdd }: { onAdd: (item: PaletteItem) => v
                   ? "bg-primary-gold text-primary-black"
                   : t.id === "armarios"
                     ? "border border-emerald-400/40 text-emerald-200/90 hover:text-emerald-100"
+                    : t.id === "meus"
+                      ? "border border-sky-300/40 text-sky-200/90 hover:text-sky-100"
                     : "border border-primary-gold/20 text-primary-gold/65 hover:text-primary-gold"
               }`}
             >
@@ -197,12 +219,41 @@ export default function PaletteGrid({ onAdd }: { onAdd: (item: PaletteItem) => v
           ))}
         </div>
       )}
-      {items.length === 0 ? (
+      {cat === "meus" && !q.trim() && (
+        <p className="-mt-0.5 text-[11px] leading-snug text-primary-gold/50">
+          Baixe um modelo 3D pronto da internet (arquivo <strong>.glb</strong>, por exemplo do Sketchfab) e importe aqui. Ele fica guardado para usar quantas vezes
+          quiser.
+        </p>
+      )}
+      {items.length === 0 && !(cat === "meus" && !q.trim()) ? (
         <p className="py-3 text-center text-xs text-primary-gold/50">Nada com esse nome. Tente outra palavra.</p>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-1.5">
+          {cat === "meus" && !q.trim() && onEditFurniture && (
+            <li>
+              <button
+                type="button"
+                onClick={() => onEditFurniture(null)}
+                className="flex h-full min-h-[84px] w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-sky-300/50 bg-sky-300/[0.05] p-1.5 text-center text-sky-100/90 transition-colors hover:border-sky-200 hover:bg-sky-300/10"
+              >
+                <LuPlus size={20} />
+                <span className="text-[10.5px] font-bold leading-tight">Importar modelo 3D</span>
+              </button>
+            </li>
+          )}
           {items.map((it) => (
-            <li key={it.id}>
+            <li key={it.id} className="relative">
+              {customModelId(it) && onEditFurniture && (
+                <button
+                  type="button"
+                  onClick={() => onEditFurniture(customModelId(it)!)}
+                  title={`Editar "${it.label}"`}
+                  aria-label={`Editar o modelo ${it.label}`}
+                  className="absolute right-1 top-1 z-10 flex h-6 w-6 items-center justify-center rounded-md border border-primary-gold/30 bg-primary-black/85 text-primary-gold/75 hover:border-primary-gold/70 hover:text-primary-gold"
+                >
+                  <LuPencil size={11} />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onAdd(it)}

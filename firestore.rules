@@ -144,7 +144,9 @@ service cloud.firestore {
       allow read: if true;
       allow write: if (docId == 'main' && can('mapa.planta'))
         || (docId == 'settings' && can('mapa.config'))
-        || (docId == 'shelfCategories' && can('mapa.jogos'));
+        || (docId == 'shelfCategories' && can('mapa.jogos'))
+        // Meus móveis (modelos 3D importados na planta)
+        || (docId == 'customFurniture' && can('mapa.planta'));
     }
 
     // Aluguel de jogos: catálogo público; "bookings" só o servidor altera.

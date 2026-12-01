@@ -27,6 +27,7 @@ import type {
 } from "@/floorplan/types";
 import { planForStorage, sanitizeDay, sanitizePlan, sanitizeSettings, sanitizeTemplate } from "@/floorplan/sanitize";
 import { DEFAULT_SETTINGS, emptyDay } from "@/floorplan/day";
+import { libraryForStorage, sanitizeLibrary, type CustomFurniture } from "@/floorplan/furniture";
 import { deleteImageFromFirebase, uploadImageToFirebase } from "./FirebaseImageUtils";
 
 /** As partes do dia que formam a arrumação (sem os estados). */
@@ -41,6 +42,7 @@ export class PlanConflictError extends Error {
 
 const PLAN_DOC = doc(db, "floorPlan", "main");
 const SETTINGS_DOC = doc(db, "floorPlan", "settings");
+const CUSTOM_FURNITURE_DOC = doc(db, "floorPlan", "customFurniture");
 const TEMPLATES = collection(db, "floorPlanTemplates");
 const dayDoc = (date: string) => doc(db, "floorPlanDays", date);
 
@@ -88,6 +90,23 @@ class FloorPlanRepository {
   static async getSettings(): Promise<MapSettings> {
     const snap = await getDoc(SETTINGS_DOC);
     return sanitizeSettings(snap.exists() ? snap.data() : null);
+  }
+
+  /** Meus móveis (/floorPlan/customFurniture), ao vivo. */
+  static subscribeCustomFurniture(onData: (list: CustomFurniture[]) => void): () => void {
+    return onSnapshot(
+      CUSTOM_FURNITURE_DOC,
+      (snap) => onData(sanitizeLibrary(snap.exists() ? snap.data() : null)),
+      (error) => {
+        console.error("Erro ao ouvir os móveis personalizados:", error);
+        onData([]);
+      },
+    );
+  }
+
+  /** Troca a biblioteca inteira (é pequena: até 60 modelos). */
+  static saveCustomFurniture(list: CustomFurniture[]) {
+    return setDoc(CUSTOM_FURNITURE_DOC, { ...libraryForStorage(list), updatedAt: Date.now() });
   }
 
   static subscribeSettings(onData: (s: MapSettings) => void): () => void {

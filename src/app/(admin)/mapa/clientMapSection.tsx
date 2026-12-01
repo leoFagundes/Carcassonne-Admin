@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { LuCheck, LuCopy, LuExternalLink, LuMapPin } from "react-icons/lu";
+import { LuCheck, LuCopy, LuExternalLink, LuGlobe, LuMapPin } from "react-icons/lu";
 import { CLIENT_MAP_PATH } from "@/floorplan/publicMap";
 import type { GameLocation } from "@/floorplan/shelves";
 import type { MapSettings } from "@/floorplan/types";
@@ -37,11 +37,7 @@ export default function ClientMapSection({
   };
 
   return (
-    <Section
-      title="Para os clientes"
-      collapse={{ id: "games-clients", defaultOpen: true }}
-      summary={on ? "mostrando onde ficam os jogos" : "jogos escondidos no site"}
-    >
+    <Section title="Para os clientes" icon={<LuGlobe size={15} />} hint="O que aparece no site: o mapa do salão e onde fica cada jogo.">
       <label className="flex items-start justify-between gap-3 text-xs text-primary-gold/80">
         <span className="flex flex-col gap-0.5">
           <span className="flex items-center gap-1.5 font-semibold text-primary-gold">

@@ -3,6 +3,7 @@ import { variantOf } from "@/floorplan/catalog";
 import type { PlanElement, TableState } from "@/floorplan/types";
 import { STATE_META } from "@/floorplan/day";
 import { understairDoor } from "@/floorplan/shelves";
+import { CustomShape2D } from "./customFurniture2d";
 
 /** A planta 2D é desenhada em centímetros (texto pequeno em metros some em alguns navegadores). */
 export const U = 100;
@@ -597,6 +598,8 @@ export function Shape2D({
     }
     case "text":
       return <rect x={x0} y={y0} width={w} height={d} fill="transparent" />;
+    case "custom":
+      return <CustomShape2D el={el} opacity={op} />;
     default:
       return null;
   }

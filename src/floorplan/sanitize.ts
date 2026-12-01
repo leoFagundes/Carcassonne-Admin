@@ -57,6 +57,8 @@ function sanitizeElement(raw: unknown, levels: Set<string>): PlanElement | null 
   if (kind === "table" && seats !== null) el.seats = clamp(Math.round(seats), 0, 99);
   const variant = str(raw.variant, 30);
   if (variant && KINDS[kind].variants?.some((v) => v.id === variant)) el.variant = variant;
+  // Modelo 3D importado: o id do modelo (Meus móveis)
+  if (kind === "custom" && variant && /^[a-z0-9-]{1,40}$/i.test(variant)) el.variant = variant;
   const count = num(raw.count);
   if (count !== null) el.count = clamp(Math.round(count), 1, 60);
   const parent = str(raw.parent, 80);

@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   LuArrowLeftRight,
+  LuCalendarDays,
+  LuLayoutGrid,
+  LuSettings2,
   LuChevronLeft,
   LuChevronRight,
   LuClock,
@@ -33,9 +36,12 @@ import { formatMinutes, minutesOf, STATE_META, type DayStatus, type SeatUnit, ty
 import type { DayTemplate, ManualState, MapReserve, MapSettings, PlanElement, TableState, Walkin } from "@/floorplan/types";
 import { since, WalkinForm } from "./quickUnitBar";
 import { people, unitTitle } from "./labels";
-import { Btn, Section, TextField } from "./ui";
+import { Btn, PanelHeader, PanelTabs, Section, TextField, useRememberedTab } from "./ui";
 
 const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+type DayTab = "mesas" | "reservas" | "arrumacao" | "ajustes";
+const DAY_TABS: readonly DayTab[] = ["mesas", "reservas", "arrumacao", "ajustes"];
 
 export type DayTool = { kind: "select" } | { kind: "join"; tables: string[] } | { kind: "assign"; reserve: MapReserve };
 
@@ -148,6 +154,10 @@ export default function DayPanel({
   dayWalkins?: Record<string, Walkin>;
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [tab, setTab] = useRememberedTab<DayTab>("dia", "mesas", DAY_TABS);
+  useEffect(() => {
+    if (selected || tool.kind !== "select") setTab("mesas");
+  }, [selected?.key, tool.kind]);
   const today = todaySP();
   const c = status.counts;
   const allReserves = [
@@ -165,17 +175,23 @@ export default function DayPanel({
       .filter((o): o is { id: number; label: string } => o.id !== null),
   ];
 
+  const alerts = status.conflicts.length + status.unassigned.length + status.unmatched.length;
+
   return (
     <div className="flex flex-col gap-3">
-      {/* Dia e horário */}
-      <Section
-        title="Dia"
+      <PanelHeader
+        icon={<LuCalendarDays size={20} />}
+        title="Dia a dia"
+        subtitle="As mesas no dia escolhido: reservas, quem chegou, juntar e mover."
         aside={
           <Btn tone="ghost" onClick={onPrint} title="Imprimir o mapa e a lista do dia">
-            <LuPrinter size={14} /> Imprimir
+            <LuPrinter size={14} /> <span className="hidden sm:inline">Imprimir</span>
           </Btn>
         }
-      >
+      />
+
+      {/* Dia e horário */}
+      <Section title="Dia e horário" icon={<LuCalendarDays size={15} />}>
         <div className="flex items-center gap-1.5">
           <Btn tone="ghost" title="Dia anterior" onClick={() => setDate(addDays(date, -1))}>
             <LuChevronLeft size={16} />
@@ -257,94 +273,21 @@ export default function DayPanel({
         </p>
       </Section>
 
-      {/* Sincronização */}
-      <Section
-        title="Reservas e mesas"
-        collapse={{ id: "day-sync", defaultOpen: false }}
-        summary={`${syncOn ? "sincronizando com as reservas" : "sincronização desligada"} · ${stayLabel(settings.stayMinutes)}`}
-      >
-        <label className="flex items-start justify-between gap-3 text-xs text-primary-gold/80">
-          <span className="flex flex-col gap-0.5">
-            <span className="flex items-center gap-1.5 font-semibold text-primary-gold">
-              <LuRefreshCw size={13} /> Sincronizar com o campo &quot;mesa&quot;
-            </span>
-            <span className="text-[11px] leading-snug text-primary-gold/50">
-              Ligado, as mesas seguem o que está escrito em cada reserva: &quot;8, 9&quot; aparece como a 8 e a 9 juntas e &quot;salas&quot;
-              junta as mesas das salas (24 e 42).
-            </span>
-          </span>
-          <input
-            type="checkbox"
-            checked={syncOn}
-            disabled={date < today}
-            onChange={(e) => setSync(e.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-[#e6c56b] disabled:opacity-50"
-            aria-label="Sincronizar mesas com as reservas"
-          />
-        </label>
-        <span className="-mt-1 text-[11px] leading-snug text-primary-gold/45">
-          {date < today
-            ? `Num dia que já passou vale o que estava configurado na época (${syncOn ? "ligada" : "desligada"}). Para mudar, abra hoje.`
-            : `${syncOn ? "Ligada" : "Desligada"} ${syncSince ? `desde ${formatDateBR(syncSince, true)}` : "(padrão)"}. Mudar aqui vale a partir de hoje; os dias anteriores ficam como estavam.`}
-        </span>
-        <label className="flex items-center justify-between gap-2 text-xs text-primary-gold/75">
-          Uma reserva costuma ficar
-          <select
-            value={settings.stayMinutes}
-            onChange={(e) => setSettings({ stayMinutes: Number(e.target.value) })}
-            className="rounded-lg border border-primary-gold/20 bg-primary-black/70 px-2 py-1 text-xs text-primary-gold outline-none focus:border-primary-gold/60"
-          >
-            {[...new Set([...STAYS, settings.stayMinutes])]
-              .sort((a, b) => a - b)
-              .map((m) => (
-                <option key={m} value={m} className="bg-primary-black">
-                  {stayLabel(m)}
-                </option>
-              ))}
-          </select>
-        </label>
-        <span className="-mt-1 text-[11px] text-primary-gold/45">Usado para ver por horário, achar conflitos e sugerir mesas. Vale para todo mundo.</span>
-      </Section>
 
-      {/* Ferramentas */}
-      <div className="flex flex-wrap gap-1.5">
-        <Btn
-          active={tool.kind === "join"}
-          onClick={() => setTool(tool.kind === "join" ? { kind: "select" } : { kind: "join", tables: selected && !selected.isAuto ? selected.tableIds : [] })}
-          title="Juntar mesas à mão (ex.: cliente sem reserva)"
-        >
-          <LuCombine size={14} /> Juntar mesas
-        </Btn>
-        <Btn active={moveTables} onClick={() => setMoveTables(!moveTables)} title="Arrastar mesas no mapa (só neste dia)">
-          <LuMove size={14} /> Mover mesas
-        </Btn>
-        {hasLayoutChanges && (
-          <Btn tone="ghost" onClick={() => setConfirmReset(true)} title="Voltar as mesas para a planta">
-            <LuUndo2 size={14} /> Desfazer mudanças do dia
-          </Btn>
-        )}
-      </div>
-      {confirmReset && (
-        <div className="flex flex-col gap-2 rounded-xl border border-invalid-color/30 bg-invalid-color/[0.06] p-3 text-xs text-primary-gold/80">
-          Voltar todas as mesas deste dia para a planta? Posições, nomes, mesas retiradas e mesas juntadas à mão voltam ao normal. As
-          reservas e os estados marcados continuam.
-          <div className="flex justify-end gap-1.5">
-            <Btn tone="ghost" onClick={() => setConfirmReset(false)}>
-              Cancelar
-            </Btn>
-            <Btn
-              tone="danger"
-              onClick={() => {
-                setConfirmReset(false);
-                actions.resetDay();
-              }}
-            >
-              Desfazer
-            </Btn>
-          </div>
-        </div>
-      )}
+      <PanelTabs
+        label="Dia a dia"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "mesas", label: "Mesas", icon: <LuLayoutGrid size={14} />, badge: alerts, alert: alerts > 0 },
+          { id: "reservas", label: "Reservas", icon: <LuUsers size={14} />, badge: allReserves.length },
+          { id: "arrumacao", label: "Arrumação", icon: <LuLayoutTemplate size={14} /> },
+          { id: "ajustes", label: "Ajustes", icon: <LuSettings2 size={14} /> },
+        ]}
+      />
 
+      {tab === "mesas" && (
+        <>
       {tool.kind === "join" && (
         <div className="flex flex-col gap-2 rounded-xl border border-primary-gold/40 bg-primary-gold/[0.07] p-3 text-xs text-primary-gold/85">
           <span className="flex items-center gap-1.5 font-semibold text-primary-gold">
@@ -409,6 +352,47 @@ export default function DayPanel({
         <p className="rounded-xl border border-dashed border-primary-gold/20 px-3 py-4 text-center text-xs text-primary-gold/55">
           Toque numa mesa no mapa para ver as reservas, mudar o estado, renomear ou juntar.
         </p>
+      )}
+
+      {/* Ferramentas */}
+      <Section title="Mudar as mesas só neste dia" icon={<LuMove size={15} />} hint="Não mexe na planta: amanhã as mesas voltam ao normal.">
+      <div className="flex flex-wrap gap-1.5">
+        <Btn
+          active={tool.kind === "join"}
+          onClick={() => setTool(tool.kind === "join" ? { kind: "select" } : { kind: "join", tables: selected && !selected.isAuto ? selected.tableIds : [] })}
+          title="Juntar mesas à mão (ex.: cliente sem reserva)"
+        >
+          <LuCombine size={14} /> Juntar mesas
+        </Btn>
+        <Btn active={moveTables} onClick={() => setMoveTables(!moveTables)} title="Arrastar mesas no mapa (só neste dia)">
+          <LuMove size={14} /> Mover mesas
+        </Btn>
+        {hasLayoutChanges && (
+          <Btn tone="ghost" onClick={() => setConfirmReset(true)} title="Voltar as mesas para a planta">
+            <LuUndo2 size={14} /> Desfazer mudanças do dia
+          </Btn>
+        )}
+      </div>
+      </Section>
+      {confirmReset && (
+        <div className="flex flex-col gap-2 rounded-xl border border-invalid-color/30 bg-invalid-color/[0.06] p-3 text-xs text-primary-gold/80">
+          Voltar todas as mesas deste dia para a planta? Posições, nomes, mesas retiradas e mesas juntadas à mão voltam ao normal. As
+          reservas e os estados marcados continuam.
+          <div className="flex justify-end gap-1.5">
+            <Btn tone="ghost" onClick={() => setConfirmReset(false)}>
+              Cancelar
+            </Btn>
+            <Btn
+              tone="danger"
+              onClick={() => {
+                setConfirmReset(false);
+                actions.resetDay();
+              }}
+            >
+              Desfazer
+            </Btn>
+          </div>
+        </div>
       )}
 
       {/* Conflitos */}
@@ -479,9 +463,19 @@ export default function DayPanel({
         </Section>
       )}
 
+        </>
+      )}
+
+      {tab === "reservas" &&
+        (allReserves.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-primary-gold/20 px-3 py-5 text-center text-xs text-primary-gold/55">
+            {loadingReserves ? "Carregando as reservas…" : "Nenhuma reserva neste dia."}
+          </p>
+        ) : (
+          <>
       {/* Todas as reservas do dia */}
       {allReserves.length > 0 && (
-        <Section title={`Reservas do dia (${allReserves.length})`} collapse={{ id: "day-list", defaultOpen: true }} summary={`${totalPeople} pessoas`}>
+        <Section title={`Reservas do dia (${allReserves.length})`} icon={<LuUsers size={15} />} hint={`${totalPeople} pessoas · toque numa reserva para ver a mesa dela`}>
           <ul className="flex flex-col divide-y divide-primary-gold/10">
             {allReserves.map((r) => {
               const units = unitOfReserve(r);
@@ -512,7 +506,64 @@ export default function DayPanel({
         </Section>
       )}
 
-      <ArrangementSection date={date} templates={templates} hasLayoutChanges={hasLayoutChanges} actions={actions} />
+          </>
+        ))}
+
+      {tab === "arrumacao" && <ArrangementSection date={date} templates={templates} hasLayoutChanges={hasLayoutChanges} actions={actions} />}
+
+      {tab === "ajustes" && (
+        <>
+      {/* Sincronização */}
+      <Section
+        title="Reservas e mesas"
+        icon={<LuRefreshCw size={15} />}
+        hint="Como as mesas acompanham o campo “mesa” das reservas. Vale para toda a equipe."
+      >
+        <label className="flex items-start justify-between gap-3 text-xs text-primary-gold/80">
+          <span className="flex flex-col gap-0.5">
+            <span className="flex items-center gap-1.5 font-semibold text-primary-gold">
+              <LuRefreshCw size={13} /> Sincronizar com o campo &quot;mesa&quot;
+            </span>
+            <span className="text-[11px] leading-snug text-primary-gold/50">
+              Ligado, as mesas seguem o que está escrito em cada reserva: &quot;8, 9&quot; aparece como a 8 e a 9 juntas e &quot;salas&quot;
+              junta as mesas das salas (24 e 42).
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            checked={syncOn}
+            disabled={date < today}
+            onChange={(e) => setSync(e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[#e6c56b] disabled:opacity-50"
+            aria-label="Sincronizar mesas com as reservas"
+          />
+        </label>
+        <span className="-mt-1 text-[11px] leading-snug text-primary-gold/45">
+          {date < today
+            ? `Num dia que já passou vale o que estava configurado na época (${syncOn ? "ligada" : "desligada"}). Para mudar, abra hoje.`
+            : `${syncOn ? "Ligada" : "Desligada"} ${syncSince ? `desde ${formatDateBR(syncSince, true)}` : "(padrão)"}. Mudar aqui vale a partir de hoje; os dias anteriores ficam como estavam.`}
+        </span>
+        <label className="flex items-center justify-between gap-2 text-xs text-primary-gold/75">
+          Uma reserva costuma ficar
+          <select
+            value={settings.stayMinutes}
+            onChange={(e) => setSettings({ stayMinutes: Number(e.target.value) })}
+            className="rounded-lg border border-primary-gold/20 bg-primary-black/70 px-2 py-1 text-xs text-primary-gold outline-none focus:border-primary-gold/60"
+          >
+            {[...new Set([...STAYS, settings.stayMinutes])]
+              .sort((a, b) => a - b)
+              .map((m) => (
+                <option key={m} value={m} className="bg-primary-black">
+                  {stayLabel(m)}
+                </option>
+              ))}
+          </select>
+        </label>
+        <span className="-mt-1 text-[11px] text-primary-gold/45">Usado para ver por horário, achar conflitos e sugerir mesas. Vale para todo mundo.</span>
+      </Section>
+
+        </>
+      )}
     </div>
   );
 }
@@ -609,11 +660,7 @@ function ArrangementSection({
   const [name, setName] = useState("");
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   return (
-    <Section
-      title="Arrumação do dia"
-      collapse={{ id: "day-arr", defaultOpen: false }}
-      summary={templates.length ? `${templates.length} ${templates.length === 1 ? "modelo" : "modelos"}` : "copiar de outro dia ou usar modelo"}
-    >
+    <Section title="Arrumação do dia" icon={<LuLayoutTemplate size={15} />}>
       <span className="text-[11px] leading-snug text-primary-gold/50">
         Posições, nomes, mesas retiradas e mesas juntadas à mão. Copiar ou aplicar troca a arrumação deste dia (as reservas e os estados
         continuam).

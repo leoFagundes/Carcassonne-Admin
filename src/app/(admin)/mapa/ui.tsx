@@ -236,12 +236,17 @@ export function SelectField<T extends string>({
  * Bloco do painel. Com `collapse`, o título abre e fecha o bloco e o mapa
  * lembra como você deixou (neste aparelho).
  */
+/** Fonte do texto (os h1–h3 do site usam a decorativa, difícil de ler pequena). */
+const SANS = { fontFamily: "var(--font-saira)" } as const;
+
 export function Section({
   title,
   children,
   aside,
   collapse,
   summary,
+  icon,
+  hint,
 }: {
   title: string;
   children: ReactNode;
@@ -249,6 +254,9 @@ export function Section({
   collapse?: { id: string; defaultOpen?: boolean };
   /** Resumo mostrado quando o bloco está fechado. */
   summary?: ReactNode;
+  icon?: ReactNode;
+  /** Uma linha embaixo do título: para que serve o bloco. */
+  hint?: ReactNode;
 }) {
   const key = collapse ? `fp-section-${collapse.id}` : "";
   const [open, setOpen] = useState(collapse ? collapse.defaultOpen ?? true : true);
@@ -273,17 +281,34 @@ export function Section({
   };
   return (
     <section className="flex flex-col gap-2.5 rounded-2xl border border-primary-gold/15 bg-secondary-black/40 p-3">
-      <header className="flex items-center justify-between gap-2">
+      <header className="flex items-start justify-between gap-2">
         {collapse ? (
-          <button type="button" onClick={toggle} aria-expanded={open} className="group flex min-w-0 flex-1 items-center gap-1.5 text-left">
-            <svg viewBox="0 0 16 16" width={12} height={12} aria-hidden="true" className={`shrink-0 text-primary-gold/50 transition-transform ${open ? "rotate-90" : ""}`}>
+          <button type="button" onClick={toggle} aria-expanded={open} className="group flex min-w-0 flex-1 items-start gap-2 text-left">
+            {icon && <span className="mt-px shrink-0 text-primary-gold/60 group-hover:text-primary-gold">{icon}</span>}
+            <span className="flex min-w-0 flex-1 flex-col">
+              <h3 style={SANS} className="text-[13px] font-semibold text-primary-gold/90 group-hover:text-primary-gold">
+                {title}
+              </h3>
+              {!open && summary ? (
+                <span className="truncate text-[11px] font-normal text-primary-gold/45">{summary}</span>
+              ) : (
+                hint && <span className="text-[11px] font-normal leading-snug text-primary-gold/45">{hint}</span>
+              )}
+            </span>
+            <svg viewBox="0 0 16 16" width={14} height={14} aria-hidden="true" className={`mt-0.5 shrink-0 text-primary-gold/45 transition-transform ${open ? "rotate-90" : ""}`}>
               <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            <h3 className="shrink-0 text-[11px] font-bold uppercase tracking-[0.14em] text-primary-gold/70 group-hover:text-primary-gold">{title}</h3>
-            {!open && summary && <span className="ml-1 min-w-0 truncate text-[11px] font-normal text-primary-gold/45">{summary}</span>}
           </button>
         ) : (
-          <h3 className="text-[11px] font-bold uppercase tracking-[0.14em] text-primary-gold/70">{title}</h3>
+          <span className="flex min-w-0 flex-1 items-start gap-2">
+            {icon && <span className="mt-px shrink-0 text-primary-gold/60">{icon}</span>}
+            <span className="flex min-w-0 flex-col">
+              <h3 style={SANS} className="text-[13px] font-semibold text-primary-gold/90">
+                {title}
+              </h3>
+              {hint && <span className="text-[11px] font-normal leading-snug text-primary-gold/45">{hint}</span>}
+            </span>
+          </span>
         )}
         {aside}
       </header>
@@ -337,4 +362,91 @@ export function ConfirmDialog({
       </div>
     </div>
   );
+}
+
+/**
+ * Cabeçalho do painel de cada modo do mapa: ícone, nome e uma frase do que se
+ * faz ali. Fica no topo da coluna da direita.
+ */
+export function PanelHeader({ icon, title, subtitle, aside }: { icon: ReactNode; title: string; subtitle: ReactNode; aside?: ReactNode }) {
+  return (
+    <div className="flex items-start gap-3 rounded-2xl border border-primary-gold/20 bg-gradient-to-br from-primary-gold/[0.08] to-transparent p-3">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-gold/15 text-primary-gold">{icon}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span style={SANS} className="text-[15px] font-bold leading-tight text-primary-gold">
+          {title}
+        </span>
+        <span className="text-[11.5px] leading-snug text-primary-gold/55">{subtitle}</span>
+      </span>
+      {aside}
+    </div>
+  );
+}
+
+export interface PanelTab<T extends string> {
+  id: T;
+  label: string;
+  icon: ReactNode;
+  /** Número no canto (ex.: avisos). */
+  badge?: number;
+  /** Destaca o número (algo pedindo atenção). */
+  alert?: boolean;
+}
+
+/** As abas internas do painel (separam a tarefa do dia dos ajustes). Lembra a última aba aberta. */
+export function PanelTabs<T extends string>({ tabs, value, onChange, label }: { tabs: PanelTab<T>[]; value: T; onChange: (v: T) => void; label: string }) {
+  return (
+    <div role="tablist" aria-label={label} className="sticky top-0 z-10 grid gap-1 rounded-xl border border-primary-gold/15 bg-[#17130f]/95 p-1 backdrop-blur" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+      {tabs.map((t) => {
+        const active = t.id === value;
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(t.id)}
+            className={`relative flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[11.5px] font-semibold leading-tight transition-colors ${
+              active ? "bg-primary-gold text-primary-black" : "text-primary-gold/60 hover:bg-primary-gold/[0.07] hover:text-primary-gold"
+            }`}
+          >
+            <span className="shrink-0">{t.icon}</span>
+            <span className="max-w-full truncate">{t.label}</span>
+            {!!t.badge && (
+              <span
+                className={`absolute right-1 top-1 shrink-0 rounded-full px-1.5 text-[9.5px] font-bold leading-4 ${
+                  active ? "bg-primary-black/20 text-primary-black" : t.alert ? "bg-amber-400 text-primary-black" : "bg-primary-gold/15 text-primary-gold"
+                }`}
+              >
+                {t.badge}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Aba aberta de cada painel, lembrada neste aparelho. */
+export function useRememberedTab<T extends string>(key: string, initial: T, valid: readonly T[]): [T, (t: T) => void] {
+  const [tab, setTab] = useState<T>(initial);
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(`fp-tab-${key}`) as T | null;
+      if (saved && valid.includes(saved)) setTab(saved);
+    } catch {
+      /* sem armazenamento */
+    }
+    // Só ao abrir
+  }, [key]);
+  const change = (t: T) => {
+    setTab(t);
+    try {
+      localStorage.setItem(`fp-tab-${key}`, t);
+    } catch {
+      /* sem armazenamento */
+    }
+  };
+  return [tab, change];
 }

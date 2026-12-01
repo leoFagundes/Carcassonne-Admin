@@ -42,7 +42,7 @@ export const mapaGuides: Guide[] = [
     title: "Colocar uma reserva numa mesa pelo mapa",
     summary: "A mesa é gravada na própria reserva e aparece igual em Reservas.",
     steps: [
-      "No painel do dia, em **Precisa de mesa**, toque em **Escolher mesa**.",
+      "No painel do Dia a dia, aba **Mesas**, em **Precisa de mesa**, toque em **Escolher mesa**.",
       "Toque na mesa no mapa.",
     ],
     tips: [
@@ -112,7 +112,7 @@ export const mapaGuides: Guide[] = [
     section: "Dia a dia",
     title: "Juntar mesas sozinho pelo campo \"mesa\" das reservas",
     summary: "Com a sincronização ligada, \"8, 9\" numa reserva já junta a 8 e a 9.",
-    steps: ["Em **Dia a dia → Reservas e mesas**, ligue **Sincronizar com o campo mesa** (já vem ligada)."],
+    steps: ["Em **Dia a dia**, abra a aba **Ajustes** e ligue **Sincronizar com o campo mesa** (já vem ligada)."],
     points: [
       "\"8, 9\" vira a 8 e a 9 juntas (lugares somados); \"salas\" junta as mesas do ambiente Salas (24 e 42).",
       "Para separar, mude a mesa na reserva ou desligue a sincronização.",
@@ -147,7 +147,7 @@ export const mapaGuides: Guide[] = [
     title: "Copiar a arrumação de outro dia ou usar um modelo",
     summary: "Traz posições, nomes, mesas retiradas e mesas juntadas à mão.",
     steps: [
-      "Em **Arrumação do dia**, escolha uma data e toque em **Copiar**.",
+      "No Dia a dia, abra a aba **Arrumação**, escolha uma data e toque em **Copiar**.",
       "Para reusar sempre: arrume as mesas, salve como modelo (ex.: \"Noite de evento\") e depois toque em **Aplicar**.",
     ],
     points: ["Os estados e as reservas do dia não mudam."],
@@ -161,7 +161,7 @@ export const mapaGuides: Guide[] = [
     title: "Ver as mesas num horário",
     summary: "Mostra só quem está na mesa naquela hora.",
     steps: [
-      "No painel do dia, em **Horário**, escolha **Dia todo**, **Agora** ou um horário das reservas (ou digite outro).",
+      "No painel do Dia a dia, em **Dia e horário**, escolha **Dia todo**, **Agora** ou um horário das reservas (ou digite outro).",
       "Ajuste em **Uma reserva costuma ficar** quanto tempo cada reserva ocupa a mesa.",
     ],
     points: ["A etiqueta embaixo da mesa mostra a próxima reserva."],
@@ -187,7 +187,7 @@ export const mapaGuides: Guide[] = [
     section: "Dia a dia",
     title: "Imprimir o mapa do dia",
     summary: "Uma folha clara com cada andar e a lista de reservas.",
-    steps: ["No painel do dia, toque em **Imprimir**."],
+    steps: ["No painel do Dia a dia, toque em **Imprimir** (no canto do cabeçalho)."],
     points: ["Sai cada andar com as mesas coloridas pelo estado (no horário escolhido) e a lista de reservas com hora, nome, pessoas e mesa."],
     keywords: ["impressão", "papel", "imprimir mapa"],
     link: MAPA,
@@ -203,7 +203,7 @@ export const mapaGuides: Guide[] = [
       "Tocando numa mesa aparece, em cima do mapa, uma barra com **Auto**, **Livre**, **Ocupada** e **Fechada** (**Detalhes** abre o painel completo).",
       "O botão de **tela cheia**, abaixo do zoom, deixa só o mapa (Esc ou o mesmo botão volta).",
       "No modo Planta, a barra **Salvar** fica fixa embaixo enquanto houver mudança.",
-      "Os blocos do painel abrem e fecham tocando no título.",
+      "Cada modo tem abas no painel: no Dia a dia, **Mesas**, **Reservas**, **Arrumação** e **Ajustes**; em Jogos, **Armários**, **Categorias** e **Site**; na Planta, **Adicionar**, **Fundo** e **Ajustes**. O número numa aba avisa que tem algo pedindo atenção.",
     ],
     keywords: ["celular", "telefone", "tela cheia", "mobile"],
     link: MAPA,
@@ -347,7 +347,7 @@ export const mapaGuides: Guide[] = [
     title: "Desenhar a planta por cima de uma foto",
     summary: "Use uma foto ou print da planta como fundo, na escala certa.",
     steps: [
-      "No modo Planta, em **Fundo do andar**, escolha uma imagem.",
+      "No modo Planta, abra a aba **Fundo** e escolha uma imagem.",
       "Toque em **Acertar a escala**, marque o começo e o fim de uma medida conhecida (ex.: uma parede) e digite quanto ela mede.",
       "Mova a imagem e ajuste a transparência, se precisar.",
     ],
@@ -494,7 +494,7 @@ export const mapaGuides: Guide[] = [
     summary: "O jogo que está num armário mostra o lugar em verde.",
     points: [
       "Na Coleção, aparece por exemplo \"Salão · Armário 2 · Prateleira 1\". Tocar abre o Mapa já no armário, com o jogo em destaque.",
-      "Em **Jogos → Sem lugar** ficam os jogos da Coleção sem armário; em **Em mais de um lugar**, os repetidos.",
+      "Em **Jogos**, aba **Armários**: **Sem lugar** mostra os jogos da Coleção sem armário e **Em mais de um lugar**, os repetidos.",
     ],
     keywords: ["coleção", "sem lugar", "repetido"],
     link: { href: "/collection", label: "Abrir a Coleção" },
@@ -507,7 +507,7 @@ export const mapaGuides: Guide[] = [
     summary: "Os clientes veem o pub em 3D e, se você liberar, acham cada jogo nos armários.",
     steps: [
       "No **Mapa**, abra o modo **Jogos** (sem nenhum armário aberto).",
-      "Na seção **Para os clientes**, ligue **Mostrar onde ficam os jogos**.",
+      "Abra a aba **Site** e, em **Para os clientes**, ligue **Mostrar onde ficam os jogos**.",
       "Copie o endereço da página (**/salao**) e ponha nos **Links** se quiser divulgar.",
     ],
     points: [
@@ -517,6 +517,37 @@ export const mapaGuides: Guide[] = [
       "Para tirar a página do ar: **Configurações → Geral → Áreas do site → Mapa do salão**.",
     ],
     keywords: ["salão", "mapa do cliente", "onde está o jogo", "localizar jogo", "ver no mapa", "3d", "ludoteca", "/salao"],
+    link: { href: "/mapa", label: "Abrir o Mapa" },
+  },
+  {
+    id: "criar-movel",
+    area: "mapa",
+    section: "Planta",
+    title: "Importar um móvel 3D da internet",
+    summary: "Baixe um modelo 3D pronto (arquivo .glb) e coloque na planta, com as medidas reais.",
+    steps: [
+      "Baixe o modelo num site de modelos 3D, por exemplo o **Sketchfab** (filtro “Downloadable”) ou o **Poly Pizza**, no formato **glTF Binary (.glb)**.",
+      "No **Mapa**, entre no modo **Planta** e, em **Adicionar**, abra a aba **Meus**.",
+      "Toque em **Importar modelo 3D** e escolha (ou arraste) o arquivo .glb.",
+      "Dê um **nome** e escolha em que lista ele aparece.",
+      "Em **Qual lado é a frente?**, gire até a frente do móvel ficar virada para a **seta dourada** no chão.",
+      "Confira as **medidas reais** em centímetros (a pessoa de 1,70 m ao lado ajuda a ver se está do tamanho certo).",
+      "Toque em **Importar**: ele já entra no meio da planta e fica em **Adicionar → Meus** para usar de novo.",
+    ],
+    points: [
+      "Cada site usa uma unidade (metro, centímetro, milímetro): o sistema tenta acertar sozinho, mas confira as medidas.",
+      "Com a **proporção travada**, mudar uma medida muda as outras juntas; destrave para mudar só uma.",
+      "Na planta 2D aparece a vista de cima do modelo; no 3D, o próprio modelo. Ele também aparece na impressão e no mapa do site.",
+      "Na planta, o móvel estica puxando as alças, como os outros; **Tamanho original** volta à medida do modelo.",
+      "Para mudar nome, frente, medidas ou trocar o arquivo: toque no **lápis** dele em **Adicionar → Meus**, ou escolha um na planta e toque em **Nome e medidas**. Todos os móveis daquele modelo mudam juntos.",
+    ],
+    tips: [
+      "Prefira modelos “low poly” (mais leves): abrem mais rápido no celular. O limite é de 20 MB por arquivo.",
+      "O formato .gltf vem em vários arquivos e não é aceito: baixe sempre a versão .glb.",
+      "Confira a licença do modelo no site de onde baixou.",
+    ],
+    warning: "Apagar um modelo de Meus móveis deixa os que já estão na planta como um contorno com \"?\" até você apagar ou trocar.",
+    keywords: ["móvel novo", "importar móvel", "modelo 3d", "glb", "sketchfab", "meus móveis", "personalizado", "objeto", "não achei o móvel", "baixar móvel", "customizar"],
     link: { href: "/mapa", label: "Abrir o Mapa" },
   },
 ];

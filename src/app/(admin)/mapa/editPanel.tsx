@@ -1,15 +1,22 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import { useCustomFurniture } from "@/components/floorplan/customFurnitureStore";
+import { customModelId, sizeLabel } from "@/floorplan/furniture";
 import {
   LuAlignCenterHorizontal,
+  LuPencilRuler,
+  LuPlus,
   LuAlignCenterVertical,
   LuAlignEndHorizontal,
   LuAlignEndVertical,
   LuAlignStartHorizontal,
   LuAlignStartVertical,
   LuCopy,
+  LuImage,
   LuImagePlus,
+  LuKeyboard,
+  LuSettings2,
   LuLibrary,
   LuLink,
   LuMove,
@@ -25,7 +32,7 @@ import { formatMeters, type Pt } from "@/floorplan/geometry";
 import type { AlignMode, PlanProblem } from "@/floorplan/editing";
 import type { PaletteItem } from "@/floorplan/palette";
 import type { FloorPlan, LevelBackground, PlanElement } from "@/floorplan/types";
-import { Btn, NumberField, Section, Seg, SelectField, TextField } from "./ui";
+import { Btn, NumberField, PanelHeader, PanelTabs, Section, Seg, SelectField, TextField, useRememberedTab } from "./ui";
 import PaletteGrid from "./paletteGrid";
 
 /** Ferramentas da planta que usam toques no mapa. */
@@ -51,7 +58,12 @@ export interface EditActions {
   removeBackground: () => void;
   /** A distância entre os dois pontos marcados vale `meters` de verdade. */
   calibrate: (meters: number) => void;
+  /** Abre a importação de modelo 3D (Meus móveis); null = modelo novo. */
+  editFurniture: (id: string | null) => void;
 }
+
+type EditTab = "adicionar" | "fundo" | "ajustes";
+const EDIT_TABS: readonly EditTab[] = ["adicionar", "fundo", "ajustes"];
 
 const ALIGN: { mode: AlignMode; icon: React.ReactNode; title: string }[] = [
   { mode: "left", icon: <LuAlignStartVertical size={15} />, title: "Alinhar pela esquerda" },
@@ -91,8 +103,13 @@ export default function EditPanel({
 }) {
   const one = selection.length === 1 ? selection[0] : null;
   const lv = plan.levels.find((l) => l.id === level);
+  const [tab, setTab] = useRememberedTab<EditTab>("planta", "adicionar", EDIT_TABS);
+  // Acertando a escala do fundo: a aba Fundo fica aberta
+  const shown: EditTab = tool.kind === "calibrate" || tool.kind === "bgMove" ? "fundo" : tab;
   return (
     <div className="flex flex-col gap-3">
+      <PanelHeader icon={<LuPencilRuler size={20} />} title="Planta" subtitle="O desenho do pub: paredes, mesas e móveis. Vale para todos os dias depois de salvar." />
+
       {problems.length > 0 && (
         <div className="flex flex-col gap-1.5 rounded-xl border border-amber-300/35 bg-amber-300/[0.07] p-3 text-xs text-amber-100/90">
           <span className="flex items-center gap-1.5 font-semibold text-amber-200">
@@ -111,32 +128,74 @@ export default function EditPanel({
       ) : selection.length > 1 ? (
         <MultiPanel selection={selection} actions={actions} />
       ) : (
-        <Section title="Adicionar">
-          <p className="-mt-1 text-[11px] text-primary-gold/50">Entra no meio da tela, no andar aberto. Depois é só arrastar.</p>
-          <PaletteGrid onAdd={actions.add} />
-        </Section>
+        <>
+          <PanelTabs
+            label="Planta"
+            value={shown}
+            onChange={setTab}
+            tabs={[
+              { id: "adicionar", label: "Adicionar", icon: <LuPlus size={14} /> },
+              { id: "fundo", label: "Fundo", icon: <LuImage size={14} />, badge: lv?.bg ? 1 : 0 },
+              { id: "ajustes", label: "Ajustes", icon: <LuSettings2 size={14} /> },
+            ]}
+          />
+
+          {shown === "adicionar" && (
+            <Section title="Adicionar" icon={<LuPlus size={15} />} hint="Entra no meio da tela, no andar aberto. Depois é só arrastar. Em “Meus” você cria o seu próprio móvel.">
+              <PaletteGrid onAdd={actions.add} onEditFurniture={actions.editFurniture} />
+            </Section>
+          )}
+
+          {shown === "fundo" && lv && <BackgroundSection levelName={lv.name} bg={lv.bg} tool={tool} setTool={setTool} uploading={uploading} actions={actions} />}
+
+          {shown === "ajustes" && (
+            <>
+              <Section title="Ao mexer na planta" icon={<LuSettings2 size={15} />}>
+                <label className="flex items-center justify-between gap-2 text-xs text-primary-gold/75">
+                  <span className="flex flex-col">
+                    Encaixar na grade de 5 cm
+                    <span className="text-[11px] text-primary-gold/45">As peças andam de 5 em 5 cm (segure Alt para soltar).</span>
+                  </span>
+                  <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} className="h-4 w-4 shrink-0 accent-[#e6c56b]" />
+                </label>
+                <label className="flex items-center justify-between gap-2 text-xs text-primary-gold/75">
+                  <span className="flex flex-col">
+                    Travar paredes e ambientes
+                    <span className="text-[11px] text-primary-gold/45">Assim não dá para arrastar a estrutura sem querer.</span>
+                  </span>
+                  <input type="checkbox" checked={lockStructure} onChange={(e) => setLockStructure(e.target.checked)} className="h-4 w-4 shrink-0 accent-[#e6c56b]" />
+                </label>
+              </Section>
+              <Section title="Atalhos" icon={<LuKeyboard size={15} />} hint="No computador. No celular, use os botões do painel.">
+                <ul className="grid grid-cols-1 gap-1 text-[11.5px] text-primary-gold/70">
+                  {SHORTCUTS.map(([what, how]) => (
+                    <li key={what} className="flex items-baseline justify-between gap-3 border-b border-primary-gold/5 pb-1 last:border-0">
+                      <span>{what}</span>
+                      <span className="shrink-0 text-right font-semibold text-primary-gold/85">{how}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            </>
+          )}
+        </>
       )}
-
-      {lv && <BackgroundSection levelName={lv.name} bg={lv.bg} tool={tool} setTool={setTool} uploading={uploading} actions={actions} />}
-
-      <Section title="Edição" collapse={{ id: "edit-help", defaultOpen: false }} summary={`${snap ? "grade de 5 cm" : "sem grade"}${lockStructure ? " · estrutura travada" : ""} · atalhos`}>
-        <label className="flex items-center justify-between gap-2 text-xs text-primary-gold/75">
-          Encaixar na grade de 5 cm
-          <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} className="h-4 w-4 accent-[#e6c56b]" />
-        </label>
-        <label className="flex items-center justify-between gap-2 text-xs text-primary-gold/75">
-          Travar paredes e ambientes
-          <input type="checkbox" checked={lockStructure} onChange={(e) => setLockStructure(e.target.checked)} className="h-4 w-4 accent-[#e6c56b]" />
-        </label>
-        <p className="text-[11px] leading-relaxed text-primary-gold/45">
-          Arraste para mover · alças brancas mudam o tamanho · a bolinha dourada gira (segure Alt para girar livre) · Shift ou Ctrl
-          escolhe vários · setas movem 5 cm (com Shift, 50 cm) · R gira 90° · Ctrl+Z desfaz · Ctrl+D duplica · Delete exclui · a régua
-          fica no canto do mapa.
-        </p>
-      </Section>
     </div>
   );
 }
+
+const SHORTCUTS: [string, string][] = [
+  ["Mover", "arrastar"],
+  ["Mudar o tamanho", "alças brancas"],
+  ["Girar", "bolinha dourada · R (90°)"],
+  ["Escolher vários", "Shift ou Ctrl + clique"],
+  ["Ajuste fino", "setas (Shift: 50 cm)"],
+  ["Desfazer · refazer", "Ctrl+Z · Ctrl+Y"],
+  ["Duplicar", "Ctrl+D"],
+  ["Excluir", "Delete"],
+  ["Salvar a planta", "Ctrl+S"],
+  ["Medir", "régua, no canto do mapa"],
+];
 
 function BackgroundSection({
   levelName,
@@ -159,11 +218,7 @@ function BackgroundSection({
   const measured = tool.kind === "calibrate" && tool.a && tool.b ? Math.hypot(tool.b.x - tool.a.x, tool.b.y - tool.a.y) : null;
   const realN = Number(real.replace(",", "."));
   return (
-    <Section
-      title={`Fundo do ${levelName.toLowerCase()}`}
-      collapse={{ id: "edit-bg", defaultOpen: false }}
-      summary={bg ? "com imagem" : "desenhar por cima de uma foto"}
-    >
+    <Section title={`Fundo do ${levelName.toLowerCase()}`} icon={<LuImage size={15} />} hint="Uma foto ou planta do lugar por baixo, para desenhar por cima com a medida certa.">
       <input
         ref={fileRef}
         type="file"
@@ -381,7 +436,7 @@ function Inspector({ el, plan, actions }: { el: PlanElement; plan: FloorPlan; ac
             )}
           </div>
         )}
-        {info.variants && (
+        {info.variants && !customModelId(el) && (
           <div className="col-span-2">
             <SelectField label="Tipo" value={el.variant ?? info.variants[0].id} options={info.variants} onChange={(v) => up({ variant: v })} />
           </div>
@@ -420,6 +475,8 @@ function Inspector({ el, plan, actions }: { el: PlanElement; plan: FloorPlan; ac
           Pelo tamanho ({formatMeters(el.w)} × {formatMeters(el.d)}{round ? ", redonda" : ""}), cabem cerca de {seatsHint} lugares. Usar esse número.
         </button>
       )}
+
+      {customModelId(el) && <CustomFurnitureBox el={el} actions={actions} />}
 
       {el.kind === "gameshelf" && (
         <div className="flex flex-col gap-1.5 rounded-lg border border-primary-gold/25 bg-primary-gold/[0.05] p-2.5 text-[11px] text-primary-gold/70">
@@ -511,5 +568,38 @@ function Inspector({ el, plan, actions }: { el: PlanElement; plan: FloorPlan; ac
         </Btn>
       </div>
     </Section>
+  );
+}
+
+/** Móvel personalizado escolhido: de qual modelo é, editar o modelo e voltar ao tamanho dele. */
+function CustomFurnitureBox({ el, actions }: { el: PlanElement; actions: EditActions }) {
+  const lib = useCustomFurniture();
+  const id = customModelId(el);
+  const model = id ? lib.get(id) : undefined;
+  if (!model) {
+    return (
+      <div className="rounded-lg border border-amber-300/35 bg-amber-300/[0.07] p-2.5 text-[11px] text-amber-100/90">
+        O modelo deste móvel foi apagado de Meus móveis. Ele aparece como um contorno com “?”; apague ou troque por outro.
+      </div>
+    );
+  }
+  const resized = Math.abs(el.w - model.w) > 0.01 || Math.abs(el.d - model.d) > 0.01;
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-sky-300/30 bg-sky-300/[0.05] p-2.5 text-[11px] text-primary-gold/70">
+      <span>
+        Modelo 3D de <strong className="text-primary-gold">Meus móveis</strong>: <strong className="text-primary-gold">{model.name}</strong> ({sizeLabel(model)}). Editar o modelo
+        muda todos os móveis dele na planta.
+      </span>
+      <div className="flex flex-wrap gap-1.5">
+        <Btn tone="primary" onClick={() => actions.editFurniture(model.id)}>
+          <LuPencilRuler size={14} /> Nome e medidas
+        </Btn>
+        {resized && (
+          <Btn onClick={() => actions.update(el.id, { w: model.w, d: model.d })} title="Volta à largura e profundidade do modelo">
+            Tamanho original
+          </Btn>
+        )}
+      </div>
+    </div>
   );
 }
