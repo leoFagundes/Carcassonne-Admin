@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { LuCheck, LuChevronDown, LuCrown, LuLock, LuSettings2, LuShieldCheck, LuTriangleAlert } from "react-icons/lu";
-import { ALL_PERMISSIONS, type PermissionProfile } from "@/permissions/catalog";
+import { LuBan, LuCheck, LuChevronDown, LuCrown, LuLock, LuSettings2, LuShieldCheck, LuTriangleAlert } from "react-icons/lu";
+import { ALL_PERMISSIONS, NO_ACCESS, type PermissionProfile } from "@/permissions/catalog";
 
 /** Como mostrar o acesso de alguém (perfil, acesso total, master ou perfil apagado). */
 export function accessLook(profileId: string | null | undefined, profiles: PermissionProfile[], master = false) {
   if (master) return { name: "Master", detail: "Acesso máximo, sempre", color: "#e6c56b", kind: "master" as const };
   if (!profileId) return { name: "Acesso total", detail: "Sem perfil: pode tudo", color: "", kind: "total" as const };
+  if (profileId === NO_ACCESS) return { name: "Sem acesso", detail: "Só a Ajuda, até ganhar um perfil", color: "", kind: "none" as const };
   const p = profiles.find((x) => x.id === profileId);
   if (!p) return { name: "Perfil apagado", detail: "Sem acesso até ganhar outro perfil", color: "#f87171", kind: "missing" as const };
   return { name: p.name, detail: `${p.permissions.length} de ${ALL_PERMISSIONS.length} permissões`, color: p.color, kind: "profile" as const };
@@ -16,11 +17,12 @@ export function accessLook(profileId: string | null | undefined, profiles: Permi
 function Dot({ color, kind }: { color: string; kind: ReturnType<typeof accessLook>["kind"] }) {
   if (kind === "master") return <LuCrown size={14} className="shrink-0 text-primary-gold" />;
   if (kind === "total") return <LuShieldCheck size={14} className="shrink-0 text-primary-gold/70" />;
+  if (kind === "none") return <LuBan size={14} className="shrink-0 text-primary-gold/45" />;
   if (kind === "missing") return <LuTriangleAlert size={14} className="shrink-0 text-invalid-color" />;
   return <span className="h-3 w-3 shrink-0 rounded-full ring-2 ring-black/30" style={{ background: color }} />;
 }
 
-type Option = { id: string | null; name: string; detail: string; color: string; kind: "total" | "profile" };
+type Option = { id: string | null; name: string; detail: string; color: string; kind: "none" | "total" | "profile" };
 
 /**
  * Escolha do perfil de uma pessoa: um botão com o perfil atual (cor, nome e
@@ -52,6 +54,7 @@ export default function ProfileDropdown({
   const look = accessLook(value, profiles);
 
   const options: Option[] = [
+    { id: NO_ACCESS, name: "Sem acesso", detail: "Não abre nada além da Ajuda (padrão de quem é aprovado)", color: "", kind: "none" },
     { id: null, name: "Acesso total", detail: "Sem perfil: pode tudo, como antes dos perfis", color: "", kind: "total" },
     ...profiles.map((p) => ({
       id: p.id,

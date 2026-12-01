@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Timestamp } from "firebase/firestore";
-import { LuCheck, LuClock, LuCrown, LuEllipsis, LuShieldCheck, LuTrash2, LuTriangleAlert, LuUserMinus, LuUserPlus, LuUsers, LuX } from "react-icons/lu";
+import { LuBan, LuCheck, LuClock, LuCrown, LuEllipsis, LuShieldCheck, LuTrash2, LuTriangleAlert, LuUserMinus, LuUserPlus, LuUsers, LuX } from "react-icons/lu";
 import LoaderFullscreen from "@/components/loaderFullscreen";
 import { useAlert } from "@/contexts/alertProvider";
-import type { PermissionProfile } from "@/permissions/catalog";
+import { NO_ACCESS, type PermissionProfile } from "@/permissions/catalog";
 import AdminRepository from "@/services/repositories/AdminRepository";
 import { adminApi } from "@/services/rentalApi";
 import type { AdminRequestType, AdminType } from "@/types";
@@ -56,7 +56,7 @@ function Stat({ icon, value, label, tone }: { icon: ReactNode; value: number; la
 }
 
 /** Menu "⋯" com as ações que mexem na conta (para não ficarem soltas e serem tocadas sem querer). */
-function ActionsMenu({ items }: { items: { label: string; icon: ReactNode; onClick: () => void; danger?: boolean }[] }) {
+export function ActionsMenu({ items }: { items: { label: string; icon: ReactNode; onClick: () => void; danger?: boolean }[] }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -131,9 +131,9 @@ export default function UsersTab({
 }) {
   const { addAlert } = useAlert();
   const [busy, setBusy] = useState(false);
-  // Perfil escolhido para cada pedido antes de aprovar (padrão: o primeiro perfil, se houver)
+  // Perfil escolhido para cada pedido antes de aprovar (padrão: Sem acesso, até alguém escolher)
   const [approveAs, setApproveAs] = useState<Record<string, string | null>>({});
-  const defaultProfile = profiles[0]?.id ?? null;
+  const defaultProfile: string | null = NO_ACCESS;
   const chosenFor = (id: string) => (id in approveAs ? approveAs[id] : defaultProfile);
 
   async function run(action: () => Promise<boolean>, success: string, failure: string) {
@@ -179,7 +179,8 @@ export default function UsersTab({
   const currentIsMaster = admins.some((a) => a.id === currentUid && a.role === "master");
   const masters = admins.filter((a) => a.role === "master").length;
   const total = admins.filter((a) => a.role !== "master" && !a.profileId).length;
-  const withProfile = admins.length - masters - total;
+  const noAccess = admins.filter((a) => a.role !== "master" && a.profileId === NO_ACCESS).length;
+  const withProfile = admins.length - masters - total - noAccess;
   const manage = can.profiles ? onManageProfiles : undefined;
 
   return (
@@ -187,9 +188,10 @@ export default function UsersTab({
       {busy && <LoaderFullscreen />}
 
       {/* Resumo */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         <Stat icon={<LuUsers size={18} />} value={admins.length} label="administradores" />
         <Stat icon={<LuShieldCheck size={18} />} value={withProfile} label="com perfil" />
+        <Stat icon={<LuBan size={18} />} value={noAccess} label="sem acesso" tone={noAccess > 0 ? "warn" : undefined} />
         <Stat icon={<LuTriangleAlert size={18} />} value={total} label="acesso total" tone={total > 0 && profiles.length > 0 ? "warn" : undefined} />
         <Stat icon={<LuClock size={18} />} value={requests.length} label={requests.length === 1 ? "pedido esperando" : "pedidos esperando"} tone={requests.length ? "warn" : undefined} />
       </div>
@@ -214,7 +216,7 @@ export default function UsersTab({
                     value={chosenFor(request.id)}
                     profiles={profiles}
                     locked={!can.profiles}
-                    lockedReason="Escolher o perfil precisa da permissão “Perfis de permissão”"
+                    lockedReason="Entra sem acesso. Escolher outro perfil precisa da permissão “Perfis de permissão”"
                     onChange={(id) => setApproveAs((m) => ({ ...m, [request.id]: id }))}
                     onManage={manage}
                   />

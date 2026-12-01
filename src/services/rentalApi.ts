@@ -181,6 +181,10 @@ export const adminApi = {
       { method: "GET" },
     ),
 
+  /** Usuários → Todas as contas: os logins do site que não são administradores. */
+  listAccounts: () =>
+    call<{ accounts: import("@/app/api/accounts/list/route").AccountRow[]; truncated: boolean }>("/api/accounts/list", undefined, { method: "GET" }),
+
   /** Exclui de vez a conta (login, cadastro, acesso de admin e histórico de aluguéis). */
   deleteAccount: (uid: string, force = false) =>
     call<{ rentals: number }>(`/api/accounts/${encodeURIComponent(uid)}/delete`, { force }),

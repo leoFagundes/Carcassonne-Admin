@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { LuArrowRight, LuEye, LuShieldOff } from "react-icons/lu";
+import { LuArrowRight, LuEye, LuHourglass, LuShieldOff } from "react-icons/lu";
 import { canEditRoute, canOpenRoute, firstAllowedRoute, routeRule, ROUTE_ACCESS } from "./catalog";
 import { usePermissions } from "./PermissionsProvider";
 
@@ -25,13 +25,38 @@ export default function PermissionGate({ children }: { children: ReactNode }) {
 
   // Depois do login cai em Reservas: quem não vê reservas vai direto para a primeira página liberada
   useEffect(() => {
-    if (ready && !allowed && pathname === "/myreserves" && next !== pathname) router.replace(next);
-  }, [ready, allowed, pathname, next, router]);
+    // "Sem acesso" fica na mensagem de boas-vindas (não tem para onde ir)
+    if (ready && !allowed && access.kind !== "none" && pathname === "/myreserves" && next !== pathname) router.replace(next);
+  }, [ready, allowed, access.kind, pathname, next, router]);
 
   if (!ready) return null;
 
   if (!allowed) {
     const rule = routeRule(pathname);
+    if (access.kind === "none") {
+      return (
+        <div className="flex min-h-[60vh] w-full items-center justify-center p-4">
+          <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-primary-gold/20 bg-secondary-black/70 p-6 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full border border-primary-gold/30 bg-primary-gold/10 text-primary-gold/80">
+              <LuHourglass size={26} />
+            </span>
+            <div className="flex flex-col gap-1.5">
+              <h1 className="text-lg font-semibold text-primary-gold">Seu acesso foi aprovado!</h1>
+              <p className="text-sm leading-relaxed text-primary-gold/60">
+                Falta só um administrador escolher o seu perfil, que diz o que você vai poder ver e fazer aqui. Assim que ele escolher, o menu aparece sozinho, sem
+                precisar entrar de novo.
+              </p>
+            </div>
+            <Link
+              href="/ajuda"
+              className="flex items-center gap-2 rounded-xl border border-primary-gold/40 px-4 py-2.5 text-sm font-semibold text-primary-gold transition-colors hover:bg-primary-gold/10"
+            >
+              Enquanto isso, abrir a Ajuda <LuArrowRight size={15} />
+            </Link>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="flex min-h-[60vh] w-full items-center justify-center p-4">
         <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-primary-gold/20 bg-secondary-black/70 p-6 text-center">

@@ -28,6 +28,8 @@ export default function Home() {
   const [user, setUser] = useState<User>({ email: "", password: " " });
   const [loading, setLoading] = useState(false);
   const [carcaPuzzle, setCarcaPuzzle] = useState(false);
+  // Conta que existe (ex.: cliente do aluguel) mas não é admin: oferece pedir acesso
+  const [askAccess, setAskAccess] = useState<{ uid: string; email: string } | null>(null);
 
   const router = useRouter();
   const { addAlert } = useAlert();
@@ -106,13 +108,14 @@ export default function Home() {
         addAlert("Não foi possível verificar seu acesso. Tente novamente.");
         return;
       }
+      if (status === "none") {
+        // Fica logada só até a pessoa decidir: o pedido precisa ser feito pela própria conta
+        setAskAccess({ uid: authUser.user.uid, email: authUser.user.email ?? user.email });
+        return;
+      }
       if (status !== "admin") {
         await signOut(auth);
-        addAlert(
-          status === "pending"
-            ? "Seu acesso está aguardando a aprovação de um administrador."
-            : "Esta conta não tem acesso à área do administrador.",
-        );
+        addAlert("Seu acesso está aguardando a aprovação de um administrador.");
         return;
       }
 
@@ -159,7 +162,57 @@ export default function Home() {
           lights={carcaPuzzle ? [] : AUTH_SCENE.lights}
         />
 
+        {/* ── CONTA SEM ACESSO: PEDIR ACESSO ── */}
+        {askAccess && (
+          <section className="auth-card relative w-full max-w-[380px] overflow-hidden rounded-2xl border border-primary-gold/25 bg-[#0c0a08]/85 text-primary-gold backdrop-blur-md shadow-[0_30px_80px_-12px_rgba(0,0,0,0.8)]">
+            <div className="flex flex-col gap-5 px-7 py-8 text-center sm:px-9">
+              <div className="flex flex-col gap-2">
+                <h1 className="font-cinzel text-lg font-semibold uppercase tracking-[0.14em]">Pedir acesso</h1>
+                <p className="text-sm leading-relaxed text-primary-gold/65">
+                  A conta <strong className="text-primary-gold">{askAccess.email}</strong> existe (por exemplo, do aluguel de jogos), mas ainda não
+                  entra na área do administrador.
+                </p>
+                <p className="text-xs leading-relaxed text-primary-gold/45">
+                  Se você trabalha no pub, peça acesso: um administrador precisa aprovar. Sua conta e seus aluguéis continuam iguais.
+                </p>
+              </div>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={async () => {
+                    setLoading(true);
+                    const ok = await AdminRepository.requestAccess(askAccess.uid, askAccess.email);
+                    await signOut(auth);
+                    setAskAccess(null);
+                    setLoading(false);
+                    addAlert(
+                      ok
+                        ? "Pedido enviado! Assim que um administrador aprovar, é só entrar com esta conta."
+                        : "Não foi possível enviar o pedido agora. Tente de novo ou fale com um administrador.",
+                    );
+                  }}
+                  className="h-11 rounded-xl bg-primary-gold text-sm font-bold text-primary-black transition-colors hover:bg-primary-gold/90 disabled:opacity-60"
+                >
+                  Pedir acesso de administrador
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await signOut(auth);
+                    setAskAccess(null);
+                  }}
+                  className="h-10 rounded-xl border border-primary-gold/25 text-sm text-primary-gold/70 transition-colors hover:border-primary-gold/55 hover:text-primary-gold"
+                >
+                  Agora não
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* ── LOGIN CARD ── */}
+        {!askAccess && (
         <AuthCard
           eyebrow="Área do administrador"
           onSubmit={validateAccount}
@@ -199,6 +252,7 @@ export default function Home() {
           </div>
           <AuthSubmit loading={loading}>Entrar</AuthSubmit>
         </AuthCard>
+        )}
 
         {/* Puzzle dots — não mexer */}
         {!carcaPuzzle && <Puzzle />}

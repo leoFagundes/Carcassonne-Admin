@@ -1,7 +1,7 @@
 import "server-only";
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { getAdminAuth, getAdminDb } from "./firebaseAdmin";
-import { accessCan, permissionDef, resolveAccess, sanitizeProfile, type Permission } from "@/permissions/catalog";
+import { accessCan, permissionDef, resolveAccess, sanitizeProfile, NO_ACCESS, type Permission } from "@/permissions/catalog";
 
 export class ApiError extends Error {
   constructor(
@@ -99,7 +99,7 @@ export async function requirePermission(req: Request, permission: Permission): P
   }
   const admin = adminSnap.data() as { role?: string; profileId?: string | null };
   let profile: { id: string; name: string; permissions: Permission[] } | null = null;
-  if (admin.role !== "master" && admin.profileId) {
+  if (admin.role !== "master" && admin.profileId && admin.profileId !== NO_ACCESS) {
     const snap = await db.collection("permissionProfiles").doc(admin.profileId).get();
     const p = snap.exists ? sanitizeProfile(snap.id, snap.data()) : null;
     profile = p && { id: p.id, name: p.name, permissions: p.permissions };

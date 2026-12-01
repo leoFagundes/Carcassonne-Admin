@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   ALL_PERMISSIONS,
+  NO_ACCESS,
   PERMISSION_SECTIONS,
   PROFILE_TEMPLATES,
   ROUTE_ACCESS,
@@ -77,6 +78,11 @@ describe("acesso de cada pessoa", () => {
     expect(a.kind).toBe("profile");
     expect(accessCan(a, "reservas.ver")).toBe(true);
     expect(accessCan(a, "reservas.cancelar")).toBe(false);
+    // Recém-aprovado: sem acesso a nada (mesmo sem documento de perfil)
+    const none = resolveAccess({ role: "admin", profileId: NO_ACCESS }, null);
+    expect(none.kind).toBe("none");
+    expect(accessCan(none, "reservas.ver")).toBe(false);
+    expect(resolveAccess({ role: "master", profileId: NO_ACCESS }, null).kind).toBe("master");
     const gone = resolveAccess({ role: "admin", profileId: "p1" }, null);
     expect(gone.kind).toBe("missing");
     expect(accessCan(gone, "reservas.ver")).toBe(false);

@@ -68,7 +68,18 @@ export default function SignUpPage() {
     } catch (error: unknown) {
       if (error instanceof Error) {
         console.error("Erro ao criar conta:", error.message);
-        addAlert("Erro ao criar conta: " + error.message);
+        const code = (error as { code?: string }).code;
+        if (code === "auth/email-already-in-use") {
+          // Já tem conta (ex.: do aluguel): o pedido é feito entrando com ela
+          addAlert(
+            "Esse e-mail já tem uma conta (por exemplo, do aluguel de jogos). Entre com ele na tela de login: lá aparece a opção de pedir acesso de administrador.",
+          );
+          router.push("/");
+        } else if (code === "auth/weak-password") {
+          addAlert("A senha precisa ter pelo menos 6 caracteres.");
+        } else {
+          addAlert("Não foi possível criar a conta agora. Tente de novo em instantes.");
+        }
       }
     } finally {
       setLoading(false);

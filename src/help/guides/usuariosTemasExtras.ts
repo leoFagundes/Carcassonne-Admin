@@ -13,7 +13,7 @@ export const usuariosGuides: Guide[] = [
     summary: "Quem pode entrar no admin, quem está pedindo acesso e o que cada um pode fazer.",
     points: [
       "Só entra no admin quem está na lista de administradores — estar logado não basta.",
-      "A página tem duas abas: **Usuários** (pedidos de acesso e administradores, cada um com o seu perfil) e **Perfis de permissão** (o que cada perfil libera).",
+      "A página tem três abas: **Usuários** (pedidos de acesso e administradores, cada um com o seu perfil), **Todas as contas** (todo login do site que não é admin, como os clientes do aluguel) e **Perfis de permissão** (o que cada perfil libera).",
       "O item **Usuários** do menu mostra um contador quando há pedidos esperando.",
     ],
     keywords: ["usuários", "administradores", "acesso", "equipe"],
@@ -31,9 +31,11 @@ export const usuariosGuides: Guide[] = [
       "Em **Usuários → Pedidos de acesso**, escolha em **Entrar com o perfil** o que ela vai poder fazer.",
       "Toque em **Aprovar** (ou **Recusar**).",
     ],
+    tips: ["Quem já tem conta (por exemplo, do aluguel) não precisa criar outra: ao entrar na tela de login do admin aparece **Pedir acesso de administrador**."],
     points: [
       "Até ser aprovada, ela vê \"Seu acesso está aguardando a aprovação de um administrador.\"",
-      "O perfil já vem marcado com o primeiro da lista; **Acesso total (sem perfil)** libera tudo.",
+      "O perfil já vem como **Sem acesso**: a pessoa entra, mas não abre nada além da Ajuda até você escolher um perfil para ela. Pode escolher o perfil já na aprovação.",
+      "Escolher um perfil (ou **Acesso total**) ao aprovar precisa da permissão **Perfis de permissão**; sem ela, a pessoa sempre entra como Sem acesso.",
     ],
     warning: "Só aprove quem você conhece.",
     keywords: ["novo admin", "aprovar", "liberar acesso", "gerente", "funcionário"],
@@ -57,8 +59,13 @@ export const usuariosGuides: Guide[] = [
     section: "Acesso ao admin",
     title: "Excluir uma conta de vez",
     summary: "Apaga o login e todos os dados da conta.",
-    steps: ["Em **Usuários**, toque na **lixeira** ao lado do administrador ou do pedido de acesso e confirme."],
+    steps: [
+      "Administrador ou pedido de acesso: na aba **Usuários**, toque no **⋯** da pessoa e em **Excluir a conta**.",
+      "Qualquer outra conta (ex.: cliente do aluguel): na aba **Todas as contas**, toque no **⋯** e em **Excluir a conta**.",
+      "Confira o que vai ser apagado, marque **Entendo que…**, toque em **Continuar** e confirme em **Sim, excluir de vez**.",
+    ],
     points: [
+      "Apaga também o **login** (a pessoa não consegue mais entrar com aquele e-mail).",
       "Se a pessoa alugou jogos, os aluguéis encerrados saem junto; com aluguel em andamento ou reembolso pendente, a exclusão é recusada.",
       "Contas **master** (com a coroa) só são removidas por outro master; para os outros aparece **Protegido**.",
     ],
@@ -75,6 +82,7 @@ export const usuariosGuides: Guide[] = [
     points: [
       "Cliente tentando entrar no admin vê \"Esta conta não tem acesso à área do administrador.\"",
       "Um administrador pode alugar jogos com a própria conta, completando o perfil de cliente (nome, WhatsApp e CPF) no aluguel.",
+      "O contrário também dá: um cliente do aluguel vira administrador pela aba **Todas as contas** ou pedindo acesso na tela de login, sem criar outra conta.",
     ],
     keywords: ["cliente", "conta", "login"],
     link: USERS,
@@ -94,6 +102,28 @@ export const usuariosGuides: Guide[] = [
   },
 
   {
+    id: "tornar-conta-admin",
+    area: "usuarios",
+    section: "Acesso ao admin",
+    title: "Transformar uma conta (ex.: cliente do aluguel) em administrador",
+    summary: "Dá acesso ao admin para quem já tem login no site, sem a pessoa pedir.",
+    steps: [
+      "Em **Usuários**, abra a aba **Todas as contas** e procure pelo e-mail ou nome (o filtro **Clientes do aluguel** ajuda).",
+      "Toque em **Tornar administrador**.",
+      "Confira a conta, escolha o perfil (o padrão é **Sem acesso**) e marque **Conheço esta pessoa…**. Toque em **Continuar**.",
+      "Na segunda tela, confirme em **Sim, tornar administrador**.",
+    ],
+    points: [
+      "A conta continua a mesma: os aluguéis e o cadastro de cliente não mudam.",
+      "Quem ainda não confirmou o e-mail aparece marcado e só consegue entrar no admin depois de confirmar.",
+      "Para desfazer, use **Remover acesso** (no ⋯ da pessoa, na aba Usuários): ela volta a ser só uma conta comum.",
+    ],
+    warning: "A pessoa passa a entrar na área do administrador. Só faça isso com quem você conhece.",
+    keywords: ["tornar admin", "promover", "cliente virar admin", "dar acesso", "todas as contas", "contas", "usuários do site", "transformar em administrador"],
+    link: { href: "/usuarios?aba=contas", label: "Abrir Todas as contas" },
+    related: ["trocar-perfil-usuario", "contas-cliente-vs-admin"],
+  },
+  {
     id: "perfis-como-funciona",
     area: "usuarios",
     section: "Perfis de permissão",
@@ -103,7 +133,8 @@ export const usuariosGuides: Guide[] = [
       "Um perfil tem um **nome** (ex.: \"Atendimento\"), uma cor e a lista do que libera, separada por área: Reservas, Mapa, Aluguel, Cardápio, Coleção, Eventos, Músicas, Links, Configurações e Usuários.",
       "Cada área tem um **ver** (abre a página) e as ações dela (criar, editar, cancelar...). Marcar uma ação marca o \"ver\" junto.",
       "**Master** (coroa) tem acesso máximo sempre: não dá para limitar nem trocar o perfil de um master.",
-      "Quem está **sem perfil** tem **acesso total**, como era antes dos perfis. Para limitar alguém, escolha um perfil para a pessoa.",
+      "Quem é aprovado entra como **Sem acesso**: vê só uma mensagem de boas-vindas e a Ajuda, até alguém escolher o perfil dela.",
+      "**Acesso total** (sem perfil) pode tudo, como era antes dos perfis. Quem já era administrador antes dos perfis continua assim até você escolher um perfil.",
       "O menu mostra só as páginas que o perfil abre, e as abas e botões que ele não libera somem. Página que a pessoa só pode ver mostra o aviso **Só para ver**.",
       "A regra vale também no banco de dados e no servidor: mesmo que alguém tente por fora, o que o perfil não libera é recusado.",
       "Trocar o perfil de alguém, ou editar um perfil, vale **na hora**, sem a pessoa sair e entrar de novo.",
@@ -142,7 +173,7 @@ export const usuariosGuides: Guide[] = [
     section: "Perfis de permissão",
     title: "Escolher o perfil de uma pessoa",
     summary: "O perfil é escolhido ao lado de cada administrador.",
-    steps: ["Em **Usuários → Administradores**, ache a pessoa.", "No seletor ao lado do nome, escolha o perfil (ou **Acesso total (sem perfil)**)."],
+    steps: ["Em **Usuários → Administradores**, ache a pessoa.", "No seletor ao lado do nome, escolha o perfil, **Sem acesso** ou **Acesso total**."],
     points: [
       "Vale na hora: o menu e as páginas da pessoa mudam sozinhos.",
       "Ninguém troca o próprio perfil, e o de um **master** não aparece (ele pode tudo).",

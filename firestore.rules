@@ -102,9 +102,11 @@ service cloud.firestore {
     // outro master mexe nele ou cria master. Ninguém troca o próprio perfil.
     match /admins/{uid} {
       allow read: if isSelf(uid) || isAdmin();
+      // Aprovar entra "Sem acesso" (profileId 'sem-acesso': nada liberado). Já entrar
+      // com um perfil ou com acesso total (sem profileId) precisa de "Perfis de permissão".
       allow create: if can('usuarios.aprovar')
         && (request.resource.data.get('role', 'admin') != 'master' || isMaster())
-        && (request.resource.data.get('profileId', null) == null || can('usuarios.perfis'));
+        && (request.resource.data.get('profileId', null) == 'sem-acesso' || can('usuarios.perfis'));
       allow update: if
         // O próprio admin completa o e-mail (AuthStateRequired)
         (isSelf(uid) && changes().hasOnly(['email']))

@@ -100,6 +100,28 @@ class AdminRepository {
     }
   }
 
+  /**
+   * Usuários → Todas as contas: transforma uma conta que já existe (ex.: cliente
+   * do aluguel) em administrador. Se ela tinha pedido acesso, o pedido sai junto.
+   */
+  static async promote(uid: string, email: string, profileId: string | null): Promise<boolean> {
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, this.adminsCollection, uid), {
+        role: "admin",
+        email,
+        createdAt: serverTimestamp(),
+        ...(profileId ? { profileId } : {}),
+      });
+      batch.delete(doc(db, this.requestsCollection, uid));
+      await batch.commit();
+      return true;
+    } catch (error) {
+      console.error("Erro ao transformar a conta em administrador: ", error);
+      return false;
+    }
+  }
+
   static async reject(uid: string): Promise<boolean> {
     try {
       await deleteDoc(doc(db, this.requestsCollection, uid));

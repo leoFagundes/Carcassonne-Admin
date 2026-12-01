@@ -181,12 +181,21 @@ export function sectionState(current: readonly Permission[], sectionId: SectionI
 /**
  * - master: tudo, sempre (não dá para limitar);
  * - total: admin sem perfil (como era antes dos perfis) — tudo;
+ * - none: "Sem acesso" (recém-aprovado) — nada, só a Ajuda;
  * - profile: só o que o perfil libera;
  * - missing: o perfil dela foi apagado — nada (só a Ajuda).
  */
+/**
+ * "Sem acesso": o padrão de quem acabou de ser aprovado. Não é um perfil
+ * (não tem documento): nada é liberado até alguém escolher o perfil da pessoa.
+ * No banco, a regra procura /permissionProfiles/sem-acesso, não acha e recusa.
+ */
+export const NO_ACCESS = "sem-acesso";
+
 export type Access =
   | { kind: "master" }
   | { kind: "total" }
+  | { kind: "none" }
   | { kind: "profile"; profileId: string; name: string; permissions: ReadonlySet<Permission> }
   | { kind: "missing"; profileId: string };
 
@@ -196,13 +205,14 @@ export function resolveAccess(
 ): Access {
   if (admin?.role === "master") return { kind: "master" };
   if (!admin?.profileId) return { kind: "total" };
+  if (admin.profileId === NO_ACCESS) return { kind: "none" };
   if (!profile || profile.id !== admin.profileId) return { kind: "missing", profileId: admin.profileId };
   return { kind: "profile", profileId: profile.id, name: profile.name, permissions: new Set(profile.permissions) };
 }
 
 export function accessCan(access: Access, key: Permission): boolean {
   if (access.kind === "master" || access.kind === "total") return true;
-  if (access.kind === "missing") return false;
+  if (access.kind === "missing" || access.kind === "none") return false;
   return access.permissions.has(key);
 }
 

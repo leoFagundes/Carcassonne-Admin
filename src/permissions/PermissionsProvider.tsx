@@ -6,7 +6,7 @@ import { auth } from "@/services/firebaseConfig";
 import AdminRepository from "@/services/repositories/AdminRepository";
 import PermissionProfileRepository from "@/services/repositories/PermissionProfileRepository";
 import type { AdminType } from "@/types";
-import { accessCan, resolveAccess, type Access, type Permission, type PermissionProfile } from "./catalog";
+import { accessCan, resolveAccess, NO_ACCESS, type Access, type Permission, type PermissionProfile } from "./catalog";
 
 interface PermissionsValue {
   /** Já sabe quem é e o que pode (antes disso, nada é escondido nem liberado). */
@@ -50,7 +50,8 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
     });
   }, [uid]);
 
-  const profileId = admin && admin.role !== "master" ? admin.profileId ?? null : null;
+  // "Sem acesso" não tem documento de perfil: nem precisa ler
+  const profileId = admin && admin.role !== "master" && admin.profileId !== NO_ACCESS ? admin.profileId ?? null : null;
   useEffect(() => {
     if (!profileId) {
       setProfile(null);

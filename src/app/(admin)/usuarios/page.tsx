@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LuShieldCheck, LuUsers } from "react-icons/lu";
+import { LuContact, LuShieldCheck, LuUsers } from "react-icons/lu";
 import LoaderFullscreen from "@/components/loaderFullscreen";
 import type { PermissionProfile } from "@/permissions/catalog";
 import { usePermissions } from "@/permissions/PermissionsProvider";
@@ -10,9 +10,10 @@ import AdminRepository from "@/services/repositories/AdminRepository";
 import PermissionProfileRepository from "@/services/repositories/PermissionProfileRepository";
 import type { AdminRequestType, AdminType } from "@/types";
 import ProfilesTab from "./profilesTab";
+import AccountsTab from "./accountsTab";
 import UsersTab from "./usersTab";
 
-type Tab = "usuarios" | "perfis";
+type Tab = "usuarios" | "contas" | "perfis";
 
 function byCreatedAt<T extends { createdAt?: { toMillis(): number } }>(a: T, b: T) {
   return (a.createdAt?.toMillis() ?? 0) - (b.createdAt?.toMillis() ?? 0);
@@ -22,7 +23,8 @@ function byCreatedAt<T extends { createdAt?: { toMillis(): number } }>(a: T, b: 
 function UsuariosPage() {
   const router = useRouter();
   const pathname = usePathname();
-  const tab: Tab = useSearchParams().get("aba") === "perfis" ? "perfis" : "usuarios";
+  const aba = useSearchParams().get("aba");
+  const tab: Tab = aba === "perfis" || aba === "contas" ? aba : "usuarios";
   const { uid, can, access } = usePermissions();
 
   const [admins, setAdmins] = useState<(AdminType & { id: string })[]>([]);
@@ -59,11 +61,12 @@ function UsuariosPage() {
     return m;
   }, [admins]);
 
-  const go = (t: Tab) => router.replace(t === "perfis" ? `${pathname}?aba=perfis` : pathname, { scroll: false });
+  const go = (t: Tab) => router.replace(t === "usuarios" ? pathname : `${pathname}?aba=${t}`, { scroll: false });
   const loading = !loaded.admins || !loaded.requests || !loaded.profiles;
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode; count: number }[] = [
     { id: "usuarios", label: "Usuários", icon: <LuUsers size={15} />, count: admins.length + requests.length },
+    { id: "contas", label: "Todas as contas", icon: <LuContact size={15} />, count: -1 },
     { id: "perfis", label: "Perfis de permissão", icon: <LuShieldCheck size={15} />, count: profiles.length },
   ];
 
@@ -79,7 +82,7 @@ function UsuariosPage() {
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>
 
-      <div role="tablist" aria-label="Usuários" className="mx-auto flex w-full max-w-md gap-1 rounded-xl border border-primary-gold/20 bg-secondary-black/70 p-1">
+      <div role="tablist" aria-label="Usuários" className="mx-auto flex w-full max-w-2xl gap-1 overflow-x-auto rounded-xl border border-primary-gold/20 bg-secondary-black/70 p-1 [scrollbar-width:none]">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -87,12 +90,12 @@ function UsuariosPage() {
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => go(t.id)}
-            className={`flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition-colors ${
+            className={`flex h-10 min-w-0 shrink-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-semibold transition-colors ${
               tab === t.id ? "border border-primary-gold/50 bg-primary-gold/15 text-primary-gold" : "border border-transparent text-primary-gold/55 hover:text-primary-gold/85"
             }`}
           >
-            {t.icon} {t.label}
-            <span className="rounded-full bg-primary-gold/10 px-1.5 text-[10px] text-primary-gold/70">{t.count}</span>
+            {t.icon} <span className="truncate">{t.label}</span>
+            {t.count >= 0 && <span className="rounded-full bg-primary-gold/10 px-1.5 text-[10px] text-primary-gold/70">{t.count}</span>}
           </button>
         ))}
       </div>
@@ -106,6 +109,8 @@ function UsuariosPage() {
           can={{ approve: can("usuarios.aprovar"), remove: can("usuarios.excluir"), profiles: can("usuarios.perfis") }}
           onManageProfiles={() => go("perfis")}
         />
+      ) : tab === "contas" ? (
+        <AccountsTab profiles={profiles} canPromote={can("usuarios.aprovar")} canPickProfile={can("usuarios.perfis")} canDelete={can("usuarios.excluir")} />
       ) : (
         <ProfilesTab profiles={profiles} usage={usage} canEdit={can("usuarios.perfis")} ownProfileId={access.kind === "profile" ? access.profileId : null} />
       )}
