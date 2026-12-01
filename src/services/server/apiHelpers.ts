@@ -1,6 +1,7 @@
 import "server-only";
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { getAdminAuth, getAdminDb } from "./firebaseAdmin";
+import { accessCan, permissionDef, resolveAccess, sanitizeProfile, type Permission } from "@/permissions/catalog";
 
 export class ApiError extends Error {
   constructor(
@@ -83,6 +84,30 @@ export function isDocId(value: unknown): value is string {
     value !== ".." &&
     !/^__.*__$/.test(value)
   );
+}
+
+/**
+ * Admin com a permissão (Usuários → Perfis de permissão). Master e admin sem
+ * perfil podem tudo; perfil apagado não pode nada. Mesma regra do firestore.rules.
+ */
+export async function requirePermission(req: Request, permission: Permission): Promise<DecodedIdToken> {
+  const user = await requireUser(req);
+  const db = getAdminDb();
+  const adminSnap = await db.collection("admins").doc(user.uid).get();
+  if (!adminSnap.exists) {
+    throw new ApiError(403, "forbidden", "Acesso restrito a administradores.");
+  }
+  const admin = adminSnap.data() as { role?: string; profileId?: string | null };
+  let profile: { id: string; name: string; permissions: Permission[] } | null = null;
+  if (admin.role !== "master" && admin.profileId) {
+    const snap = await db.collection("permissionProfiles").doc(admin.profileId).get();
+    const p = snap.exists ? sanitizeProfile(snap.id, snap.data()) : null;
+    profile = p && { id: p.id, name: p.name, permissions: p.permissions };
+  }
+  if (!accessCan(resolveAccess(admin, profile), permission)) {
+    throw new ApiError(403, "forbidden", `Seu perfil não permite: ${permissionDef(permission).label.toLowerCase()}.`);
+  }
+  return user;
 }
 
 export async function requireAdmin(req: Request): Promise<DecodedIdToken> {

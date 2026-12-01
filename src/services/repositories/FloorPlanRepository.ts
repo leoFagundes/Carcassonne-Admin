@@ -78,6 +78,18 @@ class FloorPlanRepository {
     });
   }
 
+  /** Planta salva, uma vez (null = ainda não salva). Usada no site, para os clientes. */
+  static async getPlan(): Promise<StoredFloorPlan | null> {
+    const snap = await getDoc(PLAN_DOC);
+    return snap.exists() ? sanitizePlan(snap.data()) : null;
+  }
+
+  /** Configurações do mapa, uma vez (sem salvar nada = padrão). */
+  static async getSettings(): Promise<MapSettings> {
+    const snap = await getDoc(SETTINGS_DOC);
+    return sanitizeSettings(snap.exists() ? snap.data() : null);
+  }
+
   static subscribeSettings(onData: (s: MapSettings) => void): () => void {
     return onSnapshot(
       SETTINGS_DOC,

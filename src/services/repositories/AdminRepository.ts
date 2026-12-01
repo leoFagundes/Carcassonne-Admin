@@ -6,6 +6,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  deleteField,
   onSnapshot,
   serverTimestamp,
   writeBatch,
@@ -80,14 +81,15 @@ class AdminRepository {
     }
   }
 
-  // Cria o admin e apaga o pedido na mesma operação.
-  static async approve(uid: string, email: string): Promise<boolean> {
+  // Cria o admin e apaga o pedido na mesma operação (já com o perfil, se escolhido).
+  static async approve(uid: string, email: string, profileId: string | null = null): Promise<boolean> {
     try {
       const batch = writeBatch(db);
       batch.set(doc(db, this.adminsCollection, uid), {
         role: "admin",
         email,
         createdAt: serverTimestamp(),
+        ...(profileId ? { profileId } : {}),
       });
       batch.delete(doc(db, this.requestsCollection, uid));
       await batch.commit();
@@ -116,6 +118,30 @@ class AdminRepository {
       console.error("Erro ao remover administrador: ", error);
       return false;
     }
+  }
+
+  /** Troca o perfil de permissão (null = acesso total). Nunca o próprio (garantido no banco). */
+  static async setProfile(uid: string, profileId: string | null, byUid: string): Promise<boolean> {
+    try {
+      await updateDoc(doc(db, this.adminsCollection, uid), {
+        profileId: profileId ?? deleteField(),
+        profileUpdatedAt: serverTimestamp(),
+        profileUpdatedBy: byUid,
+      });
+      return true;
+    } catch (error) {
+      console.error("Erro ao trocar o perfil do administrador: ", error);
+      return false;
+    }
+  }
+
+  /** O próprio documento de admin, ao vivo (perfil trocado vale na hora). */
+  static subscribeToAdmin(uid: string, onData: (admin: (AdminType & { id: string }) | null) => void, onError: (e: unknown) => void): () => void {
+    return onSnapshot(
+      doc(db, this.adminsCollection, uid),
+      (snap) => onData(snap.exists() ? { id: snap.id, ...(snap.data() as AdminType) } : null),
+      onError,
+    );
   }
 
   static async update(uid: string, data: Partial<Omit<AdminType, "id">>): Promise<boolean> {

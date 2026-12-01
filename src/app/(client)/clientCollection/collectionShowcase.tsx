@@ -26,6 +26,7 @@ import { prefersReducedMotion } from "@/components/showcase/motion";
 import { searchWords } from "@/components/showcase/search";
 import GameCard from "./gameCard";
 import GameDetail from "./gameDetail";
+import { useClientGameSpots } from "@/components/floorplan/usePublicMap";
 import FiltersSheet from "./filtersSheet";
 import MyListSheet from "./myListSheet";
 import CollectionSkeleton from "./collectionSkeleton";
@@ -97,6 +98,8 @@ export default function CollectionShowcase({ forSale }: { forSale: boolean }) {
   // Cards surgem ao entrar na tela (e ao trocar a busca/visão)
   useScrollReveal();
   const copy = forSale ? COPY.forSale : COPY.collection;
+  // Onde fica cada jogo no salão (só se o gerente liberou no Mapa → Jogos)
+  const spots = useClientGameSpots(!forSale);
 
   // Grade ou lista: lembra a última escolha neste aparelho
   useEffect(() => {
@@ -619,6 +622,7 @@ export default function CollectionShowcase({ forSale }: { forSale: boolean }) {
             origin={detail.origin}
             forSale={forSale}
             inList={isInList(detail.game)}
+            places={detail.game.id ? spots?.get(detail.game.id) : undefined}
             onToggleList={forSale ? undefined : () => toggleList(detail.game)}
             onClosed={() => setDetail(null)}
           />

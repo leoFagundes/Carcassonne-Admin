@@ -41,6 +41,7 @@ export const POPULAR: string[] = [
   "registrar-devolucao",
   "criar-reserva",
   "aluguel-balcao",
+  "criar-perfil-permissao",
 ];
 
 /** Guias de uma área, agrupados pela seção (na ordem em que aparecem). */

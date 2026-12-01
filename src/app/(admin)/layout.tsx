@@ -3,6 +3,8 @@ import Sidebar from "./sidebar";
 import ConfigGroup from "@/components/configGroup";
 import AuthStateRequired from "./AuthStateRequired";
 import SessionTimer from "./sessionTimer";
+import { PermissionsProvider } from "@/permissions/PermissionsProvider";
+import PermissionGate from "@/permissions/PermissionGate";
 
 export const metadata: Metadata = {
   title: "Carcassonne Admin",
@@ -16,13 +18,15 @@ export default function RootLayout({
 }>) {
   return (
     <ConfigGroup>
+      {/* O que cada admin pode fazer (Usuários → Perfis de permissão) */}
+      <PermissionsProvider>
       {/* h-dvh: no celular, 100vh passa da área visível (barra do navegador) e corta o que fica embaixo */}
       <div className="flex flex-col md:flex-row items-start w-screen h-dvh">
         <AuthStateRequired />
         <SessionTimer />
         <Sidebar />
         <div className="relative flex-1 p-4 sm:p-6 h-full w-full overflow-y-auto">
-          {children}
+          <PermissionGate>{children}</PermissionGate>
           {/* Background effects */}
           <div className="hex-bg fixed inset-0 pointer-events-none z-[-1]" />
         </div>
@@ -32,6 +36,7 @@ export default function RootLayout({
           background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34zm0 0l28 16v34l-28 16L0 116V82z' fill='none' stroke='%23e6c56b' stroke-opacity='0.03' stroke-width='1'/%3E%3C/svg%3E");
         }
       `}</style>
+      </PermissionsProvider>
     </ConfigGroup>
   );
 }

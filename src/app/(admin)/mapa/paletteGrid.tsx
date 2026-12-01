@@ -8,7 +8,7 @@ import { CATEGORY_LABEL, CATEGORY_ORDER, KINDS, type KindCategory } from "@/floo
 import { boundsOf } from "@/floorplan/geometry";
 import { PALETTE, searchPalette, type PaletteItem } from "@/floorplan/palette";
 import type { PlanElement } from "@/floorplan/types";
-import { PlanDefs, Shape2D, tableFill, U } from "./shapes2d";
+import { PlanDefs, Shape2D, tableFill, U } from "@/components/floorplan/shapes2d";
 
 /** Miniatura do objeto, desenhada com o mesmo traço da planta. */
 export function PaletteThumb({ item, size = 56 }: { item: PaletteItem; size?: number }) {

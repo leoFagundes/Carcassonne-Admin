@@ -3,6 +3,7 @@
 import Loader from "@/components/loader";
 import ThemeLogoAccessory from "@/components/siteTheme/ThemeLogoAccessory";
 import OpenNowBadge from "@/components/openNowBadge";
+import DeviceReservesPanel from "@/components/reserves/deviceReservesPanel";
 import { useSiteTheme } from "@/components/siteTheme/siteThemeContext";
 import { useSiteLogo } from "@/contexts/siteConfigProvider";
 import { SITE_LOGOS } from "@/utils/siteLogo";
@@ -410,6 +411,9 @@ export default function LinktreePage() {
                 <LinkCard key={link.id} link={link} index={i} />
               ))}
           </div> */}
+
+          {/* Reserva feita neste aparelho, com a situação de agora (some se não tiver) */}
+          <DeviceReservesPanel />
 
           <div className="flex flex-col items-center gap-3 w-full">
             {mounted ? (

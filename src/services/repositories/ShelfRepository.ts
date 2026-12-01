@@ -1,5 +1,5 @@
 import { db } from "@/services/firebaseConfig";
-import { collection, deleteField, doc, onSnapshot, setDoc } from "firebase/firestore";
+import { collection, deleteField, doc, getDoc, getDocs, onSnapshot, setDoc } from "firebase/firestore";
 import { deleteImageFromFirebase, uploadImageToFirebase } from "./FirebaseImageUtils";
 import {
   categoryForStorage,
@@ -17,6 +17,12 @@ const CATEGORIES_DOC = doc(db, "floorPlan", "shelfCategories");
 
 /** O que está guardado em cada armário de jogos (um documento por armário). */
 class ShelfRepository {
+  /** Todos os armários, uma vez (para o site, sem ficar ouvindo). */
+  static async getAll(): Promise<Map<string, ShelfContent>> {
+    const snap = await getDocs(SHELVES);
+    return new Map(snap.docs.map((d) => [d.id, sanitizeShelf(d.id, d.data())]));
+  }
+
   static subscribeAll(onData: (m: Map<string, ShelfContent>) => void): () => void {
     return onSnapshot(
       SHELVES,
@@ -68,6 +74,12 @@ class ShelfRepository {
 
   static deletePhotoFile(path: string) {
     return path ? deleteImageFromFirebase(path) : Promise.resolve();
+  }
+
+  /** Categorias criadas pelo gerente, uma vez (nome e cor das plaquinhas). */
+  static async getCategories(): Promise<ShelfCategory[]> {
+    const snap = await getDoc(CATEGORIES_DOC);
+    return sanitizeCategories(snap.exists() ? snap.data() : null);
   }
 
   static subscribeCategories(onData: (list: ShelfCategory[]) => void): () => void {

@@ -5,7 +5,7 @@ import { KINDS, tableTitle } from "@/floorplan/catalog";
 import { boundsOf, toWorld } from "@/floorplan/geometry";
 import { STATE_META, type DayStatus } from "@/floorplan/day";
 import type { MapReserve, PlanElement, PlanLevel } from "@/floorplan/types";
-import { PlanDefs, Shape2D, U } from "./shapes2d";
+import { PlanDefs, Shape2D, U } from "@/components/floorplan/shapes2d";
 import { people } from "./labels";
 
 interface PrintInput {

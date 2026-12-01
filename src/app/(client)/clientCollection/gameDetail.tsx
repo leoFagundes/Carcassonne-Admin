@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { IconType } from "react-icons";
-import { LuCheck, LuClock, LuGauge, LuLayers, LuPlus, LuSparkles, LuTag, LuUsers } from "react-icons/lu";
+import { LuArrowRight, LuCheck, LuClock, LuGauge, LuLayers, LuMapPin, LuPlus, LuSparkles, LuTag, LuUsers } from "react-icons/lu";
+import { mapLinkFor } from "@/floorplan/publicMap";
+import type { GameLocation } from "@/floorplan/shelves";
 import DetailSheet from "@/components/showcase/detailSheet";
 import type { BoardgameType } from "@/types";
 import { DifficultyMeter } from "./gameCard";
@@ -25,6 +28,7 @@ export default function GameDetail({
   origin,
   forSale,
   inList,
+  places,
   onToggleList,
   onClosed,
 }: {
@@ -33,6 +37,8 @@ export default function GameDetail({
   origin: HTMLElement | null;
   forSale: boolean;
   inList: boolean;
+  /** Onde o jogo está no salão (só quando o gerente libera no mapa). */
+  places?: GameLocation[];
   /** Só no acervo: pôr/tirar da "minha lista". */
   onToggleList?: () => void;
   onClosed: () => void;
@@ -109,6 +115,30 @@ export default function GameDetail({
           </span>
         </Stat>
       </div>
+
+      {game.id && places && places.length > 0 && (
+        <Link
+          href={mapLinkFor(game.id)}
+          className="group flex items-center gap-3 rounded-xl border border-primary-gold/30 bg-primary-gold/[0.06] px-3 py-2.5 transition-colors hover:border-primary-gold/60 hover:bg-primary-gold/10"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-gold/15 text-primary-gold">
+            <LuMapPin size={17} />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-[10px] font-semibold uppercase tracking-widest text-primary-gold/50">Onde está no salão</span>
+            <span className="truncate text-sm font-semibold text-primary-gold">
+              {places[0].shelfName} · {places[0].slotName}
+            </span>
+            <span className="truncate text-[11px] text-primary-gold/55">
+              {places[0].roomName}
+              {places.length > 1 && ` · e em mais ${places.length - 1} ${places.length === 2 ? "lugar" : "lugares"}`}
+            </span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-primary-gold/80 group-hover:text-primary-gold">
+            Ver no mapa <LuArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </Link>
+      )}
 
       {game.types.length > 0 && (
         <div className="flex flex-wrap gap-1.5">

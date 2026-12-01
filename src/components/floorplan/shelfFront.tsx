@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LuArrowRight, LuPlus, LuTrash2, LuUndo2, LuX } from "react-icons/lu";
+import { LuArrowRight, LuMapPin, LuPlus, LuTrash2, LuUndo2, LuX } from "react-icons/lu";
 import ReferencePhoto from "./refPhoto";
 import {
   CHEST,
@@ -262,6 +262,7 @@ function GameTile({
   overlap,
   slotId,
   highlight,
+  dim = false,
   selected,
   onSelect,
   onRemove,
@@ -273,9 +274,12 @@ function GameTile({
   overlap: number;
   slotId: string;
   highlight: boolean;
+  /** Outro jogo está sendo procurado neste armário: este fica apagado. */
+  dim?: boolean;
   selected: boolean;
   onSelect: () => void;
-  onRemove: () => void;
+  /** Sem isso (só para ver): não arrasta nem mostra o "tirar". */
+  onRemove?: () => void;
 }) {
   const initials = g.name
     .split(/\s+/)
@@ -285,23 +289,27 @@ function GameTile({
     .toUpperCase();
   return (
     <span
-      className={`group/tile relative shrink-0 transition-transform duration-150 hover:z-20 hover:-translate-y-1 focus-within:z-20 ${selected || highlight ? "z-10 -translate-y-1" : ""}`}
+      className={`group/tile relative shrink-0 transition-[transform,opacity,filter] duration-150 hover:z-20 hover:-translate-y-1 focus-within:z-20 ${highlight ? "z-20 -translate-y-1.5" : selected ? "z-10 -translate-y-1" : ""} ${dim ? "opacity-35 saturate-50 hover:opacity-100 hover:saturate-100" : ""}`}
       style={{ marginLeft: overlap ? -overlap : 0 }}
     >
     <button
       type="button"
-      draggable
-      onDragStart={(e) => {
-        e.dataTransfer.setData(DRAG_MIME, JSON.stringify({ key: g.key, from: slotId } satisfies DragPayload));
-        e.dataTransfer.effectAllowed = "move";
-      }}
+      draggable={!!onRemove}
+      onDragStart={
+        onRemove
+          ? (e) => {
+              e.dataTransfer.setData(DRAG_MIME, JSON.stringify({ key: g.key, from: slotId } satisfies DragPayload));
+              e.dataTransfer.effectAllowed = "move";
+            }
+          : undefined
+      }
       onClick={(e) => {
         e.stopPropagation();
         onSelect();
       }}
       aria-label={g.name}
       className={`relative block shrink-0 overflow-hidden rounded-[3px] shadow-[2px_3px_5px_rgba(0,0,0,0.55),-1px_0_0_rgba(0,0,0,0.35)] outline-none ${
-        highlight ? "ring-2 ring-white" : selected ? "ring-2 ring-primary-gold" : "focus-visible:ring-2 focus-visible:ring-primary-gold"
+        highlight ? "fp-found ring-2 ring-white" : selected ? "ring-2 ring-primary-gold" : "focus-visible:ring-2 focus-visible:ring-primary-gold"
       }`}
       style={{ width: size * 0.78, height: size }}
     >
@@ -319,13 +327,14 @@ function GameTile({
     {/* Nome do jogo (ao passar o mouse ou com o jogo escolhido) */}
     <span
       className={`pointer-events-none absolute bottom-full left-1/2 z-30 mb-1 max-w-[160px] -translate-x-1/2 truncate whitespace-nowrap rounded-md border border-primary-gold/30 bg-[#14110e]/95 px-1.5 py-0.5 text-[10px] font-bold text-primary-gold shadow-card ${
-        selected ? "block" : "hidden group-hover/tile:block"
-      }`}
+        selected || highlight ? "block" : "hidden group-hover/tile:block"
+      } ${highlight ? "!bg-primary-gold !text-primary-black" : ""}`}
     >
+      {highlight && <LuMapPin size={10} strokeWidth={3} className="-mt-px mr-0.5 inline" />}
       {g.name}
     </span>
     {/* Tirar com um clique (aparece ao passar o mouse) */}
-    {size >= 28 && (
+    {onRemove && size >= 28 && (
       <button
         type="button"
         onClick={(e) => {
@@ -343,6 +352,83 @@ function GameTile({
   );
 }
 
+/**
+ * Barra de baixo na vista só para ver: o jogo escolhido (capa e nome) ou,
+ * com só o espaço escolhido, todos os jogos dele (inclusive os do "+N").
+ */
+function ViewerBar({
+  slotName,
+  games,
+  game,
+  catalogById,
+  onPick,
+}: {
+  slotName: string;
+  games: ShelfGame[];
+  game?: ShelfGame;
+  catalogById: Map<string, CatalogGame>;
+  onPick: (key: string) => void;
+}) {
+  const cover = (g: ShelfGame, cls: string) => {
+    const img = g.gameId ? catalogById.get(g.gameId)?.image : undefined;
+    return img ? <img src={img} alt="" className={`${cls} shrink-0 rounded-[3px] object-cover`} /> : <span className={`${cls} shrink-0 rounded-[3px] bg-[#3a2a1e]`} />;
+  };
+  return (
+    <div className="mx-3 mb-2 flex items-center gap-2 rounded-xl border border-primary-gold/30 bg-primary-black/95 p-2 shadow-card">
+      {game ? (
+        <>
+          {cover(game, "h-10 w-8")}
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-sm font-bold text-primary-gold">{game.name}</span>
+            <span className="truncate text-[11px] text-primary-gold/55">{slotName}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => onPick("")}
+            aria-label="Ver todos os jogos deste espaço"
+            className="flex shrink-0 items-center rounded-lg border border-primary-gold/20 px-2 py-1 text-primary-gold/60 hover:text-primary-gold"
+          >
+            <LuX size={13} />
+          </button>
+        </>
+      ) : (
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-[11px] font-semibold text-primary-gold/60">
+            {slotName} · {games.length} {games.length === 1 ? "jogo" : "jogos"}
+          </span>
+          {games.length > 0 && (
+            <span className="flex gap-1 overflow-x-auto pb-0.5 [scrollbar-width:thin]">
+              {games.map((g) => (
+                <button
+                  key={g.key}
+                  type="button"
+                  onClick={() => onPick(g.key)}
+                  className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-primary-gold/25 py-0.5 pl-0.5 pr-2.5 text-[11px] font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold/60 hover:text-primary-gold"
+                >
+                  {cover(g, "h-5 w-4")}
+                  {g.name}
+                </button>
+              ))}
+            </span>
+          )}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** O que o admin pode fazer no armário aberto. Sem isso, a vista é só para ver (site). */
+export interface ShelfFrontEdit {
+  onDrop: (payload: DragPayload, toSlot: string) => void;
+  onRemove: (slotId: string, key: string) => void;
+  onMove: (slotId: string, key: string, toSlot: string) => void;
+  /** Última retirada, para desfazer. */
+  undo?: { text: string; run: () => void } | null;
+  /** Fotos de referência (o ícone só aparece onde já tem foto). */
+  onShelfPhoto?: (file: File | null) => Promise<void>;
+  onSlotPhoto?: (slotId: string, file: File | null) => Promise<void>;
+}
+
 /** Vista de frente do armário aberto, por cima do mapa. */
 export default function ShelfFront({
   el,
@@ -356,13 +442,8 @@ export default function ShelfFront({
   highlightGame,
   onSelectSlot,
   onSelectGame,
-  onDrop,
   onClose,
-  onRemove,
-  onMove,
-  undo,
-  onShelfPhoto,
-  onSlotPhoto,
+  edit,
 }: {
   el: PlanElement;
   name: string;
@@ -375,16 +456,11 @@ export default function ShelfFront({
   highlightGame?: string | null;
   onSelectSlot: (id: string) => void;
   onSelectGame: (slotId: string, key: string) => void;
-  onDrop: (payload: DragPayload, toSlot: string) => void;
   onClose: () => void;
-  onRemove: (slotId: string, key: string) => void;
-  onMove: (slotId: string, key: string, toSlot: string) => void;
-  /** Última retirada, para desfazer. */
-  undo?: { text: string; run: () => void } | null;
-  /** Fotos de referência (o ícone só aparece onde já tem foto). */
-  onShelfPhoto?: (file: File | null) => Promise<void>;
-  onSlotPhoto?: (slotId: string, file: File | null) => Promise<void>;
+  /** Guardar, mover, tirar e fotos (admin). */
+  edit?: ShelfFrontEdit;
 }) {
+  const { onShelfPhoto, onSlotPhoto, undo } = edit ?? {};
   const m = shelfModel(el);
   const slots = shelfSlots(el);
   const doorsOut = m.id === "lowcab" || m.id === "hutch-doors" ? el.w * 0.22 : 0;
@@ -419,6 +495,8 @@ export default function ShelfFront({
   }, [onClose]);
 
   const scale = px.w / vbW; // px por metro
+  // O jogo procurado está neste armário? (aí os outros ficam apagados)
+  const hasWanted = !!highlightGame && Object.values(content?.slots ?? {}).some((sl) => sl.games.some((g) => g.gameId === highlightGame));
   const count = shelfCount(content);
 
   return (
@@ -426,7 +504,9 @@ export default function ShelfFront({
       <style>{`
         @keyframes fpShelfIn { from { opacity: 0; transform: scale(0.94) translateY(8px); } to { opacity: 1; transform: none; } }
         .fp-shelf-in { animation: fpShelfIn 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-        @media (prefers-reduced-motion: reduce) { .fp-shelf-in { animation: none; } }
+        @keyframes fpFound { 0%, 100% { box-shadow: 0 0 0 0 rgba(230,197,107,0.9), 2px 3px 5px rgba(0,0,0,0.55); } 50% { box-shadow: 0 0 0 7px rgba(230,197,107,0), 2px 3px 5px rgba(0,0,0,0.55); } }
+        .fp-found { animation: fpFound 1.4s ease-out infinite; }
+        @media (prefers-reduced-motion: reduce) { .fp-shelf-in, .fp-found { animation: none; } }
       `}</style>
       <header className="flex items-start gap-3 px-4 pt-3">
         <div className="min-w-0 flex-1">
@@ -471,7 +551,10 @@ export default function ShelfFront({
               const sign = hang ? Math.min(24, Math.max(15, hPx * 0.2)) : 0;
               const tile = Math.max(18, Math.min(110, (hPx - sign - 8) * (s.kind === "top" ? 0.8 : 0.9)));
               const lay = layoutBoxes(games.length, tile * 0.78, s.w * scale - 10);
-              const shown = games.slice(0, lay.shown);
+              let shown = games.slice(0, lay.shown);
+              // O jogo procurado nunca fica escondido atrás do "+N"
+              const wanted = highlightGame ? games.find((g) => g.gameId === highlightGame) : undefined;
+              if (wanted && shown.length && !shown.includes(wanted)) shown = [...shown.slice(0, -1), wanted];
               const extra = games.length - shown.length;
               const sel = selectedSlot === s.id;
               return (
@@ -482,22 +565,24 @@ export default function ShelfFront({
                   aria-label={`${s.label}: ${games.length} jogos${info ? `, ${info.text}` : ""}`}
                   onClick={() => onSelectSlot(s.id)}
                   onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onSelectSlot(s.id)}
-                  onDragOver={(e) => {
-                    if (e.dataTransfer.types.includes(DRAG_MIME)) {
+                  {...(edit && {
+                    onDragOver: (e: React.DragEvent) => {
+                      if (e.dataTransfer.types.includes(DRAG_MIME)) {
+                        e.preventDefault();
+                        setOver(s.id);
+                      }
+                    },
+                    onDragLeave: () => setOver((o) => (o === s.id ? null : o)),
+                    onDrop: (e: React.DragEvent) => {
                       e.preventDefault();
-                      setOver(s.id);
-                    }
-                  }}
-                  onDragLeave={() => setOver((o) => (o === s.id ? null : o))}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setOver(null);
-                    try {
-                      onDrop(JSON.parse(e.dataTransfer.getData(DRAG_MIME)) as DragPayload, s.id);
-                    } catch {
-                      /* arrasto de outra coisa */
-                    }
-                  }}
+                      setOver(null);
+                      try {
+                        edit.onDrop(JSON.parse(e.dataTransfer.getData(DRAG_MIME)) as DragPayload, s.id);
+                      } catch {
+                        /* arrasto de outra coisa */
+                      }
+                    },
+                  })}
                   className={`absolute flex cursor-pointer flex-col justify-end rounded-[4px] outline-none transition-[box-shadow,background-color] duration-150 ${
                     sel ? "bg-primary-gold/[0.12] shadow-[0_0_0_2px_#e6c56b]" : over === s.id ? "bg-white/[0.08] shadow-[0_0_0_2px_#ffffff]" : "hover:bg-white/[0.05] focus-visible:shadow-[0_0_0_2px_#e6c56b]"
                   } ${s.kind === "top" ? "border border-dashed border-primary-gold/15" : ""}`}
@@ -529,23 +614,30 @@ export default function ShelfFront({
                         overlap={i ? lay.overlap : 0}
                         slotId={s.id}
                         highlight={!!highlightGame && g.gameId === highlightGame}
+                        dim={hasWanted && g.gameId !== highlightGame}
                         selected={selectedGame === g.key}
                         onSelect={() => onSelectGame(s.id, g.key)}
-                        onRemove={() => onRemove(s.id, g.key)}
+                        onRemove={edit ? () => edit.onRemove(s.id, g.key) : undefined}
                       />
                     ))}
                     {extra > 0 && (
                       <span
                         className="relative z-10 ml-1 flex shrink-0 items-center justify-center rounded-[3px] border border-primary-gold/30 bg-[#14110e]/85 text-[11px] font-extrabold text-primary-gold"
                         style={{ width: Math.max(26, tile * 0.5), height: tile * 0.6 }}
-                        title={`Mais ${extra}: veja a lista no painel`}
+                        title={edit ? `Mais ${extra}: veja a lista no painel` : `Mais ${extra}: toque no espaço para ver todos`}
                       >
                         +{extra}
                       </span>
                     )}
                     {games.length === 0 && s.kind !== "drawer" && hPx > 30 && (
                       <span className="pointer-events-none mb-1 flex w-full items-center justify-center gap-1 text-[10px] text-primary-gold/35">
-                        <LuPlus size={11} /> {sel ? "guarde pelo painel" : "toque para guardar"}
+                        {edit ? (
+                          <>
+                            <LuPlus size={11} /> {sel ? "guarde pelo painel" : "toque para guardar"}
+                          </>
+                        ) : (
+                          "vazio"
+                        )}
                       </span>
                     )}
                   </div>
@@ -558,7 +650,9 @@ export default function ShelfFront({
       {(() => {
         const sl = selectedSlot ? content?.slots[selectedSlot] : undefined;
         const game = selectedGame ? sl?.games.find((x) => x.key === selectedGame) : undefined;
-        if (!game || !selectedSlot) return null;
+        if (!selectedSlot) return null;
+        if (!edit) return <ViewerBar slotName={slots.find((x) => x.id === selectedSlot)?.label ?? ""} games={sl?.games ?? []} game={game} catalogById={catalogById} onPick={(key) => onSelectGame(selectedSlot, key)} />;
+        if (!game) return null;
         const cat = game.gameId ? catalogById.get(game.gameId) : undefined;
         return (
           <div className="mx-3 mb-2 flex flex-col gap-2 rounded-xl border border-primary-gold/30 bg-primary-black/95 p-2 shadow-card sm:flex-row sm:items-center">
@@ -574,7 +668,7 @@ export default function ShelfFront({
                   <button
                     key={x.id}
                     type="button"
-                    onClick={() => onMove(selectedSlot, game.key, x.id)}
+                    onClick={() => edit.onMove(selectedSlot, game.key, x.id)}
                     className="shrink-0 whitespace-nowrap rounded-full border border-primary-gold/25 px-2 py-0.5 text-[11px] font-semibold text-primary-gold/80 transition-colors hover:border-primary-gold/60 hover:text-primary-gold"
                   >
                     {x.label}
@@ -584,7 +678,7 @@ export default function ShelfFront({
             <span className="flex shrink-0 gap-1.5">
               <button
                 type="button"
-                onClick={() => onRemove(selectedSlot, game.key)}
+                onClick={() => edit.onRemove(selectedSlot, game.key)}
                 className="flex items-center gap-1 rounded-lg border border-invalid-color/40 bg-invalid-color/10 px-2 py-1 text-[11px] font-semibold text-invalid-color hover:border-invalid-color/70"
               >
                 <LuTrash2 size={13} /> Tirar
@@ -610,7 +704,9 @@ export default function ShelfFront({
         </div>
       )}
       <p className="px-4 pb-3 text-center text-[11px] text-primary-gold/45">
-        Toque num espaço para guardar · toque num jogo para mover ou tirar · arraste no computador · Esc fecha
+        {edit
+          ? "Toque num espaço para guardar · toque num jogo para mover ou tirar · arraste no computador · Esc fecha"
+          : "Toque numa prateleira para ver todos os jogos dela · toque num jogo para ver o nome"}
       </p>
     </div>
   );

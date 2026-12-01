@@ -52,6 +52,7 @@ import ReserveSettings from "./reserve-settings";
 import GeneralSettings from "./general-settings";
 import RentalSettingsPanel from "./rental-settings-panel";
 import { useSiteThemeReminders } from "@/components/siteTheme/siteThemeContext";
+import { usePermissions } from "@/permissions/PermissionsProvider";
 
 /**
  * Abre uma aba pela URL — o aviso do menu lateral usa ?tab=temas e a página
@@ -212,6 +213,23 @@ export default function SettingsPage() {
     setActiveTab("settings");
     setSettingsTab(section);
   }, []);
+
+  // Só as abas que o perfil de permissão libera (sem a escolhida, abre a primeira liberada)
+  const { can, canAny } = usePermissions();
+  const tabOk: Record<typeof activeTab, boolean> = {
+    stats: can("config.estatisticas"),
+    settings: canAny(["config.geral", "reservas.config", "aluguel.regras"]),
+    temas: can("config.temas"),
+    emails: can("config.emails"),
+    mural: can("config.mural"),
+  };
+  const settingsOk: Record<SettingsSection, boolean> = {
+    geral: can("config.geral"),
+    reservas: can("reservas.config"),
+    aluguel: can("aluguel.regras"),
+  };
+  const shownTab = tabOk[activeTab] ? activeTab : ((Object.keys(tabOk) as (typeof activeTab)[]).find((k) => tabOk[k]) ?? activeTab);
+  const shownSettings = settingsOk[settingsTab] ? settingsTab : ((Object.keys(settingsOk) as SettingsSection[]).find((k) => settingsOk[k]) ?? settingsTab);
 
   const [currentUserEmail, setCurrentUserEmail] = useState("");
 
@@ -678,12 +696,12 @@ export default function SettingsPage() {
             { key: "emails", label: "E-mails" },
             { key: "mural", label: "Mural de fotos" },
           ] as const
-        ).map((tab) => (
+        ).filter((tab) => tabOk[tab.key]).map((tab) => (
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
             className={`relative text-xs px-4 py-1.5 rounded-full border transition-all cursor-pointer ${
-              activeTab === tab.key
+              shownTab === tab.key
                 ? "bg-primary-gold text-primary-black border-primary-gold font-semibold"
                 : "border-primary-gold/20 text-primary-gold/50 hover:border-primary-gold/50 hover:text-primary-gold"
             }`}
@@ -701,7 +719,7 @@ export default function SettingsPage() {
         ))}
       </div>
 
-      {activeTab === "stats" && (
+      {shownTab === "stats" && (
         <>
           <div className="flex items-center justify-center gap-1.5 flex-wrap -mt-1">
             {(
@@ -1253,7 +1271,7 @@ export default function SettingsPage() {
         </>
       )}
 
-      {activeTab === "settings" && (
+      {shownTab === "settings" && (
         <div className="flex flex-col gap-4">
           <div className="flex items-center justify-center gap-1.5 flex-wrap -mt-1">
             {(
@@ -1262,12 +1280,12 @@ export default function SettingsPage() {
                 { key: "reservas", label: "Reservas" },
                 { key: "aluguel", label: "Aluguel" },
               ] as const
-            ).map((t) => (
+            ).filter((t) => settingsOk[t.key]).map((t) => (
               <button
                 key={t.key}
                 onClick={() => setSettingsTab(t.key)}
                 className={`text-[11px] px-3 py-1 rounded-lg border transition-all cursor-pointer ${
-                  settingsTab === t.key
+                  shownSettings === t.key
                     ? "border-primary-gold/50 text-primary-gold bg-primary-gold/10 font-semibold"
                     : "border-primary-gold/15 text-primary-gold/40 hover:border-primary-gold/35 hover:text-primary-gold/70"
                 }`}
@@ -1276,21 +1294,21 @@ export default function SettingsPage() {
               </button>
             ))}
           </div>
-          {settingsTab === "reservas" && (
+          {shownSettings === "reservas" && (
             <ReserveSettings alsoIn={{ label: "Reservas (botão de engrenagem)", href: "/myreserves?config=1" }} />
           )}
-          {settingsTab === "aluguel" && <RentalSettingsPanel />}
-          {settingsTab === "geral" && <GeneralSettings />}
+          {shownSettings === "aluguel" && <RentalSettingsPanel />}
+          {shownSettings === "geral" && <GeneralSettings />}
         </div>
       )}
 
-      {activeTab === "temas" && <SiteThemeSettings />}
+      {shownTab === "temas" && <SiteThemeSettings />}
 
-      {activeTab === "emails" && (
+      {shownTab === "emails" && (
         <EmailsTab openEditorOnLoad={openEmailEditor} onEditorOpened={emailEditorOpened} />
       )}
 
-      {activeTab === "mural" && (
+      {shownTab === "mural" && (
         <>
           {/* ── MURAL DE FOTOS ── */}
           <DragCards />

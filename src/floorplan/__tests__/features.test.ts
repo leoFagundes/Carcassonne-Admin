@@ -264,9 +264,12 @@ describe("dados novos no banco", () => {
     expect(sanitizePlan({ ...out, version: 2 })!.elements.find((e) => e.id === "r")!.points).toHaveLength(3);
   });
   it("configurações e modelos", () => {
-    expect(sanitizeSettings(null)).toEqual({ syncHistory: [], stayMinutes: 180 });
+    expect(sanitizeSettings(null)).toEqual({ syncHistory: [], stayMinutes: 180, clientGames: false });
     // O antigo "autoSync" sem data é ignorado (vale o padrão: ligada)
-    expect(sanitizeSettings({ autoSync: false, stayMinutes: 5 })).toEqual({ syncHistory: [], stayMinutes: 30 });
+    expect(sanitizeSettings({ autoSync: false, stayMinutes: 5 })).toEqual({ syncHistory: [], stayMinutes: 30, clientGames: false });
+    // Jogos para os clientes: só com true de verdade
+    expect(sanitizeSettings({ clientGames: true }).clientGames).toBe(true);
+    expect(sanitizeSettings({ clientGames: "sim" }).clientGames).toBe(false);
     expect(
       sanitizeSettings({
         syncHistory: [

@@ -1,4 +1,4 @@
-import { ApiError, isDocId, readJson, requireAdmin, withApi } from "@/services/server/apiHelpers";
+import { ApiError, isDocId, readJson, requirePermission, withApi } from "@/services/server/apiHelpers";
 import { refundOrder } from "@/services/server/rentalOrderService";
 
 /**
@@ -7,7 +7,7 @@ import { refundOrder } from "@/services/server/rentalOrderService";
  * repetição segura.
  */
 export const POST = withApi(async (req, ctx) => {
-  const token = await requireAdmin(req);
+  const token = await requirePermission(req, "aluguel.reembolsos");
   const { id } = await ctx.params;
   if (!isDocId(id)) throw new ApiError(404, "not_found", "Pedido não encontrado.");
   const body = (await readJson<unknown>(req)) as

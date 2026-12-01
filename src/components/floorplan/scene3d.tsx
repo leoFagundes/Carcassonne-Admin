@@ -3,7 +3,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { CameraControls, CameraControlsImpl } from "@react-three/drei";
-import { LuInfo, LuMaximize, LuMinus, LuPlus, LuRotateCcw, LuRotateCw, LuX } from "react-icons/lu";
+import { LuInfo, LuMapPin, LuMaximize, LuMinus, LuPlus, LuRotateCcw, LuRotateCw, LuX } from "react-icons/lu";
 import * as THREE from "three";
 import { boundsOf } from "@/floorplan/geometry";
 import { STATE_META } from "@/floorplan/day";
@@ -35,6 +35,10 @@ export interface Scene3DProps {
   shelfGames?: ReadonlyMap<string, Record<string, string[]>>;
   /** Armários em destaque (filtro por categoria). */
   shelfHighlight?: ReadonlySet<string>;
+  /** Nome sobre os armários de jogos (padrão: sim). */
+  shelfLabels?: boolean;
+  /** Alfinete dourado sobre um armário, com um texto (ex.: o jogo procurado). */
+  shelfPins?: ReadonlyMap<string, string>;
   /** Botões no alto à esquerda (andares, de cima, paredes, nomes). */
   toolbar?: React.ReactNode;
   /** Botões extras na coluna da direita (ex.: tela cheia). */
@@ -258,6 +262,8 @@ interface Label3D {
   state?: TableState;
   /** Andar de baixo na vista com todos: fica mais apagado. */
   dim?: boolean;
+  /** Alfinete dourado (o armário do jogo procurado). */
+  pin?: boolean;
 }
 
 /**
@@ -304,6 +310,8 @@ export default function Scene3D({
   onFocusArrive,
   shelfGames,
   shelfHighlight,
+  shelfLabels = true,
+  shelfPins,
   toolbar,
   extraControls,
 }: Scene3DProps) {
@@ -395,13 +403,15 @@ export default function Scene3D({
       const dim = level === "all" && el.level !== top;
       if (el.kind === "table")
         out.push({ key: `t-${el.id}`, pos: [el.x, y0 + 1.25, el.y], text: tableLabels?.get(el.id) ?? el.label ?? "", tableId: el.id, state: tableStates?.get(el.id), dim });
-      else if (el.kind === "gameshelf")
+      else if (el.kind === "gameshelf" && shelfPins?.has(el.id))
+        out.push({ key: `p-${el.id}`, pos: [el.x, y0 + shelfModel(el).height + 0.55, el.y], text: shelfPins.get(el.id)!, pin: true });
+      else if (el.kind === "gameshelf" && shelfLabels)
         out.push({ key: `g-${el.id}`, pos: [el.x, y0 + shelfModel(el).height + 0.45, el.y], text: el.label ?? "Armário", dim });
       else if (el.kind === "room" && el.label && !el.hideLabel && level !== "all")
         out.push({ key: `r-${el.id}`, pos: [el.x + (el.lx ?? 0), y0 + 2.6, el.y + (el.ly ?? 0)], text: el.label });
     }
     return out;
-  }, [visible, showLabels, tableLabels, tableStates, offsetOf, shown, level, focusShelf]);
+  }, [visible, showLabels, shelfLabels, shelfPins, tableLabels, tableStates, offsetOf, shown, level, focusShelf]);
   const nodes = useRef(new Map<string, HTMLElement>());
 
   const fitKey = `${level}|${visible.length > 0}`;
@@ -547,6 +557,17 @@ export default function Scene3D({
             else nodes.current.delete(l.key);
           };
           const style: React.CSSProperties = { position: "absolute", left: 0, top: 0, transform: "translate(-9999px, 0)" };
+          if (l.pin)
+            return (
+              <span
+                key={l.key}
+                ref={ref}
+                style={{ ...style, zIndex: 5 }}
+                className="flex items-center gap-1 whitespace-nowrap rounded-full border border-primary-black/40 bg-primary-gold px-2.5 py-1 text-[11px] font-extrabold text-primary-black shadow-card"
+              >
+                <LuMapPin size={12} strokeWidth={3} /> {l.text}
+              </span>
+            );
           if (!l.tableId)
             return (
               <span

@@ -1,8 +1,8 @@
-import { ApiError, isDocId, readJson, requireAdmin, withApi } from "@/services/server/apiHelpers";
+import { ApiError, isDocId, readJson, requirePermission, withApi } from "@/services/server/apiHelpers";
 import { setCustomerBlocked } from "@/services/server/rentalService";
 
 export const POST = withApi(async (req, ctx) => {
-  await requireAdmin(req);
+  await requirePermission(req, "aluguel.clientes");
   const { uid } = await ctx.params;
   const body = (await readJson<unknown>(req)) as { blocked?: unknown; reason?: unknown } | null;
   const bad = () => new ApiError(400, "invalid_body", "Corpo da requisição inválido.");

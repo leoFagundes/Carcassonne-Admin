@@ -1,6 +1,7 @@
 import type { Guide } from "../types";
 
 const USERS = { href: "/usuarios", label: "Abrir Usuários" };
+const PERFIS = { href: "/usuarios?aba=perfis", label: "Abrir Perfis de permissão" };
 const TEMAS = { href: "/carcassonne?tab=temas", label: "Abrir Temas" };
 
 export const usuariosGuides: Guide[] = [
@@ -9,15 +10,15 @@ export const usuariosGuides: Guide[] = [
     area: "usuarios",
     section: "Acesso ao admin",
     title: "Conhecer a página de Usuários",
-    summary: "Quem pode entrar no admin e quem está pedindo acesso.",
+    summary: "Quem pode entrar no admin, quem está pedindo acesso e o que cada um pode fazer.",
     points: [
       "Só entra no admin quem está na lista de administradores — estar logado não basta.",
-      "**Pedidos de acesso**: contas criadas esperando aprovação. **Administradores**: quem já tem acesso.",
+      "A página tem duas abas: **Usuários** (pedidos de acesso e administradores, cada um com o seu perfil) e **Perfis de permissão** (o que cada perfil libera).",
       "O item **Usuários** do menu mostra um contador quando há pedidos esperando.",
     ],
     keywords: ["usuários", "administradores", "acesso", "equipe"],
     link: USERS,
-    related: ["aprovar-admin"],
+    related: ["aprovar-admin", "perfis-como-funciona"],
   },
   {
     id: "aprovar-admin",
@@ -27,9 +28,13 @@ export const usuariosGuides: Guide[] = [
     summary: "A pessoa cria a conta e você aprova.",
     steps: [
       "Peça para a pessoa criar a conta em **Criar conta**, na tela de login (/signup), e confirmar o e-mail.",
-      "Em **Usuários → Pedidos de acesso**, toque em **Aprovar** (ou **Recusar**).",
+      "Em **Usuários → Pedidos de acesso**, escolha em **Entrar com o perfil** o que ela vai poder fazer.",
+      "Toque em **Aprovar** (ou **Recusar**).",
     ],
-    points: ["Até ser aprovada, ela vê \"Seu acesso está aguardando a aprovação de um administrador.\""],
+    points: [
+      "Até ser aprovada, ela vê \"Seu acesso está aguardando a aprovação de um administrador.\"",
+      "O perfil já vem marcado com o primeiro da lista; **Acesso total (sem perfil)** libera tudo.",
+    ],
     warning: "Só aprove quem você conhece.",
     keywords: ["novo admin", "aprovar", "liberar acesso", "gerente", "funcionário"],
     link: USERS,
@@ -86,6 +91,99 @@ export const usuariosGuides: Guide[] = [
       "Cada endereço recebe no máximo um e-mail por minuto.",
     ],
     keywords: ["senha", "esqueci a senha", "redefinir", "confirmar e-mail"],
+  },
+
+  {
+    id: "perfis-como-funciona",
+    area: "usuarios",
+    section: "Perfis de permissão",
+    title: "Como funcionam os perfis de permissão",
+    summary: "Cada pessoa vê e faz no admin só o que o perfil dela libera.",
+    points: [
+      "Um perfil tem um **nome** (ex.: \"Atendimento\"), uma cor e a lista do que libera, separada por área: Reservas, Mapa, Aluguel, Cardápio, Coleção, Eventos, Músicas, Links, Configurações e Usuários.",
+      "Cada área tem um **ver** (abre a página) e as ações dela (criar, editar, cancelar...). Marcar uma ação marca o \"ver\" junto.",
+      "**Master** (coroa) tem acesso máximo sempre: não dá para limitar nem trocar o perfil de um master.",
+      "Quem está **sem perfil** tem **acesso total**, como era antes dos perfis. Para limitar alguém, escolha um perfil para a pessoa.",
+      "O menu mostra só as páginas que o perfil abre, e as abas e botões que ele não libera somem. Página que a pessoa só pode ver mostra o aviso **Só para ver**.",
+      "A regra vale também no banco de dados e no servidor: mesmo que alguém tente por fora, o que o perfil não libera é recusado.",
+      "Trocar o perfil de alguém, ou editar um perfil, vale **na hora**, sem a pessoa sair e entrar de novo.",
+    ],
+    keywords: ["permissão", "permissões", "perfil", "cargo", "papel", "função", "limitar acesso", "restringir", "o que pode fazer"],
+    link: PERFIS,
+    related: ["criar-perfil-permissao", "trocar-perfil-usuario", "sem-permissao"],
+  },
+  {
+    id: "criar-perfil-permissao",
+    area: "usuarios",
+    section: "Perfis de permissão",
+    title: "Criar ou editar um perfil de permissão",
+    summary: "Monte o perfil marcando, área por área, o que ele libera.",
+    steps: [
+      "Em **Usuários**, abra a aba **Perfis de permissão** e toque em **Novo perfil** (ou em **Editar** num perfil).",
+      "Dê um **nome**, escolha a **cor** e, se quiser, escreva uma descrição.",
+      "Para começar mais rápido, use um **modelo** (Atendimento, Aluguel, Cardápio e eventos) ou **copie** as permissões de outro perfil.",
+      "Marque as permissões. A caixinha no título da área marca ou desmarca **a área inteira**; o número (ex.: 3/5) mostra quantas estão marcadas.",
+      "Toque em **Criar perfil** (ou **Salvar perfil**).",
+    ],
+    tips: [
+      "Use a busca (ex.: \"cancelar\", \"PDF\") para achar uma permissão sem rolar a lista.",
+      "O botão de **duplicar** cria uma cópia para você ajustar.",
+      "A permissão **Perfis de permissão** (área Usuários) deixa a pessoa criar perfis e trocar o perfil dos outros: dê só para quem cuida da equipe.",
+      "Ninguém edita nem apaga o perfil que ele mesmo usa (só o master ou quem tem acesso total), para ninguém aumentar o próprio acesso.",
+    ],
+    warning: "Editar um perfil muda o acesso de todo mundo que usa ele, na hora.",
+    keywords: ["novo perfil", "criar perfil", "editar perfil", "permissão", "checkbox", "modelo", "duplicar perfil"],
+    link: PERFIS,
+    related: ["perfis-como-funciona", "trocar-perfil-usuario", "apagar-perfil"],
+  },
+  {
+    id: "trocar-perfil-usuario",
+    area: "usuarios",
+    section: "Perfis de permissão",
+    title: "Escolher o perfil de uma pessoa",
+    summary: "O perfil é escolhido ao lado de cada administrador.",
+    steps: ["Em **Usuários → Administradores**, ache a pessoa.", "No seletor ao lado do nome, escolha o perfil (ou **Acesso total (sem perfil)**)."],
+    points: [
+      "Vale na hora: o menu e as páginas da pessoa mudam sozinhos.",
+      "Ninguém troca o próprio perfil, e o de um **master** não aparece (ele pode tudo).",
+      "Um aviso amarelo mostra quantas pessoas estão sem perfil, com acesso total.",
+    ],
+    keywords: ["atribuir perfil", "trocar perfil", "mudar permissão", "dar permissão", "tirar permissão"],
+    link: USERS,
+    related: ["criar-perfil-permissao", "perfis-como-funciona"],
+  },
+  {
+    id: "apagar-perfil",
+    area: "usuarios",
+    section: "Perfis de permissão",
+    title: "Apagar um perfil de permissão",
+    summary: "Só dá para apagar o perfil que ninguém está usando.",
+    steps: [
+      "Em **Usuários → Administradores**, troque o perfil de quem ainda usa o perfil que vai sair.",
+      "Na aba **Perfis de permissão**, toque na **lixeira** do perfil e confirme.",
+    ],
+    points: [
+      "Cada perfil mostra quantas pessoas o usam (ex.: \"2 pessoas\").",
+      "Se o perfil de alguém some, a pessoa fica **sem acesso** (só a Ajuda) até ganhar outro; aparece \"Perfil apagado\" em vermelho.",
+    ],
+    keywords: ["apagar perfil", "excluir perfil", "remover perfil"],
+    link: PERFIS,
+  },
+  {
+    id: "sem-permissao",
+    area: "usuarios",
+    section: "Perfis de permissão",
+    title: "\"Seu perfil não abre esta página\" ou \"Só para ver\"",
+    summary: "O que a pessoa vê quando o perfil dela não libera algo.",
+    points: [
+      "**Seu perfil não abre esta página**: a página não está no perfil. Tem um botão para a primeira página liberada.",
+      "**Só para ver**: o perfil abre a página, mas não deixa mudar nada nela; o que a pessoa tentar salvar é recusado.",
+      "Quem não pode ver Reservas, ao entrar no admin, vai direto para a primeira página liberada.",
+      "Para liberar, um administrador com **Perfis de permissão** edita o perfil da pessoa ou troca o perfil dela.",
+    ],
+    keywords: ["sem permissão", "não abre", "página não abre", "não consigo abrir", "abrir a página", "sumiu do menu", "bloqueado", "não consigo", "acesso negado", "só para ver", "não salva"],
+    link: PERFIS,
+    related: ["perfis-como-funciona", "trocar-perfil-usuario"],
   },
 ];
 

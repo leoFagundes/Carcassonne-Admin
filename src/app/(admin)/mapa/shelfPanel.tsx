@@ -22,9 +22,9 @@ import {
 } from "@/floorplan/shelves";
 import type { PlanElement } from "@/floorplan/types";
 import { Btn, Section } from "./ui";
-import { DRAG_MIME, type DragPayload } from "./shelfFront";
+import { DRAG_MIME, type DragPayload } from "@/components/floorplan/shelfFront";
 import LabelPicker from "./labelPicker";
-import ReferencePhoto from "./refPhoto";
+import ReferencePhoto from "@/components/floorplan/refPhoto";
 import ColorPicker from "./colorPicker";
 import RuleEditor, { playersFromName } from "./ruleEditor";
 

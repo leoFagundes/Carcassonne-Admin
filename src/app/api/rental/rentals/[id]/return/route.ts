@@ -1,10 +1,10 @@
-import { ApiError, isDocId, readJson, requireAdmin, withApi } from "@/services/server/apiHelpers";
+import { ApiError, isDocId, readJson, requirePermission, withApi } from "@/services/server/apiHelpers";
 import { returnRental } from "@/services/server/rentalService";
 import { parseReturnBody } from "@/rental/returnBody";
 import { todaySP } from "@/rental/dates";
 
 export const POST = withApi(async (req, ctx) => {
-  const admin = await requireAdmin(req);
+  const admin = await requirePermission(req, "aluguel.operar");
   const { id } = await ctx.params;
   const body = parseReturnBody(await readJson<unknown>(req), todaySP());
   if (!isDocId(id) || !body) {

@@ -51,6 +51,7 @@ import TypesOrderRepository from "@/services/repositories/TypesOrderRepository";
 import { menuPlaceholderFor } from "@/utils/menuIllustrations";
 import { useRouter } from "next/navigation";
 import Tooltip from "@/components/Tooltip";
+import { useCan } from "@/permissions/PermissionsProvider";
 import { foldText, searchWords } from "@/components/showcase/search";
 import {
   CatalogEmpty,
@@ -95,6 +96,7 @@ export default function MenuPage() {
 
   const { addAlert } = useAlert();
   const router = useRouter();
+  const canPdf = useCan("cardapio.pdf");
 
   const fetchAll = async (showLoading = false) => {
     if (showLoading) setLoading(true);
@@ -380,6 +382,7 @@ export default function MenuPage() {
                 <LuLink size={14} />
               </button>
             </Tooltip>
+            {canPdf && (
             <Tooltip direction="bottom" content="Visualização do PDF">
               <button
                 onClick={() => router.push("/menu/pdf")}
@@ -388,6 +391,7 @@ export default function MenuPage() {
                 <LuFileCode2 size={14} />
               </button>
             </Tooltip>
+            )}
           </div>
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />

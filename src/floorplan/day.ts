@@ -16,7 +16,7 @@ export function emptyDay(date: string): DayPlan {
   return { date, moves: {}, names: {}, hidden: {}, groups: {}, manual: {}, walkins: {} };
 }
 
-export const DEFAULT_SETTINGS: MapSettings = { syncHistory: [], stayMinutes: 180 };
+export const DEFAULT_SETTINGS: MapSettings = { syncHistory: [], stayMinutes: 180, clientGames: false };
 
 /** Sincronização ligada por padrão (antes de qualquer mudança). */
 export const SYNC_DEFAULT = true;

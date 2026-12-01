@@ -38,6 +38,8 @@ import RentalRepository from "@/services/repositories/RentalRepository";
 import RentalOrderRepository from "@/services/repositories/RentalOrderRepository";
 import { rentalAttention } from "@/rental/attention";
 import { todaySP } from "@/rental/dates";
+import { usePermissions } from "@/permissions/PermissionsProvider";
+import { canOpenRoute } from "@/permissions/catalog";
 
 interface ItemProps {
   message: string;
@@ -292,6 +294,8 @@ export default function Sidebar() {
     return () => clearInterval(interval);
   }, []);
 
+  const { ready: permissionsReady, can } = usePermissions();
+
   const menuItems = [
     {
       path: "/myreserves",
@@ -402,7 +406,8 @@ export default function Sidebar() {
 
           {/* Nav items */}
           <nav className="flex flex-col gap-1 p-3 flex-1">
-            {menuItems.map((item) => (
+            {/* Só as páginas que o perfil de permissão abre */}
+            {menuItems.filter((item) => permissionsReady && canOpenRoute(item.path, can)).map((item) => (
               <Item
                 key={item.path}
                 onClick={() => {

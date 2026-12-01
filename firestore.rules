@@ -11,75 +11,111 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
+    function adminData() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+    }
+
     // Master: admin com role "master" (definido direto no banco). Só um master
     // remove, exclui ou muda o papel de outro master.
     function isMaster() {
-      return isAdmin()
-        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('role', 'admin') == 'master';
+      return isAdmin() && adminData().get('role', 'admin') == 'master';
     }
 
     function isSelf(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
 
+    // ── Perfis de permissão (Usuários → Perfis de permissão) ──
+    // Master pode tudo. Admin SEM perfil também (é como era antes dos perfis).
+    // Admin com perfil só faz o que o perfil libera (src/permissions/catalog.ts).
+    function fullAccess() {
+      return isAdmin()
+        && (adminData().get('role', 'admin') == 'master' || adminData().get('profileId', null) == null);
+    }
+
+    function profilePermissions() {
+      return get(/databases/$(database)/documents/permissionProfiles/$(adminData().profileId)).data.get('permissions', []);
+    }
+
+    function can(p) {
+      return fullAccess() || (isAdmin() && profilePermissions().hasAny([p]));
+    }
+
+    function canAny(ps) {
+      return fullAccess() || (isAdmin() && profilePermissions().hasAny(ps));
+    }
+
+    function changes() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
     match /reserves/{docId} {
+      // O site cria a reserva direto; ler, buscar pelo código, ver a lotação
+      // e cancelar passam pelo servidor (/api/reserves/*), que só devolve os
+      // campos seguros. Assim ninguém baixa nome, e-mail e telefone dos outros.
       allow create: if true;
-      allow read: if true;
-      // O cliente (sem login) só pode cancelar a reserva em /cancelreserve:
-      // muda apenas status/canceledAt/canceledBy/canceledReason, para "canceled".
-      allow update: if isAdmin()
-        || (resource.data.status != 'canceled'
-            && request.resource.data.status == 'canceled'
-            && request.resource.data.canceledBy == 'user'
-            && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['status', 'canceledAt', 'canceledBy', 'canceledReason']));
-      allow delete: if isAdmin();
+      allow read: if isAdmin();
+      allow update: if can('reservas.gerenciar')
+        // Cancelar: só a situação e quem/quando/por quê
+        || (can('reservas.cancelar')
+            && changes().hasOnly(['status', 'canceledAt', 'canceledBy', 'canceledReason']))
+        // Pelo mapa do dia: mesa e chegada
+        || (can('mapa.dia') && changes().hasOnly(['table', 'isArrived', 'arrivedPeople']));
+      allow delete: if can('reservas.cancelar');
     }
 
     match /musicRecommendations/{docId} {
       allow create: if true;
       allow read: if true;
-      allow update, delete: if isAdmin();
+      allow update, delete: if can('musicas.gerenciar');
     }
 
     match /quiz-participants/{docId} {
       allow create: if true;
       allow read: if true;
-      allow update, delete: if isAdmin();
+      allow update, delete: if can('eventos.gerenciar');
     }
 
     match /bolao-participants/{docId} {
       allow create: if true;
       allow read: if true;
-      allow update, delete: if isAdmin();
+      allow update, delete: if can('eventos.gerenciar');
     }
 
     match /voting-votes/{docId} {
       allow create: if true;
       allow read: if true;
-      allow update, delete: if isAdmin();
+      allow update, delete: if can('eventos.gerenciar');
     }
 
     match /voting-entries/{docId} {
       allow create: if true;
       allow read: if true;
       // Cliente só pode editar nome/fotos de fantasias enviadas por cliente
-      allow update: if isAdmin()
+      allow update: if can('eventos.gerenciar')
         || (resource.data.submittedByClient == true
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'images']));
-      allow delete: if isAdmin();
+            && changes().hasOnly(['name', 'images']));
+      allow delete: if can('eventos.gerenciar');
     }
 
-    // Cada um lê o próprio documento; só admin lista e altera. Master é protegido:
-    // admin normal não remove, não altera e não cria master, nem muda o papel de ninguém.
+    // Cada um lê o próprio documento; só admin lista. Master é protegido: só
+    // outro master mexe nele ou cria master. Ninguém troca o próprio perfil.
     match /admins/{uid} {
       allow read: if isSelf(uid) || isAdmin();
-      allow create: if isAdmin()
-        && (request.resource.data.get('role', 'admin') != 'master' || isMaster());
-      allow update: if isAdmin()
-        && (resource.data.get('role', 'admin') != 'master' || isMaster())
-        && (request.resource.data.get('role', 'admin') == resource.data.get('role', 'admin') || isMaster());
-      allow delete: if isAdmin()
+      allow create: if can('usuarios.aprovar')
+        && (request.resource.data.get('role', 'admin') != 'master' || isMaster())
+        && (request.resource.data.get('profileId', null) == null || can('usuarios.perfis'));
+      allow update: if
+        // O próprio admin completa o e-mail (AuthStateRequired)
+        (isSelf(uid) && changes().hasOnly(['email']))
+        || (isAdmin()
+          && (resource.data.get('role', 'admin') != 'master' || isMaster())
+          && (!changes().hasAny(['role']) || isMaster())
+          && changes().hasOnly(['email', 'profileId', 'role', 'profileUpdatedAt', 'profileUpdatedBy'])
+          // Trocar o perfil: com a permissão e nunca o próprio. O resto: quem aprova acessos.
+          && ((changes().hasAny(['profileId']) && can('usuarios.perfis') && !isSelf(uid))
+              || (!changes().hasAny(['profileId']) && can('usuarios.aprovar'))));
+      allow delete: if can('usuarios.aprovar')
         && (resource.data.get('role', 'admin') != 'master' || isMaster());
     }
 
@@ -90,21 +126,37 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['email', 'createdAt'])
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.createdAt == request.time;
-      allow update, delete: if isAdmin();
+      allow update, delete: if can('usuarios.aprovar');
+    }
+
+    // Quem tem "Perfis de permissão" não mexe no perfil que ele mesmo usa
+    // (senão daria tudo para si). Master e admin sem perfil mexem em todos.
+    match /permissionProfiles/{profileId} {
+      allow read: if isAdmin();
+      allow write: if can('usuarios.perfis')
+        && (fullAccess() || adminData().profileId != profileId);
+    }
+
+    // Mapa: a planta, as configurações e as categorias dos armários
+    match /floorPlan/{docId} {
+      allow read: if true;
+      allow write: if (docId == 'main' && can('mapa.planta'))
+        || (docId == 'settings' && can('mapa.config'))
+        || (docId == 'shelfCategories' && can('mapa.jogos'));
     }
 
     // Aluguel de jogos: catálogo público; "bookings" só o servidor altera.
     match /rentalGames/{gameId} {
       allow read: if true;
-      allow create: if isAdmin() && request.resource.data.bookings == [];
-      allow update: if isAdmin()
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['bookings']);
-      allow delete: if isAdmin() && resource.data.bookings.size() == 0;
+      allow create: if can('aluguel.jogos') && request.resource.data.bookings == [];
+      allow update: if can('aluguel.jogos')
+        && !changes().hasAny(['bookings']);
+      allow delete: if can('aluguel.jogos') && resource.data.bookings.size() == 0;
     }
 
     match /rental-config/{docId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if can('aluguel.regras');
     }
 
     // Pedidos: o dono (ou admin) lê; escrita só pelo servidor.
@@ -127,11 +179,38 @@ service cloud.firestore {
     match /rentalCpfIndex/{cpf} { allow read, write: if false; }
     match /authEmailThrottle/{id} { allow read, write: if false; }
 
+    // Qual permissão grava em cada coleção sem regra própria acima.
+    // Coleção fora da lista: só master e admin sem perfil.
+    function canWriteCollection(c) {
+      return (c in ['dayNotes', 'dayAttendance'] && can('reservas.gerenciar'))
+        || (c in ['freelancers', 'freelancerBookings'] && can('reservas.freelancers'))
+        || (c in ['floorPlanDays', 'floorPlanTemplates', 'tables'] && can('mapa.dia'))
+        || (c == 'gameShelves' && can('mapa.jogos'))
+        || (c == 'boardgames' && can('colecao.editar'))
+        || (c in ['menuItems', 'combos', 'infos', 'descriptions', 'typesOrder', 'popups'] && can('cardapio.editar'))
+        || (c in ['events', 'quiz-questions', 'bolao-teams', 'bolao-matches'] && can('eventos.gerenciar'))
+        || (c == 'links' && can('links.editar'))
+        || (c == 'carcaImages' && can('config.mural'))
+        || (c == 'email-templates' && can('config.emails'))
+        // Um documento só com várias configurações (geral, reservas, temas, músicas)
+        || (c == 'general-configs' && canAny(['config.geral', 'config.temas', 'reservas.config']))
+        // Músicas: só liga ou desliga as sugestões no site
+        || (c == 'general-configs' && can('musicas.gerenciar') && changes().hasOnly(['isMusicRecommendationEnable']))
+        // Jogo da cobrinha do admin: o recorde de qualquer admin
+        || c == 'snakeScores'
+        || fullAccess();
+    }
+
     // Leitura pública em tudo, menos nas coleções com dados pessoais.
-    // Escrita de admin vale em tudo, exceto nas coleções protegidas/só-servidor.
+    // Escrita: só admin, pela permissão da coleção (as de regra própria ficam de fora).
     match /{collection}/{document=**} {
-      allow read: if !(collection in ['admins', 'adminRequests', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle']);
-      allow write: if isAdmin() && !(collection in ['rentalGames', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle']);
+      // 'reserves' fica de fora: a leitura dela é só do admin (regra própria lá em cima)
+      allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle']);
+      allow write: if isAdmin()
+        && !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'floorPlan', 'musicRecommendations',
+                            'quiz-participants', 'bolao-participants', 'voting-votes', 'voting-entries',
+                            'rentalGames', 'rental-config', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle'])
+        && canWriteCollection(collection);
     }
 
   }

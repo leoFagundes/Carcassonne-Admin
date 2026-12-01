@@ -9,7 +9,7 @@ import { applyDay, computeDayStatus, DEFAULT_SETTINGS, emptyDay, formatMinutes, 
 import { SEED_PLAN } from "@/floorplan/seed";
 import type { DayPlan, FloorPlan, MapReserve, MapSettings, TableState } from "@/floorplan/types";
 import FloorPlanRepository from "@/services/repositories/FloorPlanRepository";
-import PlanCanvas, { type GroupOutline } from "./planCanvas";
+import PlanCanvas, { type GroupOutline } from "@/components/floorplan/planCanvas";
 import QuickUnitBar from "./quickUnitBar";
 import { releaseUnit, seatWalkin, setUnitState } from "./walkinActions";
 

@@ -105,10 +105,12 @@ import {
   type ShelfSlot,
   type SlotLabel,
 } from "@/floorplan/shelves";
-import ShelfFront, { type DragPayload } from "./shelfFront";
+import ShelfFront, { type DragPayload } from "@/components/floorplan/shelfFront";
 import ShelfPanel, { type ShelfActions } from "./shelfPanel";
 import GamesPanel from "./gamesPanel";
-import PlanCanvas, { BG_ID, type GroupOutline, type HandleId, type MeasureOverlay } from "./planCanvas";
+import ClientMapSection from "./clientMapSection";
+import { usePermissions } from "@/permissions/PermissionsProvider";
+import PlanCanvas, { BG_ID, type GroupOutline, type HandleId, type MeasureOverlay } from "@/components/floorplan/planCanvas";
 import DayPanel, { unitTitle, type DayActions, type DayTool, type TimeScope } from "./dayPanel";
 import EditPanel, { type EditActions, type EditTool } from "./editPanel";
 import { printDay } from "./print";
@@ -118,7 +120,7 @@ import QuickUnitBar from "./quickUnitBar";
 import { releaseUnit, seatWalkin, setUnitState } from "./walkinActions";
 import { Btn, ConfirmDialog, Seg } from "./ui";
 
-const Scene3D = dynamic(() => import("./scene3d"), {
+const Scene3D = dynamic(() => import("@/components/floorplan/scene3d"), {
   ssr: false,
   loading: () => <CanvasMessage>Carregando o 3D…</CanvasMessage>,
 });
@@ -261,6 +263,9 @@ export default function FloorMap() {
     setRemoteNewer(false);
     setEditTool({ kind: "none" });
   };
+  const { can } = usePermissions();
+  const canEditPlan = can("mapa.planta");
+  const canMapConfig = can("mapa.config");
   const leaveTo = useRef<Mode>("day");
   const changeMode = (m: Mode) => {
     if (m === mode) return;
@@ -1339,7 +1344,8 @@ export default function FloorMap() {
             options={[
               { id: "day", label: <><LuCalendarDays size={14} /> Dia a dia</> },
               { id: "games", label: <><LuLibrary size={14} /> Jogos</> },
-              { id: "edit", label: <><LuPencilRuler size={14} /> Planta</> },
+              // Editar a planta só com a permissão própria
+              ...(canEditPlan ? [{ id: "edit" as const, label: <><LuPencilRuler size={14} /> Planta</> }] : []),
             ]}
           />
         </div>
@@ -1573,8 +1579,6 @@ export default function FloorMap() {
           {mode === "games" && openShelfRef && shelfReady && (
             <ShelfFront
               key={openShelfRef.el.id}
-              onShelfPhoto={shelfActions.setShelfPhoto}
-              onSlotPhoto={shelfActions.setSlotPhoto}
               el={openShelfRef.el}
               name={openShelfRef.name}
               subtitle={openShelfRef.room}
@@ -1592,14 +1596,18 @@ export default function FloorMap() {
                 setSelSlot(slotId);
                 setSelGame(key || null);
               }}
-              onDrop={onShelfDrop}
               onClose={closeShelf}
-              onRemove={(slotId, key) => shelfActions.removeGame(slotId, key)}
-              onMove={(slotId, key, toSlot) => {
-                shelfActions.moveGame({ shelfId: openShelfRef.el.id, slotId, key }, { shelfId: openShelfRef.el.id, slotId: toSlot });
-                setSelSlot(toSlot);
+              edit={{
+                onDrop: onShelfDrop,
+                onRemove: (slotId, key) => shelfActions.removeGame(slotId, key),
+                onMove: (slotId, key, toSlot) => {
+                  shelfActions.moveGame({ shelfId: openShelfRef.el.id, slotId, key }, { shelfId: openShelfRef.el.id, slotId: toSlot });
+                  setSelSlot(toSlot);
+                },
+                undo: undoInfo,
+                onShelfPhoto: shelfActions.setShelfPhoto,
+                onSlotPhoto: shelfActions.setSlotPhoto,
               }}
-              undo={undoInfo}
             />
           )}
         </div>
@@ -1668,22 +1676,25 @@ export default function FloorMap() {
                 onClose={closeShelf}
               />
             ) : (
-              <GamesPanel
-                shelves={shelvesList}
-                contents={contents}
-                catalog={catalog}
-                located={located}
-                unplaced={unplaced}
-                types={typesList}
-                customs={customs}
-                filter={catFilter}
-                setFilter={setCatFilter}
-                loadingCatalog={loadingCatalog}
-                onOpen={openShelfAt}
-                onCreateCategory={(n, c, r) => shelfActions.createCategory(n, c, r)}
-                onUpdateCategory={shelfActions.updateCategory}
-                onDeleteCategory={shelfActions.deleteCategory}
-              />
+              <>
+                <GamesPanel
+                  shelves={shelvesList}
+                  contents={contents}
+                  catalog={catalog}
+                  located={located}
+                  unplaced={unplaced}
+                  types={typesList}
+                  customs={customs}
+                  filter={catFilter}
+                  setFilter={setCatFilter}
+                  loadingCatalog={loadingCatalog}
+                  onOpen={openShelfAt}
+                  onCreateCategory={(n, c, r) => shelfActions.createCategory(n, c, r)}
+                  onUpdateCategory={shelfActions.updateCategory}
+                  onDeleteCategory={shelfActions.deleteCategory}
+                />
+                {canMapConfig && <ClientMapSection settings={settings} setSettings={setSettings} located={located} />}
+              </>
             )
           ) : (
             <EditPanel

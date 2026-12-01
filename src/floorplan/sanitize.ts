@@ -191,6 +191,8 @@ export function sanitizeSettings(raw: unknown): MapSettings {
   return {
     syncHistory: [...byDay.values()].sort((a, b) => a.from.localeCompare(b.from)),
     stayMinutes: stay === null ? DEFAULT_SETTINGS.stayMinutes : clamp(Math.round(stay), 30, 24 * 60),
+    // Só liga com um true de verdade (nada salvo = desligado)
+    clientGames: raw.clientGames === true,
   };
 }
 

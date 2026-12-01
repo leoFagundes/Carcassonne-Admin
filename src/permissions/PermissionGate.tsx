@@ -1,0 +1,74 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
+import { LuArrowRight, LuEye, LuShieldOff } from "react-icons/lu";
+import { canEditRoute, canOpenRoute, firstAllowedRoute, routeRule, ROUTE_ACCESS } from "./catalog";
+import { usePermissions } from "./PermissionsProvider";
+
+/** Ordem do menu: para onde mandar quem não pode abrir a página. */
+export const ADMIN_ROUTE_ORDER = ["/myreserves", "/mapa", "/aluguel-admin", "/collection", "/menu", "/musicRecommendation", "/links", "/eventos", "/add", "/carcassonne", "/usuarios", "/ajuda"];
+
+const titleOf = (path: string) => ROUTE_ACCESS.find((r) => r.prefix === path)?.title ?? (path === "/ajuda" ? "Ajuda" : path);
+
+/**
+ * Em volta das páginas do admin: sem permissão, mostra um aviso no lugar da
+ * página; só com permissão de ver, avisa no topo que mudanças não salvam.
+ */
+export default function PermissionGate({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { ready, access, can } = usePermissions();
+  const allowed = canOpenRoute(pathname, can);
+  const next = firstAllowedRoute(can, ADMIN_ROUTE_ORDER);
+
+  // Depois do login cai em Reservas: quem não vê reservas vai direto para a primeira página liberada
+  useEffect(() => {
+    if (ready && !allowed && pathname === "/myreserves" && next !== pathname) router.replace(next);
+  }, [ready, allowed, pathname, next, router]);
+
+  if (!ready) return null;
+
+  if (!allowed) {
+    const rule = routeRule(pathname);
+    return (
+      <div className="flex min-h-[60vh] w-full items-center justify-center p-4">
+        <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl border border-primary-gold/20 bg-secondary-black/70 p-6 text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-full border border-primary-gold/30 bg-primary-gold/10 text-primary-gold/80">
+            <LuShieldOff size={26} />
+          </span>
+          <div className="flex flex-col gap-1">
+            <h1 className="text-lg font-semibold text-primary-gold">Seu perfil não abre {rule?.title ? `“${rule.title}”` : "esta página"}</h1>
+            <p className="text-sm text-primary-gold/60">
+              {access.kind === "missing"
+                ? "O perfil de permissão da sua conta foi apagado. Peça a um administrador para escolher outro em Usuários."
+                : `Você está no perfil ${access.kind === "profile" ? `“${access.name}”` : ""}. Se precisar desta página, peça a um administrador para liberar em Usuários → Perfis de permissão.`}
+            </p>
+          </div>
+          <Link
+            href={next}
+            className="flex items-center gap-2 rounded-xl bg-primary-gold px-4 py-2.5 text-sm font-semibold text-primary-black transition-colors hover:bg-primary-gold/90"
+          >
+            Ir para {titleOf(next)} <LuArrowRight size={15} />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {!canEditRoute(pathname, can) && (
+        <div role="status" className="mb-4 flex items-start gap-2 rounded-xl border border-primary-gold/25 bg-primary-gold/[0.06] px-3 py-2 text-xs text-primary-gold/75">
+          <LuEye size={15} className="mt-0.5 shrink-0" />
+          <span>
+            <strong className="text-primary-gold">Só para ver.</strong> Seu perfil abre esta página, mas não deixa mudar nada aqui; o que você tentar salvar
+            vai ser recusado.
+          </span>
+        </div>
+      )}
+      {children}
+    </>
+  );
+}

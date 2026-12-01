@@ -15,6 +15,7 @@ import RentalRepository from "@/services/repositories/RentalRepository";
 import RentalOrderRepository from "@/services/repositories/RentalOrderRepository";
 import { rentalAttention } from "@/rental/attention";
 import { useToday } from "./rentalShared";
+import { usePermissions } from "@/permissions/PermissionsProvider";
 
 /** Pendências de hoje (retiradas, devoluções, atrasos, reembolsos) para o selo da aba. */
 function usePendingCount(): number {
@@ -47,7 +48,11 @@ function AluguelAdmin() {
   const router = useRouter();
   const pathname = usePathname();
   const param = useSearchParams().get("tab");
-  const tab: TabKey = TABS.find((t) => t.key === param)?.key ?? "alugueis";
+  // Clientes (dados pessoais) e Regras só com a permissão própria
+  const { can } = usePermissions();
+  const tabOk: Record<TabKey, boolean> = { alugueis: true, jogos: true, clientes: can("aluguel.clientes"), regras: can("aluguel.regras") };
+  const asked: TabKey = TABS.find((t) => t.key === param)?.key ?? "alugueis";
+  const tab: TabKey = tabOk[asked] ? asked : "alugueis";
   const pending = usePendingCount();
   const [newOpen, setNewOpen] = useState(false);
   const [newKey, setNewKey] = useState(0);
@@ -90,7 +95,7 @@ function AluguelAdmin() {
       </div>
 
       <div className="flex items-center justify-center gap-2 flex-wrap">
-        {TABS.map((t) => (
+        {TABS.filter((t) => tabOk[t.key]).map((t) => (
           <button
             key={t.key}
             onClick={() => router.replace(`${pathname}?tab=${t.key}`)}

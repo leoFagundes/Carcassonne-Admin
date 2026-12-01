@@ -499,4 +499,24 @@ export const mapaGuides: Guide[] = [
     keywords: ["coleção", "sem lugar", "repetido"],
     link: { href: "/collection", label: "Abrir a Coleção" },
   },
+  {
+    id: "mapa-do-salao-clientes",
+    area: "mapa",
+    section: "Armários de jogos",
+    title: "Mapa do salão no site e \"Onde está no salão\"",
+    summary: "Os clientes veem o pub em 3D e, se você liberar, acham cada jogo nos armários.",
+    steps: [
+      "No **Mapa**, abra o modo **Jogos** (sem nenhum armário aberto).",
+      "Na seção **Para os clientes**, ligue **Mostrar onde ficam os jogos**.",
+      "Copie o endereço da página (**/salao**) e ponha nos **Links** se quiser divulgar.",
+    ],
+    points: [
+      "A página **/salao** mostra a planta salva, em 3D ou como planta, sem reservas nem o que estiver escondido.",
+      "Com os jogos liberados, cada jogo da Ludoteca que está num armário ganha o **Ver no mapa**: o mapa abre com um alfinete no armário e a frente dele com o jogo em destaque.",
+      "Jogos escondidos na Coleção e as fotos de referência dos armários nunca aparecem para os clientes.",
+      "Para tirar a página do ar: **Configurações → Geral → Áreas do site → Mapa do salão**.",
+    ],
+    keywords: ["salão", "mapa do cliente", "onde está o jogo", "localizar jogo", "ver no mapa", "3d", "ludoteca", "/salao"],
+    link: { href: "/mapa", label: "Abrir o Mapa" },
+  },
 ];

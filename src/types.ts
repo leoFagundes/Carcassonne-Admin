@@ -13,6 +13,11 @@ export interface AdminType {
   role: "admin" | "master";
   email?: string;
   createdAt?: Timestamp;
+  /**
+   * Perfil de permissão (Usuários → Perfis de permissão). Sem perfil = acesso
+   * total, como antes dos perfis. Master ignora o perfil e pode tudo.
+   */
+  profileId?: string | null;
 }
 
 /** Documento em /adminRequests/{uid} — conta criada no /signup aguardando aprovação. */
@@ -160,7 +165,7 @@ export interface SiteNotice {
   linkLabel?: string;
 }
 
-export type SiteArea = "reservas" | "ludoteca" | "cardapio" | "eventos";
+export type SiteArea = "reservas" | "ludoteca" | "cardapio" | "eventos" | "salao";
 
 export interface ShareMeta {
   title: string;

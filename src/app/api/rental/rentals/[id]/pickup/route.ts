@@ -1,8 +1,8 @@
-import { ApiError, isDocId, readJson, requireAdmin, withApi } from "@/services/server/apiHelpers";
+import { ApiError, isDocId, readJson, requirePermission, withApi } from "@/services/server/apiHelpers";
 import { pickupRental } from "@/services/server/rentalService";
 
 export const POST = withApi(async (req, ctx) => {
-  const admin = await requireAdmin(req);
+  const admin = await requirePermission(req, "aluguel.operar");
   const { id } = await ctx.params;
   if (!isDocId(id)) {
     throw new ApiError(400, "invalid_body", "Corpo da requisição inválido.");

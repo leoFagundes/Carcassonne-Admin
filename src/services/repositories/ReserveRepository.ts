@@ -229,16 +229,9 @@ class ReserveRepository {
         createdAt: serverTimestamp(),
       });
 
-      const docSnap = await getDoc(docRef);
-      if (!docSnap.exists()) {
-        throw new Error("Falha ao confirmar reserva");
-      }
-
-      const createdReserve = {
-        _id: docSnap.id,
-        ...(docSnap.data() as ReserveType),
-      };
-      return createdReserve;
+      // Sem ler de volta: o cliente (sem login) pode criar mas não ler
+      // reservas. Se o addDoc voltou, a reserva foi gravada.
+      return { _id: docRef.id, ...data };
     } catch (error) {
       console.error("Erro ao criar reserva: ", error);
       return null;

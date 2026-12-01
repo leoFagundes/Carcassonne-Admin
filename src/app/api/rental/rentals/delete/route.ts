@@ -1,9 +1,9 @@
-import { ApiError, isDocId, readJson, requireAdmin, withApi } from "@/services/server/apiHelpers";
+import { ApiError, isDocId, readJson, requirePermission, withApi } from "@/services/server/apiHelpers";
 import { MAX_RENTALS_PER_DELETE, deleteRentals } from "@/services/server/deletionService";
 
 /** Admin: exclui de vez aluguéis encerrados (um ou vários). Os que não podem sair voltam em `skipped`. */
 export const POST = withApi(async (req) => {
-  await requireAdmin(req);
+  await requirePermission(req, "aluguel.operar");
   const body = (await readJson<unknown>(req)) as { ids?: unknown; force?: unknown } | null;
   const ids = body?.ids;
   if (

@@ -1,9 +1,9 @@
 import { isRealDate } from "@/rental/bookings";
-import { ApiError, isDocId, readJson, requireAdmin, withApi } from "@/services/server/apiHelpers";
+import { ApiError, isDocId, readJson, requirePermission, withApi } from "@/services/server/apiHelpers";
 import { changeDueDate } from "@/services/server/rentalService";
 
 export const POST = withApi(async (req, ctx) => {
-  await requireAdmin(req);
+  await requirePermission(req, "aluguel.operar");
   const { id } = await ctx.params;
   const body = (await readJson<unknown>(req)) as { dueDate?: unknown } | null;
   if (!isDocId(id) || !isRealDate(body?.dueDate)) {

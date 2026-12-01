@@ -4,8 +4,8 @@ import Button from "@/components/button";
 import Input from "@/components/input";
 import Loader from "@/components/loader";
 import { useAlert } from "@/contexts/alertProvider";
-import ReserveRepository from "@/services/repositories/ReserveRepository";
-import { ReserveType } from "@/types";
+import { reserveApi } from "@/services/reserveApi";
+import type { PublicReserve } from "@/reserves/publicReserve";
 import { normalizeReserveCode } from "@/utils/utilFunctions";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -25,7 +25,7 @@ const MIN_CODE_LENGTH = 6;
 type Lookup =
   | { status: "idle" }
   | { status: "searching" }
-  | { status: "found"; reserve: ReserveType & { id: string } }
+  | { status: "found"; reserve: PublicReserve }
   | { status: "notFound" }
   | { status: "error" };
 
@@ -42,6 +42,12 @@ export default function CancelReserve() {
 
   const normalizedCode = normalizeReserveCode(code);
 
+  // Veio do cartão "Cancelar reserva" (/cancelreserve?codigo=...): já preenche
+  useEffect(() => {
+    const fromLink = new URLSearchParams(window.location.search).get("codigo");
+    if (fromLink) setCode(normalizeReserveCode(fromLink));
+  }, []);
+
   // Busca a reserva enquanto o cliente digita (esperando ele parar um
   // instante). Só a busca mais recente pode atualizar a tela.
   useEffect(() => {
@@ -52,17 +58,14 @@ export default function CancelReserve() {
     }
     setLookup({ status: "searching" });
     const timeout = setTimeout(async () => {
-      try {
-        const found = await ReserveRepository.findByCode(normalizedCode);
-        if (lookupId !== lookupIdRef.current) return;
-        setLookup(
-          found ? { status: "found", reserve: found } : { status: "notFound" }
-        );
-      } catch (error) {
-        console.error(error);
-        if (lookupId !== lookupIdRef.current) return;
+      const res = await reserveApi.lookup(normalizedCode);
+      if (lookupId !== lookupIdRef.current) return;
+      if (!res.ok) {
+        console.error("Busca da reserva:", res.message);
         setLookup({ status: "error" });
+        return;
       }
+      setLookup(res.data.reserve ? { status: "found", reserve: res.data.reserve } : { status: "notFound" });
     }, 500);
     return () => clearTimeout(timeout);
   }, [normalizedCode, retryCount]);
@@ -75,49 +78,24 @@ export default function CancelReserve() {
 
     setCanceling(true);
     try {
-      // Confere de novo direto no banco — a reserva mostrada na tela pode
-      // estar desatualizada (ex: já cancelada pelo admin nesse meio tempo).
-      let fresh: (ReserveType & { id: string }) | null;
-      try {
-        fresh = await ReserveRepository.findByCode(normalizedCode);
-      } catch (error) {
-        console.error(error);
+      // O servidor confere de novo (a reserva da tela pode ter sido
+      // cancelada pela equipe nesse meio tempo) e só muda a situação.
+      const res = await reserveApi.cancel(normalizedCode, cancelReason);
+      if (!res.ok) {
+        if (res.code === "not_found") {
+          setLookup({ status: "notFound" });
+        } else if (res.code === "already_canceled" && res.reserve) {
+          setLookup({ status: "found", reserve: res.reserve });
+        }
         addAlert(
-          "Não foi possível verificar sua reserva agora. Confira sua conexão e tente novamente."
+          res.code === "network" || res.code === "internal"
+            ? "Não foi possível cancelar a reserva agora. Confira sua conexão e tente novamente, ou fale conosco pelo WhatsApp."
+            : res.message
         );
         return;
       }
 
-      if (!fresh) {
-        setLookup({ status: "notFound" });
-        addAlert("Nenhuma reserva encontrada com esse código.");
-        return;
-      }
-      if (fresh.status === "canceled") {
-        setLookup({ status: "found", reserve: fresh });
-        addAlert("Essa reserva já está cancelada.");
-        return;
-      }
-
-      const canceledReason = cancelReason.trim();
-      // Só os campos que mudam — nunca espalhar a reserva inteira aqui.
-      const ok = await ReserveRepository.update(fresh.id, {
-        status: "canceled",
-        canceledAt: new Date().toISOString(),
-        canceledBy: "user",
-        ...(canceledReason ? { canceledReason } : {}),
-      });
-
-      // ReserveRepository.update não lança erro: retorna false quando a
-      // escrita falha (permissão, rede instável...).
-      if (!ok) {
-        addAlert(
-          "Não foi possível cancelar a reserva agora. Confira sua conexão e tente novamente, ou fale conosco pelo WhatsApp."
-        );
-        return;
-      }
-
-      setLookup({ status: "found", reserve: { ...fresh, status: "canceled" } });
+      setLookup({ status: "found", reserve: res.data.reserve });
       setCancelReason("");
       addAlert("Reserva cancelada com sucesso.");
     } finally {
@@ -242,13 +220,11 @@ export default function CancelReserve() {
                 </span>
                 <span className="flex items-center gap-2 text-sm">
                   <LuCalendar size={16} className="min-w-[16px] text-primary-gold/60" />
-                  Reserva de {lookup.reserve.name}
+                  Reserva de {lookup.reserve.firstName}
                 </span>
                 <span className="flex items-center gap-2 text-sm">
                   <LuClock size={16} className="min-w-[16px] text-primary-gold/60" />
-                  {lookup.reserve.bookingDate.day}/
-                  {lookup.reserve.bookingDate.month}/
-                  {lookup.reserve.bookingDate.year} — {lookup.reserve.time}h
+                  {lookup.reserve.date.split("-").reverse().join("/")} — {lookup.reserve.time}h
                 </span>
                 <div className="pt-1">
                   {lookup.reserve.status === "canceled" ? (

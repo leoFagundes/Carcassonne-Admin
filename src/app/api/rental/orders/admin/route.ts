@@ -1,4 +1,4 @@
-import { ApiError, isDocId, readJson, requireAdmin, withApi } from "@/services/server/apiHelpers";
+import { ApiError, isDocId, readJson, requirePermission, withApi } from "@/services/server/apiHelpers";
 import { createAdminOrder, type AdminOrderBody } from "@/services/server/adminOrderService";
 import { ADMIN_OVERRIDES, checkGuest, type AdminOverride, type AdminPaymentChoice } from "@/rental/adminOrders";
 import { getAdminDb } from "@/services/server/firebaseAdmin";
@@ -31,7 +31,7 @@ function parsePayment(raw: unknown): AdminPaymentChoice {
 
 /** Admin: aluguel criado no balcão (cliente escolhido ou cadastrado na hora). */
 export const POST = withApi(async (req) => {
-  const token = await requireAdmin(req);
+  const token = await requirePermission(req, "aluguel.operar");
   const b = ((await readJson<unknown>(req)) ?? {}) as Record<string, unknown>;
 
   const { gameIds, startDate, overrides, acceptedRules } = b;

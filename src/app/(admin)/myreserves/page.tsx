@@ -70,6 +70,7 @@ import GeneralConfigsRepository from "@/services/repositories/GeneralConfigsRepo
 import PrintModal from "./printModal";
 import { FiX } from "react-icons/fi";
 import { useSiteTheme } from "@/components/siteTheme/siteThemeContext";
+import { usePermissions } from "@/permissions/PermissionsProvider";
 
 type EventFullCalendar = {
   title: string;
@@ -134,6 +135,8 @@ export default function Rerserve() {
   const themed = useSiteTheme() !== "default";
   const [date, setDate] = useState(TODAY);
   const [quickMapOpen, setQuickMapOpen] = useState(false);
+  // O que o perfil de permissão libera nesta página
+  const { can } = usePermissions();
   // Configurações de reserva (o mesmo painel de Configurações → Reservas).
   const [settingsOpen, setSettingsOpen] = useState(false);
   useEffect(() => {
@@ -848,6 +851,7 @@ export default function Rerserve() {
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2">
+            {can("reservas.gerenciar") && (
             <Tooltip direction="bottom" content="Criar uma nova reserva">
               <button
                 onClick={() => {
@@ -859,6 +863,8 @@ export default function Rerserve() {
                 <LuCalendarPlus size={16} />
               </button>
             </Tooltip>
+            )}
+            {can("reservas.config") && (
             <Tooltip direction="bottom" content="Configurações de reserva">
               <button
                 onClick={() => setSettingsOpen(true)}
@@ -868,6 +874,8 @@ export default function Rerserve() {
                 <LuSettings size={16} />
               </button>
             </Tooltip>
+            )}
+            {can("reservas.freelancers") && (
             <Tooltip direction="bottom" content="Gerenciar freelancers">
               <button
                 onClick={() => router.push("/myreserves/freelancer")}
@@ -876,6 +884,8 @@ export default function Rerserve() {
                 <LuUsers size={16} />
               </button>
             </Tooltip>
+            )}
+            {can("mapa.ver") && (
             <Tooltip direction="bottom" content="Mesas livres neste dia (atalho do mapa)">
               <button
                 onClick={() => setQuickMapOpen(true)}
@@ -885,6 +895,7 @@ export default function Rerserve() {
                 <LuMap size={16} />
               </button>
             </Tooltip>
+            )}
             <Tooltip direction="bottom" content="Ir para visão do cliente">
               <button
                 onClick={() =>

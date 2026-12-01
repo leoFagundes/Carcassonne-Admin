@@ -154,10 +154,11 @@ export function noticeActive(notice: SiteNotice | undefined, today: string): boo
 // ---------- Áreas do site ----------
 
 export const AREAS: { key: SiteArea; label: string; paths: string[] }[] = [
-  { key: "reservas", label: "Reservas", paths: ["/reserve", "/cancelreserve"] },
+  { key: "reservas", label: "Reservas", paths: ["/reserve", "/cancelreserve", "/minhas-reservas"] },
   { key: "ludoteca", label: "Ludoteca", paths: ["/clientCollection"] },
   { key: "cardapio", label: "Cardápio", paths: ["/clientMenu"] },
   { key: "eventos", label: "Eventos", paths: ["/clientEventos"] },
+  { key: "salao", label: "Mapa do salão", paths: ["/salao"] },
 ];
 
 export const DEFAULT_AREA_MESSAGE = "Esta área está temporariamente indisponível. Volte em breve!";

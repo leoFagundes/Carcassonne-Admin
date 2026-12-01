@@ -10,7 +10,7 @@ export const AREAS: { id: AreaId; label: string; description: string; href?: str
   { id: "eventos", label: "Eventos", description: "Quiz, bolão e votação de fantasias", href: "/eventos" },
   { id: "musicas", label: "Músicas", description: "Sugestões de música dos clientes", href: "/musicRecommendation" },
   { id: "links", label: "Links", description: "A página de links (linktree)", href: "/links" },
-  { id: "usuarios", label: "Usuários", description: "Quem pode entrar no admin", href: "/usuarios" },
+  { id: "usuarios", label: "Usuários", description: "Quem entra no admin e os perfis de permissão", href: "/usuarios" },
   { id: "configuracoes", label: "Configurações", description: "Regras do site, e-mails e estatísticas", href: "/carcassonne" },
   { id: "temas", label: "Temas", description: "Visual de datas especiais no site", href: "/carcassonne?tab=temas" },
   { id: "extras", label: "Atalhos e curiosidades", description: "Página Adicionar, segredos e o projeto" },

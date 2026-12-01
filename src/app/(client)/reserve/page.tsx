@@ -6,6 +6,10 @@ import AddToCalendar from "./addToCalendar";
 import Button from "@/components/button";
 import Calendar from "react-calendar";
 import ReserveRepository from "@/services/repositories/ReserveRepository";
+import { reserveApi } from "@/services/reserveApi";
+import { rememberReserve } from "@/reserves/deviceReserves";
+import { reserveDateKey } from "@/reserves/publicReserve";
+import DeviceReservesPanel from "@/components/reserves/deviceReservesPanel";
 import { GeneralConfigsType, ReserveType } from "@/types";
 import {
   daysArray,
@@ -64,7 +68,8 @@ export default function Reserve() {
   // const [childs, setChilds] = useState(0);
   const childs = 0;
   const [date, setDate] = useState<Value>();
-  const [allReserves, setAllReserves] = useState<ReserveType[]>([]);
+  // Pessoas confirmadas por dia ("AAAA-MM-DD"): só o número, sem dados de ninguém
+  const [occupancy, setOccupancy] = useState<Record<string, number>>({});
   const [pageLoading, setPageLoading] = useState(true);
   const [componentLoading, setcomponentLoading] = useState(false);
   const [localGeneralConfigs, setLocalGeneralConfigs] =
@@ -84,8 +89,9 @@ export default function Reserve() {
   });
 
   useEffect(() => {
-    ReserveRepository.generateUniqueCode()
-      .then((code) => setReserve((prev) => ({ ...prev, code })))
+    reserveApi
+      .newCode()
+      .then((res) => res.ok && setReserve((prev) => ({ ...prev, code: res.data.code })))
       // Se falhar (rede), o código é gerado de novo na hora de confirmar.
       .catch((error) => console.error(error));
   }, []);
@@ -133,8 +139,9 @@ export default function Reserve() {
     async function fetchReserves() {
       setPageLoading(true);
       try {
-        const reserves = await ReserveRepository.getAll();
-        setAllReserves(reserves);
+        const res = await reserveApi.occupancy();
+        if (res.ok) setOccupancy(res.data.days);
+        else console.error("Lotação dos dias:", res.message);
       } catch (error) {
         console.error(error);
       } finally {
@@ -160,20 +167,10 @@ export default function Reserve() {
     fetchGeneralConfigs();
   }, []);
 
-  function getTotalPeopleOnDate(date: Date, bookings: ReserveType[]): number {
-    const bookingsOnDate = bookings.filter((booking) => {
-      if (booking.status !== "confirmed") return false;
-      const bDate = booking.bookingDate;
-      return (
-        Number(bDate.year) === date.getFullYear() &&
-        Number(bDate.month) === date.getMonth() + 1 &&
-        Number(bDate.day) === date.getDate()
-      );
-    });
-    return bookingsOnDate.reduce(
-      (t, b) => t + (b.adults || 0) + (b.childs || 0),
-      0,
-    );
+  /** Pessoas com reserva confirmada no dia (a conta é feita no servidor). */
+  function getTotalPeopleOnDate(date: Date): number {
+    const key = reserveDateKey({ day: date.getDate(), month: date.getMonth() + 1, year: date.getFullYear() });
+    return key ? occupancy[key] ?? 0 : 0;
   }
 
   /** Dia fechado para reservas: dia da semana sem reserva, passado, além do prazo ou hoje depois do horário limite. */
@@ -198,7 +195,7 @@ export default function Reserve() {
     if (view !== "month") return false;
     if (isOutsideBookingWindow(date)) return true;
     return (
-      getTotalPeopleOnDate(date, allReserves) + adults + childs >
+      getTotalPeopleOnDate(date) + adults + childs >
       localGeneralConfigs.maxCapacityInDay
     );
   }
@@ -211,7 +208,7 @@ export default function Reserve() {
     if (view !== "month" || isOutsideBookingWindow(date) || getBlockedDate(date)) {
       return null;
     }
-    const taken = getTotalPeopleOnDate(date, allReserves);
+    const taken = getTotalPeopleOnDate(date);
     const max = localGeneralConfigs.maxCapacityInDay;
     const level = taken >= max ? "rc-occupancy-full" : taken / max >= 0.8 ? "rc-occupancy-high" : "";
     return (
@@ -297,11 +294,12 @@ export default function Reserve() {
     // código — sem ele o cliente não tem como cancelar depois.
     let code = reserve.code;
     if (!code) {
-      try {
-        code = await ReserveRepository.generateUniqueCode();
+      const res = await reserveApi.newCode();
+      if (res.ok) {
+        code = res.data.code;
         setReserve((prev) => ({ ...prev, code }));
-      } catch (error) {
-        console.error(error);
+      } else {
+        console.error("Código da reserva:", res.message);
         addAlert(
           "Não foi possível gerar o código da sua reserva. Confira sua conexão e tente novamente.",
         );
@@ -315,6 +313,10 @@ export default function Reserve() {
       const createdReserve = await ReserveRepository.create(reserveToSave);
       if (!createdReserve || !createdReserve._id)
         throw new Error("Falha ao salvar reserva");
+
+      // Guarda neste navegador (só o id e o dia) para mostrar "Sua reserva" no site
+      const savedDate = reserveDateKey(reserveToSave.bookingDate);
+      if (savedDate) rememberReserve({ id: createdReserve._id, date: savedDate });
 
       const res = await fetch("/api/send-email", {
         method: "POST",
@@ -469,6 +471,13 @@ export default function Reserve() {
 
         {/* Page 1 — pessoas */}
         {page === 1 && (
+          <div className="relative z-10 w-full max-w-[420px]">
+            {/* Reservas já feitas neste aparelho (some quando não tem nenhuma) */}
+            <DeviceReservesPanel />
+          </div>
+        )}
+
+        {page === 1 && (
           <div className="relative z-10 flex flex-col items-center gap-5 w-full max-w-[420px] bg-secondary-black/60 border border-primary-gold/20 rounded-xl p-6">
             <p className="text-lg sm:text-xl font-semibold text-center">
               Quantidade de pessoas
@@ -558,7 +567,7 @@ export default function Reserve() {
                     </span>
                     {showOccupancy && date instanceof Date && !blockedInfo && (
                       <span className="text-xs text-primary-gold/50">
-                        · {getTotalPeopleOnDate(date, allReserves)} de{" "}
+                        · {getTotalPeopleOnDate(date)} de{" "}
                         {localGeneralConfigs.maxCapacityInDay} lugares reservados
                       </span>
                     )}
@@ -845,6 +854,13 @@ export default function Reserve() {
                 </span>
                 <p className="text-xs text-primary-gold/45 mt-1">
                   Os detalhes foram enviados para o seu e-mail.
+                </p>
+                <p className="text-[11px] leading-relaxed text-primary-gold/40 mt-1 max-w-[300px]">
+                  Não chegou? Olhe no Spam, no Lixo eletrônico ou em Promoções. Sua reserva também fica em{" "}
+                  <a href="/minhas-reservas" className="underline underline-offset-2 hover:text-primary-gold">
+                    Minhas reservas
+                  </a>
+                  .
                 </p>
               </div>
 

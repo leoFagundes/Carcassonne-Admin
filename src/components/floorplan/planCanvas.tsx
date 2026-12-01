@@ -79,6 +79,10 @@ export interface PlanCanvasProps {
   /** Armários de jogos: cores das etiquetas e o texto do selo (ex.: "24 jogos"). */
   shelfColors?: ReadonlyMap<string, string[]>;
   shelfBadges?: ReadonlyMap<string, string>;
+  /** Centraliza e aproxima num elemento quando `key` muda (ex.: o armário do jogo procurado). */
+  focus?: { id: string; key: string } | null;
+  /** Alfinetes sobre elementos, com um nome curto (ex.: o jogo procurado). */
+  markers?: { id: string; label?: string }[];
 }
 
 interface View {
@@ -130,6 +134,8 @@ export default function PlanCanvas(props: PlanCanvasProps) {
     help,
     shelfColors,
     shelfBadges,
+    focus,
+    markers,
     legend,
     bottomOverlay,
   } = props;
@@ -184,6 +190,32 @@ export default function PlanCanvas(props: PlanCanvasProps) {
     fitted.current = key;
     fit();
   }, [fitKey, size.w, fit]);
+
+  // Foco num elemento: aproxima um pouco em relação ao andar inteiro e centraliza nele,
+  // sem deixar a vista sair da planta (depois do enquadramento)
+  const focused = useRef("");
+  useEffect(() => {
+    if (!focus || !size.w || !size.h) return;
+    // O tamanho entra na chave: quando o painel do armário aparece ao lado, o mapa encolhe e refaz o foco
+    const key = `${focus.key}|${fitKey}|${size.w}x${size.h}`;
+    if (focused.current === key) return;
+    const el = levelEls.find((e) => e.id === focus.id);
+    if (!el) return;
+    focused.current = key;
+    const b = boundsOf(levelEls);
+    if (!b) return;
+    const pad = 28;
+    const sFit = Math.min((size.w - pad * 2) / Math.max(1, b.maxX - b.minX), (size.h - pad * 2) / Math.max(1, b.maxY - b.minY));
+    const s = Math.min(MAX_S, Math.max(MIN_S, sFit * 1.7));
+    const clampAxis = (c: number, min: number, max: number, half: number) => (max - min <= half * 2 ? (min + max) / 2 : Math.min(max - half, Math.max(min + half, c)));
+    // Folga em volta (e mais em cima, para o alfinete caber quando o elemento encosta na parede)
+    const m = pad / s;
+    setView({
+      cx: clampAxis(el.x, b.minX - m, b.maxX + m, size.w / 2 / s),
+      cy: clampAxis(el.y, b.minY - m - 64 / s, b.maxY + m, size.h / 2 / s),
+      s,
+    });
+  }, [focus, fitKey, size.w, size.h, levelEls]);
 
   const toWorldPt = useCallback(
     (clientX: number, clientY: number, v: View = viewRef.current): Pt => {
@@ -657,6 +689,47 @@ export default function PlanCanvas(props: PlanCanvasProps) {
             {handlesFor && handlesFor.level === level && (
               <SelectionHandles el={handlesFor} px={px} />
             )}
+
+            {/* Alfinetes (tamanho fixo na tela), por cima de tudo */}
+            {markers?.map((m) => {
+              const el = levelEls.find((e) => e.id === m.id);
+              const b = el ? boundsOf([el]) : null;
+              if (!el || !b) return null;
+              const tipY = b.minY * U - px(4);
+              return (
+                <g key={`pin-${m.id}`} transform={`translate(${el.x * U} ${tipY})`} pointerEvents="none">
+                  {/* Onda que pulsa em volta do armário */}
+                  <circle cy={px(4) + ((b.maxY - b.minY) * U) / 2} r={px(18)} fill="none" stroke="#e6c56b" strokeWidth={px(2)}>
+                    <animate attributeName="r" values={`${px(14)};${px(34)}`} dur="1.6s" repeatCount="indefinite" />
+                    <animate attributeName="opacity" values="0.9;0" dur="1.6s" repeatCount="indefinite" />
+                  </circle>
+                  <path
+                    d={`M0 0 C ${px(-3)} ${px(-8)} ${px(-11)} ${px(-12)} ${px(-11)} ${px(-21)} A ${px(11)} ${px(11)} 0 1 1 ${px(11)} ${px(-21)} C ${px(11)} ${px(-12)} ${px(3)} ${px(-8)} 0 0 Z`}
+                    fill="#e6c56b"
+                    stroke="#14110e"
+                    strokeWidth={px(1.5)}
+                  />
+                  <circle cy={px(-21)} r={px(4.2)} fill="#14110e" />
+                  {m.label && (
+                    <g transform={`translate(0 ${px(-40)})`}>
+                      <rect
+                        x={-px(Math.min(150, m.label.length * 6.4 + 16) / 2)}
+                        y={-px(10)}
+                        width={px(Math.min(150, m.label.length * 6.4 + 16))}
+                        height={px(20)}
+                        rx={px(10)}
+                        fill="#14110e"
+                        stroke="#e6c56b"
+                        strokeWidth={px(1.2)}
+                      />
+                      <text textAnchor="middle" dominantBaseline="central" fontSize={px(11)} fontWeight={800} fill="#e6c56b">
+                        {m.label.length > 22 ? `${m.label.slice(0, 21)}…` : m.label}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              );
+            })}
           </g>
         </svg>
       )}

@@ -247,4 +247,20 @@ export const reservasGuides: Guide[] = [
     keywords: ["pagar freela", "pendente", "sobreaviso", "pagamento"],
     link: FREELA,
   },
+  {
+    id: "cliente-confere-reserva",
+    area: "reservas",
+    section: "O dia a dia",
+    title: "Cliente diz que o e-mail da reserva não chegou",
+    summary: "A reserva fica guardada no celular dele e dá para consultar pelo site.",
+    points: [
+      "Quase sempre o e-mail chegou, mas caiu no **Spam**, no **Lixo eletrônico** ou na aba **Promoções** do Gmail. Peça para procurar por \"Carcassonne\".",
+      "No celular em que reservou, o cliente vê o cartão **Sua reserva** (com a situação de agora) no linktree e na página de reserva.",
+      "De qualquer aparelho, ele consulta em **/minhas-reservas** com o e-mail e o telefone da reserva.",
+      "Pelo cartão ele também pode **Cancelar reserva** (abre o cancelamento com o código já preenchido).",
+    ],
+    tips: ["Confira o e-mail digitado na reserva: um erro de digitação é o outro motivo comum."],
+    keywords: ["email não chegou", "não recebi", "confirmação", "spam", "minhas reservas", "consultar reserva", "código da reserva"],
+    link: { href: "/myreserves", label: "Abrir Reservas" },
+  },
 ];

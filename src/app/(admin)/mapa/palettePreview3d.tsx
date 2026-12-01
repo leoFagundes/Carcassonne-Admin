@@ -5,7 +5,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { PaletteItem } from "@/floorplan/palette";
 import type { PlanElement } from "@/floorplan/types";
-import { ElementModel, type BuildCtx } from "./models3d";
+import { ElementModel, type BuildCtx } from "@/components/floorplan/models3d";
 
 const CTX: BuildCtx = { wallH: 3, levelHeight: 3, selected: false };
 

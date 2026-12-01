@@ -1,6 +1,8 @@
 "use client";
 
 import React, { ReactNode } from "react";
+import { usePermissions } from "@/permissions/PermissionsProvider";
+import type { Permission } from "@/permissions/catalog";
 import {
   LuBoxes,
   LuCalendarPlus,
@@ -160,7 +162,25 @@ const GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
   },
 ];
 
+/** A permissão de criar o que o atalho abre (sem nenhuma: o atalho aparece para todos). */
+const SHORTCUT_NEEDS: [string, Permission][] = [
+  ["/myreserves/freelancer", "reservas.freelancers"],
+  ["/myreserves", "reservas.gerenciar"],
+  ["/collection", "colecao.editar"],
+  ["/aluguel-admin", "aluguel.jogos"],
+  ["/menu", "cardapio.editar"],
+  ["/eventos", "eventos.gerenciar"],
+  ["/links", "links.editar"],
+  ["/carcassonne", "config.emails"],
+];
+const needsFor = (href: string) => SHORTCUT_NEEDS.find(([prefix]) => href.startsWith(prefix))?.[1];
+
 export default function AddPage() {
+  // Só os atalhos que o perfil de permissão deixa usar
+  const { can } = usePermissions();
+  const groups = GROUPS.map((g) => ({ ...g, shortcuts: g.shortcuts.filter((s) => { const need = needsFor(s.href); return !need || can(need); }) })).filter(
+    (g) => g.shortcuts.length > 0,
+  );
   return (
     <section className="flex flex-col gap-5 w-full h-full overflow-y-auto">
       {/* Header */}
@@ -177,7 +197,7 @@ export default function AddPage() {
       </div>
 
       <div className="flex flex-col gap-7 pb-6 px-6">
-        {GROUPS.map((group) => (
+        {groups.map((group) => (
           <section key={group.title} className="flex flex-col gap-3">
             <h2 className="text-center text-[11px] font-semibold uppercase tracking-widest text-primary-gold/45">
               {group.title}

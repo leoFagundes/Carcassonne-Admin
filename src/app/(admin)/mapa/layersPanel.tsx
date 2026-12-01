@@ -6,7 +6,7 @@ import { KINDS } from "@/floorplan/catalog";
 import { boundsOf } from "@/floorplan/geometry";
 import { buildLayers, kindsOnLevel, type LayerGroupBy } from "@/floorplan/layers";
 import type { ElementKind, PlanElement } from "@/floorplan/types";
-import { PlanDefs, Shape2D, U } from "./shapes2d";
+import { PlanDefs, Shape2D, U } from "@/components/floorplan/shapes2d";
 
 const GROUPS: { id: LayerGroupBy; label: string }[] = [
   { id: "room", label: "Ambiente" },

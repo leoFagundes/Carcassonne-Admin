@@ -182,6 +182,11 @@ export interface MapSettings {
   syncHistory: SyncChange[];
   /** Quanto tempo uma reserva costuma ocupar a mesa (para ver por horário). */
   stayMinutes: number;
+  /**
+   * Clientes podem ver onde ficam os jogos: o "Onde está no salão" da
+   * Ludoteca e os armários abertos no mapa do site (/salao). Padrão: desligado.
+   */
+  clientGames: boolean;
 }
 
 /** Arrumação guardada para reusar (ex.: "Noite de evento"). */
