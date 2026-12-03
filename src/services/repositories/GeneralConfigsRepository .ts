@@ -10,25 +10,34 @@ import {
   Unsubscribe,
   deleteField,
 } from "firebase/firestore";
-import { GeneralConfigsType, SiteThemeId, SiteThemeReminder, SiteThemeStyle } from "@/types";
+import { GeneralConfigsType, SiteThemeId, SiteThemeReminder } from "@/types";
+import type { ThemeApplyPayload } from "@/utils/siteThemeDraft";
 
 class GeneralConfigsRepository {
   static collectionName = "general-configs";
 
   /**
-   * Grava a versão (completa ou minimalista) de um tema, sem mexer nos
-   * outros temas. A completa é o padrão: nem fica salva.
+   * Aplica no site o que foi escolhido na aba Temas: o tema no ar, as versões
+   * e as partes da personalizada — numa gravação só (vai tudo ou nada). A
+   * versão completa é o padrão: nem fica salva.
    */
-  static async setSiteThemeStyle(theme: SiteThemeId, style: SiteThemeStyle): Promise<boolean> {
+  static async applySiteTheme(payload: ThemeApplyPayload): Promise<boolean> {
     try {
       const snapshot = await getDocs(collection(db, this.collectionName));
       if (snapshot.empty) return false;
-      await updateDoc(doc(db, this.collectionName, snapshot.docs[0].id), {
-        [`siteThemeStyles.${theme}`]: style === "full" ? deleteField() : style,
-      });
+      const update: Record<string, unknown> = {};
+      if (payload.theme) update.siteTheme = payload.theme;
+      for (const [theme, style] of Object.entries(payload.styles)) {
+        update[`siteThemeStyles.${theme}`] = style === "full" ? deleteField() : style;
+      }
+      for (const [theme, parts] of Object.entries(payload.customs)) {
+        update[`siteThemeCustom.${theme}`] = { ...parts };
+      }
+      if (!Object.keys(update).length) return true;
+      await updateDoc(doc(db, this.collectionName, snapshot.docs[0].id), update);
       return true;
     } catch (error) {
-      console.error("Erro ao salvar a versão do tema: ", error);
+      console.error("Erro ao aplicar o tema: ", error);
       return false;
     }
   }

@@ -4,8 +4,11 @@ import { useRef } from "react";
 import { GiCrownCoin, GiHarp } from "react-icons/gi";
 import ParticleCanvas from "../ParticleCanvas";
 import { CLOVER_COLORS, GOLD_GLITTER_COLORS } from "../palettes";
-import { FullOnly, SceneLayer, useLayerWidth, type SceneVariant } from "../sceneKit";
-import { CastleSkyline, PotOfGold, RainbowArt } from "../art";
+import { ScenePart, SceneLayer, useLayerWidth, type SceneVariant } from "../sceneKit";
+import { CiteLandscape } from "../landscape";
+import { CITE_LOOKS } from "../citeLooks";
+import { Atmosphere, Starfield } from "../atmosphere";
+import { PotOfGold, RainbowArt } from "../art";
 import { GarlandRow } from "../rows";
 import { Roller } from "../actors";
 import { Ink } from "../ink";
@@ -21,45 +24,40 @@ export default function StPatricksScene({ variant }: { variant: SceneVariant }) 
     <>
       <SceneLayer variant={variant} depth="back" layerRef={backRef}>
         <div className="st-sky-stpatricks absolute inset-0" />
-        <ParticleCanvas kind="clover" density={3} max={30} colors={CLOVER_COLORS} />
-        <div className="st-garland">
-          <GarlandRow width={width} kind="clover" />
-        </div>
-
-        <FullOnly>
-          {/* Arco-íris terminando no pote de ouro, atrás da muralha */}
-          <div
-            className="absolute"
-            style={{
-              right: "calc(3% + clamp(27px, 6.5cqmin, 59px) - clamp(21px, 6cqmin, 55px))",
-              bottom: "calc(0.5% + clamp(36px, 8.5cqmin, 80px))",
-              width: "clamp(160px, 46cqmin, 420px)",
-              opacity: 0.85,
-            }}
-          >
+        <Starfield width={width} count={34} color="#e9fff0" />
+        <ScenePart part="sky">
+          {/* Arco-íris por trás da Cité, terminando no pote de ouro */}
+          <div className="st-rainbow-wrap">
             <RainbowArt />
           </div>
-          <CastleSkyline tone="gold" width={width} />
-          <div
-            className="absolute st-glow-gold"
-            style={{ right: "3%", bottom: "0.5%", width: POT_WIDTH }}
-          >
+        </ScenePart>
+        <ParticleCanvas kind="clover" density={3} max={30} colors={CLOVER_COLORS} />
+
+        <ScenePart part="landscape">
+          <CiteLandscape width={width} look={CITE_LOOKS.stpatricks} />
+          <div className="absolute st-glow-gold" style={{ right: "3%", bottom: "0.5%", width: POT_WIDTH }}>
             <PotOfGold />
           </div>
-          <div
-            className="absolute"
-            style={{ left: "3%", bottom: "0.5%", width: "clamp(40px, 9.5cqmin, 86px)" }}
-          >
+          <div className="absolute" style={{ left: "3%", bottom: "0.5%", width: "clamp(40px, 9.5cqmin, 86px)" }}>
             <Ink icon={GiHarp} />
           </div>
+        </ScenePart>
+
+        <Atmosphere />
+        <ScenePart part="top">
+          <div className="st-garland">
+            <GarlandRow width={width} kind="clover" />
+          </div>
+        </ScenePart>
+        <ScenePart part="actors">
           <Roller layerRef={backRef} className="bottom-[1%] w-[clamp(20px,4.6cqmin,38px)] st-glow-gold">
-            <Ink icon={GiCrownCoin} style={{ fill: "url(#st-grad-gold)", stroke: "#8a6a14" }} />
+            <Ink icon={GiCrownCoin} />
           </Roller>
-        </FullOnly>
+        </ScenePart>
       </SceneLayer>
 
       <SceneLayer variant={variant} depth="front">
-        <ParticleCanvas kind="glitter" density={1} max={10} colors={GOLD_GLITTER_COLORS} />
+        <ParticleCanvas kind="glitter" density={1} max={10} colors={GOLD_GLITTER_COLORS} depth="front" />
       </SceneLayer>
     </>
   );

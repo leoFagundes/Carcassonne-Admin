@@ -1,8 +1,83 @@
 import type { SiteThemeId, SiteThemeReminder, SiteThemeStyle } from "@/types";
 
 // Registro dos temas sazonais do site. O dourado e o preto do Carcassonne
-// continuam sendo as cores principais em todos eles — o tema só soma
-// decorações (desenhadas como gravura medieval) e uma cor de destaque.
+// continuam sendo as cores principais em todos eles — o tema soma o céu, a
+// Cité no rodapé, decorações e uma cor de destaque, em partes que dá para
+// ligar e desligar (versões completa, minimalista e personalizada).
+
+// ── Partes de um tema ────────────────────────────────────────────────────────
+
+/** As partes que dá para ligar e desligar (versão personalizada). */
+export type ThemePartKey = "top" | "sky" | "landscape" | "actors" | "logo" | "bars";
+
+/** Quantidade de partículas. */
+export type ParticleLevel = "off" | "low" | "normal" | "high";
+
+export interface SiteThemeParts {
+  /** Decoração pendurada no topo (varal, guirlanda, estandartes...). */
+  top: boolean;
+  /** Efeito no céu (lua, fogos, holofotes, arco-íris...). */
+  sky: boolean;
+  /** A Cité no rodapé, com os enfeites do tema. */
+  landscape: boolean;
+  /** Bichos e objetos passando pela tela. */
+  actors: boolean;
+  /** Enfeite em cima do logo. */
+  logo: boolean;
+  /** Cabeçalho do cardápio e menu do admin decorados (desligado: só a faixa). */
+  bars: boolean;
+  particles: ParticleLevel;
+}
+
+export const PARTICLE_LEVELS: ParticleLevel[] = ["off", "low", "normal", "high"];
+
+export const PARTICLE_LEVEL_LABELS: Record<ParticleLevel, string> = {
+  off: "Nenhuma",
+  low: "Poucas",
+  normal: "Normal",
+  high: "Muitas",
+};
+
+/** Quanto cada nível multiplica a quantidade de partículas. */
+export const PARTICLE_FACTOR: Record<ParticleLevel, number> = {
+  off: 0,
+  low: 0.4,
+  normal: 1,
+  high: 1.7,
+};
+
+/** Nome de cada parte no admin, na ordem em que aparecem. */
+export const THEME_PART_LABELS: { key: ThemePartKey | "particles"; label: string }[] = [
+  { key: "top", label: "Decoração do topo" },
+  { key: "sky", label: "Efeito no céu" },
+  { key: "landscape", label: "Cenário com a Cité" },
+  { key: "actors", label: "Animações passando pela tela" },
+  { key: "particles", label: "Partículas" },
+  { key: "logo", label: "Enfeite no logo" },
+  { key: "bars", label: "Cardápio e menu do admin decorados" },
+];
+
+/** Completa: tudo ligado. */
+export const FULL_PARTS: SiteThemeParts = {
+  top: true,
+  sky: true,
+  landscape: true,
+  actors: true,
+  logo: true,
+  bars: true,
+  particles: "normal",
+};
+
+/** Minimalista: a decoração do topo, poucas partículas e o enfeite do logo. */
+export const MINIMAL_PARTS: SiteThemeParts = {
+  top: true,
+  sky: false,
+  landscape: false,
+  actors: false,
+  logo: true,
+  bars: false,
+  particles: "low",
+};
 
 export interface SiteThemeInfo {
   id: SiteThemeId;
@@ -12,10 +87,10 @@ export interface SiteThemeInfo {
   season: string;
   /** Cores mostradas no admin — o dourado sempre vem primeiro. */
   swatches: string[];
-  /** O que o tema adiciona ao site na versão completa (lista do admin). */
-  highlights: string[];
-  /** O que fica na versão minimalista. */
-  minimal: string[];
+  /** O que cada parte mostra neste tema (partes sem texto não existem no tema). */
+  parts: Partial<Record<ThemePartKey | "particles", string>>;
+  /** Ajustes da versão minimalista deste tema (ex: a lua fica no Halloween). */
+  minimal?: Partial<SiteThemeParts>;
 }
 
 /** Ordem do calendário (o Padrão primeiro e a Noite de Torneio, sem data, no fim). */
@@ -34,8 +109,7 @@ export const SITE_THEME_IDS: SiteThemeId[] = [
   "torneio",
 ];
 
-const DECORATED_BARS = "Cabeçalho do cardápio e menu do admin decorados";
-const MINIMAL_BARS = "Só a faixa do tema no cabeçalho do cardápio e no menu do admin";
+const BARS = "Partículas e enfeites no topo do cardápio e no menu lateral (desligado: só a faixa do tema)";
 
 export const SITE_THEMES: Record<SiteThemeId, SiteThemeInfo> = {
   default: {
@@ -44,8 +118,7 @@ export const SITE_THEMES: Record<SiteThemeId, SiteThemeInfo> = {
     tagline: "O visual de sempre do Carcassonne",
     season: "O ano todo",
     swatches: ["#e6c56b", "#d4af37", "#121111"],
-    highlights: ["Preto e dourado clássicos", "Sem decorações extras"],
-    minimal: [],
+    parts: {},
   },
   carnaval: {
     id: "carnaval",
@@ -53,20 +126,15 @@ export const SITE_THEMES: Record<SiteThemeId, SiteThemeInfo> = {
     tagline: "Baile de máscaras na Cité, com confete e serpentina",
     season: "Fevereiro ou março",
     swatches: ["#e6c56b", "#ff3ea5", "#19c3b2", "#8b5cf6"],
-    highlights: [
-      "Flâmulas em losango e serpentinas penduradas",
-      "Serpentinas sendo lançadas pela tela",
-      "Confete caindo em duas camadas",
-      "Máscaras venezianas, plumas e pandeiro",
-      "Chapéu de bobo da corte nos logos",
-      DECORATED_BARS,
-    ],
-    minimal: [
-      "Flâmulas em losango e serpentinas no topo",
-      "Um pouco de confete caindo",
-      "Chapéu de bobo da corte nos logos",
-      MINIMAL_BARS,
-    ],
+    parts: {
+      top: "Flâmulas em losango e serpentinas penduradas",
+      sky: "Luzes de baile varrendo o céu",
+      landscape: "A Cité com máscaras, plumas e pandeiro",
+      actors: "Serpentinas sendo lançadas",
+      particles: "Confete caindo",
+      logo: "Chapéu de bobo da corte",
+      bars: BARS,
+    },
   },
   stpatricks: {
     id: "stpatricks",
@@ -74,21 +142,15 @@ export const SITE_THEMES: Record<SiteThemeId, SiteThemeInfo> = {
     tagline: "Trevos, harpa e o pote de ouro no fim do arco-íris",
     season: "17 de março",
     swatches: ["#e6c56b", "#2fbf71", "#9be7a5", "#f2d36b"],
-    highlights: [
-      "Guirlanda de trevos com moedas",
-      "Arco-íris gravado terminando no pote de ouro",
-      "Moeda de ouro rolando pela muralha",
-      "Trevos caindo e brilhos dourados",
-      "Harpa celta e faixa de nó celta",
-      "Cartola verde de duende nos logos",
-      DECORATED_BARS,
-    ],
-    minimal: [
-      "Guirlanda de trevos com moedas",
-      "Poucos trevos caindo",
-      "Cartola verde de duende nos logos",
-      MINIMAL_BARS,
-    ],
+    parts: {
+      top: "Guirlanda de trevos com moedas",
+      sky: "Arco-íris sobre a Cité",
+      landscape: "A Cité com o pote de ouro e a harpa",
+      actors: "Moeda de ouro rolando",
+      particles: "Trevos caindo e brilhos dourados",
+      logo: "Cartola verde de duende",
+      bars: BARS,
+    },
   },
   pascoa: {
     id: "pascoa",
@@ -96,20 +158,15 @@ export const SITE_THEMES: Record<SiteThemeId, SiteThemeInfo> = {
     tagline: "Flâmulas, coelho e ovos na Cité em festa",
     season: "Março ou abril",
     swatches: ["#e6c56b", "#c4a7ff", "#ffb3d1", "#9be7c4"],
-    highlights: [
-      "Varal de flâmulas medievais",
-      "Coelho saltitando diante da muralha",
-      "Ninho e ovos decorados",
-      "Borboletas e pétalas no ar",
-      "Orelhas de coelho nos logos",
-      DECORATED_BARS,
-    ],
-    minimal: [
-      "Varal de flâmulas medievais",
-      "Algumas pétalas no ar",
-      "Orelhas de coelho nos logos",
-      MINIMAL_BARS,
-    ],
+    parts: {
+      top: "Varal de flâmulas medievais",
+      sky: "Sol nascendo atrás da Cité",
+      landscape: "A Cité com ninho, ovos e flores",
+      actors: "Coelho saltitando e borboletas",
+      particles: "Pétalas no ar",
+      logo: "Orelhas de coelho",
+      bars: BARS,
+    },
   },
   aniversario: {
     id: "aniversario",
@@ -117,21 +174,15 @@ export const SITE_THEMES: Record<SiteThemeId, SiteThemeInfo> = {
     tagline: "A festa da casa: meeples, estandartes e bolo",
     season: "Maio (fundado em maio de 2013)",
     swatches: ["#e6c56b", "#c0392b", "#2f6db5", "#2a9d5c"],
-    highlights: [
-      "Estandartes nas cores dos meeples",
-      "Meeples pulando de alegria",
-      "Peças do Carcassonne caindo do céu",
-      "Dado rolando pela muralha",
-      "Bolo de andares com velas acesas",
-      "Chapéu de festa nos logos",
-      DECORATED_BARS,
-    ],
-    minimal: [
-      "Estandartes nas cores dos meeples",
-      "Algumas peças do Carcassonne caindo",
-      "Chapéu de festa nos logos",
-      MINIMAL_BARS,
-    ],
+    parts: {
+      top: "Estandartes nas cores dos meeples",
+      sky: "Luz dourada de festa",
+      landscape: "A Cité com o bolo de velas acesas",
+      actors: "Meeples pulando e dado rolando",
+      particles: "Peças do Carcassonne caindo",
+      logo: "Chapéu de festa",
+      bars: BARS,
+    },
   },
   namorados: {
     id: "namorados",
@@ -139,20 +190,15 @@ export const SITE_THEMES: Record<SiteThemeId, SiteThemeInfo> = {
     tagline: "Rosas, corações e flechas de cupido",
     season: "12 de junho",
     swatches: ["#e6c56b", "#e8456b", "#ff9eb5", "#7a1f3d"],
-    highlights: [
-      "Guirlanda de rosas no topo",
-      "Flechas de cupido cruzando a tela",
-      "Corações subindo e pétalas caindo",
-      "Cadeado do amor na muralha",
-      "Coroa de rosas nos logos",
-      DECORATED_BARS,
-    ],
-    minimal: [
-      "Guirlanda de rosas no topo",
-      "Algumas pétalas caindo",
-      "Coroa de rosas nos logos",
-      MINIMAL_BARS,
-    ],
+    parts: {
+      top: "Guirlanda de rosas",
+      sky: "Lua rosada sobre a Cité",
+      landscape: "A Cité com rosas e o cadeado do amor",
+      actors: "Flechas de cupido cruzando a tela",
+      particles: "Pétalas e coraçõezinhos",
+      logo: "Coroa de rosas",
+      bars: BARS,
+    },
   },
   junina: {
     id: "junina",
@@ -160,20 +206,15 @@ export const SITE_THEMES: Record<SiteThemeId, SiteThemeInfo> = {
     tagline: "Bandeirinhas, fogueira e balões no arraiá da Cité",
     season: "Junho",
     swatches: ["#e6c56b", "#e63946", "#ffd23f", "#2f6db5"],
-    highlights: [
-      "Dois varais de bandeirinhas de chita",
-      "Fogueira acesa com brasas subindo",
-      "Balões de papel subindo devagar",
-      "Milho e sanfona",
-      "Chapéu de palha nos logos",
-      DECORATED_BARS,
-    ],
-    minimal: [
-      "Um varal de bandeirinhas de chita",
-      "Poucas brasas subindo",
-      "Chapéu de palha nos logos",
-      MINIMAL_BARS,
-    ],
+    parts: {
+      top: "Varais de bandeirinhas de chita",
+      sky: "Clarão da fogueira no céu",
+      landscape: "A Cité com fogueira, milho e sanfona",
+      actors: "Balões de papel subindo",
+      particles: "Brasas da fogueira",
+      logo: "Chapéu de palha",
+      bars: BARS,
+    },
   },
   oktoberfest: {
     id: "oktoberfest",
@@ -181,21 +222,14 @@ export const SITE_THEMES: Record<SiteThemeId, SiteThemeInfo> = {
     tagline: "Canecas brindando, barris e lúpulo",
     season: "Fim de setembro e começo de outubro",
     swatches: ["#e6c56b", "#f2a900", "#2f6db5", "#f8f4ec"],
-    highlights: [
-      "Flâmulas da Baviera em losangos",
-      "Ramos de lúpulo pendurados",
-      "Canecas brindando com espuma",
-      "Barris, trigo e pretzel",
-      "Bolhinhas de chopp subindo",
-      "Chapéu tirolês com pena nos logos",
-      DECORATED_BARS,
-    ],
-    minimal: [
-      "Flâmulas da Baviera e ramos de lúpulo",
-      "Algumas bolhinhas de chopp subindo",
-      "Chapéu tirolês com pena nos logos",
-      MINIMAL_BARS,
-    ],
+    parts: {
+      top: "Flâmulas da Baviera e ramos de lúpulo",
+      sky: "Fim de tarde dourado",
+      landscape: "A Cité com barris, pretzel e canecas brindando",
+      particles: "Bolhinhas de chopp subindo",
+      logo: "Chapéu tirolês com pena",
+      bars: BARS,
+    },
   },
   halloween: {
     id: "halloween",
@@ -203,22 +237,16 @@ export const SITE_THEMES: Record<SiteThemeId, SiteThemeInfo> = {
     tagline: "Lua cheia sobre a Cité, morcegos e abóboras",
     season: "Fim de outubro",
     swatches: ["#e6c56b", "#ff7a1a", "#8b5cf6"],
-    highlights: [
-      "Muralha e torres da Cité em gravura",
-      "Lua cheia riscada, com nuvens passando",
-      "Morcegos e um espectro cruzando a tela",
-      "Teia dourada com aranha descendo",
-      "Abóboras-lanterna com vela acesa",
-      "Névoa roxa e brasas subindo",
-      "Chapéu de bruxa nos logos",
-      DECORATED_BARS,
-    ],
-    minimal: [
-      "Lua cheia riscada, com nuvens passando",
-      "Poucas brasas subindo",
-      "Chapéu de bruxa nos logos",
-      MINIMAL_BARS,
-    ],
+    parts: {
+      top: "Teia de aranha no canto, com a aranha descendo",
+      sky: "Lua cheia com nuvens passando",
+      landscape: "A Cité com abóboras-lanterna e névoa",
+      actors: "Morcegos e um espectro passando",
+      particles: "Brasas subindo",
+      logo: "Chapéu de bruxa",
+      bars: BARS,
+    },
+    minimal: { sky: true },
   },
   natal: {
     id: "natal",
@@ -226,21 +254,15 @@ export const SITE_THEMES: Record<SiteThemeId, SiteThemeInfo> = {
     tagline: "Guirlanda, lanternas e neve sobre a Cité",
     season: "Dezembro",
     swatches: ["#e6c56b", "#e63946", "#2a9d5c", "#f8f4ec"],
-    highlights: [
-      "Guirlanda de pinheiro com azevinho",
-      "Lanternas de vela balançando",
-      "Estrela-guia e estrelas cadentes",
-      "Neve em cristais desenhados",
-      "Cité nevada entre pinheiros",
-      "Coroa dos Reis Magos nos logos",
-      DECORATED_BARS,
-    ],
-    minimal: [
-      "Guirlanda de pinheiro e estrela-guia",
-      "Neve fininha caindo",
-      "Coroa dos Reis Magos nos logos",
-      MINIMAL_BARS,
-    ],
+    parts: {
+      top: "Guirlanda de pinheiro com lanternas",
+      sky: "Estrela-guia e estrelas cadentes",
+      landscape: "A Cité nevada entre pinheiros",
+      particles: "Neve caindo",
+      logo: "Coroa dos Reis Magos",
+      bars: BARS,
+    },
+    minimal: { sky: true },
   },
   reveillon: {
     id: "reveillon",
@@ -248,20 +270,14 @@ export const SITE_THEMES: Record<SiteThemeId, SiteThemeInfo> = {
     tagline: "Fogos sobre a Cité, taças e sinos",
     season: "Fim de dezembro e começo de janeiro",
     swatches: ["#e6c56b", "#f7e7b4", "#cfd8e3", "#1c2a52"],
-    highlights: [
-      "Fogos de artifício estourando atrás da Cité",
-      "Estrelas penduradas e sinos balançando",
-      "Taças brindando e champanhe estourando",
-      "Purpurina dourada no ar",
-      "Cartola nos logos",
-      DECORATED_BARS,
-    ],
-    minimal: [
-      "Estrelas penduradas num fio dourado",
-      "Um pouco de purpurina no ar",
-      "Cartola nos logos",
-      MINIMAL_BARS,
-    ],
+    parts: {
+      top: "Estrelas penduradas e sinos",
+      sky: "Fogos de artifício sobre a Cité",
+      landscape: "A Cité com taças brindando e ampulheta",
+      particles: "Purpurina dourada no ar",
+      logo: "Cartola",
+      bars: BARS,
+    },
   },
   torneio: {
     id: "torneio",
@@ -269,21 +285,15 @@ export const SITE_THEMES: Record<SiteThemeId, SiteThemeInfo> = {
     tagline: "Estandartes, troféu e dados — para dias de campeonato",
     season: "Dias de campeonato",
     swatches: ["#e6c56b", "#c8323c", "#3b6fd8", "#f8e6a8"],
-    highlights: [
-      "Estandartes dos dois times",
-      "Troféu iluminado diante da Cité",
-      "Holofotes varrendo o céu",
-      "Espadas cruzadas e escudos",
-      "Dado rolando pela muralha",
-      "Coroa de louros nos logos",
-      DECORATED_BARS,
-    ],
-    minimal: [
-      "Estandartes dos dois times",
-      "Um pouco de brilho dourado no ar",
-      "Coroa de louros nos logos",
-      MINIMAL_BARS,
-    ],
+    parts: {
+      top: "Estandartes dos dois times",
+      sky: "Holofotes varrendo o céu",
+      landscape: "A Cité com troféu, espadas e escudos",
+      actors: "Dado rolando",
+      particles: "Brilho dourado no ar",
+      logo: "Coroa de louros",
+      bars: BARS,
+    },
   },
 };
 
@@ -303,24 +313,86 @@ export const SITE_THEME_STYLE_CACHE_KEY = "carcassonne-site-theme-style";
 
 export type SiteThemeStyles = Partial<Record<SiteThemeId, SiteThemeStyle>>;
 
+/** Partes escolhidas na versão personalizada, por tema. */
+export type SiteThemeCustoms = Partial<Record<SiteThemeId, SiteThemeParts>>;
+
 export const SITE_THEME_STYLE_LABELS: Record<SiteThemeStyle, string> = {
   full: "Completa",
   minimal: "Minimalista",
+  custom: "Personalizada",
 };
 
+const STYLES: SiteThemeStyle[] = ["full", "minimal", "custom"];
+
 export const normalizeThemeStyle = (value: unknown): SiteThemeStyle =>
-  value === "minimal" ? "minimal" : "full";
+  STYLES.includes(value as SiteThemeStyle) ? (value as SiteThemeStyle) : "full";
 
 /** Só aceita versões bem formadas vindas do banco (a completa é o padrão). */
 export function normalizeThemeStyles(value: unknown): SiteThemeStyles {
   if (!value || typeof value !== "object") return {};
   const result: SiteThemeStyles = {};
   for (const [theme, style] of Object.entries(value as Record<string, unknown>)) {
-    if (SITE_THEME_IDS.includes(theme as SiteThemeId) && style === "minimal") {
-      result[theme as SiteThemeId] = "minimal";
+    if (SITE_THEME_IDS.includes(theme as SiteThemeId) && (style === "minimal" || style === "custom")) {
+      result[theme as SiteThemeId] = style;
     }
   }
   return result;
+}
+
+/** Partes de um tema na versão minimalista. */
+export function minimalParts(theme: SiteThemeId): SiteThemeParts {
+  return { ...MINIMAL_PARTS, ...SITE_THEMES[theme].minimal };
+}
+
+/** Partes bem formadas (o que faltar vem da versão completa). */
+export function normalizeThemeParts(value: unknown): SiteThemeParts {
+  const raw = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const bool = (key: ThemePartKey) => (typeof raw[key] === "boolean" ? (raw[key] as boolean) : FULL_PARTS[key]);
+  return {
+    top: bool("top"),
+    sky: bool("sky"),
+    landscape: bool("landscape"),
+    actors: bool("actors"),
+    logo: bool("logo"),
+    bars: bool("bars"),
+    particles: PARTICLE_LEVELS.includes(raw.particles as ParticleLevel) ? (raw.particles as ParticleLevel) : FULL_PARTS.particles,
+  };
+}
+
+/** Versões personalizadas vindas do banco. */
+export function normalizeThemeCustoms(value: unknown): SiteThemeCustoms {
+  if (!value || typeof value !== "object") return {};
+  const result: SiteThemeCustoms = {};
+  for (const [theme, parts] of Object.entries(value as Record<string, unknown>)) {
+    if (SITE_THEME_IDS.includes(theme as SiteThemeId) && theme !== "default" && parts && typeof parts === "object") {
+      result[theme as SiteThemeId] = normalizeThemeParts(parts);
+    }
+  }
+  return result;
+}
+
+/**
+ * O que um tema mostra numa versão. A personalizada sem nada salvo começa
+ * igual à completa.
+ */
+export function resolveThemeParts(theme: SiteThemeId, style: SiteThemeStyle, customs: SiteThemeCustoms = {}): SiteThemeParts {
+  if (style === "minimal") return minimalParts(theme);
+  if (style === "custom") return customs[theme] ?? FULL_PARTS;
+  return FULL_PARTS;
+}
+
+/** Lista do que aparece no site (para o admin), na ordem das partes. */
+export function themeHighlights(theme: SiteThemeId, parts: SiteThemeParts): string[] {
+  const info = SITE_THEMES[theme];
+  return THEME_PART_LABELS.flatMap(({ key }) => {
+    const text = info.parts[key];
+    if (!text) return [];
+    if (key === "particles") {
+      if (parts.particles === "off") return [];
+      return [parts.particles === "low" ? `${text} (pouco)` : parts.particles === "high" ? `${text} (bastante)` : text];
+    }
+    return parts[key] ? [text] : [];
+  });
 }
 
 // ── Avisos de tema ───────────────────────────────────────────────────────────

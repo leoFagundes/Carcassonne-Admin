@@ -7,7 +7,7 @@ import { GiBat, GiSpectre, GiSpiderAlt } from "react-icons/gi";
 import ParticleCanvas from "../ParticleCanvas";
 import { EMBER_COLORS } from "../palettes";
 import {
-  FullOnly,
+  ScenePart,
   SceneLayer,
   prefersReducedMotion,
   random,
@@ -15,13 +15,10 @@ import {
   type LayerRef,
   type SceneVariant,
 } from "../sceneKit";
-import {
-  CastleSkyline,
-  EngravedCloud,
-  EngravedMoon,
-  PumpkinLantern,
-  SpiderWebArt,
-} from "../art";
+import { PumpkinLantern, SpiderWebArt } from "../art";
+import { CiteLandscape, LandscapeProp } from "../landscape";
+import { CITE_LOOKS } from "../citeLooks";
+import { Atmosphere, GlowMoon, Starfield } from "../atmosphere";
 import { Ink } from "../ink";
 
 gsap.registerPlugin(MotionPathPlugin);
@@ -37,37 +34,41 @@ export default function HalloweenScene({ variant }: { variant: SceneVariant }) {
     <>
       <SceneLayer variant={variant} depth="back" layerRef={backRef}>
         <div className="st-halloween-sky absolute inset-0" />
+        <Starfield width={width} count={36} color="#f2e6ff" />
+        <ScenePart part="sky">
+          <GlowMoon style={{ right: "6%", top: "6%" }} />
+        </ScenePart>
         <ParticleCanvas kind="ember" density={4} max={45} colors={EMBER_COLORS} />
-        <div className="st-moon">
-          <EngravedMoon />
-          <div className="st-moon-cloud">
-            <EngravedCloud />
-          </div>
-        </div>
-        <FullOnly>
-          <SpiderOnWeb layerRef={backRef} />
 
-          {/* A Cité de Carcassonne contra um clarão de fogueira */}
-          <div className="st-skyline-glow st-skyline-glow-halloween" />
-          <CastleSkyline tone="amber" width={width} />
+        <ScenePart part="landscape">
+          {/* A Cité contra o clarão laranja, com névoa roxa rasteira e abóboras no chão */}
+          <CiteLandscape width={width} look={CITE_LOOKS.halloween}>
+            <LandscapeProp left="7%" size="clamp(46px, 11cqmin, 104px)" bottom="2%" className="st-glow-pumpkin">
+              <PumpkinLantern />
+            </LandscapeProp>
+            <LandscapeProp left="13.5%" size="clamp(28px, 6.5cqmin, 62px)" bottom="4%" className="st-glow-pumpkin">
+              <PumpkinLantern />
+            </LandscapeProp>
+            <LandscapeProp left="91%" size="clamp(40px, 9.5cqmin, 92px)" bottom="2%" className="st-glow-pumpkin">
+              <PumpkinLantern />
+            </LandscapeProp>
+          </CiteLandscape>
           <div className="st-fog st-fog-1" />
           <div className="st-fog st-fog-2" />
           <div className="st-fog st-fog-3" />
-          <div className="st-pumpkin st-pumpkin-left">
-            <PumpkinLantern />
-          </div>
-          <div className="st-pumpkin st-pumpkin-left-small">
-            <PumpkinLantern />
-          </div>
-          <div className="st-pumpkin st-pumpkin-right">
-            <PumpkinLantern />
-          </div>
-        </FullOnly>
+        </ScenePart>
+
+        <Atmosphere />
+        <ScenePart part="top">
+          <SpiderOnWeb layerRef={backRef} />
+        </ScenePart>
       </SceneLayer>
 
       <SceneLayer variant={variant} depth="front" layerRef={frontRef}>
-        <FlyingBats layerRef={frontRef} />
-        <FloatingSpectre layerRef={frontRef} />
+        <ScenePart part="actors">
+          <FlyingBats layerRef={frontRef} />
+          <FloatingSpectre layerRef={frontRef} />
+        </ScenePart>
       </SceneLayer>
     </>
   );
@@ -136,7 +137,7 @@ function FlyingBats({ layerRef }: { layerRef: LayerRef }) {
           className="st-bat"
         >
           <div className="st-flap" style={{ animationDelay: `${-i * 0.09}s` }}>
-            <Ink icon={GiBat} coarse />
+            <Ink icon={GiBat} tone="night" />
           </div>
         </div>
       ))}

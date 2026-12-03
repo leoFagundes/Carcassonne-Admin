@@ -1,7 +1,7 @@
 "use client";
 
 import type { SiteThemeId } from "@/types";
-import { useSiteTheme } from "./siteThemeContext";
+import { useSiteTheme, useSiteThemeStyle } from "./siteThemeContext";
 import { THEME_ACCESSORIES } from "./kitLoaders";
 import type { AccessoryPlacement } from "./accessorySlot";
 
@@ -20,8 +20,11 @@ export default function ThemeLogoAccessory({
   placement?: AccessoryPlacement;
 }) {
   const activeTheme = useSiteTheme();
+  const { parts } = useSiteThemeStyle();
   const current = theme ?? activeTheme;
   if (current === "default") return null;
+  // No tema no ar, respeita a parte "enfeite no logo" (com `theme`, quem chama decide)
+  if (!theme && !parts.logo) return null;
   const Accessory = THEME_ACCESSORIES[current];
   return <Accessory key={current} placement={placement} />;
 }

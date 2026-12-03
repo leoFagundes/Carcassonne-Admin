@@ -4,7 +4,8 @@ import "./siteTheme.css";
 import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
 import type { SiteThemeId } from "@/types";
-import { SceneLeavingContext, SceneMinimalContext, type SceneVariant } from "./sceneKit";
+import { FULL_PARTS, type SiteThemeParts } from "@/utils/siteThemes";
+import { SceneLeavingContext, ScenePartsContext, type SceneVariant } from "./sceneKit";
 
 type SceneProps = { variant: SceneVariant };
 
@@ -27,23 +28,23 @@ const SCENES: Record<Exclude<SiteThemeId, "default">, ComponentType<SceneProps>>
 export default function ThemeScene({
   theme,
   variant = "site",
-  minimal = false,
+  parts = FULL_PARTS,
   leaving = false,
 }: {
   theme: SiteThemeId;
   variant?: SceneVariant;
-  /** Versão minimalista: só o céu, a decoração do topo e poucas partículas. */
-  minimal?: boolean;
+  /** O que aparece (versão completa, minimalista ou personalizada). */
+  parts?: SiteThemeParts;
   /** Tema que acabou de ser trocado: as camadas somem suavemente. */
   leaving?: boolean;
 }) {
   if (theme === "default") return null;
   const Scene = SCENES[theme];
   return (
-    <SceneMinimalContext.Provider value={minimal}>
+    <ScenePartsContext.Provider value={parts}>
       <SceneLeavingContext.Provider value={leaving}>
         <Scene variant={variant} />
       </SceneLeavingContext.Provider>
-    </SceneMinimalContext.Provider>
+    </ScenePartsContext.Provider>
   );
 }

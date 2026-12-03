@@ -197,73 +197,6 @@ html[data-layer-open] .st-band-hang * {
 
 /* ── A Cité (muralha e torres no rodapé, em todos os temas) ───────────────── */
 
-.st-skyline {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: clamp(90px, 24cqmin, 230px);
-  --st-wall-h: clamp(20px, 5cqmin, 46px);
-  opacity: 0.62;
-}
-
-.st-tower {
-  position: absolute;
-  bottom: calc(var(--st-wall-h) * 0.5);
-  translate: -50% 0;
-}
-
-.st-wall {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--st-wall-h);
-}
-
-/* Celular: menos torres, para a muralha não ficar amontoada */
-@container (max-width: 640px) {
-  .st-tower-optional {
-    display: none;
-  }
-}
-
-.st-skyline-glow {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: clamp(140px, 36cqmin, 340px);
-}
-
-.st-skyline-glow-halloween {
-  background: radial-gradient(
-    ellipse at 40% 100%,
-    rgba(255, 122, 26, 0.2),
-    rgba(124, 58, 237, 0.08) 45%,
-    transparent 70%
-  );
-  animation: st-glow-pulse 6s ease-in-out infinite alternate;
-}
-
-.st-skyline-glow-natal {
-  background: radial-gradient(
-    ellipse at 50% 100%,
-    rgba(255, 214, 140, 0.12),
-    rgba(42, 157, 92, 0.06) 45%,
-    transparent 70%
-  );
-}
-
-.st-skyline-glow-pascoa {
-  background: radial-gradient(
-    ellipse at 50% 100%,
-    rgba(255, 224, 138, 0.12),
-    rgba(155, 231, 196, 0.07) 45%,
-    transparent 70%
-  );
-}
-
 @keyframes st-glow-pulse {
   from {
     opacity: 0.4;
@@ -277,37 +210,13 @@ html[data-layer-open] .st-band-hang * {
 
 .st-halloween-sky {
   background:
-    radial-gradient(circle at 88% 10%, rgba(255, 150, 60, 0.13), transparent 38%),
-    radial-gradient(ellipse at 50% 120%, rgba(124, 58, 237, 0.24), transparent 60%),
-    radial-gradient(ellipse at 0% 0%, rgba(124, 58, 237, 0.08), transparent 40%);
-}
-
-.st-moon {
-  position: absolute;
-  top: 3%;
-  right: 4%;
-  width: clamp(92px, 24cqmin, 230px);
-  isolation: isolate;
+    radial-gradient(ellipse 70% 40% at 50% 100%, rgba(255, 110, 30, 0.2), transparent 70%),
+    radial-gradient(ellipse 55% 55% at 88% 8%, rgba(255, 170, 90, 0.12), transparent 70%),
+    radial-gradient(ellipse 80% 60% at 10% 30%, rgba(124, 58, 237, 0.16), transparent 70%),
+    linear-gradient(180deg, #0c0814 0%, #150d22 45%, #1d1226 75%, #1c1214 100%);
 }
 
 /* Brilho pulsando atrás da lua (só opacidade — leve para o celular) */
-.st-moon::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -14%;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 200, 110, 0.2), transparent 62%);
-  animation: st-glow-pulse 7s ease-in-out infinite alternate;
-}
-
-.st-moon-cloud {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 72%;
-  animation: st-cloud-drift 34s linear infinite;
-}
 
 @keyframes st-cloud-drift {
   0% {
@@ -439,47 +348,7 @@ html[data-layer-open] .st-band-hang * {
   filter: drop-shadow(0 0 8px rgba(255, 122, 26, 0.4));
 }
 
-.st-pumpkin-left {
-  left: 2%;
-  width: clamp(58px, 14cqmin, 132px);
-}
-
-.st-pumpkin-left-small {
-  left: calc(2% + clamp(48px, 11.5cqmin, 108px));
-  width: clamp(36px, 8.5cqmin, 80px);
-}
-
-.st-pumpkin-right {
-  right: 3%;
-  width: clamp(48px, 11cqmin, 106px);
-}
-
 /* Luz da vela atrás da abóbora: aparece pelos recortes do rosto */
-.st-pumpkin-light {
-  position: absolute;
-  left: 16%;
-  right: 16%;
-  top: 30%;
-  bottom: 10%;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    rgba(255, 220, 120, 0.95),
-    rgba(255, 140, 40, 0.65) 45%,
-    transparent 75%
-  );
-  animation: st-flicker 3.2s linear infinite;
-}
-
-.st-pumpkin-left-small .st-pumpkin-light {
-  animation-duration: 2.6s;
-  animation-delay: -1.3s;
-}
-
-.st-pumpkin-right .st-pumpkin-light {
-  animation-duration: 3.7s;
-  animation-delay: -0.6s;
-}
 
 @keyframes st-flicker {
   0%,
@@ -557,9 +426,11 @@ html[data-layer-open] .st-band-hang * {
 
 .st-natal-sky {
   background:
-    radial-gradient(ellipse at 0% 100%, rgba(42, 157, 92, 0.16), transparent 55%),
-    radial-gradient(ellipse at 100% 100%, rgba(230, 57, 70, 0.14), transparent 55%),
-    radial-gradient(ellipse at 50% -10%, rgba(255, 241, 201, 0.07), transparent 50%);
+    radial-gradient(ellipse 80% 40% at 50% 100%, rgba(255, 186, 110, 0.16), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 10% 100%, rgba(42, 157, 92, 0.12), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 92% 100%, rgba(230, 57, 70, 0.1), transparent 70%),
+    radial-gradient(ellipse 70% 45% at 80% 0%, rgba(120, 150, 220, 0.14), transparent 70%),
+    linear-gradient(180deg, #070b16 0%, #0c1424 45%, #141b28 78%, #1a1a22 100%);
 }
 
 .st-garland {
@@ -612,15 +483,6 @@ html[data-layer-open] .st-band-hang * {
   }
 }
 
-.st-star {
-  position: absolute;
-  top: 18%;
-  right: 11%;
-  width: clamp(30px, 7.5cqmin, 68px);
-  filter: drop-shadow(0 0 10px rgba(255, 226, 140, 0.55));
-  animation: st-star-twinkle 3.4s ease-in-out infinite alternate;
-}
-
 .st-star-glow {
   filter: drop-shadow(0 0 6px rgba(255, 226, 140, 0.55));
 }
@@ -634,35 +496,6 @@ html[data-layer-open] .st-band-hang * {
     transform: scale(1.06) rotate(4deg);
     opacity: 1;
   }
-}
-
-.st-pine {
-  position: absolute;
-  bottom: 1%;
-  filter: drop-shadow(0 0 6px rgba(156, 199, 164, 0.18));
-}
-
-.st-pine-left {
-  left: 1%;
-  width: clamp(54px, 13cqmin, 124px);
-}
-
-.st-pine-left-small {
-  left: calc(1% + clamp(44px, 10.5cqmin, 100px));
-  width: clamp(36px, 8.5cqmin, 82px);
-}
-
-.st-pine-right {
-  right: 2%;
-  width: clamp(48px, 11.5cqmin, 110px);
-}
-
-.st-snow-ground {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: clamp(30px, 8cqmin, 80px);
 }
 
 .st-shooting-star {
@@ -695,9 +528,10 @@ html[data-layer-open] .st-band-hang * {
 
 .st-pascoa-sky {
   background:
-    radial-gradient(ellipse at 12% 8%, rgba(196, 167, 255, 0.14), transparent 45%),
-    radial-gradient(ellipse at 92% 18%, rgba(255, 179, 209, 0.08), transparent 40%),
-    radial-gradient(ellipse at 50% 110%, rgba(155, 231, 196, 0.12), transparent 55%);
+    radial-gradient(ellipse 80% 50% at 74% 100%, rgba(255, 214, 170, 0.32), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 10% 10%, rgba(196, 167, 255, 0.2), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 30% 80%, rgba(155, 231, 196, 0.1), transparent 70%),
+    linear-gradient(180deg, #120f24 0%, #241a36 40%, #3e2a44 75%, #3a2632 100%);
 }
 
 .st-bunting {
@@ -1164,72 +998,64 @@ html[data-site-theme="torneio"] :is(.st-band-glow-header, .st-band-glow-sidebar)
 
 .st-sky-junina {
   background:
-    radial-gradient(ellipse at 50% 108%, rgba(255, 120, 40, 0.28), transparent 55%),
-    radial-gradient(ellipse at 50% -10%, rgba(40, 70, 140, 0.2), transparent 60%);
+    radial-gradient(ellipse 70% 45% at 20% 100%, rgba(255, 120, 40, 0.26), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 85% 100%, rgba(255, 210, 63, 0.12), transparent 70%),
+    radial-gradient(ellipse 70% 50% at 70% 0%, rgba(47, 109, 181, 0.16), transparent 70%),
+    linear-gradient(180deg, #080b18 0%, #120f1e 45%, #22141a 78%, #241510 100%);
 }
 
 .st-sky-oktoberfest {
   background:
-    radial-gradient(ellipse at 50% 110%, rgba(242, 169, 0, 0.18), transparent 55%),
-    radial-gradient(ellipse at 10% 0%, rgba(47, 109, 181, 0.14), transparent 45%);
+    radial-gradient(ellipse 80% 50% at 78% 100%, rgba(255, 170, 60, 0.3), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 10% 10%, rgba(47, 109, 181, 0.16), transparent 70%),
+    linear-gradient(180deg, #0c1222 0%, #1c1a26 40%, #3a2618 75%, #2a1a0e 100%);
 }
 
 .st-sky-aniversario {
   background:
-    radial-gradient(ellipse at 50% -10%, rgba(230, 197, 107, 0.18), transparent 55%),
-    radial-gradient(ellipse at 50% 110%, rgba(179, 38, 46, 0.14), transparent 55%);
+    radial-gradient(ellipse 70% 45% at 50% 100%, rgba(255, 200, 100, 0.22), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 8% 30%, rgba(192, 57, 43, 0.12), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 94% 30%, rgba(47, 109, 181, 0.14), transparent 70%),
+    linear-gradient(180deg, #0d0b10 0%, #17121a 45%, #241a14 78%, #20170e 100%);
 }
 
 .st-sky-carnaval {
   background:
-    radial-gradient(ellipse at 15% 0%, rgba(255, 62, 165, 0.16), transparent 45%),
-    radial-gradient(ellipse at 85% 10%, rgba(25, 195, 178, 0.12), transparent 45%),
-    radial-gradient(ellipse at 50% 110%, rgba(139, 92, 246, 0.2), transparent 55%);
+    radial-gradient(ellipse 70% 40% at 50% 100%, rgba(255, 62, 165, 0.22), transparent 70%),
+    radial-gradient(ellipse 60% 55% at 6% 20%, rgba(139, 92, 246, 0.2), transparent 70%),
+    radial-gradient(ellipse 60% 55% at 96% 28%, rgba(25, 195, 178, 0.14), transparent 70%),
+    linear-gradient(180deg, #0d0716 0%, #170b24 45%, #220d2a 78%, #1d0f1c 100%);
 }
 
 .st-sky-reveillon {
   background:
-    radial-gradient(ellipse at 50% -20%, rgba(70, 90, 160, 0.28), transparent 60%),
-    radial-gradient(ellipse at 50% 110%, rgba(230, 197, 107, 0.12), transparent 55%);
+    radial-gradient(ellipse 70% 40% at 50% 100%, rgba(255, 236, 190, 0.14), transparent 70%),
+    radial-gradient(ellipse 80% 60% at 50% 0%, rgba(60, 80, 160, 0.22), transparent 70%),
+    linear-gradient(180deg, #050816 0%, #0a1026 45%, #121a34 78%, #141626 100%);
 }
 
 .st-sky-namorados {
   background:
-    radial-gradient(ellipse at 50% 110%, rgba(180, 30, 70, 0.22), transparent 55%),
-    radial-gradient(ellipse at 85% 5%, rgba(255, 120, 160, 0.12), transparent 45%);
+    radial-gradient(ellipse 70% 40% at 50% 100%, rgba(255, 110, 150, 0.2), transparent 70%),
+    radial-gradient(ellipse 55% 55% at 90% 12%, rgba(255, 158, 181, 0.14), transparent 70%),
+    radial-gradient(ellipse 60% 55% at 5% 40%, rgba(122, 31, 61, 0.24), transparent 70%),
+    linear-gradient(180deg, #0e0710 0%, #1a0b18 45%, #2a0f1e 78%, #22101a 100%);
 }
 
 .st-sky-stpatricks {
   background:
-    radial-gradient(ellipse at 15% 110%, rgba(47, 191, 113, 0.2), transparent 55%),
-    radial-gradient(ellipse at 85% 0%, rgba(230, 197, 107, 0.12), transparent 45%);
+    radial-gradient(ellipse 70% 40% at 50% 100%, rgba(242, 211, 107, 0.14), transparent 70%),
+    radial-gradient(ellipse 70% 55% at 85% 15%, rgba(47, 191, 113, 0.16), transparent 70%),
+    radial-gradient(ellipse 50% 50% at 5% 60%, rgba(47, 191, 113, 0.1), transparent 70%),
+    linear-gradient(180deg, #06110c 0%, #0a1a12 45%, #10241a 78%, #121a14 100%);
 }
 
 .st-sky-torneio {
   background:
-    radial-gradient(ellipse at 50% -10%, rgba(255, 230, 160, 0.14), transparent 55%),
-    radial-gradient(ellipse at 0% 100%, rgba(200, 50, 60, 0.14), transparent 50%),
-    radial-gradient(ellipse at 100% 100%, rgba(59, 111, 216, 0.14), transparent 50%);
-}
-
-.st-skyline-glow-amber {
-  background: radial-gradient(ellipse at 40% 100%, rgba(242, 169, 0, 0.16), transparent 70%);
-}
-
-.st-skyline-glow-gold {
-  background: radial-gradient(ellipse at 50% 100%, rgba(230, 197, 107, 0.15), transparent 70%);
-}
-
-.st-skyline-glow-magenta {
-  background: radial-gradient(ellipse at 50% 100%, rgba(255, 62, 165, 0.14), rgba(139, 92, 246, 0.06) 45%, transparent 70%);
-}
-
-.st-skyline-glow-reveillon {
-  background: radial-gradient(ellipse at 50% 100%, rgba(255, 236, 170, 0.12), transparent 70%);
-}
-
-.st-skyline-glow-rose {
-  background: radial-gradient(ellipse at 50% 100%, rgba(232, 69, 107, 0.16), transparent 70%);
+    radial-gradient(ellipse 70% 40% at 50% 100%, rgba(255, 220, 150, 0.16), transparent 70%),
+    radial-gradient(ellipse 55% 55% at 6% 20%, rgba(200, 50, 60, 0.16), transparent 70%),
+    radial-gradient(ellipse 55% 55% at 94% 20%, rgba(59, 111, 216, 0.18), transparent 70%),
+    linear-gradient(180deg, #07080f 0%, #0e1020 45%, #171a2a 78%, #16161c 100%);
 }
 
 /* Brilhos (drop-shadow) por cor */
@@ -1364,31 +1190,6 @@ html[data-site-theme="torneio"] :is(.st-band-glow-header, .st-band-glow-sidebar)
 }
 
 /* Holofotes da arena (Noite de Torneio) varrendo o céu */
-.st-spotlight {
-  position: absolute;
-  top: -12%;
-  width: 70%;
-  height: 130%;
-  transform-origin: 50% 0;
-  background: conic-gradient(
-    from 172deg at 50% 0%,
-    transparent 0deg,
-    rgba(255, 236, 170, 0.1) 6deg,
-    rgba(255, 236, 170, 0.04) 12deg,
-    transparent 16deg
-  );
-  animation: st-sweep 10s ease-in-out infinite alternate;
-}
-
-.st-spotlight-left {
-  left: -25%;
-}
-
-.st-spotlight-right {
-  right: -25%;
-  animation-delay: -5s;
-  animation-direction: alternate-reverse;
-}
 
 @keyframes st-sweep {
   from {
@@ -1512,4 +1313,357 @@ html[data-site-theme="torneio"] :is(.st-band-glow-header, .st-band-glow-sidebar)
   .st-band-hang {
     display: none !important;
   }
+}
+
+/* ═══ Cenário novo: a Cité em camadas (landscape.tsx) ═══════════════════════ */
+
+.st-cite {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+.st-cite-svg {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: block;
+  overflow: visible;
+}
+
+/* Brilho do horizonte, logo acima da Cité */
+.st-cite-horizon {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: 30%;
+  height: 160%;
+  pointer-events: none;
+}
+
+.st-cite-props {
+  position: absolute;
+  inset: 0;
+}
+
+.st-cite-prop {
+  position: absolute;
+  translate: -50% 0;
+}
+
+/* Bandeiras tremulando no alto das torres */
+.st-cite-flag {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: st-cite-flag 2.6s ease-in-out infinite alternate;
+}
+
+@keyframes st-cite-flag {
+  from {
+    transform: scaleX(1) skewY(0deg);
+  }
+  to {
+    transform: scaleX(0.82) skewY(7deg);
+  }
+}
+
+/* Algumas janelas com vela: a luz oscila devagar */
+.st-cite-flicker {
+  animation: st-cite-flicker 3.4s ease-in-out infinite;
+}
+
+@keyframes st-cite-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  40% {
+    opacity: 0.55;
+  }
+  55% {
+    opacity: 0.9;
+  }
+  70% {
+    opacity: 0.4;
+  }
+}
+
+/* ═══ Atmosfera (todos os temas): vinheta, granulado e véu do conteúdo ═════ */
+
+.st-atmo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Cantos mais escuros: a luz fica no meio da cena */
+.st-atmo-vignette {
+  background: radial-gradient(ellipse 120% 95% at 50% 42%, transparent 55%, rgba(0, 0, 0, 0.5) 100%);
+}
+
+/* Véu suave atrás da coluna de conteúdo: decoração nas bordas, leitura no meio */
+.st-atmo-veil {
+  background: radial-gradient(ellipse 34% 60% at 50% 50%, rgba(8, 7, 6, 0.42), transparent 100%);
+}
+
+@container (max-width: 640px) {
+  .st-atmo-veil {
+    background: linear-gradient(180deg, transparent 22%, rgba(8, 7, 6, 0.32) 45%, rgba(8, 7, 6, 0.32) 75%, transparent 92%);
+  }
+}
+
+/* Granulado de filme bem leve: tira o aspecto "chapado" dos degradês */
+.st-atmo-grain {
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.4 -0.2'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  background-size: 160px 160px;
+}
+
+/* Desenho sólido ("esmalte"): contorno escuro fininho e sombra para descolar do fundo */
+.st-ink-solid {
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45));
+}
+
+.st-ink-solid path {
+  stroke-opacity: 0.55;
+}
+
+/* ── Céu estrelado e estrela brilhante (atmosphere.tsx) ─────────────────── */
+
+.st-stars {
+  position: absolute;
+  inset: 0;
+}
+
+.st-star-dot {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.st-star-twinkle {
+  animation: st-twinkle 4.2s ease-in-out infinite;
+}
+
+@keyframes st-twinkle {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(0.45);
+    filter: brightness(0.6);
+  }
+}
+
+.st-radiant {
+  position: absolute;
+  width: clamp(70px, 16cqmin, 150px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  animation: st-radiant-pulse 5s ease-in-out infinite alternate;
+}
+
+@keyframes st-radiant-pulse {
+  from {
+    transform: scale(0.94) rotate(-2deg);
+    opacity: 0.85;
+  }
+  to {
+    transform: scale(1.04) rotate(2deg);
+    opacity: 1;
+  }
+}
+
+.st-radiant > span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+}
+
+.st-radiant-halo {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--st-radiant) 45%, transparent), transparent 62%);
+}
+
+.st-radiant-core {
+  width: 9%;
+  height: 9%;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 6px 2px #fff,
+    0 0 18px 6px var(--st-radiant);
+}
+
+.st-radiant-ray {
+  background: linear-gradient(var(--st-ray-dir, 180deg), transparent, #fff 50%, transparent);
+  opacity: 0.85;
+}
+
+.st-radiant-ray-v {
+  width: 2px;
+  height: 100%;
+}
+
+.st-radiant-ray-h {
+  width: 2px;
+  height: 64%;
+  rotate: 90deg;
+}
+
+.st-radiant-ray-d1,
+.st-radiant-ray-d2 {
+  width: 1px;
+  height: 38%;
+  opacity: 0.6;
+}
+
+.st-radiant-ray-d1 {
+  rotate: 45deg;
+}
+
+.st-radiant-ray-d2 {
+  rotate: -45deg;
+}
+
+/* ── Lua cheia (atmosphere.tsx) ─────────────────────────────────────────── */
+
+.st-glowmoon {
+  position: absolute;
+  width: clamp(84px, 20cqmin, 190px);
+  aspect-ratio: 1;
+  isolation: isolate;
+}
+
+.st-glowmoon-halo {
+  position: absolute;
+  inset: -70%;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--st-moon-glow) 0%, transparent 60%);
+  animation: st-glow-pulse 7s ease-in-out infinite alternate;
+}
+
+/* Disco com luz de um lado, crateras suaves e a borda escurecendo */
+.st-glowmoon-disc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 30%, rgba(0, 0, 0, 0.13) 0 8%, transparent 9%),
+    radial-gradient(circle at 62% 58%, rgba(0, 0, 0, 0.11) 0 12%, transparent 13%),
+    radial-gradient(circle at 46% 74%, rgba(0, 0, 0, 0.09) 0 6%, transparent 7%),
+    radial-gradient(circle at 70% 30%, rgba(0, 0, 0, 0.08) 0 5%, transparent 6%),
+    radial-gradient(circle at 26% 58%, rgba(0, 0, 0, 0.07) 0 10%, transparent 11%),
+    radial-gradient(circle at 38% 34%, #fffdf6 0%, var(--st-moon) 52%, color-mix(in srgb, var(--st-moon) 62%, #6b4a2a) 100%);
+  box-shadow:
+    0 0 24px 4px var(--st-moon-glow),
+    inset -10px -8px 22px rgba(0, 0, 0, 0.18);
+}
+
+/* Nuvem macia (três bolhas desfocadas) passando na frente da lua */
+.st-glowmoon-cloud {
+  position: absolute;
+  left: -30%;
+  top: 52%;
+  width: 120%;
+  height: 34%;
+  filter: blur(3px);
+  animation: st-cloud-drift 38s linear infinite;
+}
+
+.st-glowmoon-cloud > span {
+  position: absolute;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(60, 46, 78, 0.95), rgba(26, 18, 36, 0.95));
+}
+
+.st-glowmoon-cloud > span:nth-child(1) {
+  left: 0;
+  bottom: 0;
+  width: 55%;
+  height: 70%;
+}
+
+.st-glowmoon-cloud > span:nth-child(2) {
+  left: 28%;
+  bottom: 12%;
+  width: 45%;
+  height: 100%;
+}
+
+.st-glowmoon-cloud > span:nth-child(3) {
+  left: 55%;
+  bottom: 0;
+  width: 48%;
+  height: 62%;
+}
+
+/* Abóboras e outras peças com luz própria no cenário */
+.st-glow-pumpkin {
+  filter: drop-shadow(0 0 14px rgba(255, 140, 40, 0.45));
+}
+
+/* Rosto da abóbora: a luz da vela oscila */
+.st-pumpkin-face {
+  filter: drop-shadow(0 0 3px rgba(255, 200, 90, 0.9));
+  animation: st-flicker 3.2s linear infinite;
+}
+
+/* ── Feixes de luz saindo de trás da Cité (baile, festa, torneio) ───────── */
+
+.st-beam {
+  position: absolute;
+  bottom: 6%;
+  width: 70%;
+  height: 115%;
+  translate: -50% 0;
+  transform-origin: 50% 100%;
+  background: conic-gradient(
+    from -8deg at 50% 100%,
+    transparent 0deg,
+    color-mix(in srgb, var(--st-beam, #ffe6a0) 55%, transparent) 8deg,
+    transparent 16deg,
+    transparent 360deg
+  );
+  mix-blend-mode: screen;
+  opacity: 0.55;
+  animation: st-beam-sweep 13s ease-in-out infinite alternate;
+}
+
+@keyframes st-beam-sweep {
+  from {
+    transform: rotate(-30deg);
+  }
+  to {
+    transform: rotate(30deg);
+  }
+}
+
+/* ── Sol baixo no horizonte (amanhecer, fim de tarde) ───────────────────── */
+
+.st-sun {
+  position: absolute;
+  width: clamp(120px, 34cqmin, 340px);
+  aspect-ratio: 1;
+  translate: -50% 50%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #fffaf0 0 9%, var(--st-sun, #ffd58a) 15%, color-mix(in srgb, var(--st-sun, #ffd58a) 45%, transparent) 26%, transparent 64%);
+  animation: st-glow-pulse 9s ease-in-out infinite alternate;
+}
+
+/* Arco-íris do St. Patrick: grande, atrás da Cité, à direita */
+.st-rainbow-wrap {
+  position: absolute;
+  right: 2%;
+  bottom: clamp(60px, 14cqmin, 130px);
+  width: clamp(220px, 58cqmin, 560px);
+  opacity: 0.75;
+  filter: blur(0.6px) saturate(1.1);
 }

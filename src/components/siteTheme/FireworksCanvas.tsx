@@ -28,8 +28,8 @@ const DECELERATION = 140; // px/s² — o foguete perde força até parar e esto
 const GRAVITY = 60;
 
 /**
- * Fogos de artifício em traço riscado: o foguete sobe (de trás da Cité),
- * estoura em raios que caem devagar e somem. Leve: só existe o que está
+ * Fogos de artifício: o foguete sobe (de trás da Cité), estoura com um
+ * clarão em faíscas de luz com rastro, que caem devagar e somem. Leve: só existe o que está
  * no ar, e para quando a aba fica em segundo plano.
  */
 export default function FireworksCanvas({ colors }: { colors: readonly Rgb[] }) {
@@ -43,6 +43,23 @@ export default function FireworksCanvas({ colors }: { colors: readonly Rgb[] }) 
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rgb = colors.map(([r, g, b]) => `${r},${g},${b}`);
+    // Ponto de luz com halo, desenhado uma vez por cor
+    const glows = colors.map(([r, g, b]) => {
+      const sprite = document.createElement("canvas");
+      sprite.width = sprite.height = 32;
+      const g2 = sprite.getContext("2d");
+      if (g2) {
+        const grad = g2.createRadialGradient(16, 16, 0, 16, 16, 16);
+        grad.addColorStop(0, "rgba(255,255,255,1)");
+        grad.addColorStop(0.18, `rgba(${r},${g},${b},1)`);
+        grad.addColorStop(0.45, `rgba(${r},${g},${b},0.35)`);
+        grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+        g2.fillStyle = grad;
+        g2.fillRect(0, 0, 32, 32);
+      }
+      return sprite;
+    });
+    let flashes: { x: number; y: number; life: number; color: number }[] = [];
     let width = 0;
     let height = 0;
     let rockets: Rocket[] = [];
@@ -65,7 +82,8 @@ export default function FireworksCanvas({ colors }: { colors: readonly Rgb[] }) 
     };
 
     const explode = (rocket: Rocket) => {
-      const count = Math.round(rand(36, 60));
+      flashes.push({ x: rocket.x, y: rocket.y, life: 0.5, color: rocket.color });
+      const count = Math.round(rand(46, 72));
       const speed = rand(70, 140) * Math.min(1, Math.max(0.6, width / 900));
       for (let i = 0; i < count; i++) {
         const angle = (i / count) * TAU + rand(-0.05, 0.05);
@@ -104,6 +122,7 @@ export default function FireworksCanvas({ colors }: { colors: readonly Rgb[] }) 
         return true;
       });
 
+      flashes = flashes.filter((flash) => (flash.life -= dt) > 0);
       const drag = Math.max(0, 1 - 1.5 * dt);
       sparks = sparks.filter((spark) => {
         spark.vx *= drag;
@@ -118,25 +137,37 @@ export default function FireworksCanvas({ colors }: { colors: readonly Rgb[] }) 
       ctx.globalCompositeOperation = "lighter";
       ctx.lineCap = "round";
 
+      // Clarão do estouro: ilumina o céu em volta por meio segundo
+      for (const flash of flashes) {
+        const size = 120 * (1.4 - flash.life);
+        ctx.globalAlpha = flash.life * 0.5;
+        ctx.drawImage(glows[flash.color], flash.x - size, flash.y - size, size * 2, size * 2);
+      }
+      ctx.globalAlpha = 1;
       for (const rocket of rockets) {
-        ctx.strokeStyle = `rgba(${rgb[rocket.color]},0.75)`;
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = `rgba(${rgb[rocket.color]},0.6)`;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(rocket.x, rocket.y + 14);
+        ctx.moveTo(rocket.x, rocket.y + 22);
         ctx.lineTo(rocket.x, rocket.y);
         ctx.stroke();
+        ctx.drawImage(glows[rocket.color], rocket.x - 5, rocket.y - 5, 10, 10);
       }
 
       for (const spark of sparks) {
         let alpha = spark.life / spark.maxLife;
         if (spark.twinkle) alpha *= 0.4 + 0.6 * Math.abs(Math.sin(spark.life * 18));
-        ctx.strokeStyle = `rgba(${rgb[spark.color]},${(alpha * 0.9).toFixed(3)})`;
-        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = `rgba(${rgb[spark.color]},${(alpha * 0.55).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
-        // Risco na direção do movimento — o "rastro" da faísca
-        ctx.moveTo(spark.x - spark.vx * 0.06, spark.y - spark.vy * 0.06);
+        // Rastro na direção do movimento e o ponto de luz na ponta
+        ctx.moveTo(spark.x - spark.vx * 0.09, spark.y - spark.vy * 0.09);
         ctx.lineTo(spark.x, spark.y);
         ctx.stroke();
+        const size = 3 + 4 * alpha;
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(glows[spark.color], spark.x - size, spark.y - size, size * 2, size * 2);
+        ctx.globalAlpha = 1;
       }
       ctx.globalCompositeOperation = "source-over";
 

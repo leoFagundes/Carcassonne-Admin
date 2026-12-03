@@ -1,22 +1,17 @@
 import { useId, type CSSProperties } from "react";
 import {
-  GiCastle,
   GiCauldron,
   GiCrown,
-  GiPumpkinLantern,
   GiStairsCake,
-  GiStoneTower,
   GiTopHat,
-  GiTowerFlag,
-  GiWhiteTower,
 } from "react-icons/gi";
-import { INKS, Ink, type InkTone } from "./ink";
+import { FILLS, Ink, type InkTone } from "./ink";
 import { HollySprig, RoseGlyph, ShamrockGlyph, StarGlyph } from "./glyphs";
 import { seededRandom } from "./ornaments";
 
-// Artes próprias dos temas, no mesmo estilo de gravura dos ícones: contorno
-// dourado fino e sombras em hachura ("riscado"). Sem animação de JS — as
-// cenas só posicionam e movem.
+// Artes próprias dos temas (abóbora, taça, arco-íris, flâmulas...), com luz e
+// sombra como os ícones sólidos. Sem animação de JS — as cenas só posicionam
+// e movem.
 
 /** IDs únicos por instância (o useId traz caracteres que não servem em url(#...)). */
 function useSvgId() {
@@ -27,90 +22,6 @@ const svgClass = "block w-full h-auto";
 
 // ── Céu ──────────────────────────────────────────────────────────────────────
 
-/** Lua cheia gravada: disco claro, sombra em hachura e crateras riscadas. */
-export function EngravedMoon() {
-  const id = useSvgId();
-  return (
-    <svg viewBox="0 0 200 200" className={svgClass}>
-      <defs>
-        <radialGradient id={`${id}h`}>
-          <stop offset="0.5" stopColor="#ffd68a" stopOpacity="0.26" />
-          <stop offset="1" stopColor="#ffd68a" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={`${id}d`} cx="0.4" cy="0.36" r="0.75">
-          <stop offset="0" stopColor="#fbf0cf" />
-          <stop offset="1" stopColor="#e7bf76" />
-        </radialGradient>
-        <clipPath id={`${id}c`}>
-          <circle cx="100" cy="100" r="56" />
-        </clipPath>
-        <mask id={`${id}m`}>
-          <rect width="200" height="200" fill="white" />
-          <circle cx="117" cy="86" r="54" fill="black" />
-        </mask>
-        <pattern
-          id={`${id}p`}
-          width="5"
-          height="5"
-          patternUnits="userSpaceOnUse"
-          patternTransform="rotate(-35)"
-        >
-          <line x1="0" y1="0" x2="0" y2="5" stroke="#8a5a1f" strokeWidth="1.3" strokeOpacity="0.75" />
-        </pattern>
-      </defs>
-      <circle cx="100" cy="100" r="100" fill={`url(#${id}h)`} />
-      <circle cx="100" cy="100" r="56" fill={`url(#${id}d)`} />
-      <g clipPath={`url(#${id}c)`}>
-        <rect x="40" y="40" width="120" height="120" fill={`url(#${id}p)`} mask={`url(#${id}m)`} />
-      </g>
-      <g fill="none" stroke="#a8742f" strokeOpacity="0.6" strokeWidth="1.1" strokeLinecap="round">
-        <circle cx="84" cy="86" r="9" />
-        <path d="M77 90 Q84 96 92 89" />
-        <circle cx="121" cy="112" r="12" />
-        <path d="M111 117 Q121 125 132 116" />
-        <circle cx="97" cy="130" r="6" />
-        <ellipse cx="127" cy="80" rx="5.5" ry="4.5" />
-        <circle cx="74" cy="114" r="3.5" />
-      </g>
-      <circle cx="100" cy="100" r="56" fill="none" stroke="#e6c56b" strokeWidth="1.4" />
-      <circle
-        cx="100"
-        cy="100"
-        r="61"
-        fill="none"
-        stroke="#e6c56b"
-        strokeWidth="0.7"
-        strokeOpacity="0.5"
-        strokeDasharray="2 4"
-      />
-    </svg>
-  );
-}
-
-/** Nuvem estilizada de iluminura, com riscos internos. */
-export function EngravedCloud() {
-  return (
-    <svg viewBox="0 0 160 44" className={svgClass}>
-      <path
-        d="M14 34 C4 34 4 22 14 22 C15 13 28 10 35 16 C41 5 60 5 66 15 C74 7 90 9 93 18 C101 11 117 13 118 22 C128 18 142 22 140 32 C148 34 146 40 138 40 L18 40 C10 40 8 35 14 34 Z"
-        fill="url(#st-hatch-night-f)"
-        stroke="#b9a2d8"
-        strokeOpacity="0.7"
-        strokeWidth="1"
-      />
-      <path
-        d="M22 33 C48 29 92 29 128 33 M40 22 C46 17 56 17 60 22 M78 21 C83 16 92 17 95 22"
-        fill="none"
-        stroke="#b9a2d8"
-        strokeOpacity="0.45"
-        strokeWidth="0.8"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-// Teia ancorada no canto superior esquerdo, desenhada duas vezes (a segunda
 // levemente tremida) para parecer traçada à mão.
 const WEB_ANGLES = [0, 15, 30, 45, 60, 75, 90].map((deg) => (deg * Math.PI) / 180);
 const WEB_RINGS = [26, 54, 86, 120, 156, 192];
@@ -180,84 +91,40 @@ export function FireworkBurstArt({ color = "#f7e7b4" }: { color?: string }) {
 
 // ── A Cité: muralha e torres ─────────────────────────────────────────────────
 
-/** Muralha com ameias e tijolos riscados, na largura exata da tela. */
+/** Muralha com ameias: pedra escura com luz no topo, na largura exata da tela. */
 export function WallArt({ width, tone }: { width: number; tone: InkTone }) {
+  const id = useSvgId();
   if (width <= 0) return null;
   const top = 3;
   const crenel = 11;
   let outline = `M0 ${crenel}`;
+  let rim = `M0 ${crenel}`;
   for (let x = 0; x < width; x += 22) {
     const end = Math.min(x + 13, width);
-    outline += ` L${x} ${top} L${end} ${top} L${end} ${crenel}`;
-    if (end < width) outline += ` L${Math.min(x + 22, width)} ${crenel}`;
+    const seg = ` L${x} ${top} L${end} ${top} L${end} ${crenel}` + (end < width ? ` L${Math.min(x + 22, width)} ${crenel}` : "");
+    outline += seg;
+    rim += seg;
   }
   outline += ` L${width} 40 L0 40 Z`;
 
-  let bricks = "";
-  [19, 27, 35].forEach((y, row) => {
-    bricks += `M0 ${y} L${width} ${y} `;
-    for (let x = row % 2 ? 9 : 0; x < width; x += 18) {
-      bricks += `M${x} ${y} L${x} ${Math.min(y + 8, 40)} `;
-    }
+  let joints = "";
+  [21, 31].forEach((y, row) => {
+    for (let x = row % 2 ? 11 : 0; x < width; x += 22) joints += `M${x} ${y} L${x} ${y + 9} `;
   });
+  const [light, , dark] = FILLS[tone];
 
   return (
-    <svg
-      viewBox={`0 0 ${width} 40`}
-      preserveAspectRatio="none"
-      className="block w-full h-full"
-    >
-      <path
-        d={outline}
-        fill={`url(#st-hatch-${tone}-f)`}
-        stroke={INKS[tone].line}
-        strokeWidth="1"
-        vectorEffect="non-scaling-stroke"
-      />
-      <path
-        d={bricks}
-        fill="none"
-        stroke={INKS[tone].line}
-        strokeOpacity="0.45"
-        strokeWidth="0.8"
-        vectorEffect="non-scaling-stroke"
-      />
+    <svg viewBox={`0 0 ${width} 40`} preserveAspectRatio="none" className="block w-full h-full">
+      <defs>
+        <linearGradient id={`${id}-stone`} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor={dark} stopOpacity="0.95" />
+          <stop offset="1" stopColor="#0b0908" />
+        </linearGradient>
+      </defs>
+      <path d={outline} fill={`url(#${id}-stone)`} />
+      <path d={joints} fill="none" stroke="#000" strokeOpacity="0.35" strokeWidth="0.8" vectorEffect="non-scaling-stroke" />
+      <path d={rim} fill="none" stroke={light} strokeOpacity="0.55" strokeWidth="1" vectorEffect="non-scaling-stroke" />
     </svg>
-  );
-}
-
-const TOWERS = [
-  { icon: GiWhiteTower, left: "5%", height: "clamp(46px, 14cqmin, 130px)" },
-  { icon: GiTowerFlag, left: "17%", height: "clamp(40px, 11cqmin, 104px)", optional: true },
-  { icon: GiCastle, left: "33%", height: "clamp(62px, 19cqmin, 180px)" },
-  { icon: GiStoneTower, left: "52%", height: "clamp(44px, 12cqmin, 112px)", optional: true },
-  { icon: GiWhiteTower, left: "70%", height: "clamp(52px, 15.5cqmin, 146px)" },
-  { icon: GiTowerFlag, left: "85%", height: "clamp(38px, 10.5cqmin, 98px)", optional: true, flip: true },
-  { icon: GiStoneTower, left: "96%", height: "clamp(36px, 9.5cqmin, 90px)" },
-];
-
-/**
- * Silhueta da Cité de Carcassonne no rodapé: torres gravadas atrás de uma
- * muralha com ameias. Em telas estreitas algumas torres somem.
- */
-export function CastleSkyline({ tone, width }: { tone: InkTone; width: number }) {
-  return (
-    <div className="st-skyline">
-      {TOWERS.map((tower, i) => (
-        <div
-          key={i}
-          className={`st-tower ${tower.optional ? "st-tower-optional" : ""}`}
-          style={{ left: tower.left, height: tower.height }}
-        >
-          <div className="h-full" style={tower.flip ? { transform: "scaleX(-1)" } : undefined}>
-            <Ink icon={tower.icon} tone={tone} fitHeight />
-          </div>
-        </div>
-      ))}
-      <div className="st-wall">
-        <WallArt width={width} tone={tone} />
-      </div>
-    </div>
   );
 }
 
@@ -268,11 +135,46 @@ export function CastleSkyline({ tone, width }: { tone: InkTone; width: number })
  * `coarse` para tamanhos pequenos (hachura mais aberta).
  */
 export function PumpkinLantern({ coarse = false }: { coarse?: boolean }) {
+  // `coarse` ficou da gravura antiga (o desenho novo serve em qualquer tamanho)
+  void coarse;
+  const id = useSvgId();
   return (
-    <div className="relative">
-      <div className="st-pumpkin-light" />
-      <Ink icon={GiPumpkinLantern} tone="orange" coarse={coarse} />
-    </div>
+    <svg viewBox="0 0 120 104" className={svgClass} aria-hidden="true">
+      <defs>
+        <radialGradient id={`${id}-skin`} cx="0.38" cy="0.32" r="0.8">
+          <stop offset="0" stopColor="#ffb25c" />
+          <stop offset="0.5" stopColor="#f07a1c" />
+          <stop offset="1" stopColor="#7a2c06" />
+        </radialGradient>
+        <radialGradient id={`${id}-fire`} cx="0.5" cy="0.55" r="0.6">
+          <stop offset="0" stopColor="#fff6c8" />
+          <stop offset="0.45" stopColor="#ffd25e" />
+          <stop offset="1" stopColor="#ff8a1e" />
+        </radialGradient>
+      </defs>
+      {/* Gomos: o do meio na frente, os de fora mais escuros */}
+      <ellipse cx="30" cy="62" rx="26" ry="36" fill={`url(#${id}-skin)`} />
+      <ellipse cx="90" cy="62" rx="26" ry="36" fill={`url(#${id}-skin)`} />
+      <ellipse cx="30" cy="62" rx="26" ry="36" fill="#3a1203" opacity="0.28" />
+      <ellipse cx="90" cy="62" rx="26" ry="36" fill="#3a1203" opacity="0.28" />
+      <ellipse cx="45" cy="62" rx="25" ry="38" fill={`url(#${id}-skin)`} />
+      <ellipse cx="75" cy="62" rx="25" ry="38" fill={`url(#${id}-skin)`} />
+      <ellipse cx="60" cy="62" rx="22" ry="40" fill={`url(#${id}-skin)`} />
+      {/* Sulcos entre os gomos */}
+      <path d="M50 26 C44 46 44 80 50 99 M70 26 C76 46 76 80 70 99 M33 30 C25 48 25 78 33 95 M87 30 C95 48 95 78 87 95" fill="none" stroke="#6a2405" strokeOpacity="0.55" strokeWidth="1.6" strokeLinecap="round" />
+      {/* Brilho no alto */}
+      <ellipse cx="48" cy="38" rx="12" ry="6" fill="#ffd9a0" opacity="0.35" />
+      {/* Cabo */}
+      <path d="M57 26 C56 16 60 9 68 6 L71 10 C66 13 64 19 65 26 Z" fill="#5a6b2a" />
+      <path d="M58 25 C58 18 61 12 67 9" fill="none" stroke="#a3b85a" strokeOpacity="0.6" strokeWidth="1.2" />
+      {/* Rosto entalhado, aceso pela vela */}
+      <g className="st-pumpkin-face" fill={`url(#${id}-fire)`}>
+        <path d="M34 52 L45 38 L52 54 Z" />
+        <path d="M86 52 L75 38 L68 54 Z" />
+        <path d="M56 62 L60 55 L64 62 Z" />
+        <path d="M28 70 C40 90 80 90 92 70 L84 73 L80 68 L74 75 L68 70 L62 77 L56 70 L50 76 L44 69 L38 74 L34 69 Z" />
+      </g>
+    </svg>
   );
 }
 
@@ -591,6 +493,37 @@ export function BunnyEarsArt() {
           strokeWidth="0.8"
         />
       </g>
+    </svg>
+  );
+}
+
+/** Taça de champanhe com a bebida dourada e bolinhas subindo. */
+export function ChampagneFlute() {
+  const id = useSvgId();
+  return (
+    <svg viewBox="0 0 40 100" className={svgClass} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${id}-wine`} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="#fff3c4" />
+          <stop offset="0.5" stopColor="#f2cf6b" />
+          <stop offset="1" stopColor="#c99a2e" />
+        </linearGradient>
+        <linearGradient id={`${id}-glass`} x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" stopColor="#ffffff" stopOpacity="0.5" />
+          <stop offset="0.35" stopColor="#ffffff" stopOpacity="0.08" />
+          <stop offset="1" stopColor="#ffffff" stopOpacity="0.3" />
+        </linearGradient>
+      </defs>
+      {/* Bebida */}
+      <path d="M10 22 L30 22 C30 42 27 56 20 60 C13 56 10 42 10 22 Z" fill={`url(#${id}-wine)`} />
+      <circle cx="17" cy="44" r="1.1" fill="#fffbe6" opacity="0.9" />
+      <circle cx="22" cy="36" r="0.9" fill="#fffbe6" opacity="0.8" />
+      <circle cx="19" cy="29" r="0.8" fill="#fffbe6" opacity="0.7" />
+      {/* Vidro, haste e base */}
+      <path d="M8 4 L32 4 C32 34 30 56 20 62 C10 56 8 34 8 4 Z" fill={`url(#${id}-glass)`} stroke="#fff6dc" strokeOpacity="0.75" strokeWidth="1.2" />
+      <path d="M19 62 L21 62 L21 90 L19 90 Z" fill="#fff6dc" opacity="0.7" />
+      <path d="M8 94 C12 89 28 89 32 94 Z" fill="#fff6dc" opacity="0.75" />
+      <path d="M11 8 C11 30 12 44 15 52" fill="none" stroke="#ffffff" strokeOpacity="0.7" strokeWidth="1.2" strokeLinecap="round" />
     </svg>
   );
 }

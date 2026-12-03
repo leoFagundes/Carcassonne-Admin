@@ -4,7 +4,8 @@ import { GiBat, GiCastle, GiPointyHat, GiWhiteTower } from "react-icons/gi";
 import { BandFrame, type BandLook, type BandVariant } from "../bandFrame";
 import { AccessorySlot, ThumbFrame, THUMB_WIDTH, type AccessoryPlacement } from "../accessorySlot";
 import { EMBER_COLORS } from "../palettes";
-import { EngravedMoon, PumpkinLantern, SpiderWebArt, WallArt } from "../art";
+import { PumpkinLantern, SpiderWebArt, WallArt } from "../art";
+import { GlowMoon } from "../atmosphere";
 import { Ink } from "../ink";
 import { EmblemArt, Light, Line, Part } from "../emblemKit";
 
@@ -18,12 +19,12 @@ const look: BandLook = {
       <PumpkinLantern coarse />
     </div>
   ),
-  cornerRight: <EngravedMoon />,
+  cornerRight: <GlowMoon cloud={false} style={{ position: "relative", width: "100%" }} />,
   emblem: <Emblem />,
   footer: (width) => (
     <>
       <div className="absolute right-[8%] top-0 w-[30%]">
-        <EngravedMoon />
+        <GlowMoon cloud={false} style={{ position: "relative", width: "100%" }} />
       </div>
       <div className="absolute left-[10%] bottom-[18px] h-[58%]">
         <Ink icon={GiWhiteTower} tone="amber" fitHeight />
@@ -60,7 +61,7 @@ export function Thumbnail() {
         <SpiderWebArt />
       </div>
       <div className="absolute top-1 right-2 w-[4.6rem]">
-        <EngravedMoon />
+        <GlowMoon cloud={false} style={{ position: "relative", width: "100%" }} />
       </div>
       <div className="absolute top-6 left-[34%] w-9 st-flap">
         <Ink icon={GiBat} coarse />

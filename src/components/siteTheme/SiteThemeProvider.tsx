@@ -10,10 +10,14 @@ import {
   SITE_THEME_STYLE_CACHE_KEY,
   normalizeReminders,
   normalizeSiteTheme,
+  normalizeThemeCustoms,
   normalizeThemeStyle,
   normalizeThemeStyles,
   pendingThemeReminders,
+  resolveThemeParts,
   todayISO,
+  type SiteThemeCustoms,
+  type SiteThemeParts,
   type SiteThemeReminders,
   type SiteThemeStyles,
 } from "@/utils/siteThemes";
@@ -33,13 +37,13 @@ const LEAVE_MS = 1000;
 // (tela inicial) e o cadastro do admin
 const UNTHEMED_PATHS = ["/", "/signup", "/conta/acao"];
 
-type MountedScene = { theme: SiteThemeId; style: SiteThemeStyle; leaving: boolean };
+type MountedScene = { theme: SiteThemeId; key: string; parts: SiteThemeParts; leaving: boolean };
 
 /**
  * Aplica em todas as páginas (site e admin, menos login e cadastro) o tema escolhido em
  * Configurações → Temas: marca o <html> com data-site-theme (cores de
- * destaque via CSS) e data-site-theme-style (versão completa ou
- * minimalista) e desenha as decorações animadas. Fica escutando o banco,
+ * destaque via CSS) e data-site-theme-style (versão) e desenha as decorações
+ * animadas, só com as partes ligadas. Fica escutando o banco,
  * então a troca de tema chega na hora em quem está com a página aberta.
  */
 export default function SiteThemeProvider({ children }: { children: ReactNode }) {
@@ -50,6 +54,7 @@ export default function SiteThemeProvider({ children }: { children: ReactNode })
   // Versão do tema no ar vinda do cache, até o banco responder
   const [cachedStyle, setCachedStyle] = useState<SiteThemeStyle>("full");
   const [styles, setStyles] = useState<SiteThemeStyles | null>(null);
+  const [customs, setCustoms] = useState<SiteThemeCustoms>({});
   const [scenes, setScenes] = useState<MountedScene[]>([]);
   const [reminders, setReminders] = useState<SiteThemeReminders>({});
   const [today, setToday] = useState(todayISO);
@@ -70,6 +75,7 @@ export default function SiteThemeProvider({ children }: { children: ReactNode })
       const savedStyles = normalizeThemeStyles(configs.siteThemeStyles);
       setTheme(saved);
       setStyles(savedStyles);
+      setCustoms(normalizeThemeCustoms(configs.siteThemeCustom));
       setReminders(normalizeReminders(configs.siteThemeReminders));
       try {
         localStorage.setItem(SITE_THEME_CACHE_KEY, saved);
@@ -95,7 +101,14 @@ export default function SiteThemeProvider({ children }: { children: ReactNode })
     [reminders, liveTheme, today],
   );
 
-  const styleValue = useMemo(() => ({ style, styles: styles ?? {} }), [style, styles]);
+  const parts = useMemo(() => resolveThemeParts(theme, style, customs), [theme, style, customs]);
+  // Muda quando alguma parte muda: a cena é trocada (com a transição suave)
+  const partsKey = JSON.stringify(parts);
+
+  const styleValue = useMemo(
+    () => ({ style, styles: styles ?? {}, parts, customs }),
+    [style, styles, parts, customs],
+  );
 
   useEffect(() => {
     const root = document.documentElement;
@@ -107,23 +120,24 @@ export default function SiteThemeProvider({ children }: { children: ReactNode })
     };
   }, [theme, style]);
 
-  // Troca de tema (ou de versão): o anterior continua montado só para sumir
+  // Troca de tema (ou das partes): o anterior continua montado só para sumir
   // suavemente enquanto o novo aparece.
   useEffect(() => {
+    const key = `${theme}:${partsKey}`;
     setScenes((current) => {
       const leaving = current
-        .filter((scene) => scene.theme !== theme || scene.style !== style)
+        .filter((scene) => scene.key !== key)
         .map((scene) => ({ ...scene, leaving: true }));
       return theme === "default"
         ? leaving
-        : [...leaving, { theme, style, leaving: false }];
+        : [...leaving, { theme, key, parts: JSON.parse(partsKey) as SiteThemeParts, leaving: false }];
     });
     const timeout = setTimeout(
       () => setScenes((current) => current.filter((scene) => !scene.leaving)),
       LEAVE_MS,
     );
     return () => clearTimeout(timeout);
-  }, [theme, style]);
+  }, [theme, partsKey]);
 
   return (
     <SiteThemeContext.Provider value={theme}>
@@ -133,12 +147,7 @@ export default function SiteThemeProvider({ children }: { children: ReactNode })
           <SiteThemeDefs />
           {children}
           {scenes.map((scene) => (
-            <ThemeScene
-              key={`${scene.theme}:${scene.style}`}
-              theme={scene.theme}
-              minimal={scene.style === "minimal"}
-              leaving={scene.leaving}
-            />
+            <ThemeScene key={scene.key} theme={scene.theme} parts={scene.parts} leaving={scene.leaving} />
           ))}
         </SiteThemeRemindersContext.Provider>
       </SiteThemeStyleContext.Provider>

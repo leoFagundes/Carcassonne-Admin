@@ -14,7 +14,7 @@ import {
 import ParticleCanvas from "../ParticleCanvas";
 import { PETAL_COLORS } from "../palettes";
 import {
-  FullOnly,
+  ScenePart,
   SceneLayer,
   prefersReducedMotion,
   random,
@@ -22,7 +22,9 @@ import {
   type LayerRef,
   type SceneVariant,
 } from "../sceneKit";
-import { CastleSkyline } from "../art";
+import { CiteLandscape } from "../landscape";
+import { CITE_LOOKS } from "../citeLooks";
+import { Atmosphere } from "../atmosphere";
 import { BuntingRow } from "../rows";
 import { Ink } from "../ink";
 
@@ -40,39 +42,49 @@ export default function PascoaScene({ variant }: { variant: SceneVariant }) {
     <>
       <SceneLayer variant={variant} depth="back" layerRef={backRef}>
         <div className="st-pascoa-sky absolute inset-0" />
+        <ScenePart part="sky">
+          {/* Amanhecer: o sol subindo atrás da Cité */}
+          <div className="st-sun" style={{ left: "74%", bottom: "clamp(86px, 21cqmin, 190px)", ["--st-sun" as string]: "#ffd6a0" }} />
+        </ScenePart>
         <ParticleCanvas kind="petal" density={3.2} max={34} colors={PETAL_COLORS} />
 
-        {/* Varal de flâmulas medievais no topo */}
-        <BuntingRow width={width} shapes={["triangle", "swallowtail", "triangle"]} />
-
-        <FullOnly>
-          {/* A Cité de Carcassonne em festa, com ninho, ovos e flores */}
-          <div className="st-skyline-glow st-skyline-glow-pascoa" />
-          <CastleSkyline tone="gold" width={width} />
+        <ScenePart part="landscape">
+          {/* A Cité em festa, com ninho, ovos e flores */}
+          <CiteLandscape width={width} look={CITE_LOOKS.pascoa} />
           <div className="st-nest">
             <div className="st-nest-egg" style={{ left: "-6%", bottom: "4%", width: "30%", rotate: "-14deg" }}>
-              <Ink icon={GiEasterEgg} style={{ fill: "#c4a7ff", fillOpacity: 0.9 }} />
+              <Ink icon={GiEasterEgg} tone="lilac" />
             </div>
             <Ink icon={GiNestEggs} />
             <div className="st-nest-egg" style={{ right: "-14%", bottom: "2%", width: "28%", rotate: "12deg" }}>
-              <Ink icon={GiEasterEgg} style={{ fill: "#9be7c4", fillOpacity: 0.9 }} />
+              <Ink icon={GiEasterEgg} tone="mint" />
             </div>
           </div>
           <div className="st-flower" style={{ left: "38%" }}>
-            <Ink icon={GiFlowerEmblem} style={{ fill: "#ffb3d1", fillOpacity: 0.85 }} />
+            <Ink icon={GiFlowerEmblem} tone="pink" />
           </div>
           <div className="st-flower st-flower-small" style={{ left: "61%" }}>
-            <Ink icon={GiTwirlyFlower} style={{ fill: "#ffe08a", fillOpacity: 0.85 }} />
+            <Ink icon={GiTwirlyFlower} tone="straw" />
           </div>
           <div className="st-flower" style={{ left: "88%" }}>
-            <Ink icon={GiFlowerEmblem} style={{ fill: "#c4a7ff", fillOpacity: 0.85 }} />
+            <Ink icon={GiFlowerEmblem} tone="lilac" />
           </div>
+        </ScenePart>
+
+        <Atmosphere />
+        <ScenePart part="top">
+          {/* Varal de flâmulas medievais no topo */}
+          <BuntingRow width={width} shapes={["triangle", "swallowtail", "triangle"]} />
+        </ScenePart>
+        <ScenePart part="actors">
           <HoppingRabbit layerRef={backRef} />
-        </FullOnly>
+        </ScenePart>
       </SceneLayer>
 
       <SceneLayer variant={variant} depth="front" layerRef={frontRef}>
-        <Butterflies layerRef={frontRef} />
+        <ScenePart part="actors">
+          <Butterflies layerRef={frontRef} />
+        </ScenePart>
       </SceneLayer>
     </>
   );

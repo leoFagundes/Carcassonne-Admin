@@ -1,5 +1,6 @@
 "use client";
 
+import { FULL_PARTS, PARTICLE_FACTOR, type SiteThemeParts, type ThemePartKey } from "@/utils/siteThemes";
 import {
   createContext,
   useContext,
@@ -29,18 +30,17 @@ const LAYER_CLASS: Record<SceneVariant, Record<"back" | "front", string>> = {
 /** true enquanto o tema está saindo (trocado em tempo real) — as camadas somem. */
 export const SceneLeavingContext = createContext(false);
 
-/**
- * true na versão minimalista do tema: fica só o céu, a decoração do topo e
- * poucas partículas — sai a camada da frente (o que passa pela tela) e tudo
- * que estiver dentro de <FullOnly> (a muralha, os enfeites do rodapé...).
- */
-export const SceneMinimalContext = createContext(false);
+/** As partes do tema que aparecem (completa, minimalista ou personalizada). */
+export const ScenePartsContext = createContext<SiteThemeParts>(FULL_PARTS);
 
-export const useSceneMinimal = () => useContext(SceneMinimalContext);
+export const useSceneParts = () => useContext(ScenePartsContext);
 
-/** Só aparece na versão completa do tema. */
-export function FullOnly({ children }: { children: ReactNode }) {
-  return useSceneMinimal() ? null : <>{children}</>;
+/** Quanto multiplicar a quantidade de partículas (0 = nenhuma). */
+export const useParticleFactor = () => PARTICLE_FACTOR[useSceneParts().particles];
+
+/** Só aparece com a parte ligada. */
+export function ScenePart({ part, children }: { part: ThemePartKey; children: ReactNode }) {
+  return useSceneParts()[part] ? <>{children}</> : null;
 }
 
 export function SceneLayer({
@@ -55,9 +55,9 @@ export function SceneLayer({
   children: ReactNode;
 }) {
   const leaving = useContext(SceneLeavingContext);
-  const minimal = useSceneMinimal();
-  // A camada da frente (coisas passando pela tela) é só da versão completa
-  if (minimal && depth === "front") return null;
+  const parts = useSceneParts();
+  // A camada da frente tem só o que passa pela tela e algumas partículas
+  if (depth === "front" && !parts.actors && parts.particles === "off") return null;
   return (
     <div
       ref={layerRef}
@@ -98,3 +98,4 @@ export function useLayerWidth(ref: LayerRef) {
   }, [ref]);
   return width;
 }
+

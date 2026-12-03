@@ -35,7 +35,8 @@ export interface BandLook {
 export function BandFrame({ look, variant }: { look: BandLook; variant: BandVariant }) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const minimal = useSiteThemeStyle().style === "minimal";
+  // Sem a parte "cardápio e menu decorados": fica só a faixa (e o brilho)
+  const minimal = !useSiteThemeStyle().parts.bars;
 
   useEffect(() => {
     const element = ref.current;

@@ -103,8 +103,10 @@ export interface GeneralConfigsType {
   siteTheme?: SiteThemeId;
   /** Avisos por tema: lembram de ativar o tema dentro de um período. */
   siteThemeReminders?: Partial<Record<SiteThemeId, SiteThemeReminder>>;
-  /** Versão de cada tema (completa ou minimalista). Ausente = "full". */
+  /** Versão de cada tema (completa, minimalista ou personalizada). Ausente = "full". */
   siteThemeStyles?: Partial<Record<SiteThemeId, SiteThemeStyle>>;
+  /** Partes escolhidas na versão personalizada de cada tema (ver SiteThemeParts). */
+  siteThemeCustom?: Partial<Record<SiteThemeId, Record<string, boolean | string>>>;
 
   // ---------- Configurações → Geral ----------
   /** Endereço, contatos e horário de funcionamento (usados no site e nos e-mails). */
@@ -184,11 +186,11 @@ export interface EffectsPrefs {
 }
 
 /**
- * "full": todas as decorações (como sempre foi). "minimal": só a decoração do
- * topo, poucas partículas, o enfeite do logo e a cor de destaque — sem a
- * muralha no rodapé nem coisas passando pela tela.
+ * "full": todas as partes do tema. "minimal": a decoração do topo, poucas
+ * partículas e o enfeite do logo. "custom": as partes escolhidas no admin
+ * (siteThemeCustom).
  */
-export type SiteThemeStyle = "full" | "minimal";
+export type SiteThemeStyle = "full" | "minimal" | "custom";
 
 export type SiteThemeId =
   | "default"

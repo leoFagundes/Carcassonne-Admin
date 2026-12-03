@@ -4,8 +4,10 @@ import { useMemo, useRef } from "react";
 import { GiBeerStein, GiCellarBarrels, GiHops, GiPretzel, GiWheat } from "react-icons/gi";
 import ParticleCanvas from "../ParticleCanvas";
 import { BAVARIA_COLORS, BUBBLE_COLORS } from "../palettes";
-import { FullOnly, SceneLayer, useLayerWidth, type SceneVariant } from "../sceneKit";
-import { CastleSkyline } from "../art";
+import { ScenePart, SceneLayer, useLayerWidth, type SceneVariant } from "../sceneKit";
+import { CiteLandscape } from "../landscape";
+import { CITE_LOOKS } from "../citeLooks";
+import { Atmosphere } from "../atmosphere";
 import { BuntingRow, HangingRow, swagGeometry } from "../rows";
 import { ToastPair } from "../actors";
 import { Ink } from "../ink";
@@ -24,48 +26,25 @@ export default function OktoberfestScene({ variant }: { variant: SceneVariant })
   return (
     <SceneLayer variant={variant} depth="back" layerRef={backRef}>
       <div className="st-sky-oktoberfest absolute inset-0" />
+      <ScenePart part="sky">
+        {/* Fim de tarde: o sol baixo atrás da Cité */}
+        <div className="st-sun" style={{ left: "78%", bottom: "clamp(90px, 22cqmin, 200px)", ["--st-sun" as string]: "#ffb347" }} />
+      </ScenePart>
       <ParticleCanvas kind="bubble" density={4} max={42} colors={BUBBLE_COLORS} />
 
-      {/* Flâmulas da Baviera (losangos azuis e brancos) e lúpulo */}
-      <BuntingRow
-        width={width}
-        colors={BAVARIA_COLORS}
-        pattern={(i) => (i % 2 ? "plain" : "lozenge")}
-        spacing={SPACING}
-        every={24}
-      />
-      <HangingRow
-        points={junctions}
-        itemWidth="clamp(16px, 3.8cqmin, 32px)"
-        chain={(i) => 4 + (i % 2) * 9}
-        render={() => <Ink icon={GiHops} tone="pine" />}
-      />
-
-      <FullOnly>
+      <ScenePart part="landscape">
         {/* Cervejaria diante da Cité */}
-        <div className="st-skyline-glow st-skyline-glow-amber" />
-        <CastleSkyline tone="gold" width={width} />
-        <div
-          className="absolute"
-          style={{ left: "1.5%", bottom: "0.5%", width: "clamp(72px, 17cqmin, 156px)" }}
-        >
+        <CiteLandscape width={width} look={CITE_LOOKS.oktoberfest} />
+        <div className="absolute" style={{ left: "1.5%", bottom: "0.5%", width: "clamp(72px, 17cqmin, 156px)" }}>
           <Ink icon={GiCellarBarrels} tone="amber" />
         </div>
         <div
           className="absolute"
-          style={{
-            left: "calc(1.5% + clamp(60px, 14.5cqmin, 134px))",
-            bottom: "0.5%",
-            width: "clamp(28px, 6.5cqmin, 58px)",
-            rotate: "-8deg",
-          }}
+          style={{ left: "calc(1.5% + clamp(60px, 14.5cqmin, 134px))", bottom: "0.5%", width: "clamp(28px, 6.5cqmin, 58px)", rotate: "-8deg" }}
         >
           <Ink icon={GiPretzel} tone="straw" />
         </div>
-        <div
-          className="absolute"
-          style={{ right: "3%", bottom: "0.5%", width: "clamp(34px, 8cqmin, 72px)" }}
-        >
+        <div className="absolute" style={{ right: "3%", bottom: "0.5%", width: "clamp(34px, 8cqmin, 72px)" }}>
           <Ink icon={GiWheat} tone="straw" />
         </div>
         <ToastPair
@@ -74,7 +53,19 @@ export default function OktoberfestScene({ variant }: { variant: SceneVariant })
           right={<Ink icon={GiBeerStein} tone="amber" />}
           splash="#fff3d0"
         />
-      </FullOnly>
+      </ScenePart>
+
+      <Atmosphere />
+      <ScenePart part="top">
+        {/* Flâmulas da Baviera (losangos azuis e brancos) e lúpulo */}
+        <BuntingRow width={width} colors={BAVARIA_COLORS} pattern={(i) => (i % 2 ? "plain" : "lozenge")} spacing={SPACING} every={24} />
+        <HangingRow
+          points={junctions}
+          itemWidth="clamp(16px, 3.8cqmin, 32px)"
+          chain={(i) => 4 + (i % 2) * 9}
+          render={() => <Ink icon={GiHops} tone="pine" />}
+        />
+      </ScenePart>
     </SceneLayer>
   );
 }
