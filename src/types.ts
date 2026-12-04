@@ -106,7 +106,9 @@ export interface GeneralConfigsType {
   /** Versão de cada tema (completa, minimalista ou personalizada). Ausente = "full". */
   siteThemeStyles?: Partial<Record<SiteThemeId, SiteThemeStyle>>;
   /** Partes escolhidas na versão personalizada de cada tema (ver SiteThemeParts). */
-  siteThemeCustom?: Partial<Record<SiteThemeId, Record<string, boolean | string>>>;
+  siteThemeCustom?: Partial<
+    Record<SiteThemeId, Record<string, boolean | string>>
+  >;
 
   // ---------- Configurações → Geral ----------
   /** Endereço, contatos e horário de funcionamento (usados no site e nos e-mails). */
@@ -167,7 +169,12 @@ export interface SiteNotice {
   linkLabel?: string;
 }
 
-export type SiteArea = "reservas" | "ludoteca" | "cardapio" | "eventos" | "salao";
+export type SiteArea =
+  | "reservas"
+  | "ludoteca"
+  | "cardapio"
+  | "eventos"
+  | "salao";
 
 export interface ShareMeta {
   title: string;
@@ -543,12 +550,19 @@ export interface RentalGameType {
   discount?: RentalDiscount | null;
   /** Quantas vezes foi alugado e devolvido (conta na devolução; ordena "mais pedidos"). */
   timesRented?: number;
+  /** false = só o prazo normal, mesmo com "mais tempo" ligado em Regras. Ausente = permite. */
+  allowExtension?: boolean;
   sourceBoardgameId?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
 
-export type RentalStatus = "awaiting_payment" | "reserved" | "picked_up" | "returned" | "canceled";
+export type RentalStatus =
+  | "awaiting_payment"
+  | "reserved"
+  | "picked_up"
+  | "returned"
+  | "canceled";
 export type RentalReturnCondition = "ok" | "damaged" | "missing_parts";
 
 export interface RentalType {
@@ -565,7 +579,10 @@ export interface RentalType {
   price: number;
   /** Preço cheio, quando o aluguel saiu com desconto. */
   listPrice?: number;
+  /** Dias com o jogo (prazo do jogo × períodos). */
   rentalDays: number;
+  /** Períodos escolhidos (ausente = 1, o prazo normal). */
+  periods?: number;
   startDate: string;
   dueDate: string;
   status: RentalStatus;
@@ -629,6 +646,8 @@ export interface OnlinePaymentSettings {
 
 export interface RentalSettingsType {
   isEnabled: boolean;
+  /** Mais tempo de aluguel (o cliente escolhe 2, 3… períodos pagando mais). Ausente = desligado. */
+  extension?: RentalExtension;
   pickupWeekdays: number[];
   maxAdvanceDays: number;
   maxGamesPerOrder: number;
@@ -671,8 +690,25 @@ export interface RentalSettingsType {
   customQuickFilters?: RentalCustomQuickFilter[];
 }
 
+/** Mais tempo de aluguel: até quantos períodos e quanto custa cada período a mais. */
+export interface RentalExtension {
+  enabled: boolean;
+  /** Máximo de períodos (2 a 4); 1 período = o prazo do jogo. */
+  maxPeriods: number;
+  /** "percent": % do preço do jogo por período a mais; "amount": valor fixo (centavos). */
+  kind: "percent" | "amount";
+  value: number;
+}
+
 /** Atalhos de filtro padrão do catálogo do aluguel. */
-export type RentalQuickFilter = "available" | "promo" | "two" | "group" | "quick" | "light";
+export type RentalQuickFilter =
+  | "available"
+  | "promo"
+  | "two"
+  | "group"
+  | "quick"
+  | "light"
+  | "twoOnly";
 
 /**
  * Condição de um atalho criado pelo pub:
@@ -692,7 +728,8 @@ export type RentalCustomQuickKind =
   | "maxPrice"
   | "new"
   | "available"
-  | "promo";
+  | "promo"
+  | "exactPlayers";
 
 export interface RentalQuickRule {
   kind: RentalCustomQuickKind;
@@ -837,7 +874,12 @@ export interface RentalOrderType {
   customer: { name: string; email: string; phone: string };
   rentalIds: string[];
   gameIds: string[];
-  items: { rentalId: string; gameId: string; gameName: string; price: number }[];
+  items: {
+    rentalId: string;
+    gameId: string;
+    gameName: string;
+    price: number;
+  }[];
   total: number;
   startDate: string;
   paymentMode: "counter" | "online";

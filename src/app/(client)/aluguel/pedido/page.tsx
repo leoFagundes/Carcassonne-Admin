@@ -46,8 +46,14 @@ import RentalSteps from "../rentalSteps";
 import { CopyCode, NextSteps, dayLabel } from "../orderBits";
 import { RulesLink } from "../rulesSheet";
 import { formatRulesVersion } from "@/rental/rulesVersion";
-import { gamePricing } from "@/rental/discounts";
+import {
+  maxPeriodsFor,
+  periodLabel,
+  periodPricing,
+  stretched,
+} from "@/rental/extension";
 import { PriceTag } from "../priceTag";
+import PeriodPicker from "../periodPicker";
 
 type Game = RentalGameType & { id: string };
 
@@ -96,7 +102,7 @@ export default function PedidoPage() {
   const [today, setToday] = useState(() => todaySP());
   const [chosenDate, setChosenDate] = useState<string | null>(null);
   // Calendário completo (com o período "com você"): recolhido, abre por um toque
-  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(true);
   const [accepted, setAccepted] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -168,9 +174,24 @@ export default function PedidoPage() {
   const validGames = items.flatMap((i) => (i.game ? [i.game] : []));
   const hasInvalid = items.some((i) => !i.game);
   const tooMany = !!settings && cart.gameIds.length > settings.maxGamesPerOrder;
-  // Mesmo cálculo do servidor: a promoção que valer hoje (do jogo ou de todos)
-  const total = validGames.reduce((sum, g) => sum + gamePricing(g, settings, today).price, 0);
-  const fullTotal = validGames.reduce((sum, g) => sum + g.price, 0);
+  // Mais tempo: os períodos escolhidos (limitados ao que o jogo aceita hoje)
+  const periodsFor = (g: Game) =>
+    Math.min(cart.periodsOf(g.id), maxPeriodsFor(g, settings));
+  /** O jogo com o prazo do tempo escolhido (disponibilidade, devolução e calendário). */
+  const timed = (g: Game) => stretched(g, periodsFor(g));
+  // Mesmo cálculo do servidor: a promoção que valer hoje (do jogo ou de todos) e os períodos a mais
+  const pricingOf = (g: Game) =>
+    periodPricing(g, settings, today, periodsFor(g));
+  const total = validGames.reduce((sum, g) => sum + pricingOf(g).price, 0);
+  const fullTotal = validGames.reduce(
+    (sum, g) => sum + (pricingOf(g).listPrice ?? pricingOf(g).price),
+    0,
+  );
+  const chosenPeriods = Object.fromEntries(
+    validGames
+      .filter((g) => periodsFor(g) > 1)
+      .map((g) => [g.id, periodsFor(g)]),
+  );
 
   function changeDate(date: string) {
     setChosenDate(date);
@@ -219,6 +240,7 @@ export default function PedidoPage() {
       gameIds: cart.gameIds,
       startDate,
       rulesVersion: rules.version,
+      ...(Object.keys(chosenPeriods).length ? { periods: chosenPeriods } : {}),
       ...(online ? { paymentChannel: payChannel } : {}),
     });
     if (!result.ok || !online) setSending(false);
@@ -230,7 +252,9 @@ export default function PedidoPage() {
         setRedirecting(true);
         if (result.data.pixCode) {
           // Pix na tela: o QR aparece na página do pedido e atualiza sozinho.
-          router.push(`/aluguel/pedido/${encodeURIComponent(result.data.orderId)}`);
+          router.push(
+            `/aluguel/pedido/${encodeURIComponent(result.data.orderId)}`,
+          );
         } else if (result.data.checkoutUrl) {
           // Segue para o Mercado Pago na mesma aba.
           window.location.assign(result.data.checkoutUrl);
@@ -244,7 +268,11 @@ export default function PedidoPage() {
       }
       const dues = validGames
         .map((g) =>
-          dueDateFor(startDate, g.rentalDays, availabilityOptions(settings)),
+          dueDateFor(
+            startDate,
+            timed(g).rentalDays,
+            availabilityOptions(settings),
+          ),
         )
         .sort();
       setDone({ code: result.data.code, startDate, dueDate: dues[0], total });
@@ -274,16 +302,41 @@ export default function PedidoPage() {
     settings?.isEnabled === false ||
     (!needsLogin && !needsProfile && (!accepted || needsVerify));
 
-  let buttonLabel = online ? (payChannel === "pix" ? "Gerar o Pix" : "Ir para o pagamento") : "Confirmar aluguel";
-  if (sending) buttonLabel = online ? (payChannel === "pix" ? "Gerando o Pix..." : "Abrindo o pagamento...") : "Enviando...";
+  let buttonLabel = online
+    ? payChannel === "pix"
+      ? "Gerar o Pix"
+      : "Ir para o pagamento"
+    : "Confirmar aluguel";
+  if (sending)
+    buttonLabel = online
+      ? payChannel === "pix"
+        ? "Gerando o Pix..."
+        : "Abrindo o pagamento..."
+      : "Enviando...";
   else if (needsLogin) buttonLabel = "Entrar ou criar conta";
   else if (needsProfile) buttonLabel = "Completar cadastro";
 
   const avOpts = availabilityOptions(settings);
-  const liveGames = validGames.map((g) => withLiveBookings(g, Date.now()));
+  const liveGames = validGames.map((g) =>
+    withLiveBookings(timed(g), Date.now()),
+  );
   /** Primeira/última data liberada para retirada em que o jogo está livre (para sugerir). */
   const okOn = (game: Game, date: string) =>
-    availabilityFor(withLiveBookings(game, Date.now()), date, today, avOpts).ok;
+    availabilityFor(
+      withLiveBookings(timed(game), Date.now()),
+      date,
+      today,
+      avOpts,
+    ).ok;
+  /** Com n períodos, a cópia está livre na data escolhida? */
+  const freeFor = (game: Game, n: number) =>
+    !!startDate &&
+    availabilityFor(
+      withLiveBookings(stretched(game, n), Date.now()),
+      startDate,
+      today,
+      avOpts,
+    ).ok;
   const busyDates = new Set(
     dates
       .filter(
@@ -294,18 +347,24 @@ export default function PedidoPage() {
       .map((d) => d.date),
   );
   const returnDates = startDate
-    ? validGames.map((g) => dueDateFor(startDate, g.rentalDays, avOpts))
+    ? validGames.map((g) => dueDateFor(startDate, timed(g).rentalDays, avOpts))
     : [];
   const firstReturn = returnDates.length
     ? [...returnDates].sort()[0]
     : undefined;
   // Período do aluguel no calendário: da retirada até a última devolução.
-  const lastReturn = returnDates.length ? [...returnDates].sort().at(-1) : undefined;
+  const lastReturn = returnDates.length
+    ? [...returnDates].sort().at(-1)
+    : undefined;
   const returnSet = new Set(returnDates);
   // Passou da antecedência máxima: mais dias, sem clique, só para mostrar o período.
   const extraDates: string[] = [];
   if (lastReturn && dates.length) {
-    for (let d = addDays(dates[dates.length - 1].date, 1); d <= lastReturn; d = addDays(d, 1)) {
+    for (
+      let d = addDays(dates[dates.length - 1].date, 1);
+      d <= lastReturn;
+      d = addDays(d, 1)
+    ) {
       extraDates.push(d);
     }
   }
@@ -409,10 +468,12 @@ export default function PedidoPage() {
             </div>
             <ul className="flex flex-col gap-2">
               {items.map(({ id, game }) => {
+                const periods = game ? periodsFor(game) : 1;
+                const days = game ? timed(game).rentalDays : 0;
                 const av =
                   game && startDate
                     ? availabilityFor(
-                        withLiveBookings(game, Date.now()),
+                        withLiveBookings(timed(game), Date.now()),
                         startDate,
                         today,
                         availabilityOptions(settings),
@@ -421,12 +482,19 @@ export default function PedidoPage() {
                 const reason =
                   game && startDate && av && !av.ok
                     ? blockReason(
-                        withLiveBookings(game, Date.now()),
+                        withLiveBookings(timed(game), Date.now()),
                         startDate,
                         today,
                         avOpts,
                       )
                     : null;
+                // Com mais tempo não cabe, mas com menos cabe: o seletor resolve (sem mandar trocar a data)
+                const shorterFits =
+                  !!game &&
+                  periods > 1 &&
+                  av !== null &&
+                  !av.ok &&
+                  freeFor(game, 1);
                 // Datas liberadas mais próximas, antes e depois, em que este jogo sai.
                 const open =
                   game && av && !av.ok && startDate
@@ -461,11 +529,23 @@ export default function PedidoPage() {
                         >
                           {game ? game.name : "Jogo removido"}
                         </span>
-                        {game && <PriceTag pricing={gamePricing(game, settings, today)} variant="inline" />}
+                        {game && (
+                          <PriceTag
+                            pricing={pricingOf(game)}
+                            variant="inline"
+                          />
+                        )}
                       </div>
                       {!game ? (
                         <span className="text-xs text-orange-200">
                           Não está mais disponível — remova para continuar.
+                        </span>
+                      ) : shorterFits ? (
+                        <span className="text-xs text-orange-200">
+                          Com {periodLabel(days)}, não sai em{" "}
+                          {formatDateBR(startDate!)}: a cópia já tem outra
+                          reserva logo depois. Escolha menos tempo ou outra
+                          data.
                         </span>
                       ) : av && !av.ok ? (
                         <div className="flex flex-col gap-1 text-xs text-orange-200">
@@ -495,31 +575,50 @@ export default function PedidoPage() {
                       ) : (
                         startDate && (
                           <span className="text-xs text-primary-gold/55">
-                            Fica com você {game.rentalDays}{" "}
-                            {game.rentalDays === 1 ? "dia" : "dias"} · devolva
-                            até{" "}
-                            {formatDateBR(
-                              dueDateFor(startDate, game.rentalDays, avOpts),
-                            )}
-                            {dueDateFor(startDate, game.rentalDays, avOpts) !==
-                              addDays(startDate, game.rentalDays) &&
-                              ` (o pub não abre em ${formatDateBR(addDays(startDate, game.rentalDays))}, então vai para o próximo dia aberto)`}
+                            Fica com você {periodLabel(days)} · devolva até{" "}
+                            <strong className="font-semibold text-primary-gold/80">
+                              {formatDateBR(
+                                dueDateFor(startDate, days, avOpts),
+                              )}
+                            </strong>
+                            {dueDateFor(startDate, days, avOpts) !==
+                              addDays(startDate, days) &&
+                              ` (o pub não abre em ${formatDateBR(addDays(startDate, days))}, então vai para o próximo dia aberto)`}
                           </span>
                         )
                       )}
+                      {game && (shorterFits || !av || av.ok) && (
+                        <div className="pt-1">
+                          <PeriodPicker
+                            game={game}
+                            settings={settings}
+                            today={today}
+                            value={periods}
+                            onChange={(n) => {
+                              cart.setPeriods(game.id, n);
+                              setError(null);
+                              setFlaggedId(null);
+                            }}
+                            isFree={
+                              startDate ? (n) => freeFor(game, n) : undefined
+                            }
+                          />
+                        </div>
+                      )}
                       <div className="flex flex-wrap items-center gap-2">
-                        {[before, after]
-                          .filter((d): d is string => !!d)
-                          .map((d) => (
-                            <button
-                              key={d}
-                              type="button"
-                              className={smallBtn}
-                              onClick={() => changeDate(d)}
-                            >
-                              Retirar {dayLabel(d)}
-                            </button>
-                          ))}
+                        {!shorterFits &&
+                          [before, after]
+                            .filter((d): d is string => !!d)
+                            .map((d) => (
+                              <button
+                                key={d}
+                                type="button"
+                                className={smallBtn}
+                                onClick={() => changeDate(d)}
+                              >
+                                Retirar {dayLabel(d)}
+                              </button>
+                            ))}
                         <button
                           type="button"
                           onClick={() => cart.remove(id)}
@@ -556,7 +655,7 @@ export default function PedidoPage() {
                   <div
                     role="radiogroup"
                     aria-label="Data de retirada"
-                    className="no-scrollbar -mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 sm:-mx-5 sm:px-5"
+                    className="no-scrollbar -mx-4 flex snap-x gap-2 overflow-x-auto px-8 pb-1 sm:-mx-5 sm:px-5"
                   >
                     {dates
                       .filter((d) => d.enabled)
@@ -564,7 +663,12 @@ export default function PedidoPage() {
                       .map(({ date }) => {
                         const selected = date === startDate;
                         const busy = busyDates.has(date);
-                        const label = date === today ? "Hoje" : date === addDays(today, 1) ? "Amanhã" : WEEKDAYS[weekdayOf(date)];
+                        const label =
+                          date === today
+                            ? "Hoje"
+                            : date === addDays(today, 1)
+                              ? "Amanhã"
+                              : WEEKDAYS[weekdayOf(date)];
                         return (
                           <button
                             key={date}
@@ -581,14 +685,20 @@ export default function PedidoPage() {
                                   : "border-primary-gold/20 text-primary-gold/85 hover:border-primary-gold/50"
                             }`}
                           >
-                            <span className={`text-[10px] font-semibold uppercase tracking-wide ${selected ? "text-primary-black/70" : "text-primary-gold/55"}`}>
+                            <span
+                              className={`text-[10px] font-semibold uppercase tracking-wide ${selected ? "text-primary-black/70" : "text-primary-gold/55"}`}
+                            >
                               {label}
                             </span>
-                            <span className={`text-[15px] font-bold leading-tight ${busy && !selected ? "line-through decoration-orange-300/70" : ""}`}>
+                            <span
+                              className={`text-[15px] font-bold leading-tight ${busy && !selected ? "line-through decoration-orange-300/70" : ""}`}
+                            >
                               {formatDateBR(date)}
                             </span>
                             {busy && (
-                              <span className={`absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full ${selected ? "bg-primary-black" : "bg-orange-400"}`} />
+                              <span
+                                className={`absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full ${selected ? "bg-primary-black" : "bg-orange-400"}`}
+                              />
                             )}
                           </button>
                         );
@@ -602,125 +712,140 @@ export default function PedidoPage() {
                   className="flex items-center gap-1.5 self-start text-[12.5px] font-medium text-primary-gold/70 hover:text-primary-gold cursor-pointer"
                 >
                   <LuCalendarDays size={14} />
-                  {calendarOpen ? "Ver só os próximos dias" : "Ver no calendário (com o período do aluguel)"}
-                  <LuChevronDown size={14} className={`transition-transform ${calendarOpen ? "rotate-180" : ""}`} />
+                  {calendarOpen
+                    ? "Ver só os próximos dias"
+                    : "Ver no calendário (com o período do aluguel)"}
+                  <LuChevronDown
+                    size={14}
+                    className={`transition-transform ${calendarOpen ? "rotate-180" : ""}`}
+                  />
                 </button>
                 {calendarOpen && (
-                <>
-                <div
-                  className="grid grid-cols-4 sm:grid-cols-5 gap-2"
-                  role="radiogroup"
-                  aria-label="Data de retirada"
-                >
-                  {[
-                    ...dates.map((d) => ({ ...d, extra: false })),
-                    ...extraDates.map((date) => ({ date, enabled: false, extra: true })),
-                  ].map(({ date, enabled, extra }) => {
-                    const selected = date === startDate;
-                    const busy = enabled && busyDates.has(date);
-                    const isReturn = returnSet.has(date);
-                    // Com você: depois da retirada até a última devolução.
-                    const withYou = !!startDate && !!lastReturn && date > startDate && date <= lastReturn;
-                    // Dia em que a loja não abre: apagado e com o motivo, mesmo dentro do período
-                    const closed = !enabled && !extra;
-                    const tag = selected
-                      ? "retira"
-                      : isReturn
-                        ? "devolve"
-                        : closed
-                          ? "fechado"
-                          : withYou
-                            ? "com você"
-                            : null;
-                    return (
-                      <button
-                        key={date}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        disabled={!enabled}
-                        onClick={() => changeDate(date)}
-                        title={
-                          extra
-                            ? "Fora do período de retirada: só mostra até quando o jogo fica com você"
-                            : !enabled
-                              ? withYou
-                                ? "A loja não abre neste dia (o jogo continua com você)"
-                                : "A loja não abre neste dia: não dá para retirar"
-                              : busy
-                                ? "Algum jogo do pedido já está reservado nesse período"
-                                : undefined
-                        }
-                        className={`relative flex flex-col items-center py-2 rounded-lg border text-xs transition-colors ${
-                          extra ? "border-dashed" : ""
-                        } ${
-                          selected
-                            ? "border-primary-gold bg-primary-gold text-primary-black"
-                            : isReturn
-                              ? `border-primary-gold bg-primary-gold/30 text-primary-gold ring-1 ring-primary-gold shadow-[0_0_14px_rgba(230,197,107,0.25)] ${enabled ? "hover:bg-primary-gold/40 cursor-pointer" : "cursor-default"}`
-                              : closed
-                                ? `cursor-not-allowed ${withYou ? "border-primary-gold/10 bg-primary-gold/[0.04] text-primary-gold/30" : "border-primary-gold/5 text-primary-gold/20"}`
-                                : withYou
-                                  ? `border-primary-gold/25 bg-primary-gold/[0.08] text-primary-gold/80 ${enabled ? "hover:border-primary-gold/50 cursor-pointer" : "cursor-default"}`
-                                  : enabled
-                                    ? "border-primary-gold/20 text-primary-gold/80 hover:border-primary-gold/50 cursor-pointer"
-                                    : "border-primary-gold/5 text-primary-gold/20 cursor-not-allowed"
-                        }`}
-                      >
-                        <span className="uppercase text-[10px]">
-                          {date === today ? "hoje" : WEEKDAYS[weekdayOf(date)]}
-                        </span>
-                        <span
-                          className={`text-sm font-semibold ${busy && !selected ? "line-through decoration-orange-300/70" : ""}`}
-                        >
-                          {formatDateBR(date)}
-                        </span>
-                        {tag && (
-                          <span
-                            className={`mt-0.5 text-[9px] font-semibold uppercase tracking-wide leading-none ${
+                  <>
+                    <div
+                      className="grid grid-cols-4 sm:grid-cols-5 gap-2"
+                      role="radiogroup"
+                      aria-label="Data de retirada"
+                    >
+                      {[
+                        ...dates.map((d) => ({ ...d, extra: false })),
+                        ...extraDates.map((date) => ({
+                          date,
+                          enabled: false,
+                          extra: true,
+                        })),
+                      ].map(({ date, enabled, extra }) => {
+                        const selected = date === startDate;
+                        const busy = enabled && busyDates.has(date);
+                        const isReturn = returnSet.has(date);
+                        // Com você: depois da retirada até a última devolução.
+                        const withYou =
+                          !!startDate &&
+                          !!lastReturn &&
+                          date > startDate &&
+                          date <= lastReturn;
+                        // Dia em que a loja não abre: apagado e com o motivo, mesmo dentro do período
+                        const closed = !enabled && !extra;
+                        const tag = selected
+                          ? "retira"
+                          : isReturn
+                            ? "devolve"
+                            : closed
+                              ? "fechado"
+                              : withYou
+                                ? "com você"
+                                : null;
+                        return (
+                          <button
+                            key={date}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            disabled={!enabled}
+                            onClick={() => changeDate(date)}
+                            title={
+                              extra
+                                ? "Fora do período de retirada: só mostra até quando o jogo fica com você"
+                                : !enabled
+                                  ? withYou
+                                    ? "A loja não abre neste dia (o jogo continua com você)"
+                                    : "A loja não abre neste dia: não dá para retirar"
+                                  : busy
+                                    ? "Algum jogo do pedido já está reservado nesse período"
+                                    : undefined
+                            }
+                            className={`relative flex flex-col items-center py-2 rounded-lg border text-xs transition-colors ${
+                              extra ? "border-dashed" : ""
+                            } ${
                               selected
-                                ? "text-primary-black/70"
+                                ? "border-primary-gold bg-primary-gold text-primary-black"
                                 : isReturn
-                                  ? "text-primary-gold font-bold"
+                                  ? `border-primary-gold bg-primary-gold/30 text-primary-gold ring-1 ring-primary-gold shadow-[0_0_14px_rgba(230,197,107,0.25)] ${enabled ? "hover:bg-primary-gold/40 cursor-pointer" : "cursor-default"}`
                                   : closed
-                                    ? "text-primary-gold/35"
-                                    : "text-primary-gold/55"
+                                    ? `cursor-not-allowed ${withYou ? "border-primary-gold/10 bg-primary-gold/[0.04] text-primary-gold/30" : "border-primary-gold/5 text-primary-gold/20"}`
+                                    : withYou
+                                      ? `border-primary-gold/25 bg-primary-gold/[0.08] text-primary-gold/80 ${enabled ? "hover:border-primary-gold/50 cursor-pointer" : "cursor-default"}`
+                                      : enabled
+                                        ? "border-primary-gold/20 text-primary-gold/80 hover:border-primary-gold/50 cursor-pointer"
+                                        : "border-primary-gold/5 text-primary-gold/20 cursor-not-allowed"
                             }`}
                           >
-                            {tag}
-                          </span>
-                        )}
-                        {busy && (
-                          <span
-                            aria-label="Ocupado para algum jogo do pedido"
-                            className={`absolute top-1 right-1 h-1.5 w-1.5 rounded-full ${selected ? "bg-primary-black" : "bg-orange-400"}`}
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-primary-gold/55">
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-primary-gold/25 bg-primary-gold/[0.08]" />
-                    Com você
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-primary-gold bg-primary-gold/30 ring-1 ring-primary-gold" />
-                    Dia de devolver
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-primary-gold/10 bg-primary-gold/[0.04]" />
-                    Fechado (sem retirada)
-                  </span>
-                  {extraDates.length > 0 && (
-                    <span className="flex items-center gap-1.5">
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-dashed border-primary-gold/40" />
-                      Só para mostrar o período (sem retirada)
-                    </span>
-                  )}
-                </div>
-                </>
+                            <span className="uppercase text-[10px]">
+                              {date === today
+                                ? "hoje"
+                                : WEEKDAYS[weekdayOf(date)]}
+                            </span>
+                            <span
+                              className={`text-sm font-semibold ${busy && !selected ? "line-through decoration-orange-300/70" : ""}`}
+                            >
+                              {formatDateBR(date)}
+                            </span>
+                            {tag && (
+                              <span
+                                className={`mt-0.5 text-[9px] font-semibold uppercase tracking-wide leading-none ${
+                                  selected
+                                    ? "text-primary-black/70"
+                                    : isReturn
+                                      ? "text-primary-gold font-bold"
+                                      : closed
+                                        ? "text-primary-gold/35"
+                                        : "text-primary-gold/55"
+                                }`}
+                              >
+                                {tag}
+                              </span>
+                            )}
+                            {busy && (
+                              <span
+                                aria-label="Ocupado para algum jogo do pedido"
+                                className={`absolute top-1 right-1 h-1.5 w-1.5 rounded-full ${selected ? "bg-primary-black" : "bg-orange-400"}`}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-primary-gold/55">
+                      <span className="flex items-center gap-1.5">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-primary-gold/25 bg-primary-gold/[0.08]" />
+                        Com você
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-primary-gold bg-primary-gold/30 ring-1 ring-primary-gold" />
+                        Dia de devolver
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-primary-gold/10 bg-primary-gold/[0.04]" />
+                        Fechado (sem retirada)
+                      </span>
+                      {extraDates.length > 0 && (
+                        <span className="flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-dashed border-primary-gold/40" />
+                          Só para mostrar o período (sem retirada)
+                        </span>
+                      )}
+                    </div>
+                  </>
                 )}
                 {busyDates.size > 0 && (
                   <p className="flex items-center gap-1.5 text-[11px] text-primary-gold/55">
@@ -744,6 +869,14 @@ export default function PedidoPage() {
                       <strong className="text-primary-gold text-base">
                         até {dayLabel(firstReturn)}
                       </strong>
+                      {/* Mais tempo em algum jogo: as devoluções caem em dias diferentes */}
+                      {lastReturn && lastReturn !== firstReturn && (
+                        <span className="block text-xs text-primary-gold/60">
+                          O primeiro jogo volta em {formatDateBR(firstReturn)} e
+                          o último em {formatDateBR(lastReturn)} (veja em cada
+                          jogo acima).
+                        </span>
+                      )}
                     </span>
                   )}
                 </div>
@@ -845,7 +978,11 @@ export default function PedidoPage() {
               </>
             )}
             {pixDirect && (
-              <div role="radiogroup" aria-label="Como pagar" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div
+                role="radiogroup"
+                aria-label="Como pagar"
+                className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+              >
                 {(
                   [
                     {
@@ -869,7 +1006,9 @@ export default function PedidoPage() {
                       aria-checked={on}
                       onClick={() => setChannel(o.value)}
                       className={`flex flex-col gap-0.5 rounded-xl border p-3 text-left transition-colors cursor-pointer ${
-                        on ? "border-primary-gold/70 bg-primary-gold/[0.08]" : "border-primary-gold/20 hover:border-primary-gold/45"
+                        on
+                          ? "border-primary-gold/70 bg-primary-gold/[0.08]"
+                          : "border-primary-gold/20 hover:border-primary-gold/45"
                       }`}
                     >
                       <span className="flex items-center gap-2 text-sm font-semibold text-primary-gold">
@@ -879,7 +1018,9 @@ export default function PedidoPage() {
                         />
                         {o.title}
                       </span>
-                      <span className="text-xs leading-snug text-primary-gold/55">{o.text}</span>
+                      <span className="text-xs leading-snug text-primary-gold/55">
+                        {o.text}
+                      </span>
                     </button>
                   );
                 })}
@@ -888,7 +1029,9 @@ export default function PedidoPage() {
             <p className="text-xs text-primary-gold/55">
               {online
                 ? `Pagamento online${pixDirect ? "" : ", por Pix ou cartão"}. Suas cópias ficam reservadas por ${
-                    payChannel === "pix" ? Math.max(31, settings.onlinePayment.holdMinutes) : settings.onlinePayment.holdMinutes
+                    payChannel === "pix"
+                      ? Math.max(31, settings.onlinePayment.holdMinutes)
+                      : settings.onlinePayment.holdMinutes
                   } minutos enquanto você paga.`
                 : "Pagamento no balcão, na retirada."}
             </p>
@@ -904,13 +1047,15 @@ export default function PedidoPage() {
           )}
 
           {/* Total e botão sempre à mão (sem conta, o botão leva a entrar/criar) */}
-          {(
+          {
             <div className="sticky bottom-3 z-30 flex items-center gap-3 rounded-2xl border border-primary-gold/30 bg-primary-black/90 backdrop-blur p-3 shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
               <div className="flex flex-col leading-tight">
                 <span className="text-[11px] text-primary-gold/55">Total</span>
                 <span className="flex items-baseline gap-1.5">
                   {fullTotal > total && (
-                    <span className="text-xs text-primary-gold/45 line-through">{formatBRL(fullTotal)}</span>
+                    <span className="text-xs text-primary-gold/45 line-through">
+                      {formatBRL(fullTotal)}
+                    </span>
                   )}
                   <span className="text-lg font-bold">{formatBRL(total)}</span>
                 </span>
@@ -924,7 +1069,7 @@ export default function PedidoPage() {
                 {buttonLabel}
               </button>
             </div>
-          )}
+          }
           {!needsLogin && !needsProfile && !accepted && (
             <p className="-mt-2 text-center text-[11px] text-primary-gold/45">
               Aceite as regras para continuar.
@@ -932,7 +1077,9 @@ export default function PedidoPage() {
           )}
         </>
       )}
-      {!redirecting && <HelpWhatsapp context={done ? `pedido ${done.code}` : undefined} />}
+      {!redirecting && (
+        <HelpWhatsapp context={done ? `pedido ${done.code}` : undefined} />
+      )}
     </RentalPageShell>
   );
 }

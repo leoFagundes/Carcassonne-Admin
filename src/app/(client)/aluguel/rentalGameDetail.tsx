@@ -29,6 +29,7 @@ import { liveBookings } from "@/rental/payments";
 import AvailabilityBadge from "./availabilityBadge";
 import type { GamePricing } from "@/rental/discounts";
 import { PriceTag, PromoBadge } from "./priceTag";
+import { periodLabel } from "@/rental/extension";
 import { asBoardgame, type RentalGameWithId } from "./rentalGameCard";
 
 /** Descrição longa recolhida em poucas linhas, com "Ler mais". */
@@ -120,7 +121,10 @@ export default function RentalGameDetail({
   onAdd,
   onClosed,
   windows = "both",
+  maxPeriods = 1,
 }: {
+  /** Mais tempo de aluguel: até quantos períodos dá para escolher no pedido (1 = só o prazo normal). */
+  maxPeriods?: number;
   /** Onde dá para encaixar um aluguel em volta de uma reserva já marcada. */
   windows?: "before" | "after" | "both";
   game: RentalGameWithId;
@@ -266,6 +270,11 @@ export default function RentalGameDetail({
       <div className="grid grid-cols-2 gap-2">
         <Stat icon={LuCalendarDays} label="Fica com você">
           {game.rentalDays} {game.rentalDays === 1 ? "dia" : "dias"}
+          {maxPeriods > 1 && (
+            <span className="block text-[11px] font-normal text-primary-gold/55">
+              ou até {periodLabel(game.rentalDays * maxPeriods)} (escolha no pedido)
+            </span>
+          )}
         </Stat>
         <Stat icon={LuCopy} label="Cópias">
           {copies}

@@ -74,6 +74,23 @@ export async function isAdminUid(uid: string): Promise<boolean> {
 
 // Id de documento do Firestore: sem "/" (senão vira caminho de outra coleção),
 // sem "." / ".." e sem o padrão reservado __x__.
+/**
+ * Períodos por jogo do corpo da requisição: { [gameId]: 1..4 }. Ausente →
+ * undefined; formato inválido → null (o chamador responde 400). Se o jogo
+ * aceita esse tanto, quem decide é o planejamento do pedido.
+ */
+export function parsePeriods(raw: unknown, gameIds: string[]): Record<string, number> | undefined | null {
+  if (raw === undefined) return undefined;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Record<string, number> = {};
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!gameIds.includes(id)) return null;
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 4) return null;
+    out[id] = value;
+  }
+  return out;
+}
+
 export function isDocId(value: unknown): value is string {
   return (
     typeof value === "string" &&

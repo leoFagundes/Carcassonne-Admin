@@ -1,6 +1,5 @@
 "use client";
 
-import { gamePricing } from "@/rental/discounts";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   LuBanknote,
@@ -42,6 +41,8 @@ import {
 } from "@/rental/adminOrders";
 import CounterPaymentPanel from "./counterPaymentPanel";
 import { plural, useToday } from "./rentalShared";
+import { maxPeriodsFor, periodLabel, periodPricing, stretched } from "@/rental/extension";
+import PeriodPicker from "@/app/(client)/aluguel/periodPicker";
 
 type Customer = RentalCustomerType & { id: string };
 type Game = RentalGameType & { id: string };
@@ -141,6 +142,8 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
   const [startDate, setStartDate] = useState(today);
   const [gameQuery, setGameQuery] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
+  // Mais tempo de aluguel: períodos por jogo (ausente = 1)
+  const [periods, setPeriods] = useState<Record<string, number>>({});
 
   // 3) Pagamento
   const [kind, setKind] = useState<PayKind>("paid");
@@ -185,7 +188,9 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
 
   const pickedGames = games.filter((g) => picked.includes(g.id));
   // Mesmo preço do servidor: a promoção que valer hoje
-  const fullTotal = pickedGames.reduce((sum, g) => sum + gamePricing(g, settings, today).price, 0);
+  const periodsFor = (g: { id: string; allowExtension?: boolean }) => Math.min(periods[g.id] ?? 1, maxPeriodsFor(g, settings));
+  const fullTotal = pickedGames.reduce((sum, g) => sum + periodPricing(g, settings, today, periodsFor(g)).price, 0);
+  const chosenPeriods = Object.fromEntries(pickedGames.filter((g) => periodsFor(g) > 1).map((g) => [g.id, periodsFor(g)]));
   const choice: AdminPaymentChoice =
     kind === "paid" ? { kind, method } : kind === "courtesy" ? { kind, reason } : { kind };
   const pickupAllowed = canPickupNow(choice, startDate, today);
@@ -228,6 +233,8 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
       });
       return keep.length === list.length ? list : keep;
     });
+    // Trocou a data: o tempo volta ao normal (o maior pode não caber)
+    setPeriods({});
   }, [startDate, today, games, settings]);
 
   const toggleGame = (id: string) =>
@@ -242,6 +249,7 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
       gameIds: picked,
       startDate,
       overrides: ack ? warnings : [],
+      ...(Object.keys(chosenPeriods).length ? { periods: chosenPeriods } : {}),
       payment: choice,
       pickupNow: pickupAllowed && pickupNow,
       acceptedRules,
@@ -508,7 +516,8 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
           {activeGames.map((g) => {
             const free = startDate >= today && pickUnit(g, startDate, today, opts) !== null;
             const on = picked.includes(g.id);
-            const due = dueDateFor(startDate, g.rentalDays, opts);
+            const timedDays = stretched(g, periodsFor(g)).rentalDays;
+            const due = dueDateFor(startDate, timedDays, opts);
             return (
               <li key={g.id}>
                 <button
@@ -530,12 +539,12 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
                     <span className="block truncate text-xs font-medium text-primary-gold/90">{g.name}</span>
                     <span className="block truncate text-[11px] text-primary-gold/45">
                       {free
-                        ? `Cópia livre · se sair em ${formatDateBR(startDate)}, volta até ${formatDateBR(due)} (${plural(g.rentalDays, "dia", "dias")})`
+                        ? `Cópia livre · se sair em ${formatDateBR(startDate)}, volta até ${formatDateBR(due)} (${periodLabel(timedDays)})`
                         : `Ocupado nesta data · ${availabilityLabel(gameAvailability(g, today, opts))}`}
                     </span>
                   </span>
                   {(() => {
-                    const p = gamePricing(g, settings, today);
+                    const p = periodPricing(g, settings, today, periodsFor(g));
                     return (
                       <span className="flex shrink-0 flex-col items-end leading-tight">
                         {p.listPrice !== undefined && (
@@ -552,6 +561,28 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
             );
           })}
         </ul>
+        {/* Mais tempo: o seletor de cada jogo escolhido que aceita */}
+        {pickedGames.some((g) => maxPeriodsFor(g, settings) > 1) && (
+          <div className="flex flex-col gap-3 rounded-lg border border-primary-gold/15 bg-primary-black/30 p-3">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary-gold/55">Tempo com o cliente</span>
+            {pickedGames
+              .filter((g) => maxPeriodsFor(g, settings) > 1)
+              .map((g) => (
+                <div key={g.id} className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-primary-gold/85">{g.name}</span>
+                  <PeriodPicker
+                    game={g}
+                    settings={settings}
+                    today={today}
+                    value={periodsFor(g)}
+                    label="Quanto tempo fica com o cliente?"
+                    onChange={(n) => setPeriods((current) => ({ ...current, [g.id]: n }))}
+                    isFree={(n) => startDate >= today && pickUnit(stretched(g, n), startDate, today, opts) !== null}
+                  />
+                </div>
+              ))}
+          </div>
+        )}
       </Step>
 
       {/* 3) Pagamento */}

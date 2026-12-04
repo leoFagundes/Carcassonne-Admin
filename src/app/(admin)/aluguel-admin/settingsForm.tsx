@@ -9,6 +9,7 @@ import {
   LuBadgePercent,
   LuCalendarDays,
   LuGauge,
+  LuHourglass,
   LuPower,
   LuTriangleAlert,
   LuTrophy,
@@ -36,6 +37,8 @@ import DiscountEditor from "./discountEditor";
 import PopularityPanel from "./popularityPanel";
 import { quickFiltersOf, sanitizeCustomQuick } from "@/rental/catalogSort";
 import QuickFiltersEditor from "./quickFiltersEditor";
+import ExtensionSettings from "./extensionSettings";
+import { extraRuleText, sanitizeExtension } from "@/rental/extension";
 import OnlinePaymentSection from "./onlinePaymentSettings";
 import { FieldNote, PillChoice, SettingsSection, ToggleRow } from "./settingsBlocks";
 
@@ -119,6 +122,14 @@ function Summary({ local }: { local: Draft }) {
       href: "#cfg-limites",
       label: "Limites",
       value: `${local.maxGamesPerOrder} por pedido · ${local.maxActiveGamesPerCustomer} por cliente`,
+    },
+    {
+      href: "#cfg-tempo",
+      label: "Mais tempo",
+      value: (() => {
+        const ext = sanitizeExtension(local.extension);
+        return ext.enabled ? `Até ${ext.maxPeriods}× o prazo · ${extraRuleText(ext).replace(" por período a mais", "")}` : "Desligado (só o prazo do jogo)";
+      })(),
     },
     { href: "#cfg-promocao", label: "Promoção", value: promoSummary(local.promo, todaySP()) },
     {
@@ -270,6 +281,7 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
       sortByPopularity: local.sortByPopularity !== false,
       quickFilters: quickFiltersOf(local).map((option) => option.id),
       customQuickFilters: sanitizeCustomQuick(local.customQuickFilters),
+      extension: sanitizeExtension(local.extension),
       ...(promotion ? { promotion } : {}),
       ...(email ? { staffEmail: email } : {}),
     };
@@ -536,6 +548,29 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
             width="!w-full !max-w-none !min-w-0"
           />
         </div>
+      </SettingsSection>
+
+      {/* Mais tempo de aluguel */}
+      <SettingsSection
+        id="cfg-tempo"
+        icon={<LuHourglass size={18} />}
+        title="Mais tempo de aluguel"
+        summary="O cliente escolhe ficar mais tempo com o jogo (2, 3… vezes o prazo), pagando mais por isso."
+        info={
+          <>
+            <p>
+              Cada jogo tem um prazo no cadastro (ex.: 7 dias) — esse é <strong>1 período</strong>. Ligando aqui, o
+              cliente escolhe no pedido ficar 1, 2, 3… períodos, e o preço de cada período a mais é o que você definir:
+              uma porcentagem do preço do jogo ou um valor fixo.
+            </p>
+            <p>
+              A devolução e a disponibilidade já contam o tempo escolhido: se a cópia tem outra reserva logo depois, a
+              opção aparece como &ldquo;Ocupado&rdquo;. No balcão, o mesmo seletor aparece ao criar o aluguel.
+            </p>
+          </>
+        }
+      >
+        <ExtensionSettings value={local.extension} onChange={(extension) => set("extension", extension)} />
       </SettingsSection>
 
       {/* Promoção */}

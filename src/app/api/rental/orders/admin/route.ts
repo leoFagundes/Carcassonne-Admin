@@ -1,4 +1,4 @@
-import { ApiError, isDocId, readJson, requirePermission, withApi } from "@/services/server/apiHelpers";
+import { ApiError, isDocId, parsePeriods, readJson, requirePermission, withApi } from "@/services/server/apiHelpers";
 import { createAdminOrder, type AdminOrderBody } from "@/services/server/adminOrderService";
 import { ADMIN_OVERRIDES, checkGuest, type AdminOverride, type AdminPaymentChoice } from "@/rental/adminOrders";
 import { getAdminDb } from "@/services/server/firebaseAdmin";
@@ -46,6 +46,8 @@ export const POST = withApi(async (req) => {
   ) {
     throw bad();
   }
+  const periods = parsePeriods(b.periods, gameIds as string[]);
+  if (periods === null) throw bad();
   if (acceptedRules !== true) {
     throw new ApiError(400, "rules_required", "Confirme que o cliente leu e aceitou as regras do aluguel.");
   }
@@ -69,6 +71,7 @@ export const POST = withApi(async (req) => {
     gameIds,
     startDate,
     overrides: (overrides as AdminOverride[] | undefined) ?? [],
+    ...(periods ? { periods } : {}),
     payment: parsePayment(b.payment),
     pickupNow: b.pickupNow === true,
   });

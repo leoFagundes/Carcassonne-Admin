@@ -2,7 +2,7 @@ import { availabilityOptions, bookingEnd, dueDateFor, pickUnit, type GameLike } 
 import { sameRulesVersion } from "./rulesVersion";
 import { isValidCpf } from "./cpf";
 import { addDays, weekdayOf } from "./dates";
-import { gamePricing } from "./discounts";
+import { maxPeriodsFor, periodPricing, periodsOf, stretched } from "./extension";
 import type {
   RentalBooking,
   RentalCustomerType,
@@ -16,6 +16,8 @@ export type OrderInput = {
   gameIds: string[];
   startDate: string;
   rulesVersion: number;
+  /** Períodos por jogo (mais tempo de aluguel); ausente = 1, o prazo normal. */
+  periods?: Record<string, number>;
   /** Pagamento online: página do Mercado Pago (padrão) ou Pix na tela do site. */
   paymentChannel?: "checkout" | "pix";
 };
@@ -34,7 +36,8 @@ export type OrderErrorCode =
   | "active_limit"
   | "game_not_found"
   | "game_inactive"
-  | "game_unavailable";
+  | "game_unavailable"
+  | "period_not_allowed";
 
 export type OrderContext = {
   today: string;
@@ -56,7 +59,10 @@ export type PlannedItem = {
   price: number;
   /** Preço cheio, só quando há desconto. */
   listPrice?: number;
+  /** Dias com o jogo (prazo do jogo × períodos). */
   rentalDays: number;
+  /** Períodos escolhidos (1 = prazo normal). */
+  periods: number;
 };
 
 export type PlanResult =
@@ -78,6 +84,7 @@ export const ORDER_ERROR_MESSAGES: Record<OrderErrorCode, string> = {
   game_not_found: "Um dos jogos do pedido não existe mais.",
   game_inactive: "Um dos jogos do pedido não está mais disponível para aluguel.",
   game_unavailable: "Este jogo não está mais disponível para a data escolhida.",
+  period_not_allowed: "O tempo escolhido para um dos jogos não está mais disponível. Escolha o tempo de novo.",
 };
 
 export function isProfileComplete(customer: RentalCustomerType | null, requireCpf: boolean): boolean {
@@ -117,7 +124,7 @@ export function planOrder(input: OrderInput, ctx: OrderContext): PlanResult {
     return fail("active_limit");
   }
 
-  return planItems(gameIds, startDate, ctx);
+  return planItems(gameIds, startDate, ctx, input.periods);
 }
 
 /** Escolhe a cópia e a devolução de cada jogo (comum ao pedido do cliente e ao do balcão). */
@@ -125,6 +132,7 @@ export function planItems(
   gameIds: string[],
   startDate: string,
   ctx: Pick<OrderContext, "today" | "settings" | "games">,
+  periodsByGame?: Record<string, number>,
 ): PlanResult {
   const { settings, today } = ctx;
   const items: PlannedItem[] = [];
@@ -132,20 +140,28 @@ export function planItems(
     const game = Object.prototype.hasOwnProperty.call(ctx.games, gameId) ? ctx.games[gameId] : undefined;
     if (!game) return fail("game_not_found", gameId);
     if (!game.isActive) return fail("game_inactive", gameId);
-    const unitId = pickUnit(game, startDate, today, availabilityOptions(settings));
+    const periods = periodsOf(
+      periodsByGame && Object.prototype.hasOwnProperty.call(periodsByGame, gameId) ? periodsByGame[gameId] : undefined,
+      maxPeriodsFor(game, settings),
+    );
+    if (periods === null) return fail("period_not_allowed", gameId);
+    // Mais tempo: a cópia precisa estar livre o período todo
+    const long = stretched(game, periods);
+    const unitId = pickUnit(long, startDate, today, availabilityOptions(settings));
     if (unitId === null) return fail("game_unavailable", gameId);
     const unitLabel = game.units.find((u) => u.id === unitId)?.label ?? unitId;
-    // Promoção do dia do pedido (do jogo ou de todos): o servidor decide o preço.
-    const pricing = gamePricing(game, settings, today);
+    // Promoção do dia do pedido (do jogo ou de todos) e os períodos a mais: o servidor decide o preço.
+    const pricing = periodPricing(game, settings, today, periods);
     items.push({
       gameId,
       unitId,
       unitLabel,
       startDate,
-      dueDate: dueDateFor(startDate, game.rentalDays, availabilityOptions(settings)),
+      dueDate: dueDateFor(startDate, long.rentalDays, availabilityOptions(settings)),
       price: pricing.price,
       ...(pricing.listPrice !== undefined ? { listPrice: pricing.listPrice } : {}),
-      rentalDays: game.rentalDays,
+      rentalDays: long.rentalDays,
+      periods,
     });
   }
   return { ok: true, items };
@@ -204,6 +220,7 @@ export function buildOrderRecords(items: PlannedItem[], meta: OrderRecordsMeta):
       price: item.price,
       ...(item.listPrice !== undefined ? { listPrice: item.listPrice } : {}),
       rentalDays: item.rentalDays,
+      ...(item.periods > 1 ? { periods: item.periods } : {}),
       startDate: item.startDate,
       dueDate: item.dueDate,
       status: online ? "awaiting_payment" : "reserved",

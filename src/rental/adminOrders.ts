@@ -28,6 +28,7 @@ export const ADMIN_ORDER_MESSAGES: Partial<Record<OrderErrorCode, string>> = {
   date_out_of_range: "Escolha uma data de retirada de hoje em diante.",
   game_unavailable: "Este jogo não tem cópia livre a partir da data escolhida.",
   game_inactive: "Este jogo está inativo. Ative na aba Jogos para alugar.",
+  period_not_allowed: "O tempo escolhido para um dos jogos não é permitido (veja \"Mais tempo de aluguel\" em Regras ou no cadastro do jogo).",
 };
 
 export type AdminPaymentChoice =
@@ -51,7 +52,13 @@ export const isProviderChoice = (choice: AdminPaymentChoice): boolean =>
 export const canPickupNow = (choice: AdminPaymentChoice, startDate: string, today: string): boolean =>
   startDate === today && (choice.kind === "paid" || choice.kind === "courtesy");
 
-export type AdminOrderInput = { gameIds: string[]; startDate: string; overrides: AdminOverride[] };
+export type AdminOrderInput = {
+  gameIds: string[];
+  startDate: string;
+  overrides: AdminOverride[];
+  /** Períodos por jogo (mais tempo de aluguel); ausente = 1. */
+  periods?: Record<string, number>;
+};
 
 export type AdminOrderContext = Pick<OrderContext, "today" | "settings" | "customer" | "activeGamesCount" | "games">;
 
@@ -93,7 +100,7 @@ export function planAdminOrder(input: AdminOrderInput, ctx: AdminOrderContext): 
   const allowed = new Set(input.overrides);
   if (warnings.some((w) => !allowed.has(w))) return { ok: false, code: "override_required", overrides: warnings };
 
-  const plan = planItems(gameIds, startDate, ctx);
+  const plan = planItems(gameIds, startDate, ctx, input.periods);
   if (!plan.ok) return plan;
   return { ok: true, items: plan.items, overridden: warnings };
 }

@@ -1,4 +1,4 @@
-import { ApiError, isDocId, readJson, requireUser, withApi } from "@/services/server/apiHelpers";
+import { ApiError, isDocId, parsePeriods, readJson, requireUser, withApi } from "@/services/server/apiHelpers";
 import { createOrder } from "@/services/server/rentalService";
 import type { OrderInput } from "@/rental/orders";
 import { isValidRulesVersion } from "@/rental/rulesVersion";
@@ -20,7 +20,9 @@ function parseOrderInput(body: unknown): OrderInput {
   ) {
     throw new ApiError(400, "invalid_body", "Corpo da requisição inválido.");
   }
-  return { gameIds, startDate, rulesVersion, ...(paymentChannel ? { paymentChannel } : {}) };
+  const periods = parsePeriods(b.periods, gameIds);
+  if (periods === null) throw new ApiError(400, "invalid_body", "Corpo da requisição inválido.");
+  return { gameIds, startDate, rulesVersion, ...(periods ? { periods } : {}), ...(paymentChannel ? { paymentChannel } : {}) };
 }
 
 export const POST = withApi(async (req) => {

@@ -42,6 +42,7 @@ export type AdminOrderBody = {
   gameIds: string[];
   startDate: string;
   overrides: AdminOverride[];
+  periods?: Record<string, number>;
   payment: AdminPaymentChoice;
   pickupNow: boolean;
 };
@@ -155,7 +156,7 @@ export async function createAdminOrder(token: DecodedIdToken, body: AdminOrderBo
 
     // 2) Planejamento.
     const plan = planAdminOrder(
-      { gameIds, startDate: body.startDate, overrides: body.overrides },
+      { gameIds, startDate: body.startDate, overrides: body.overrides, ...(body.periods ? { periods: body.periods } : {}) },
       { today, settings, customer, activeGamesCount, games },
     );
     if (!plan.ok) {

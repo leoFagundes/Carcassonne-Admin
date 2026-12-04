@@ -70,6 +70,7 @@ export const rentalApi = {
     gameIds: string[];
     startDate: string;
     overrides: import("@/rental/adminOrders").AdminOverride[];
+    periods?: Record<string, number>;
     payment: import("@/rental/adminOrders").AdminPaymentChoice;
     pickupNow: boolean;
     acceptedRules: boolean;

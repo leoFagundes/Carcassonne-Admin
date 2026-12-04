@@ -39,6 +39,7 @@ import { useRentalCart } from "./useRentalCart";
 import CartBar from "./cartBar";
 import { passesQuick, quickFiltersOf, sortRentalGames } from "@/rental/catalogSort";
 import { QuickIcon } from "@/rental/quickIcons";
+import { maxPeriodsFor, periodPricing } from "@/rental/extension";
 
 function Star() {
   return (
@@ -635,6 +636,7 @@ export default function RentalShowcase() {
             )}
             pricing={gamePricing(active.find((game) => game.id === detail.game.id) ?? detail.game, settings, today)}
             inCart={cart.has(detail.game.id)}
+            maxPeriods={maxPeriodsFor(active.find((game) => game.id === detail.game.id) ?? detail.game, settings)}
             windows={queueWindows(availabilityOptions(settings))}
             onAdd={() => cart.add(detail.game.id)}
             onClosed={() => setDetail(null)}
@@ -645,7 +647,9 @@ export default function RentalShowcase() {
           count={cart.gameIds.length}
           total={cart.gameIds.reduce((sum, id) => {
             const game = active.find((g) => g.id === id);
-            return sum + (game ? gamePricing(game, settings, today).price : 0);
+            // Com o tempo escolhido no pedido (mais tempo custa mais)
+            const periods = game ? Math.min(cart.periodsOf(id), maxPeriodsFor(game, settings)) : 1;
+            return sum + (game ? periodPricing(game, settings, today, periods).price : 0);
           }, 0)}
         />
 

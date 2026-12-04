@@ -1,6 +1,7 @@
 import type { RentalRulesType, RentalSettingsType } from "@/types";
 import { clampFeePercent } from "./payments";
 import { sanitizePromotion } from "./discounts";
+import { sanitizeExtension } from "./extension";
 
 export const DEFAULT_RENTAL_SETTINGS: RentalSettingsType = {
   isEnabled: false,
@@ -36,6 +37,8 @@ export function mergeRentalSettings(saved?: Partial<RentalSettingsType>): Rental
     ...DEFAULT_RENTAL_SETTINGS,
     ...rest,
     ...(promotion ? { promotion } : {}),
+    // Mais tempo de aluguel: sempre limpo (ausente ou editado à mão → desligado/limitado)
+    extension: sanitizeExtension(saved?.extension),
     // Folga entre aluguéis da mesma cópia: 1 a 14 dias (inválida → 1).
     queueGapDays: clampNumber(Math.round(Number(saved?.queueGapDays ?? 1)), 1, 14, 1),
     onlinePayment: {

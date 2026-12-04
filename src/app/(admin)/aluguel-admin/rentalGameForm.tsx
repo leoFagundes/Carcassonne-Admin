@@ -13,8 +13,11 @@ import {
   LuUserRoundMinus,
   LuUserRoundPlus,
   LuCalendarDays,
+  LuHourglass,
 } from "react-icons/lu";
-import type { BoardgameType, RentalGameType } from "@/types";
+import type { BoardgameType, RentalGameType, RentalSettingsType } from "@/types";
+import RentalConfigRepository from "@/services/repositories/RentalConfigRepository";
+import { periodLabel, periodPricing, sanitizeExtension } from "@/rental/extension";
 import Input from "@/components/input";
 import Dropdown from "@/components/dropdown";
 import Checkbox from "@/components/checkbox";
@@ -172,6 +175,8 @@ export default function RentalGameForm({
       types: local.types,
       price,
       rentalDays: local.rentalDays,
+      // Só grava quando o jogo fica de fora do "mais tempo" (ausente = permite)
+      ...(local.allowExtension === false ? { allowExtension: false } : isEdit ? { allowExtension: true } : {}),
       isActive: local.isActive,
       units,
       // null = sem promoção própria (apaga a anterior)
@@ -215,6 +220,11 @@ export default function RentalGameForm({
       setLoading(false);
     }
   };
+
+  // Regras do aluguel: para mostrar as opções de "mais tempo" deste jogo
+  const [rentalSettings, setRentalSettings] = useState<RentalSettingsType | null>(null);
+  useEffect(() => RentalConfigRepository.subscribeSettings(setRentalSettings), []);
+  const extension = sanitizeExtension(rentalSettings?.extension);
 
   const set = <K extends keyof RentalGameType>(key: K, value: RentalGameType[K]) =>
     setLocal((prev) => ({ ...prev, [key]: value }));
@@ -403,6 +413,26 @@ export default function RentalGameForm({
               com o jogo.
             </p>
           )}
+          <Checkbox
+            checked={local.allowExtension !== false}
+            setChecked={() => set("allowExtension", local.allowExtension === false)}
+            variant
+            width="!max-w-none"
+            label={local.allowExtension !== false ? "Permitir mais tempo (o cliente escolhe ficar mais)" : "Só o prazo normal (sem mais tempo)"}
+            icon={<LuHourglass size={"16px"} />}
+          />
+          <p className="-mt-1 text-xs text-primary-gold/55">
+            {!extension.enabled
+              ? "\"Mais tempo de aluguel\" está desligado em Regras: hoje todos os jogos ficam só o prazo normal."
+              : local.allowExtension === false
+                ? "Este jogo fica só o prazo normal, mesmo com \"Mais tempo de aluguel\" ligado em Regras."
+                : pricePreview !== null && pricePreview > 0 && local.rentalDays > 0
+                  ? `O cliente escolhe: ${Array.from({ length: extension.maxPeriods }, (_, i) => {
+                      const p = periodPricing({ ...local, price: pricePreview, discount: null }, { extension: rentalSettings?.extension }, todaySP(), i + 1);
+                      return `${periodLabel(p.days)} ${formatBRL(p.price)}`;
+                    }).join(" · ")} (sem contar promoções).`
+                  : `O cliente escolhe até ${extension.maxPeriods}× o prazo, pagando mais (Regras → Mais tempo de aluguel).`}
+          </p>
           <DiscountEditor
             draft={promo}
             onChange={setPromo}
