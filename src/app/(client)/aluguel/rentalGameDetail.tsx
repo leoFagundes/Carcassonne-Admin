@@ -38,7 +38,11 @@ function Description({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="flex flex-col items-start gap-1">
-      <p className={`text-sm text-primary-gold/85 whitespace-pre-line leading-relaxed ${long && !open ? "line-clamp-5" : ""}`}>{text}</p>
+      <p
+        className={`text-sm text-primary-gold/85 whitespace-pre-line leading-relaxed ${long && !open ? "line-clamp-5" : ""}`}
+      >
+        {text}
+      </p>
       {long && (
         <button
           type="button"
@@ -58,9 +62,16 @@ function ShareButton({ game }: { game: RentalGameWithId }) {
   const [copied, setCopied] = useState(false);
   const share = async () => {
     const url = `${window.location.origin}/aluguel?jogo=${encodeURIComponent(game.id)}`;
-    const data = { title: `${game.name} · Aluguel de jogos`, text: `Olha esse jogo para alugar no Carcassonne: ${game.name}`, url };
+    const data = {
+      title: `${game.name} · Aluguel de jogos`,
+      text: `Olha esse jogo para alugar no Carcassonne: ${game.name}`,
+      url,
+    };
     try {
-      if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+      if (
+        navigator.share &&
+        (!navigator.canShare || navigator.canShare(data))
+      ) {
         await navigator.share(data);
         return;
       }
@@ -82,7 +93,9 @@ function ShareButton({ game }: { game: RentalGameWithId }) {
       aria-label={copied ? "Link copiado" : "Compartilhar este jogo"}
       title={copied ? "Link copiado!" : "Compartilhar"}
       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
-        copied ? "border-emerald-400/60 text-emerald-300" : "border-primary-gold/30 text-primary-gold/80 hover:text-primary-gold hover:border-primary-gold/60"
+        copied
+          ? "border-emerald-400/60 text-emerald-300"
+          : "border-primary-gold/30 text-primary-gold/80 hover:text-primary-gold hover:border-primary-gold/60"
       }`}
     >
       {copied ? <LuCheck size={16} /> : <LuShare2 size={16} />}
@@ -214,14 +227,17 @@ export default function RentalGameDetail({
               {notice}
             </p>
           )}
-          <div className="flex gap-2">
+          <div className="flex gap-2 items-center justify-center">
             {inCart ? (
               // Já está no pedido: o próximo passo natural é revisar.
               <Link
                 href="/aluguel/pedido"
-                className="flex-1 flex items-center justify-center gap-2 h-10 rounded-lg border bg-primary-black/70 border-emerald-400/60 text-emerald-300 text-sm font-semibold hover:bg-primary-black"
+                className="flex-1 flex flex-wrap items-center justify-center gap-1 px-2 py-2 min-h-10 rounded-lg border bg-primary-black/70 border-emerald-400/60 text-emerald-300 text-sm font-semibold hover:bg-primary-black"
               >
-                Já adicionado · Ver pedido <LuArrowRight size={16} />
+                <span className="text-xs!">Já adicionado!</span>
+                <span className="flex items-center gap-1">
+                  · Ver pedido <LuArrowRight size={16} />
+                </span>
               </Link>
             ) : (
               <button
@@ -272,7 +288,8 @@ export default function RentalGameDetail({
           {game.rentalDays} {game.rentalDays === 1 ? "dia" : "dias"}
           {maxPeriods > 1 && (
             <span className="block text-[11px] font-normal text-primary-gold/55">
-              ou até {periodLabel(game.rentalDays * maxPeriods)} (escolha no pedido)
+              ou até {periodLabel(game.rentalDays * maxPeriods)} (escolha no
+              pedido)
             </span>
           )}
         </Stat>
