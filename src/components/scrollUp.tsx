@@ -17,7 +17,10 @@ function FloatingButton({
   isHidden,
   accent,
   pulse,
+  large,
 }: {
+  /** Do tamanho da barra do pedido (aluguel), para os dois ficarem alinhados. */
+  large?: boolean;
   onClick: () => void;
   tooltip: string;
   children: React.ReactNode;
@@ -28,11 +31,11 @@ function FloatingButton({
   pulse?: boolean;
 }) {
   return (
-    <Tooltip direction="left" content={tooltip}>
+    <Tooltip direction="left" content={tooltip} disabled={isHidden}>
       <button
         onClick={onClick}
         aria-label={tooltip}
-        className={`flex items-center justify-center w-12 h-12 rounded-xl bg-dark-black/85 backdrop-blur-[4px] border cursor-pointer transition-all duration-200 hover:border-primary-gold/50 hover:text-primary-gold active:scale-95 ${
+        className={`flex items-center justify-center ${large ? "w-14 h-14 rounded-2xl" : "w-12 h-12 rounded-xl"} bg-dark-black/85 backdrop-blur-[4px] border cursor-pointer transition-all duration-200 hover:border-primary-gold/50 hover:text-primary-gold active:scale-95 ${
           accent
             ? "border-primary-gold/45 text-primary-gold shadow-[0_0_14px_rgba(230,197,107,0.18)]"
             : "border-primary-gold/20 text-primary"
@@ -53,7 +56,10 @@ export default function ScrollUp({
   onSearch,
   searchHintReady = true,
   onlyScrollTop = false,
+  large = false,
 }: {
+  /** Botão maior, da altura da barra do pedido (aluguel). */
+  large?: boolean;
   onSearch?: () => void;
   /** Só o "voltar ao topo" (ex.: aluguel, que não precisa de avaliação, regulamento, música nem eventos). */
   onlyScrollTop?: boolean;
@@ -126,8 +132,9 @@ export default function ScrollUp({
         onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
         tooltip="Voltar ao topo"
         isHidden={!isVisible}
+        large={large}
       >
-        <FaArrowUp size={16} />
+        <FaArrowUp size={large ? 18 : 16} />
       </FloatingButton>
 
       {!onlyScrollTop && isMusicRecommendationEnable && (

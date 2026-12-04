@@ -7,8 +7,11 @@ import { LuShoppingBag } from "react-icons/lu";
 import { auth } from "@/services/firebaseConfig";
 import { RulesLink } from "./rulesSheet";
 
-/** Barra de atalhos do aluguel: regras, conta e o contador do pedido. */
-export default function RentalHeader({ cartCount }: { cartCount: number }) {
+/**
+ * Barra de atalhos do aluguel: regras, conta e o contador do pedido.
+ * `hideTitle`: sem o nome à esquerda (no catálogo ele já está no título).
+ */
+export default function RentalHeader({ cartCount, hideTitle = false }: { cartCount: number; hideTitle?: boolean }) {
   const [loggedIn, setLoggedIn] = useState(false);
 
   useEffect(() => onAuthStateChanged(auth, (user) => setLoggedIn(!!user)), []);
@@ -19,11 +22,13 @@ export default function RentalHeader({ cartCount }: { cartCount: number }) {
   return (
     <nav
       aria-label="Aluguel de jogos"
-      className="flex items-center justify-between gap-2 w-full max-w-3xl mx-auto px-4 pb-1.5"
+      className={`flex items-center gap-2 w-full max-w-3xl mx-auto px-4 pb-1.5 ${hideTitle ? "justify-end" : "justify-between"}`}
     >
-      <span className="font-cinzel text-[11px] tracking-[0.25em] uppercase text-primary-gold/60 truncate">
-        Aluguel de jogos
-      </span>
+      {!hideTitle && (
+        <span className="font-cinzel text-[11px] tracking-[0.25em] uppercase text-primary-gold/60 truncate">
+          Aluguel de jogos
+        </span>
+      )}
       <div className="flex items-center gap-1.5 shrink-0">
         <RulesLink className={`${link} cursor-pointer`}>Regras</RulesLink>
         <Link href={loggedIn ? "/aluguel/minha-conta" : "/aluguel/entrar"} className={link}>

@@ -11,6 +11,7 @@ import {
   LuGauge,
   LuPower,
   LuTriangleAlert,
+  LuTrophy,
   LuUserCheck,
 } from "react-icons/lu";
 import type { RentalSettingsType } from "@/types";
@@ -32,6 +33,9 @@ import {
 } from "@/rental/discounts";
 import { formatDateBR, todaySP } from "@/rental/dates";
 import DiscountEditor from "./discountEditor";
+import PopularityPanel from "./popularityPanel";
+import { quickFiltersOf, sanitizeCustomQuick } from "@/rental/catalogSort";
+import QuickFiltersEditor from "./quickFiltersEditor";
 import OnlinePaymentSection from "./onlinePaymentSettings";
 import { FieldNote, PillChoice, SettingsSection, ToggleRow } from "./settingsBlocks";
 
@@ -97,6 +101,13 @@ function Summary({ local }: { local: Draft }) {
       label: "Serviço",
       value: local.isEnabled ? "Ligado" : "Desligado",
       tone: local.isEnabled ? "on" : "off",
+    },
+    {
+      href: "#cfg-catalogo",
+      label: "Catálogo",
+      value: `${local.sortByPopularity !== false ? "Mais pedidos primeiro" : "Alfabético"} · ${
+        quickFiltersOf(local).length ? `${quickFiltersOf(local).length} atalhos` : "sem atalhos"
+      }`,
     },
     {
       href: "#cfg-retirada",
@@ -256,6 +267,9 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
       queueMode: queueModeOf(local.queueMode),
       queueGapDays: local.queueGapDays ?? 1,
       pendingCheckPickup: pendingCheckMode(local),
+      sortByPopularity: local.sortByPopularity !== false,
+      quickFilters: quickFiltersOf(local).map((option) => option.id),
+      customQuickFilters: sanitizeCustomQuick(local.customQuickFilters),
       ...(promotion ? { promotion } : {}),
       ...(email ? { staffEmail: email } : {}),
     };
@@ -309,6 +323,51 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
               ? "Ligado: o catálogo aparece e os clientes podem fazer pedidos."
               : "Desligado: os clientes veem “Aluguel de jogos em breve”."
           }
+        />
+      </SettingsSection>
+
+      {/* Ordem do catálogo: mais pedidos primeiro */}
+      <SettingsSection
+        id="cfg-catalogo"
+        icon={<LuTrophy size={18} />}
+        title="Ordem e atalhos do catálogo"
+        summary="Em que ordem os jogos aparecem e quais atalhos de filtro ficam embaixo da busca."
+        info={
+          <>
+            <p>
+              Cada vez que você registra a <strong>devolução</strong> de um jogo, ele ganha um ponto. Pedido cancelado ou
+              que ainda não voltou não conta.
+            </p>
+            <p>
+              Ligado, o catálogo dos clientes começa pelos mais alugados — é automático, o cliente não vê a contagem
+              nem um selo. Desligado, começa em ordem alfabética — a contagem
+              continua, para quando você quiser religar.
+            </p>
+            <p>
+              Os <strong>atalhos</strong> são botões de filtro rápido na faixa logo abaixo da busca (no celular, ela rola
+              de lado). O filtro completo continua no botão de filtros. “Em promoção” só aparece quando há algum jogo com
+              desconto. Além dos padrão, você pode <strong>criar atalhos</strong> por categoria, número de jogadores,
+              duração, dificuldade ou preço — e apagar quando quiser.
+            </p>
+          </>
+        }
+      >
+        <ToggleRow
+          checked={local.sortByPopularity !== false}
+          onChange={(v) => set("sortByPopularity", v)}
+          title="Mostrar os mais pedidos primeiro"
+          description={
+            local.sortByPopularity !== false
+              ? "Ligado: o catálogo começa pelos mais alugados (automático, o cliente não vê a contagem)."
+              : "Desligado: o catálogo começa em ordem alfabética."
+          }
+        />
+        <PopularityPanel enabled={local.sortByPopularity !== false} />
+
+        <QuickFiltersEditor
+          quickFilters={local.quickFilters}
+          customQuickFilters={local.customQuickFilters}
+          onChange={(next) => setLocal((prev) => ({ ...prev, ...next }))}
         />
       </SettingsSection>
 

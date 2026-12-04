@@ -776,6 +776,8 @@ export async function returnRental(
       const check = input.check;
       tx.update(gameRef, {
         bookings: removeBooking(liveBookings(asBookings(data?.bookings), Date.now()), rentalId),
+        // "Mais pedidos": só conta depois que o jogo foi alugado e voltou
+        timesRented: FieldValue.increment(1),
         ...(check?.markUnitUnavailable
           ? {
               units: markUnitUnavailable(
@@ -789,6 +791,37 @@ export async function returnRental(
       });
     }
   });
+}
+
+/**
+ * Refaz a contagem de "mais pedidos" a partir dos aluguéis devolvidos (para
+ * contar os de antes da contagem existir ou corrigir depois de excluir
+ * histórico). Devolve a contagem por jogo.
+ */
+export async function recountTimesRented(): Promise<{ games: number; rentals: number }> {
+  const db = getAdminDb();
+  const [returned, games] = await Promise.all([
+    db.collection("rentals").where("status", "==", "returned").select("gameId").get(),
+    db.collection("rentalGames").select().get(),
+  ]);
+  const counts = new Map<string, number>();
+  returned.forEach((doc) => {
+    const gameId = doc.get("gameId");
+    if (typeof gameId === "string" && gameId) counts.set(gameId, (counts.get(gameId) ?? 0) + 1);
+  });
+  // Em lotes de até 400 gravações (o limite do Firestore é 500)
+  let batch = db.batch();
+  let pending = 0;
+  for (const game of games.docs) {
+    batch.update(game.ref, { timesRented: counts.get(game.id) ?? 0 });
+    if (++pending === 400) {
+      await batch.commit();
+      batch = db.batch();
+      pending = 0;
+    }
+  }
+  if (pending) await batch.commit();
+  return { games: games.size, rentals: returned.size };
 }
 
 /** Conclui a conferência de um aluguel devolvido; opcionalmente tira a cópia de circulação. */

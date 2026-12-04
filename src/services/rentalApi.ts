@@ -146,6 +146,9 @@ export const rentalApi = {
       force,
     }),
 
+  /** Admin: refaz a contagem de "mais pedidos" a partir dos aluguéis devolvidos. */
+  recountPopularity: () => call<{ games: number; rentals: number }>("/api/rental/popularity"),
+
   /** Admin: apaga o histórico de aluguéis do cliente; `force` inclui os em andamento. */
   deleteCustomerHistory: (uid: string, force = false) =>
     call<{ deleted: number; skipped: { id: string; message: string }[] }>(

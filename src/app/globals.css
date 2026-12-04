@@ -1139,3 +1139,12 @@ html[data-site-theme]:not([data-site-theme="default"]):not([data-site-theme-styl
 html[data-st-fixed-header] .st-top-pad {
   padding-top: var(--st-band-space, 0px);
 }
+
+/* Faixas que rolam de lado (atalhos, datas): sem a barra de rolagem */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

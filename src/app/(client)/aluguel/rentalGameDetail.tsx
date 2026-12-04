@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { IconType } from "react-icons";
 import {
@@ -10,7 +10,9 @@ import {
   LuCopy,
   LuGauge,
   LuLayers,
+  LuCheck,
   LuPlus,
+  LuShare2,
   LuTag,
   LuUsers,
 } from "react-icons/lu";
@@ -28,6 +30,64 @@ import AvailabilityBadge from "./availabilityBadge";
 import type { GamePricing } from "@/rental/discounts";
 import { PriceTag, PromoBadge } from "./priceTag";
 import { asBoardgame, type RentalGameWithId } from "./rentalGameCard";
+
+/** Descrição longa recolhida em poucas linhas, com "Ler mais". */
+function Description({ text }: { text: string }) {
+  const long = text.length > 280;
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <p className={`text-sm text-primary-gold/85 whitespace-pre-line leading-relaxed ${long && !open ? "line-clamp-5" : ""}`}>{text}</p>
+      {long && (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="text-[13px] font-semibold text-primary-gold underline-offset-4 hover:underline cursor-pointer"
+        >
+          {open ? "Ler menos" : "Ler mais"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Compartilha o link direto do jogo (no celular, a folha de compartilhar; senão copia). */
+function ShareButton({ game }: { game: RentalGameWithId }) {
+  const [copied, setCopied] = useState(false);
+  const share = async () => {
+    const url = `${window.location.origin}/aluguel?jogo=${encodeURIComponent(game.id)}`;
+    const data = { title: `${game.name} · Aluguel de jogos`, text: `Olha esse jogo para alugar no Carcassonne: ${game.name}`, url };
+    try {
+      if (navigator.share && (!navigator.canShare || navigator.canShare(data))) {
+        await navigator.share(data);
+        return;
+      }
+    } catch (error) {
+      if ((error as Error)?.name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt("Copie o link do jogo:", url);
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={share}
+      aria-label={copied ? "Link copiado" : "Compartilhar este jogo"}
+      title={copied ? "Link copiado!" : "Compartilhar"}
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+        copied ? "border-emerald-400/60 text-emerald-300" : "border-primary-gold/30 text-primary-gold/80 hover:text-primary-gold hover:border-primary-gold/60"
+      }`}
+    >
+      {copied ? <LuCheck size={16} /> : <LuShare2 size={16} />}
+    </button>
+  );
+}
 
 function Stat({
   icon: Icon,
@@ -174,10 +234,11 @@ export default function RentalGameDetail({
                 {unavailable ? "Indisponível" : "Adicionar ao pedido"}
               </button>
             )}
+            <ShareButton game={game} />
             <button
               type="button"
               onClick={close}
-              className="h-10 px-5 rounded-lg border border-primary-gold/30 text-primary-gold/80 hover:text-primary-gold hover:border-primary-gold/60 text-sm transition-colors cursor-pointer"
+              className="h-10 px-4 rounded-lg border border-primary-gold/30 text-primary-gold/80 hover:text-primary-gold hover:border-primary-gold/60 text-sm transition-colors cursor-pointer"
             >
               Voltar
             </button>
@@ -224,11 +285,7 @@ export default function RentalGameDetail({
         </div>
       )}
 
-      {game.description && (
-        <p className="text-sm text-primary-gold/85 whitespace-pre-line leading-relaxed">
-          {game.description}
-        </p>
-      )}
+      {game.description && <Description text={game.description} />}
     </DetailSheet>
   );
 }

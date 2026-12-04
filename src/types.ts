@@ -541,6 +541,8 @@ export interface RentalGameType {
   bookings: RentalBooking[];
   /** Promoção deste jogo; null/ausente = sem desconto próprio. */
   discount?: RentalDiscount | null;
+  /** Quantas vezes foi alugado e devolvido (conta na devolução; ordena "mais pedidos"). */
+  timesRented?: number;
   sourceBoardgameId?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
@@ -658,6 +660,54 @@ export interface RentalSettingsType {
   pendingCheckPickup?: "block" | "warn";
   /** Promoção: mensagem no topo do catálogo e desconto em todos os jogos. */
   promotion?: RentalPromotion;
+  /** Catálogo começa pelos mais pedidos (aluguéis devolvidos). Ausente = ligado. */
+  sortByPopularity?: boolean;
+  /**
+   * Atalhos de filtro ligados (ids dos padrão e dos criados), na faixa abaixo
+   * da busca. Ausente = todos.
+   */
+  quickFilters?: string[];
+  /** Atalhos criados pelo pub (categoria, jogadores, duração, dificuldade, preço). */
+  customQuickFilters?: RentalCustomQuickFilter[];
+}
+
+/** Atalhos de filtro padrão do catálogo do aluguel. */
+export type RentalQuickFilter = "available" | "promo" | "two" | "group" | "quick" | "light";
+
+/**
+ * Condição de um atalho criado pelo pub:
+ * - listas (`values`): type (categorias), difficulty (dificuldades), games (ids dos jogos escolhidos a dedo);
+ * - números (`value`): players (joga com N), groupMin (grupos de N ou mais), maxTime/minTime (minutos),
+ *   maxPrice (reais), new (cadastrado nos últimos N dias);
+ * - sem valor: available (disponível agora), promo (em promoção).
+ */
+export type RentalCustomQuickKind =
+  | "type"
+  | "difficulty"
+  | "games"
+  | "players"
+  | "groupMin"
+  | "maxTime"
+  | "minTime"
+  | "maxPrice"
+  | "new"
+  | "available"
+  | "promo";
+
+export interface RentalQuickRule {
+  kind: RentalCustomQuickKind;
+  value?: number;
+  values?: string[];
+}
+
+/** Atalho criado pelo pub: nome, ícone e as condições (o jogo precisa passar em todas). */
+export interface RentalCustomQuickFilter {
+  /** "c-..." (os padrão não começam com "c-"). */
+  id: string;
+  label: string;
+  /** Chave de QUICK_ICON_KEYS (rental/catalogSort); ausente = sem ícone. */
+  icon?: string;
+  rules: RentalQuickRule[];
 }
 
 export interface RentalRuleSection {

@@ -4,6 +4,7 @@ import "./globals.css";
 import { AlertProvider } from "@/contexts/alertProvider";
 import { Analytics } from "@vercel/analytics/next";
 import SiteThemeProvider from "@/components/siteTheme/SiteThemeProvider";
+import { TooltipProvider } from "@/components/Tooltip";
 import { SiteConfigProvider } from "@/contexts/siteConfigProvider";
 import { unstable_cache } from "next/cache";
 import { loadGeneralConfigs } from "@/services/generalConfigsServer";
@@ -68,7 +69,9 @@ export default function RootLayout({
         <AlertProvider>
           {/* Tema sazonal (Configurações → Temas) em todas as páginas */}
           <SiteConfigProvider>
-            <SiteThemeProvider>{children}</SiteThemeProvider>
+            <SiteThemeProvider>
+              <TooltipProvider>{children}</TooltipProvider>
+            </SiteThemeProvider>
           </SiteConfigProvider>
         </AlertProvider>
       </body>

@@ -343,11 +343,42 @@ export const aluguelGuides: Guide[] = [
     summary: "Catálogo com selos de disponibilidade, conta e acompanhamento dos pedidos.",
     points: [
       "Em /aluguel, cada jogo tem um selo: **Disponível**, **Volta em N dias**, **Disponível a partir de dd/mm**, **Retorno atrasado** ou **Indisponível**.",
+      "O **+** no card adiciona o jogo ao pedido sem abrir o detalhe; já no pedido ele vira **✓**, e tocar no ✓ tira do pedido (os dois mostram um aviso com **Desfazer**); a barra **Ver pedido** fica embaixo com o total.",
+      "Atalhos logo abaixo da busca (os que você escolher em **Regras → Ordem e atalhos do catálogo**): **Disponível agora**, **Em promoção**, **Para 2**, **Para 5 ou mais**, **Até 30 min** e **Leves**, mais os que você criar (ex.: **Escolhas da casa**, **Novidades**), cada um com seu ícone e na ordem que você escolher. Os filtros completos continuam no botão de filtros.",
+      "O catálogo começa pelos mais pedidos (se a opção estiver ligada — automático, o cliente não vê isso; desligada, em ordem alfabética). Buscando por nome, os mais parecidos vêm primeiro.",
+      "No detalhe do jogo, **Compartilhar** manda o link direto do jogo (abre o catálogo já com ele aberto).",
+      "No pedido, os próximos dias de retirada aparecem numa faixa; **Ver no calendário** mostra o mês com o período do aluguel e o dia de devolver.",
       "Para alugar: cria conta (nome, WhatsApp, CPF, e-mail e senha), confirma o e-mail e aceita as regras.",
       "Em **Minha conta** acompanha os pedidos e pode cancelar os que ainda não retirou.",
     ],
-    keywords: ["visão do cliente", "catálogo", "site"],
+    keywords: ["visão do cliente", "catálogo", "site", "compartilhar", "ordenar", "atalhos"],
     link: { href: "/aluguel", label: "Abrir o catálogo do cliente" },
+  },
+  {
+    id: "mais-pedidos",
+    area: "aluguel",
+    section: "Começar",
+    title: "Mostrar os jogos mais pedidos primeiro",
+    summary: "O catálogo começa pelos mais alugados. Só conta depois que o jogo foi alugado e devolvido.",
+    steps: [
+      "Em Aluguel → **Regras**, parte **Configurações do serviço**, seção **Ordem e atalhos do catálogo**.",
+      "Ligue ou desligue **Mostrar os mais pedidos primeiro** e toque em **Salvar configurações**.",
+    ],
+    points: [
+      "Cada **devolução** registrada soma um ponto para o jogo. Pedido cancelado ou jogo que ainda não voltou não conta.",
+      "Ligado: o catálogo começa pelos mais alugados. É automático: o cliente não vê a contagem nem um selo. Quem nunca voltou de um aluguel fica depois, em ordem alfabética.",
+      "Desligado: o catálogo começa em ordem alfabética, mas a contagem continua.",
+      "O ranking **Mais alugados** mostra quantas vezes cada jogo foi alugado e devolvido.",
+      "Na mesma seção, **Atalhos de filtro embaixo da busca** mostra a faixa como o cliente vê e a lista dos atalhos ligados: as **setas** mudam a ordem, o **olho** tira da faixa e os que estão fora voltam com um toque. **Voltar ao padrão** religa só os seis padrão.",
+      "**Criar atalho**: comece de uma ideia pronta (Novidades, Escolhas da casa, Jogos longos…) ou junte até 6 condições — categoria, número de jogadores, grupo grande, partida curta ou longa, dificuldade, preço, novidade (cadastrado nos últimos dias), disponível agora, em promoção ou **jogos escolhidos a dedo**. O jogo precisa passar em todas.",
+      "Dê um nome e escolha um **ícone**; a **prévia** mostra o botão e quais jogos entram hoje. Toque em **Adicionar atalho** e depois em **Salvar configurações**. O lápis edita ou apaga um atalho criado (até 12).",
+      "Atalho criado que não pega nenhum jogo no dia fica escondido no site (o cliente nunca toca num atalho que dá lista vazia). **Em promoção** também só aparece quando há desconto.",
+    ],
+    tips: [
+      "**Refazer a contagem** conta de novo todos os aluguéis devolvidos — use uma vez para incluir os que foram devolvidos antes desta opção existir, ou depois de excluir histórico.",
+    ],
+    keywords: ["mais alugados", "mais pedidos", "popular", "ranking", "ordem do catálogo", "estatística", "atalhos", "filtros rápidos", "criar atalho", "filtro personalizado", "categoria", "ícone", "ordem dos atalhos", "escolhas da casa", "novidades"],
+    link: REGRAS,
   },
 
   // ── Pagamento online ──

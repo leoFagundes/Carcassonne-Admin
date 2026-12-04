@@ -37,6 +37,8 @@ import RentalGameDetail from "./rentalGameDetail";
 import RentalHeader from "./rentalHeader";
 import { useRentalCart } from "./useRentalCart";
 import CartBar from "./cartBar";
+import { passesQuick, quickFiltersOf, sortRentalGames } from "@/rental/catalogSort";
+import { QuickIcon } from "@/rental/quickIcons";
 
 function Star() {
   return (
@@ -75,6 +77,11 @@ export default function RentalShowcase() {
     origin: HTMLElement | null;
   } | null>(null);
   const [spacer, setSpacer] = useState(132);
+  // Atalhos ligados pelo cliente (ids dos padrão e dos criados pelo pub)
+  const [quick, setQuick] = useState<ReadonlySet<string>>(() => new Set());
+  // Aviso depois de pôr/tirar pelo card (com "Desfazer")
+  type Undo = { gameId: string; action: "add" | "remove" };
+  const [toast, setToast] = useState<{ id: number; title: string; text?: string; undo?: Undo } | null>(null);
 
   const headerRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
@@ -148,12 +155,71 @@ export default function RentalShowcase() {
 
   const active = useMemo(() => (games ?? []).filter((game) => game.isActive), [games]);
   const words = useMemo(() => searchWords(filters.query), [filters.query]);
-  const results = useMemo(
-    () =>
-      // Os filtros do acervo só leem campos que o jogo de aluguel também tem
-      filterGames(active as unknown as BoardgameType[], filters) as unknown as RentalGameWithId[],
-    [active, filters],
-  );
+  const popularityOn = settings?.sortByPopularity !== false;
+  const availabilityOf = (game: RentalGameWithId) =>
+    gameAvailability(withLiveBookings(game, Date.now()), today, availabilityOptions(settings));
+  // Atalhos que o pub ligou e que fazem sentido agora (sem promoção, sem "Em promoção")
+  // "Em promoção" só com promoção; atalho criado só se pegar algum jogo (nada de lista vazia)
+  const quickExtra = (game: RentalGameWithId) => {
+    const price = gamePricing(game, settings, today).price;
+    return { availability: availabilityOf(game), onSale: price < game.price, price };
+  };
+  const quickShown = quickFiltersOf(settings).filter((option) => {
+    if (option.custom) return active.some((game) => passesQuick(game, [option], quickExtra(game)));
+    return option.id !== "promo" || active.some((game) => gamePricing(game, settings, today).price < game.price);
+  });
+  // Só valem os que aparecem (o admin pode tirar um enquanto o cliente usa)
+  const quickOn = quickShown.filter((option) => quick.has(option.id));
+  const results = (() => {
+    // Os filtros do acervo só leem campos que o jogo de aluguel também tem
+    const filtered = filterGames(active as unknown as BoardgameType[], filters) as unknown as RentalGameWithId[];
+    const quicked = quickOn.length
+      ? filtered.filter((game) => passesQuick(game, quickOn, quickExtra(game)))
+      : filtered;
+    // Ordem do pub: mais pedidos primeiro, se ligada (automático, o cliente não vê)
+    return sortRentalGames(quicked, "default", (game) => gamePricing(game, settings, today).price, {
+      searching: words.length > 0,
+      popularityOn,
+    });
+  })();
+  const toggleQuick = (id: string) =>
+    setQuick((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  // Link direto para um jogo (?jogo=id): abre o detalhe quando o catálogo chega
+  const deepLinked = useRef(false);
+  useEffect(() => {
+    if (deepLinked.current || !games) return;
+    deepLinked.current = true;
+    const id = new URLSearchParams(window.location.search).get("jogo");
+    const game = id ? games.find((item) => item.id === id && item.isActive) : undefined;
+    if (game) setDetail({ game, origin: null });
+  }, [games]);
+
+  const maxPerOrder = settings?.maxGamesPerOrder ?? 10;
+  const showToast = (title: string, text?: string, undo?: Undo) => setToast({ id: Date.now(), title, text, undo });
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3800);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+  const quickToggle = (game: RentalGameWithId) => {
+    if (cart.has(game.id)) {
+      cart.remove(game.id);
+      showToast("Tirado do pedido", game.name, { gameId: game.id, action: "add" });
+      return;
+    }
+    if (cart.gameIds.length >= maxPerOrder) {
+      showToast("Pedido cheio", `O máximo é ${maxPerOrder} ${maxPerOrder === 1 ? "jogo" : "jogos"} por pedido.`);
+      return;
+    }
+    cart.add(game.id);
+    showToast("Adicionado ao pedido", game.name, { gameId: game.id, action: "remove" });
+  };
   const types = useMemo(
     () =>
       Array.from(new Set(active.flatMap((game) => game.types))).sort((a, b) =>
@@ -173,8 +239,11 @@ export default function RentalShowcase() {
     return () => window.clearTimeout(timer);
   }, [chipsKey]);
 
-  const clearFilters = () => setFilters((current) => ({ ...EMPTY_FILTERS, query: current.query }));
-  const searching = words.length > 0 || chips.length > 0;
+  const clearFilters = () => {
+    setFilters((current) => ({ ...EMPTY_FILTERS, query: current.query }));
+    setQuick(new Set());
+  };
+  const searching = words.length > 0 || chips.length > 0 || quickOn.length > 0;
 
   return (
     <>
@@ -193,6 +262,15 @@ export default function RentalShowcase() {
           background-clip: text;
           animation: shimmer-gold 4s linear infinite;
         }
+        /* Cabeçalho do aluguel: sem o selo do tema nos cantos (menos informação na tela) */
+        .rental-header .st-band-emblem,
+        .rental-header .st-band-corner { display: none; }
+        .rental-toast { animation: rental-toast-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+        @keyframes rental-toast-in {
+          from { opacity: 0; transform: translateY(12px) scale(0.97); }
+          to { opacity: 1; transform: none; }
+        }
+        @media (prefers-reduced-motion: reduce) { .rental-toast { animation: none; } }
         .hex-bg-coll {
           background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34zm0 0l28 16v34l-28 16L0 116V82z' fill='none' stroke='%23e6c56b' stroke-opacity='0.03' stroke-width='1'/%3E%3C/svg%3E");
         }
@@ -212,7 +290,7 @@ export default function RentalShowcase() {
         <div
           ref={headerRef}
           data-compact={compact}
-          className="cm-header fixed top-0 left-0 w-full z-50 flex flex-col bg-primary-black/95 backdrop-blur-[10px] pb-1 border-b border-primary-gold/10"
+          className="cm-header rental-header fixed top-0 left-0 w-full z-50 flex flex-col bg-primary-black/95 backdrop-blur-[10px] pb-1 border-b border-primary-gold/10"
         >
           <ThemeBand variant="header" />
           <section className="cm-heading flex flex-col items-center px-4">
@@ -234,7 +312,8 @@ export default function RentalShowcase() {
             </div>
           </section>
 
-          <RentalHeader cartCount={cart.gameIds.length} />
+          {/* O nome "Aluguel de jogos" já está no título logo acima */}
+          <RentalHeader cartCount={cart.gameIds.length} hideTitle />
 
           {!hidden && (
             <div className="flex items-center gap-2 w-full max-w-3xl mx-auto px-4 pb-2">
@@ -246,7 +325,7 @@ export default function RentalShowcase() {
                   enterKeyHint="search"
                   autoComplete="off"
                   aria-label="Buscar jogo"
-                  placeholder="Buscar jogo ou categoria..."
+                  placeholder="Buscar jogo"
                   value={filters.query}
                   onChange={(event) => {
                     const query = event.target.value;
@@ -422,26 +501,50 @@ export default function RentalShowcase() {
                 ))}
               </ol>
 
-              <div className="flex flex-col gap-0.5 w-full max-w-6xl pt-4 pb-5">
-                <span className="text-xs text-primary-gold/50">
-                  Leve um jogo para casa e jogue com quem você quiser!
-                </span>
-                <span className="text-sm text-primary-gold/85">
-                  {loading ? (
-                    "Carregando jogos..."
-                  ) : (
-                    <>
-                      <Counter targetValue={results.length} />{" "}
-                      {results.length === 1 ? "jogo" : "jogos"}
-                      {searching
-                        ? results.length === 1
-                          ? " encontrado"
-                          : " encontrados"
-                        : " para alugar"}
-                    </>
-                  )}
+
+              {/* Contagem e ordem */}
+              <div className="flex w-full max-w-6xl items-end justify-between gap-3 pt-4">
+                <span className="flex flex-col gap-0.5">
+                  <span className="hidden sm:block text-[11px] text-primary-gold/50">Leve um jogo para casa e jogue com quem quiser</span>
+                  <span className="text-sm text-primary-gold/85" aria-live="polite">
+                    {loading ? (
+                      "Carregando jogos..."
+                    ) : (
+                      <>
+                        <Counter targetValue={results.length} /> {results.length === 1 ? "jogo" : "jogos"}
+                        {searching ? (results.length === 1 ? " encontrado" : " encontrados") : " para alugar"}
+                      </>
+                    )}
+                  </span>
                 </span>
               </div>
+
+              {/* Atalhos de filtro: rolam de lado no celular */}
+              {!loading && active.length > 0 && quickShown.length > 0 && (
+                <div className="relative w-full max-w-6xl pt-3 pb-4">
+                  <div role="group" aria-label="Atalhos de filtro" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+                    {quickShown.map((option) => {
+                      const on = quick.has(option.id);
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => toggleQuick(option.id)}
+                          className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[12.5px] font-medium transition-colors cursor-pointer ${
+                            on
+                              ? "border-primary-gold bg-primary-gold text-primary-black"
+                              : "border-primary-gold/25 bg-secondary-black/70 text-primary-gold/80 hover:border-primary-gold/50"
+                          }`}
+                        >
+                          {on ? <LuX size={13} /> : <QuickIcon icon={option.icon} size={13} className="opacity-80" />}
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {loading ? (
                 <CollectionSkeleton view={view} />
@@ -462,7 +565,10 @@ export default function RentalShowcase() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => setFilters(EMPTY_FILTERS)}
+                        onClick={() => {
+                          setFilters(EMPTY_FILTERS);
+                          setQuick(new Set());
+                        }}
                         className="mt-1 h-9 px-4 rounded-full border border-primary-gold/40 text-sm text-primary-gold hover:bg-primary-gold/10 transition-colors cursor-pointer"
                       >
                         Limpar busca e filtros
@@ -479,17 +585,23 @@ export default function RentalShowcase() {
                       : "flex flex-col gap-2 w-full max-w-2xl"
                   }
                 >
-                  {results.map((game) => (
-                    <RentalGameCard
-                      key={rentalAnchor(game)}
-                      game={game}
-                      view={view}
-                      words={words}
-                      availability={gameAvailability(withLiveBookings(game, Date.now()), today, availabilityOptions(settings))}
-                      pricing={gamePricing(game, settings, today)}
-                      onOpen={(item, origin) => setDetail({ game: item, origin })}
-                    />
-                  ))}
+                  {results.map((game) => {
+                    const availability = availabilityOf(game);
+                    const canRent = availability.state !== "unavailable" && availability.state !== "rented";
+                    return (
+                      <RentalGameCard
+                        key={rentalAnchor(game)}
+                        game={game}
+                        view={view}
+                        words={words}
+                        availability={availability}
+                        pricing={gamePricing(game, settings, today)}
+                        inCart={cart.has(game.id)}
+                        onQuickToggle={canRent ? () => quickToggle(game) : undefined}
+                        onOpen={(item, origin) => setDetail({ game: item, origin })}
+                      />
+                    );
+                  })}
                 </div>
               )}
             </>
@@ -537,7 +649,36 @@ export default function RentalShowcase() {
           }, 0)}
         />
 
-        <ScrollUp onlyScrollTop />
+        {toast && (
+          <div
+            key={toast.id}
+            role="status"
+            aria-live="polite"
+            className="rental-toast fixed floating-bottom mb-[4.25rem] left-3 right-3 z-[45] mx-auto flex max-w-md items-center gap-3 rounded-xl border border-primary-gold/25 bg-[#1b1814]/95 px-3.5 py-2.5 text-[13px] text-primary-gold shadow-[0_10px_30px_rgba(0,0,0,0.55)] backdrop-blur"
+          >
+            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+              <span className="font-semibold">{toast.title}</span>
+              {toast.text && <span className="truncate text-[12px] text-primary-gold/60">{toast.text}</span>}
+            </span>
+            {toast.undo && (
+              <button
+                type="button"
+                onClick={() => {
+                  const { gameId, action } = toast.undo!;
+                  if (action === "remove") cart.remove(gameId);
+                  else if (!cart.has(gameId) && cart.gameIds.length < maxPerOrder) cart.add(gameId);
+                  setToast(null);
+                }}
+                className="shrink-0 rounded-lg px-2 py-1 text-[12.5px] font-semibold text-primary-gold underline-offset-2 hover:underline cursor-pointer"
+              >
+                Desfazer
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Do tamanho da barra do pedido, lado a lado com ela */}
+        <ScrollUp onlyScrollTop large />
       </div>
     </>
   );

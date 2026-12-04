@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import Tooltip from "./Tooltip";
+import PuzzleTooltip from "./puzzleTooltip";
 import Input from "./input";
 import { LuLock } from "react-icons/lu";
 import { FiArrowRight } from "react-icons/fi";
@@ -26,7 +26,7 @@ export default function Puzzle() {
   return (
     <>
       <div className="absolute bottom-1/2 left-2">
-        <Tooltip
+        <PuzzleTooltip
           textWrap
           clickToStay
           contentNode={
@@ -72,10 +72,10 @@ export default function Puzzle() {
           direction="right"
         >
           <div className="h-1 w-1 rounded-full bg-[#f3e2b8]/40 shadow-[0_0_0_1px_rgba(0,0,0,0.3)]"></div>
-        </Tooltip>
+        </PuzzleTooltip>
       </div>
       <div className="absolute bottom-1/3 left-6">
-        <Tooltip
+        <PuzzleTooltip
           textWrap
           clickToStay
           contentNode={
@@ -90,10 +90,10 @@ export default function Puzzle() {
           direction="right"
         >
           <div className="h-1 w-1 rounded-full bg-[#f3e2b8]/40 shadow-[0_0_0_1px_rgba(0,0,0,0.3)]"></div>
-        </Tooltip>
+        </PuzzleTooltip>
       </div>
       <div className="absolute bottom-1/4 left-1/3">
-        <Tooltip
+        <PuzzleTooltip
           textWrap
           clickToStay
           contentNode={
@@ -109,10 +109,10 @@ export default function Puzzle() {
           direction="right"
         >
           <div className="h-1 w-1 rounded-full bg-[#f3e2b8]/50 shadow-[0_0_0_1px_rgba(0,0,0,0.3)]"></div>
-        </Tooltip>
+        </PuzzleTooltip>
       </div>
       <div className="absolute bottom-1/2 right-1/3">
-        <Tooltip
+        <PuzzleTooltip
           textWrap
           clickToStay
           contentNode={
@@ -129,10 +129,10 @@ export default function Puzzle() {
           direction="left"
         >
           <div className="h-1 w-1 rounded-full bg-[#f3e2b8]/40 shadow-[0_0_0_1px_rgba(0,0,0,0.3)]"></div>
-        </Tooltip>
+        </PuzzleTooltip>
       </div>
       <div className="absolute top-1/3 right-6">
-        <Tooltip
+        <PuzzleTooltip
           textWrap
           clickToStay
           contentNode={
@@ -148,10 +148,10 @@ export default function Puzzle() {
           direction="left"
         >
           <div className="h-1 w-1 rounded-full bg-[#f3e2b8]/30 shadow-[0_0_0_1px_rgba(0,0,0,0.3)]"></div>
-        </Tooltip>
+        </PuzzleTooltip>
       </div>
       <div className="absolute top-10 right-1/3">
-        <Tooltip
+        <PuzzleTooltip
           textWrap
           clickToStay
           contentNode={
@@ -167,10 +167,10 @@ export default function Puzzle() {
           direction="bottom"
         >
           <div className="h-1 w-1 rounded-full bg-[#f3e2b8]/30 shadow-[0_0_0_1px_rgba(0,0,0,0.3)]"></div>
-        </Tooltip>
+        </PuzzleTooltip>
       </div>
       <div className="absolute bottom-5 right-1/3">
-        <Tooltip
+        <PuzzleTooltip
           textWrap
           clickToStay
           contentNode={
@@ -185,7 +185,7 @@ export default function Puzzle() {
           direction="top"
         >
           <div className="h-1 w-1 rounded-full bg-[#f3e2b8]/50 shadow-[0_0_0_1px_rgba(0,0,0,0.3)]"></div>
-        </Tooltip>
+        </PuzzleTooltip>
       </div>
     </>
   );

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { FiCalendar, FiCheckCircle, FiTrash2 } from "react-icons/fi";
-import { LuShoppingBag } from "react-icons/lu";
+import { LuCalendarDays, LuChevronDown, LuShoppingBag } from "react-icons/lu";
 import ShowcaseImage from "@/components/showcase/showcaseImage";
 import { BOARDGAME_PLACEHOLDER } from "@/app/(client)/clientCollection/collectionUtils";
 import type {
@@ -95,6 +95,8 @@ export default function PedidoPage() {
   const [rules, setRules] = useState<RentalRulesType | null>(null);
   const [today, setToday] = useState(() => todaySP());
   const [chosenDate, setChosenDate] = useState<string | null>(null);
+  // Calendário completo (com o período "com você"): recolhido, abre por um toque
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -274,7 +276,7 @@ export default function PedidoPage() {
 
   let buttonLabel = online ? (payChannel === "pix" ? "Gerar o Pix" : "Ir para o pagamento") : "Confirmar aluguel";
   if (sending) buttonLabel = online ? (payChannel === "pix" ? "Gerando o Pix..." : "Abrindo o pagamento...") : "Enviando...";
-  else if (needsLogin) buttonLabel = "Entrar para confirmar";
+  else if (needsLogin) buttonLabel = "Entrar ou criar conta";
   else if (needsProfile) buttonLabel = "Completar cadastro";
 
   const avOpts = availabilityOptions(settings);
@@ -549,6 +551,62 @@ export default function PedidoPage() {
               </p>
             ) : (
               <>
+                {/* Próximos dias de retirada, numa faixa que rola de lado */}
+                {!calendarOpen && (
+                  <div
+                    role="radiogroup"
+                    aria-label="Data de retirada"
+                    className="no-scrollbar -mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 sm:-mx-5 sm:px-5"
+                  >
+                    {dates
+                      .filter((d) => d.enabled)
+                      .slice(0, 21)
+                      .map(({ date }) => {
+                        const selected = date === startDate;
+                        const busy = busyDates.has(date);
+                        const label = date === today ? "Hoje" : date === addDays(today, 1) ? "Amanhã" : WEEKDAYS[weekdayOf(date)];
+                        return (
+                          <button
+                            key={date}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            aria-label={`${label}, ${formatDateBR(date)}${busy ? " (algum jogo ocupado)" : ""}`}
+                            onClick={() => changeDate(date)}
+                            className={`relative flex w-[72px] shrink-0 snap-start flex-col items-center gap-0.5 rounded-xl border py-2.5 transition-colors cursor-pointer ${
+                              selected
+                                ? "border-primary-gold bg-primary-gold text-primary-black shadow-[0_6px_18px_rgba(230,197,107,0.25)]"
+                                : busy
+                                  ? "border-orange-400/30 text-primary-gold/55 hover:border-orange-300/60"
+                                  : "border-primary-gold/20 text-primary-gold/85 hover:border-primary-gold/50"
+                            }`}
+                          >
+                            <span className={`text-[10px] font-semibold uppercase tracking-wide ${selected ? "text-primary-black/70" : "text-primary-gold/55"}`}>
+                              {label}
+                            </span>
+                            <span className={`text-[15px] font-bold leading-tight ${busy && !selected ? "line-through decoration-orange-300/70" : ""}`}>
+                              {formatDateBR(date)}
+                            </span>
+                            {busy && (
+                              <span className={`absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full ${selected ? "bg-primary-black" : "bg-orange-400"}`} />
+                            )}
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCalendarOpen((v) => !v)}
+                  aria-expanded={calendarOpen}
+                  className="flex items-center gap-1.5 self-start text-[12.5px] font-medium text-primary-gold/70 hover:text-primary-gold cursor-pointer"
+                >
+                  <LuCalendarDays size={14} />
+                  {calendarOpen ? "Ver só os próximos dias" : "Ver no calendário (com o período do aluguel)"}
+                  <LuChevronDown size={14} className={`transition-transform ${calendarOpen ? "rotate-180" : ""}`} />
+                </button>
+                {calendarOpen && (
+                <>
                 <div
                   className="grid grid-cols-4 sm:grid-cols-5 gap-2"
                   role="radiogroup"
@@ -662,6 +720,8 @@ export default function PedidoPage() {
                     </span>
                   )}
                 </div>
+                </>
+                )}
                 {busyDates.size > 0 && (
                   <p className="flex items-center gap-1.5 text-[11px] text-primary-gold/55">
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-400" />{" "}
@@ -843,8 +903,8 @@ export default function PedidoPage() {
             </p>
           )}
 
-          {/* Total e botão sempre à mão */}
-          {!needsLogin && !needsProfile && (
+          {/* Total e botão sempre à mão (sem conta, o botão leva a entrar/criar) */}
+          {(
             <div className="sticky bottom-3 z-30 flex items-center gap-3 rounded-2xl border border-primary-gold/30 bg-primary-black/90 backdrop-blur p-3 shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
               <div className="flex flex-col leading-tight">
                 <span className="text-[11px] text-primary-gold/55">Total</span>

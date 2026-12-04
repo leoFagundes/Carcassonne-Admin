@@ -21,8 +21,10 @@
 
 [data-site-theme="natal"] {
   --theme-accent: #e63946;
-  --theme-shimmer: #ff8f8f;
-  --theme-title-filter: drop-shadow(0 0 12px rgba(230, 57, 70, 0.32));
+  /* Brilho de vela (dourado claro) no texto; o vermelho fica só no contorno
+     fino e no halo — o rosa no meio das letras deixava o título "salmão" */
+  --theme-shimmer: #fff0c8;
+  --theme-title-filter: drop-shadow(0 1px 0 rgba(80, 8, 16, 0.65)) drop-shadow(0 0 16px rgba(190, 28, 44, 0.34));
 }
 
 [data-site-theme="pascoa"] {
