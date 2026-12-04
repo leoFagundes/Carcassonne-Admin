@@ -256,10 +256,13 @@ function SpiderOnWeb({ layerRef }: { layerRef: LayerRef }) {
   }, [layerRef]);
 
   return (
-    <div className="st-web">
+    // Teia no canto: no computador fica num canto livre (não empurra o
+    // conteúdo); no celular fica menor e a página começa abaixo dela. A aranha
+    // descendo nunca conta (e some no celular, onde cairia sobre o texto).
+    <div className="st-web" data-st-corner>
       <SpiderWebArt />
-      <div ref={threadRef} className="st-spider-thread" />
-      <div ref={spiderRef} className="st-spider">
+      <div ref={threadRef} className="st-spider-thread" data-st-free />
+      <div ref={spiderRef} className="st-spider" data-st-free>
         <div ref={bodyRef} className="st-spider-body">
           <Ink icon={GiSpiderAlt} coarse />
         </div>

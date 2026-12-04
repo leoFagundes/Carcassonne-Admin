@@ -68,7 +68,7 @@ export function Starfield({ width, count = 60, color = "#fff6dc" }: { width: num
  */
 export function RadiantStar({ color = "#fff3c4", className = "", style }: { color?: string; className?: string; style?: CSSProperties }) {
   return (
-    <div className={`st-radiant ${className}`} style={{ ...style, ["--st-radiant" as string]: color }} aria-hidden="true">
+    <div data-st-hero className={`st-radiant ${className}`} style={{ ...style, ["--st-radiant" as string]: color }} aria-hidden="true">
       <span className="st-radiant-halo" />
       <span className="st-radiant-ray st-radiant-ray-v" />
       <span className="st-radiant-ray st-radiant-ray-h" />
@@ -97,7 +97,7 @@ export function GlowMoon({
   style?: CSSProperties;
 }) {
   return (
-    <div className={`st-glowmoon ${className}`} style={{ ...style, ["--st-moon" as string]: tint, ["--st-moon-glow" as string]: glow }} aria-hidden="true">
+    <div data-st-hero className={`st-glowmoon ${className}`} style={{ ...style, ["--st-moon" as string]: tint, ["--st-moon-glow" as string]: glow }} aria-hidden="true">
       <span className="st-glowmoon-halo" />
       <span className="st-glowmoon-disc" />
       {cloud && (

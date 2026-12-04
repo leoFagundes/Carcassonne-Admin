@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
 import type { SiteThemeId } from "@/types";
 import { FULL_PARTS, type SiteThemeParts } from "@/utils/siteThemes";
-import { SceneLeavingContext, ScenePartsContext, type SceneVariant } from "./sceneKit";
+import { SceneLeavingContext, ScenePartsContext, SceneVariantContext, type SceneVariant } from "./sceneKit";
 
 type SceneProps = { variant: SceneVariant };
 
@@ -41,10 +41,12 @@ export default function ThemeScene({
   if (theme === "default") return null;
   const Scene = SCENES[theme];
   return (
-    <ScenePartsContext.Provider value={parts}>
-      <SceneLeavingContext.Provider value={leaving}>
-        <Scene variant={variant} />
-      </SceneLeavingContext.Provider>
-    </ScenePartsContext.Provider>
+    <SceneVariantContext.Provider value={variant}>
+      <ScenePartsContext.Provider value={parts}>
+        <SceneLeavingContext.Provider value={leaving}>
+          <Scene variant={variant} />
+        </SceneLeavingContext.Provider>
+      </ScenePartsContext.Provider>
+    </SceneVariantContext.Provider>
   );
 }

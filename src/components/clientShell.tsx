@@ -46,9 +46,9 @@ function AreaClosed({ label, message }: { label: string; message: string }) {
 }
 
 /**
- * Em volta de todas as páginas do site (não do admin): faixa de aviso no topo
- * e, se a área da página estiver desligada em Configurações → Geral, uma
- * mensagem amigável no lugar dela.
+ * Em volta de todas as páginas do site (não do admin): faixa de aviso no topo,
+ * o espaço da decoração do tema no alto e, se a área da página estiver
+ * desligada em Configurações → Geral, uma mensagem amigável no lugar dela.
  */
 export default function ClientShell({ children }: { children: ReactNode }) {
   const configs = useSiteConfig();
@@ -62,11 +62,12 @@ export default function ClientShell({ children }: { children: ReactNode }) {
   const message = configs?.disabledAreaMessage?.trim() || DEFAULT_AREA_MESSAGE;
 
   return (
-    <>
+    // st-top-pad: com tema no ar, a página começa abaixo da decoração do topo
+    <div className="st-top-pad">
       {configs?.siteNotice && noticeActive(configs.siteNotice, todaySP()) && (
         <SiteNoticeBar notice={configs.siteNotice} />
       )}
       {label ? <AreaClosed label={label} message={message} /> : children}
-    </>
+    </div>
   );
 }

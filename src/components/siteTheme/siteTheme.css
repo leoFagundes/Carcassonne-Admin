@@ -1667,3 +1667,33 @@ html[data-site-theme="torneio"] :is(.st-band-glow-header, .st-band-glow-sidebar)
   opacity: 0.75;
   filter: blur(0.6px) saturate(1.1);
 }
+
+/* Celular: o conteúdo ocupa a tela toda — a estrela e a lua ficam menores,
+   no canto de cima (a página começa abaixo delas, ver --st-top-space) */
+@container (max-width: 640px) {
+  .st-radiant {
+    top: 2px !important;
+    right: 2px;
+    left: auto !important;
+    width: 68px;
+    translate: none;
+  }
+
+  .st-glowmoon {
+    top: 10px !important;
+    right: 14px !important;
+    width: 72px;
+  }
+}
+
+/* Celular: teia menor e sem a aranha descendo (cairia sobre o texto) */
+@container (max-width: 640px) {
+  .st-web {
+    width: 84px;
+  }
+
+  .st-web .st-spider,
+  .st-web .st-spider-thread {
+    display: none;
+  }
+}

@@ -1127,3 +1127,15 @@ html[data-site-theme]:not([data-site-theme="default"]):not([data-site-theme-styl
     transform: translateY(0);
   }
 }
+
+/* Tema do site: as páginas começam abaixo da decoração do topo do tema
+   (--st-top-space, medida pela cena). Nas páginas com cabeçalho fixo, o
+   respiro é o da faixa pendurada sob ele (--st-band-space). Sem tema, 0. */
+.st-top-pad {
+  padding-top: var(--st-top-space, 0px);
+  transition: padding-top 0.5s ease;
+}
+
+html[data-st-fixed-header] .st-top-pad {
+  padding-top: var(--st-band-space, 0px);
+}

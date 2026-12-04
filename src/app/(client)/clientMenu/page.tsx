@@ -39,6 +39,7 @@ import { menuPlaceholderFor } from "@/utils/menuIllustrations";
 import PopupRepository from "@/services/repositories/PopupRepository";
 import { pickActivePopup } from "@/utils/popupSchedule";
 import ThemeBand from "@/components/siteTheme/ThemeBand";
+import { readBandSpace } from "@/components/siteTheme/topSpace";
 
 /** Âncora do card de cada item (a busca rola a página até ele). */
 const menuItemAnchor = (item: MenuItemType) => `menu-item-${item.id ?? item.name}`;
@@ -269,9 +270,11 @@ export default function ClientMenuPage() {
   const scrollToElement = (element: HTMLElement, onArrive?: () => void) => {
     const { expanded, compact: compactHeight } = headerHeights.current;
     const top = element.getBoundingClientRect().top + window.scrollY;
-    const compactTarget = top - compactHeight - SCROLL_GAP;
+    // A faixa do tema pendurada sob o cabeçalho também cobre o começo da seção
+    const gap = SCROLL_GAP + readBandSpace();
+    const compactTarget = top - compactHeight - gap;
     const willBeCompact = compactTarget > (compact ? COMPACT_EXIT : COMPACT_ENTER);
-    const target = willBeCompact ? compactTarget : top - expanded - SCROLL_GAP;
+    const target = willBeCompact ? compactTarget : top - expanded - gap;
     setIsAutoScrolling(true);
     window.scrollTo({
       top: Math.max(0, target),

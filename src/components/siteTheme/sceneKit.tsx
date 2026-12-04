@@ -1,10 +1,13 @@
 "use client";
 
 import { FULL_PARTS, PARTICLE_FACTOR, type SiteThemeParts, type ThemePartKey } from "@/utils/siteThemes";
+import { setTopSpace } from "./topSpace";
 import {
   createContext,
   useContext,
   useEffect,
+  useId,
+  useRef,
   useState,
   type ReactNode,
   type RefObject,
@@ -38,9 +41,84 @@ export const useSceneParts = () => useContext(ScenePartsContext);
 /** Quanto multiplicar a quantidade de partículas (0 = nenhuma). */
 export const useParticleFactor = () => PARTICLE_FACTOR[useSceneParts().particles];
 
+/** "site" ou "preview" (a caixa do admin) — a cena toda sabe onde está. */
+export const SceneVariantContext = createContext<SceneVariant>("site");
+
 /** Só aparece com a parte ligada. */
 export function ScenePart({ part, children }: { part: ThemePartKey; children: ReactNode }) {
-  return useSceneParts()[part] ? <>{children}</> : null;
+  if (!useSceneParts()[part]) return null;
+  if (part === "top") return <MeasuredPart>{children}</MeasuredPart>;
+  // Lua e estrela: no celular ficam no canto de cima e também reservam espaço
+  if (part === "sky") return <MeasuredPart heroesOnNarrow>{children}</MeasuredPart>;
+  return <>{children}</>;
+}
+
+/** Até essa largura o conteúdo das páginas ocupa a tela toda (celular). */
+const NARROW = 640;
+
+/**
+ * Uma parte da cena, medida: avisa onde ela termina (--st-top-space) para as
+ * páginas começarem logo abaixo dela, sem texto por baixo das lanternas e
+ * bandeirinhas. Peças marcadas com data-st-free (a aranha que desce) não
+ * contam; com data-st-corner (a teia no canto), só contam no celular. `heroesOnNarrow`: só conta a lua/estrela
+ * (data-st-hero), e só no celular. Só no site — a prévia do admin não mexe
+ * nas páginas.
+ */
+function MeasuredPart({ heroesOnNarrow = false, children }: { heroesOnNarrow?: boolean; children: ReactNode }) {
+  const variant = useContext(SceneVariantContext);
+  const leaving = useContext(SceneLeavingContext);
+  const ref = useRef<HTMLDivElement>(null);
+  const id = useId();
+
+  useEffect(() => {
+    const element = ref.current;
+    if (variant !== "site" || leaving || !element) return;
+    let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const measure = () => {
+      const box = element.getBoundingClientRect();
+      if (!box.width || !box.height) return;
+      let bottom = 0;
+      if (heroesOnNarrow && box.width > NARROW) {
+        setTopSpace(id, null);
+        return;
+      }
+      element.querySelectorAll(heroesOnNarrow ? "[data-st-hero]" : "*").forEach((node) => {
+        // Só o desenho inteiro conta (não cada traço dentro dele)
+        const svg = node.closest("svg");
+        if (svg && svg !== node) return;
+        if (node.closest("[data-st-free]")) return;
+        // Enfeite de canto: só atrapalha no celular (no computador o canto fica livre)
+        if (node.closest("[data-st-corner]") && box.width > NARROW) return;
+        const rect = node.getBoundingClientRect();
+        if (!rect.width || !rect.height || rect.top - box.top > box.height * 0.4) return;
+        bottom = Math.max(bottom, rect.bottom - box.top);
+      });
+      setTopSpace(id, bottom > 0 ? bottom + 12 : null);
+    };
+    // Mede já e de novo quando os desenhos terminam de aparecer
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      frame = requestAnimationFrame(measure);
+      timer = setTimeout(measure, 900);
+    };
+    schedule();
+    const observer = new ResizeObserver(schedule);
+    observer.observe(element);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      observer.disconnect();
+      setTopSpace(id, null);
+    };
+  }, [variant, leaving, id, heroesOnNarrow]);
+
+  return (
+    <div ref={ref} className="absolute inset-0">
+      {children}
+    </div>
+  );
 }
 
 export function SceneLayer({

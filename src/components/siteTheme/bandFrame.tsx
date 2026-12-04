@@ -1,10 +1,11 @@
 "use client";
 
 import "./siteTheme.css";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import ParticleCanvas, { type ParticleKind, type Rgb } from "./ParticleCanvas";
 import { OrnamentStrip, type StripKind } from "./strips";
 import { useSiteThemeStyle } from "./siteThemeContext";
+import { setBandSpace } from "./topSpace";
 
 export type BandVariant = "header" | "sidebar";
 
@@ -34,6 +35,8 @@ export interface BandLook {
  */
 export function BandFrame({ look, variant }: { look: BandLook; variant: BandVariant }) {
   const ref = useRef<HTMLDivElement>(null);
+  const hangRef = useRef<HTMLDivElement>(null);
+  const bandId = useId();
   const [size, setSize] = useState({ width: 0, height: 0 });
   // Sem a parte "cardápio e menu decorados": fica só a faixa (e o brilho)
   const minimal = !useSiteThemeStyle().parts.bars;
@@ -52,6 +55,21 @@ export function BandFrame({ look, variant }: { look: BandLook; variant: BandVari
   }, []);
 
   const isHeader = variant === "header";
+
+  // A faixa pendurada sob o cabeçalho fixo: o conteúdo da página ganha esse
+  // respiro (--st-band-space), para não ficar grudado nela
+  useEffect(() => {
+    const hang = hangRef.current;
+    if (!isHeader || !hang) return;
+    const report = () => setBandSpace(bandId, hang.offsetHeight + 14);
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(hang);
+    return () => {
+      observer.disconnect();
+      setBandSpace(bandId, null);
+    };
+  }, [isHeader, bandId]);
 
   return (
     <>
@@ -94,7 +112,7 @@ export function BandFrame({ look, variant }: { look: BandLook; variant: BandVari
       </div>
 
       {isHeader && (
-        <div aria-hidden="true" className="st-band-hang">
+        <div ref={hangRef} aria-hidden="true" className="st-band-hang">
           <OrnamentStrip
             kind={look.headerStrip}
             length={size.width}

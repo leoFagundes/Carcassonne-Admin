@@ -19,6 +19,7 @@ import BoardgameRepository from "@/services/repositories/BoardGameRepository";
 import { useAlert } from "@/contexts/alertProvider";
 import ScrollUp from "@/components/scrollUp";
 import ThemeBand from "@/components/siteTheme/ThemeBand";
+import { readBandSpace } from "@/components/siteTheme/topSpace";
 import Counter from "@/components/mage-ui/text/counter";
 import { useScrollReveal } from "@/components/showcase/useScrollReveal";
 import { useShowcaseHeader } from "@/components/showcase/useShowcaseHeader";
@@ -217,7 +218,8 @@ export default function CollectionShowcase({ forSale }: { forSale: boolean }) {
         const resultsTop = resultsRef.current?.getBoundingClientRect().top;
         const headerHeight = headerRef.current?.offsetHeight ?? 0;
         if (resultsTop === undefined) return;
-        const target = resultsTop + window.scrollY - headerHeight - 8;
+        // Desconta também a faixa do tema pendurada sob o cabeçalho
+        const target = resultsTop + window.scrollY - headerHeight - readBandSpace() - 8;
         if (window.scrollY > target + 4) {
           window.scrollTo({
             top: Math.max(0, target),
