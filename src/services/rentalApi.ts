@@ -164,6 +164,17 @@ export const rentalApi = {
   deleteVideo: (videoId: string) => call<{ ok: true }>("/api/rental/videos/remove", { videoId }),
   /** Admin: link temporário para conferir o vídeo. */
   previewVideo: (videoId: string) => call<{ url: string; expiresAt: number }>("/api/rental/videos/preview", { videoId }),
+  /** Admin: link especial de um vídeo, válido por `durationMs`. */
+  createShareLink: (videoId: string, durationMs: number, label?: string) =>
+    call<{ id: string; expiresAt: number }>("/api/rental/videos/share/create", { videoId, durationMs, ...(label ? { label } : {}) }),
+  /** Admin: desliga um link especial. */
+  revokeShareLink: (linkId: string) => call<{ ok: true }>("/api/rental/videos/share/revoke", { linkId }),
+  /** Público: vídeo de um link especial. */
+  watchShared: (linkId: string, refresh = false) =>
+    call<
+      | { state: "ok"; url: string; expiresAt: number; linkExpiresAt: number; title: string }
+      | { state: "expired" | "revoked" | "no_video" }
+    >("/api/rental/videos/share/watch", { linkId, refresh }, { auth: false }),
   /** Vídeo de um aluguel: pelo código do link (sem login) ou pela conta dona. */
   watchVideo: (rentalId: string, token: string | undefined, refresh = false) =>
     call<

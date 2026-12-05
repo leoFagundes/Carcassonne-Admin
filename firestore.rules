@@ -173,6 +173,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Links especiais dos vídeos (o id é o segredo do link): só o admin lê; o servidor grava.
+    match /videoShareLinks/{linkId} {
+      allow read: if can('aluguel.jogos');
+      allow write: if false;
+    }
+
     match /rentals/{rentalId} {
       allow read: if isAdmin() || (request.auth != null && resource.data.customerUid == request.auth.uid);
       allow write: if false;
@@ -219,12 +225,12 @@ service cloud.firestore {
     match /{collection}/{document=**} {
       // 'reserves' fica de fora: a leitura dela é só do admin (regra própria lá em cima)
       // 'rentalVideos': onde estão os vídeos do aluguel; só o admin lê (regra própria lá em cima)
-      allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle', 'rentalVideos']);
+      allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle', 'rentalVideos', 'videoShareLinks']);
       allow write: if isAdmin()
         && !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'floorPlan', 'musicRecommendations',
                             'quiz-participants', 'bolao-participants', 'voting-votes', 'voting-entries',
                             'rentalGames', 'rental-config', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle',
-                            'rentalVideos'])
+                            'rentalVideos', 'videoShareLinks'])
         && canWriteCollection(collection);
     }
 

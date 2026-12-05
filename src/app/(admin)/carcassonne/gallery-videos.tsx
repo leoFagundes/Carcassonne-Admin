@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuCheck, LuCirclePlay, LuEye, LuFilm, LuLink2, LuLink2Off, LuPencil, LuSearch, LuTrash2, LuUpload, LuX } from "react-icons/lu";
+import { LuCheck, LuCirclePlay, LuEye, LuFilm, LuLink, LuLink2, LuLink2Off, LuPencil, LuSearch, LuTrash2, LuUpload, LuX } from "react-icons/lu";
+import VideoShareLinks from "./video-share-links";
 import RentalGameRepository from "@/services/repositories/RentalGameRepository";
 import { rentalApi } from "@/services/rentalApi";
 import { useAlert } from "@/contexts/alertProvider";
@@ -56,6 +57,7 @@ function VideoCard({ video, games, gameName }: { video: LibraryVideo; games: Gam
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(video.title);
   const [linking, setLinking] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [target, setTarget] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -125,6 +127,8 @@ function VideoCard({ video, games, gameName }: { video: LibraryVideo; games: Gam
         </div>
       )}
 
+      {sharing && <VideoShareLinks videoId={video.id} title={video.title} onClose={() => setSharing(false)} />}
+
       {linking && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-primary-gold/[0.05] p-2">
           <GameSelect games={games} value={target} onChange={setTarget} exceptVideo={video.id} label="Ligar a qual jogo" />
@@ -159,6 +163,11 @@ function VideoCard({ video, games, gameName }: { video: LibraryVideo; games: Gam
             className={`${smallBtn} border-primary-gold/30 font-semibold text-primary-gold hover:bg-primary-gold/5`}
           >
             <LuCirclePlay size={14} /> Assistir
+          </button>
+        )}
+        {!sharing && (
+          <button type="button" disabled={busy} onClick={() => setSharing(true)} className={`${smallBtn} border-primary-gold/20 text-primary-gold/80 hover:border-primary-gold/45 hover:text-primary-gold`}>
+            <LuLink size={13} /> Link especial
           </button>
         )}
         {!linking && (

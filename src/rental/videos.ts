@@ -84,3 +84,48 @@ export function formatBytes(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 ** 2).toFixed(1).replace(".", ",")} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
+
+// ── Link especial (Galeria → Vídeos): um vídeo para alguém, por tempo limitado ──
+
+export const SHARE_DURATIONS = [
+  { key: "1h", label: "1 hora", ms: 60 * 60_000 },
+  { key: "1d", label: "1 dia", ms: 24 * 60 * 60_000 },
+  { key: "3d", label: "3 dias", ms: 3 * 24 * 60 * 60_000 },
+  { key: "7d", label: "7 dias", ms: 7 * 24 * 60 * 60_000 },
+  { key: "30d", label: "30 dias", ms: 30 * 24 * 60 * 60_000 },
+] as const;
+
+/** Prazo máximo de um link especial. */
+export const MAX_SHARE_MS = 90 * 24 * 60 * 60_000;
+/** Prazo mínimo (evita link que já nasce vencido). */
+export const MIN_SHARE_MS = 5 * 60_000;
+
+/** Duração pedida é válida? (entre 5 minutos e 90 dias) */
+export const validShareMs = (ms: unknown): ms is number =>
+  typeof ms === "number" && Number.isFinite(ms) && ms >= MIN_SHARE_MS && ms <= MAX_SHARE_MS;
+
+export type ShareState = "active" | "expired" | "revoked";
+
+export function shareState(link: { expiresAt: number; revoked?: boolean }, nowMs: number): ShareState {
+  if (link.revoked) return "revoked";
+  return nowMs < link.expiresAt ? "active" : "expired";
+}
+
+/** Página pública do link especial (curta, boa para WhatsApp). */
+export const sharePagePath = (linkId: string) => `/v/${encodeURIComponent(linkId)}`;
+
+/** "falta 2 dias" / "faltam 5 h" / "faltam 12 min" */
+export function timeLeftLabel(expiresAt: number, nowMs: number): string {
+  const left = expiresAt - nowMs;
+  if (left <= 0) return "expirado";
+  const minutes = Math.ceil(left / 60_000);
+  if (minutes < 60) return `${minutes === 1 ? "falta" : "faltam"} ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours === 1 ? "falta" : "faltam"} ${hours} h`;
+  const days = Math.floor(hours / 24);
+  return `faltam ${days} dias`;
+}
+
+/** Quanto vale o link do arquivo: 1 hora, ou menos se o link especial vence antes. */
+export const fileLinkExpiry = (nowMs: number, shareExpiresAt?: number) =>
+  Math.min(nowMs + VIDEO_LINK_MINUTES * 60_000, shareExpiresAt ?? Infinity);

@@ -729,6 +729,23 @@ export interface RentalVideo {
   lastViewedAt?: number;
 }
 
+/**
+ * Link especial de um vídeo da Galeria (videoShareLinks/{id}): o próprio id é
+ * o segredo do link (/v/{id}). Vale até `expiresAt` ou até ser revogado.
+ */
+export interface VideoShareLink {
+  id?: string;
+  videoId: string;
+  /** Para quem (só para o admin lembrar). */
+  label?: string;
+  createdAt: number;
+  createdBy: string;
+  expiresAt: number;
+  revoked?: boolean;
+  views?: number;
+  lastViewedAt?: number;
+}
+
 /** Dia fechado do pub (feriado, evento). Data "AAAA-MM-DD". */
 export interface BlockedDate {
   date: string;

@@ -1,7 +1,19 @@
 import "server-only";
 import { FieldValue, type Transaction } from "firebase-admin/firestore";
-import type { RentalType, RentalVideo } from "@/types";
-import { VIDEO_LINK_MINUTES, VIDEO_MAX_BYTES, VIDEO_TYPES, isVideoPathOf, sameToken, videoAccess, videoPagePath } from "@/rental/videos";
+import type { RentalType, RentalVideo, VideoShareLink } from "@/types";
+import {
+  VIDEO_LINK_MINUTES,
+  VIDEO_MAX_BYTES,
+  VIDEO_TYPES,
+  fileLinkExpiry,
+  isVideoPathOf,
+  newVideoToken,
+  sameToken,
+  shareState,
+  validShareMs,
+  videoAccess,
+  videoPagePath,
+} from "@/rental/videos";
 import { siteUrl } from "./accountEmails";
 import { ApiError, isAdminUid, isDocId } from "./apiHelpers";
 import { getAdminBucket, getAdminDb } from "./firebaseAdmin";
@@ -159,6 +171,13 @@ export async function deleteVideo(videoId: string) {
     tx.delete(snap.ref);
   });
   await deleteFile(storagePath);
+  // Links especiais do vídeo saem junto
+  const shares = await db().collection("videoShareLinks").where("videoId", "==", videoId).get();
+  if (!shares.empty) {
+    const batch = db().batch();
+    shares.docs.forEach((doc) => batch.delete(doc.ref));
+    await batch.commit();
+  }
   return { ok: true as const };
 }
 
@@ -233,4 +252,58 @@ export async function videoLinksFor(
     console.error("Não foi possível montar os links dos vídeos:", error);
     return list.map(() => undefined);
   }
+}
+
+// ── Link especial: um vídeo da Galeria para alguém, por tempo limitado ──
+
+const sharesCol = () => db().collection("videoShareLinks");
+
+/** Admin: cria o link (o id, longo e aleatório, é o segredo da página /v/{id}). */
+export async function createShareLink(videoId: string, durationMs: unknown, label: unknown, adminUid: string) {
+  if (!isDocId(videoId) || !validShareMs(durationMs)) throw badBody();
+  if (!(await videosCol().doc(videoId).get()).exists) throw notFound();
+  const id = newVideoToken();
+  const now = Date.now();
+  const link: VideoShareLink = {
+    videoId,
+    ...(typeof label === "string" && label.trim() ? { label: label.trim().slice(0, 60) } : {}),
+    createdAt: now,
+    createdBy: adminUid,
+    expiresAt: now + durationMs,
+    views: 0,
+  };
+  await sharesCol().doc(id).set(link);
+  return { id, expiresAt: link.expiresAt };
+}
+
+/** Admin: desliga o link na hora. */
+export async function revokeShareLink(linkId: string) {
+  if (!isDocId(linkId)) throw badBody();
+  const ref = sharesCol().doc(linkId);
+  if (!(await ref.get()).exists) throw new ApiError(404, "link_not_found", "Link não encontrado.");
+  await ref.update({ revoked: true });
+  return { ok: true as const };
+}
+
+export type SharedWatchResult =
+  | { state: "ok"; url: string; expiresAt: number; linkExpiresAt: number; title: string }
+  | { state: "expired" | "revoked" | "no_video" };
+
+/** Página /v/{id}: confere o link e entrega o arquivo por um tempo que não passa do fim do link. */
+export async function watchShared(linkId: string, refresh = false): Promise<SharedWatchResult> {
+  const invalid = new ApiError(404, "invalid_link", "Link inválido. Confira se copiou o link inteiro.");
+  if (!isDocId(linkId) || linkId.length < 20) throw invalid;
+  const snap = await sharesCol().doc(linkId).get();
+  if (!snap.exists) throw invalid;
+  const link = snap.data() as VideoShareLink;
+  const now = Date.now();
+  const state = shareState(link, now);
+  if (state !== "active") return { state };
+  const videoSnap = await videosCol().doc(link.videoId).get();
+  if (!videoSnap.exists) return { state: "no_video" };
+  const video = videoSnap.data() as RentalVideo;
+  const expiresAt = fileLinkExpiry(now, link.expiresAt);
+  const [url] = await getAdminBucket().file(video.storagePath).getSignedUrl({ version: "v4", action: "read", expires: expiresAt });
+  if (!refresh) await snap.ref.update({ views: FieldValue.increment(1), lastViewedAt: now }).catch(() => undefined);
+  return { state: "ok", url, expiresAt, linkExpiresAt: link.expiresAt, title: video.title };
 }

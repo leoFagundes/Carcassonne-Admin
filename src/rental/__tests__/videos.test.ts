@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  SHARE_DURATIONS,
+  fileLinkExpiry,
+  shareState,
+  sharePagePath,
+  timeLeftLabel,
+  validShareMs,
   formatBytes,
   isVideoPathOf,
   newVideoId,
@@ -64,5 +70,35 @@ describe("vídeo de como jogar: arquivo", () => {
   it("tamanho legível", () => {
     expect(formatBytes(12.5 * 1024 * 1024)).toBe("12,5 MB");
     expect(formatBytes(1.2 * 1024 ** 3)).toBe("1,2 GB");
+  });
+});
+
+describe("link especial de vídeo", () => {
+  const now = Date.UTC(2026, 11, 5, 12);
+  it("prazo entre 5 minutos e 90 dias", () => {
+    expect(validShareMs(SHARE_DURATIONS[0].ms)).toBe(true);
+    expect(validShareMs(60_000)).toBe(false);
+    expect(validShareMs(91 * 86_400_000)).toBe(false);
+    expect(validShareMs("1h")).toBe(false);
+  });
+
+  it("ativo até vencer; revogado vale na hora", () => {
+    expect(shareState({ expiresAt: now + 1000 }, now)).toBe("active");
+    expect(shareState({ expiresAt: now }, now)).toBe("expired");
+    expect(shareState({ expiresAt: now + 1000, revoked: true }, now)).toBe("revoked");
+  });
+
+  it("textos de tempo e caminho", () => {
+    expect(timeLeftLabel(now + 30 * 60_000, now)).toBe("faltam 30 min");
+    expect(timeLeftLabel(now + 5 * 3_600_000, now)).toBe("faltam 5 h");
+    expect(timeLeftLabel(now + 3 * 86_400_000, now)).toBe("faltam 3 dias");
+    expect(timeLeftLabel(now - 1, now)).toBe("expirado");
+    expect(sharePagePath("abc")).toBe("/v/abc");
+  });
+
+  it("o link do arquivo nunca passa do fim do link especial", () => {
+    expect(fileLinkExpiry(now, now + 10 * 60_000)).toBe(now + 10 * 60_000);
+    expect(fileLinkExpiry(now, now + 86_400_000)).toBe(now + 60 * 60_000);
+    expect(fileLinkExpiry(now)).toBe(now + 60 * 60_000);
   });
 });

@@ -376,12 +376,14 @@ export const aluguelGuides: Guide[] = [
       "O arquivo nunca fica público: a cada visualização o site gera um link que vale por 1 hora (a página renova sozinha).",
       "**Tirar deste jogo** desliga o vídeo e ele continua na Galeria; **Apagar de vez** apaga o arquivo.",
       "Ao **excluir um jogo** que tem vídeo, o admin escolhe: manter o vídeo na Galeria (fica avulso) ou apagar junto.",
+      "**Link especial** (Galeria → Vídeos → no vídeo): manda o vídeo para qualquer pessoa, sem aluguel. Escolha para quem (opcional) e quanto tempo vale (1 hora, 1 dia, 3, 7 ou 30 dias, ou até uma data, no máximo 90 dias). O link sai copiado, com botão de WhatsApp.",
+      "Cada link mostra quanto falta e quantas vezes foi aberto. **Revogar** desliga na hora; vencido ou revogado, a página diz \"Este link expirou\". Apagar o vídeo apaga os links dele.",
     ],
     tips: [
       "Exporte em 720p: fica leve no celular e sobe mais rápido.",
       "Para testar como cliente, use um jogo de teste (Área de testes no cadastro do jogo).",
     ],
-    keywords: ["vídeo", "como jogar", "tutorial", "explicação", "youtube", "assistir", "regras do jogo", "galeria"],
+    keywords: ["vídeo", "como jogar", "tutorial", "explicação", "youtube", "assistir", "regras do jogo", "galeria", "link especial", "compartilhar vídeo", "link temporário"],
     link: JOGOS,
   },
   {
