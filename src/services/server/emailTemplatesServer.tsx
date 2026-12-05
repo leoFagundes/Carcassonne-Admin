@@ -5,6 +5,8 @@ import type { ReactElement } from "react";
 import { AccountActionEmail } from "@/components/react-email/accountActionEmail";
 import { RentalOrderEmail, rentalOrderValues } from "@/components/react-email/rentalOrderEmail";
 import { RentalRefundEmail, rentalRefundValues } from "@/components/react-email/rentalRefundEmail";
+import { StaffReservationEmail, staffReservationValues } from "@/components/react-email/clientResponseTemplate";
+import { loadReservationEmailConfig } from "@/services/reservationEmailServer";
 import { todaySP, addDays } from "@/rental/dates";
 import {
   EMAIL_TEMPLATE_COLLECTION,
@@ -39,10 +41,30 @@ export async function loadEmailTemplate(id: EmailTemplateId): Promise<TemplateVa
 }
 
 /** E-mail de exemplo (prévia e teste) com os textos informados. */
-function sampleEmail(id: EmailTemplateId, copy: TemplateValues): { subject: string; element: ReactElement } {
+async function sampleEmail(id: EmailTemplateId, copy: TemplateValues): Promise<{ subject: string; element: ReactElement }> {
   const today = todaySP();
   const link = `${siteUrl()}/conta/acao?mode=exemplo&oobCode=exemplo`;
   switch (id) {
+    case "reserve-staff": {
+      // Imagens: as do e-mail de reserva do cliente (mesmo banner e rodapé)
+      const config = await loadReservationEmailConfig();
+      const [year, month, day] = addDays(today, 2).split("-");
+      const props = {
+        name: "Maria Souza",
+        code: "R4X9",
+        bookingDate: { day, month, year },
+        time: "19:00",
+        adults: 4,
+        childs: 0,
+        email: "maria@exemplo.com",
+        phone: "(61) 99999-0000",
+        observation: "Aniversário da minha irmã, se puder uma mesa perto da janela.",
+      };
+      return {
+        subject: fillTemplate(copy.subject, staffReservationValues(props)),
+        element: <StaffReservationEmail {...props} config={config} copy={copy} adminUrl={`${siteUrl()}/myreserves`} />,
+      };
+    }
     case "rental-order": {
       const items = [
         { gameName: "Catan", startDate: today, dueDate: addDays(today, 7), price: 4500 },
@@ -86,7 +108,7 @@ export async function renderEmailPreview(
   id: EmailTemplateId,
   draft: Record<string, unknown>,
 ): Promise<{ html: string; subject: string }> {
-  const { subject, element } = sampleEmail(id, mergeTemplate(id, draft));
+  const { subject, element } = await sampleEmail(id, mergeTemplate(id, draft));
   return { html: await render(element), subject };
 }
 
@@ -95,7 +117,7 @@ const TEST_FROM = "Carcassonne Pub <conta@carcassonnepub.com.br>";
 /** Envia o e-mail de exemplo com a versão salva (o assunto ganha "[Teste]"). */
 export async function sendEmailTemplateTest(id: EmailTemplateId, to: string): Promise<void> {
   cache.delete(id); // acabou de salvar: lê de novo
-  const { subject, element } = sampleEmail(id, await loadEmailTemplate(id));
+  const { subject, element } = await sampleEmail(id, await loadEmailTemplate(id));
   const result = await new Resend(process.env.RESEND_API_KEY).emails.send({
     from: TEST_FROM,
     to,

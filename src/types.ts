@@ -181,6 +181,11 @@ export interface ShareMeta {
   title: string;
   description: string;
   image: string;
+  /**
+   * "dark" (padrão): a imagem vai num cartão escuro 1200×630 gerado pelo site
+   * (logo com fundo transparente não fica branco no WhatsApp); "original": como foi enviada.
+   */
+  imageStyle?: "dark" | "original";
 }
 
 export type EffectsIntensity = "soft" | "normal" | "strong";

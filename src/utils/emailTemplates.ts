@@ -2,7 +2,7 @@
 // de reserva, que tem editor próprio. Sem Firebase nem React de propósito: é
 // usado pelo editor no navegador e pelo servidor que envia os e-mails.
 
-export type EmailTemplateId = "rental-order" | "rental-refund" | "account-verify" | "account-reset";
+export type EmailTemplateId = "reserve-staff" | "rental-order" | "rental-refund" | "account-verify" | "account-reset";
 
 export const EMAIL_TEMPLATE_COLLECTION = "email-templates";
 
@@ -40,6 +40,53 @@ const HEADING: TemplateField = { key: "heading", label: "Título" };
 const SIGN_OFF: TemplateField = { key: "signOff", label: "Assinatura", multiline: true, hint: BOLD };
 
 export const EMAIL_TEMPLATES: Record<EmailTemplateId, EmailTemplateDef> = {
+  "reserve-staff": {
+    id: "reserve-staff",
+    title: "Aviso de nova reserva (equipe)",
+    description:
+      "Enviado à equipe quando um cliente faz uma reserva de mesa. Usa o mesmo banner e rodapé do e-mail de reserva do cliente.",
+    fields: [
+      SUBJECT,
+      PREVIEW,
+      HEADING,
+      { key: "intro", label: "Texto de abertura", multiline: true, hint: BOLD },
+      { key: "codeLabel", label: "Rótulo do código" },
+      {
+        key: "buttonLabel",
+        label: "Texto do botão",
+        required: true,
+        hint: "O botão abre a página de reservas do admin.",
+      },
+      { key: "footerNote", label: "Nota no fim", multiline: true, hint: BOLD },
+    ],
+    defaults: {
+      subject: "📅 Nova reserva: {nome} · {data} às {horario}",
+      previewText: "{pessoas} · código {codigo}",
+      heading: "Nova reserva recebida! 📅",
+      intro: "**{nome}** reservou mesa para **{pessoas}** em **{data}**, às **{horario}**.",
+      codeLabel: "Código da reserva",
+      buttonLabel: "Abrir as reservas",
+      footerNote: "Enviado automaticamente pelo sistema de reservas do Carcassonne Pub.",
+    },
+    variables: [
+      { token: "{nome}", description: "Nome do cliente" },
+      { token: "{codigo}", description: "Código da reserva" },
+      { token: "{data}", description: "Dia da reserva (ex.: sábado, 06/12/2026)" },
+      { token: "{horario}", description: "Horário (ex.: 19:00h)" },
+      { token: "{pessoas}", description: "“4 pessoas”" },
+      { token: "{telefone}", description: "WhatsApp do cliente" },
+      { token: "{email}", description: "E-mail do cliente" },
+    ],
+    sample: {
+      nome: "Maria Souza",
+      codigo: "R4X9",
+      data: "sábado, 06/12/2026",
+      horario: "19:00h",
+      pessoas: "4 pessoas",
+      telefone: "(61) 99999-0000",
+      email: "maria@exemplo.com",
+    },
+  },
   "rental-order": {
     id: "rental-order",
     title: "Confirmação do aluguel",

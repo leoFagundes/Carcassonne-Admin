@@ -22,6 +22,7 @@ import {
   formatWeekday,
   mergeReservationEmailConfig,
 } from "@/utils/reservationEmail";
+import { EMAIL_TEMPLATES, fillTemplate, type TemplateValues } from "@/utils/emailTemplates";
 
 interface ReservationProps {
   name: string;
@@ -43,20 +44,8 @@ const main = {
     '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen-Sans,Ubuntu,Cantarell,"Helvetica Neue",sans-serif',
 };
 
-const paragraph = { fontSize: 16, lineHeight: "1.5", color: "#333" };
-
-const content = {
-  border: "1px solid rgb(0,0,0, 0.1)",
-  borderRadius: "3px",
-  overflow: "hidden",
-};
-
 const image = {
   maxWidth: "100%",
-};
-
-const containerImageFooter = {
-  padding: "45px 0 0 0",
 };
 
 // ── E-mail do cliente ────────────────────────────────────────────────────────
@@ -400,6 +389,51 @@ export const ClientReservationEmail = ({
   );
 };
 
+// ── Aviso de nova reserva (equipe) ────────────────────────────────────────────
+// Mesmo visual do e-mail do cliente (banner e rodapé do editor de reserva);
+// textos em Configurações → E-mails → "Aviso de nova reserva (equipe)".
+
+const adminButton: CSSProperties = {
+  backgroundColor: color.gold,
+  borderRadius: "8px",
+  padding: "12px 24px",
+  fontSize: "14px",
+  fontWeight: 700,
+  color: "#ffffff",
+  textDecoration: "none",
+};
+const contactLink: CSSProperties = { color: color.gold, textDecoration: "none", fontWeight: 600 };
+const footerNote: CSSProperties = {
+  margin: "24px 0 0",
+  fontSize: "12px",
+  lineHeight: "1.5",
+  color: color.muted,
+  textAlign: "center",
+};
+
+/** Valores das variáveis do aviso da equipe ({nome}, {data}, {pessoas}…). */
+export function staffReservationValues(props: Pick<ReservationProps, "name" | "code" | "bookingDate" | "time" | "adults" | "childs" | "email" | "phone">): TemplateValues {
+  const people = props.adults + props.childs;
+  const { day, month, year } = props.bookingDate;
+  return {
+    nome: props.name,
+    codigo: props.code,
+    // Minúscula: a variável entra no meio de frases ("em sábado, 06/12/2026")
+    data: `${formatWeekday(props.bookingDate).toLowerCase()}, ${day}/${month}/${year}`,
+    horario: `${props.time}h`,
+    pessoas: `${people} ${people === 1 ? "pessoa" : "pessoas"}`,
+    telefone: props.phone ?? "",
+    email: props.email ?? "",
+  };
+}
+
+/** WhatsApp do cliente: link wa.me com o número (55 + DDD + número). */
+function whatsappUrl(phone?: string): string | null {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  if (digits.length < 10) return null;
+  return `https://wa.me/${digits.startsWith("55") ? digits : `55${digits}`}`;
+}
+
 export const StaffReservationEmail = ({
   name,
   code,
@@ -410,80 +444,106 @@ export const StaffReservationEmail = ({
   email,
   phone,
   observation,
-}: ReservationProps) => {
+  config,
+  copy,
+  adminUrl = "https://www.carcassonnepub.com.br/myreserves",
+}: ReservationProps & {
+  /** Textos editados (Configurações → E-mails); sem isso, o padrão. */
+  copy?: TemplateValues;
+  /** Página de reservas do admin (botão). */
+  adminUrl?: string;
+}) => {
+  const images = mergeReservationEmailConfig(config);
+  const t = { ...EMAIL_TEMPLATES["reserve-staff"].defaults, ...copy };
+  const values = staffReservationValues({ name, code, bookingDate, time, adults, childs, email, phone });
+  const fill = (text: string) => fillTemplate(text, values);
+  const people = adults + childs;
+  const note = observation?.trim();
+  const wa = whatsappUrl(phone);
+
   return (
-    <Html>
+    <Html lang="pt-BR">
       <Head />
-      <Preview>Nova reserva recebida - Carcassonne Pub</Preview>
-      <Body style={main}>
+      {t.previewText.trim() && <Preview>{fill(t.previewText)}</Preview>}
+      <Body style={clientMain}>
         <Container>
-          <Section style={content}>
-            <Row>
-              <Img
-                style={image}
-                width={620}
-                src={
-                  "https://firebasestorage.googleapis.com/v0/b/carcassonne-admin.firebasestorage.app/o/reserve%2Fbanner.png?alt=media&token=ca0e51d0-c489-44e3-b0e4-c21dd7e4dfef"
-                }
-                alt="banner carcassonne"
-              />
-            </Row>
-            <Row
-              style={{
-                paddingRight: 32,
-                paddingTop: 20,
-                paddingBottom: 20,
-                paddingLeft: 32,
-              }}
-            >
-              <Heading style={{ fontSize: 20, marginBottom: "10px" }}>
-                Nova solicitação de reserva recebida!
-              </Heading>
+          <Section style={clientCard}>
+            {images.bannerUrl && <Img style={bannerImage} width={620} src={images.bannerUrl} alt="Carcassonne Pub" />}
 
-              <Text style={paragraph}>
-                <strong>Nome do cliente:</strong> {name}
-                <br />
-                📧 <strong>Email:</strong> {email}
-                <br />
-                📱 <strong>Telefone:</strong> {phone}
-              </Text>
+            <Section style={clientContent}>
+              {t.heading.trim() && <Heading style={clientHeading}>{fill(t.heading)}</Heading>}
+              {t.intro.trim() && <Text style={lead}>{richText(fill(t.intro))}</Text>}
 
-              <Text style={paragraph}>
-                <strong>Código da reserva:</strong> #{code}
-                <br />
-                🗓️ <strong>Data:</strong>{" "}
-                {`${bookingDate.day}/${bookingDate.month}/${bookingDate.year}`}
-                <br />⏰ <strong>Horário:</strong> {time}h
-                <br />
-                👥 <strong>Quantidade de pessoas:</strong> {adults + childs}
-                {/* Distinção adultos/crianças removida das reservas —
-                    detalhamento comentado, fica só o total de pessoas acima.
-                (Adultos: {adults} | Crianças: {childs})
-                */}
-              </Text>
+              <Section style={codeBox}>
+                {t.codeLabel.trim() && <Text style={codeLabel}>{fill(t.codeLabel)}</Text>}
+                <Text style={codeValue}>{code}</Text>
+              </Section>
 
-              {observation && (
-                <Text style={paragraph}>
-                  📝 <strong>Observações do cliente:</strong> {observation}
-                </Text>
-              )}
+              <Section style={detailsBox}>
+                <Row style={detailRow}>
+                  <Column style={detailLabel}>🗓️ Data</Column>
+                  <Column style={detailValue}>
+                    {formatWeekday(bookingDate)}, {bookingDate.day}/{bookingDate.month}/{bookingDate.year}
+                  </Column>
+                </Row>
+                <Row style={detailRow}>
+                  <Column style={detailLabel}>⏰ Horário</Column>
+                  <Column style={detailValue}>{time}h</Column>
+                </Row>
+                <Row style={detailRow}>
+                  <Column style={detailLabel}>👥 Pessoas</Column>
+                  <Column style={detailValue}>
+                    {people} {people === 1 ? "pessoa" : "pessoas"}
+                  </Column>
+                </Row>
+                <Row style={detailRow}>
+                  <Column style={detailLabel}>🙋 Cliente</Column>
+                  <Column style={detailValue}>{name}</Column>
+                </Row>
+                {phone && (
+                  <Row style={email || note ? detailRow : undefined}>
+                    <Column style={detailLabel}>📱 WhatsApp</Column>
+                    <Column style={detailValue}>
+                      {wa ? (
+                        <Link href={wa} style={contactLink}>
+                          {phone}
+                        </Link>
+                      ) : (
+                        phone
+                      )}
+                    </Column>
+                  </Row>
+                )}
+                {email && (
+                  <Row style={note ? detailRow : undefined}>
+                    <Column style={detailLabel}>✉️ E-mail</Column>
+                    <Column style={detailValue}>
+                      <Link href={`mailto:${email}`} style={contactLink}>
+                        {email}
+                      </Link>
+                    </Column>
+                  </Row>
+                )}
+                {note && (
+                  <Row>
+                    <Column style={observationCell}>
+                      <Text style={observationLabel}>📝 Observação do cliente</Text>
+                      <Text style={observationValue}>{plainText(note)}</Text>
+                    </Column>
+                  </Row>
+                )}
+              </Section>
 
-              <Text style={{ ...paragraph, fontSize: 14, color: "#777" }}>
-                <strong>
-                  Enviado automaticamente pelo sistema de reservas
-                </strong>
-              </Text>
-            </Row>
-          </Section>
-          <Section style={containerImageFooter}>
-            <Img
-              style={image}
-              width={620}
-              src={
-                "https://firebasestorage.googleapis.com/v0/b/carcassonne-admin.firebasestorage.app/o/reserve%2Fcity.png?alt=media&token=92481a4d-4268-4270-b693-f664b5244e20"
-              }
-              alt="city"
-            />
+              <Section style={{ textAlign: "center", marginTop: "24px" }}>
+                <Button href={adminUrl} style={adminButton}>
+                  {fill(t.buttonLabel).trim() || EMAIL_TEMPLATES["reserve-staff"].defaults.buttonLabel}
+                </Button>
+              </Section>
+
+              {t.footerNote.trim() && <Text style={footerNote}>{richText(fill(t.footerNote))}</Text>}
+            </Section>
+
+            {images.footerImageUrl && <Img style={footerImage} width={620} src={images.footerImageUrl} alt="" />}
           </Section>
         </Container>
       </Body>

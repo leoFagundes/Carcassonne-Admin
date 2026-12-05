@@ -318,6 +318,7 @@ export const configuracoesGuides: Guide[] = [
       "Use **texto** entre dois asteriscos para negrito. A prévia mostra computador e celular.",
       "O código da reserva e o link de cancelamento sempre aparecem.",
       "**Restaurar padrão** volta ao original (também precisa salvar).",
+      "O **banner** e o **rodapé** daqui valem também para o aviso de nova reserva que a equipe recebe.",
     ],
     keywords: ["e-mail", "confirmação", "mensagem", "template"],
     link: EMAILS,
@@ -328,7 +329,7 @@ export const configuracoesGuides: Guide[] = [
     area: "configuracoes",
     section: "E-mails",
     title: "Editar os outros e-mails automáticos",
-    summary: "Confirmação e reembolso do aluguel, confirmação de e-mail e nova senha.",
+    summary: "Aviso de nova reserva para a equipe, confirmação e reembolso do aluguel, confirmação de e-mail e nova senha.",
     steps: [
       "Em Configurações → **E-mails**, em **Outros e-mails automáticos**, toque em **Editar** no e-mail.",
       "Mude assunto, prévia, título e textos. Variáveis como {nome}, {codigo}, {jogos}, {total} são trocadas pelos dados de cada envio.",
@@ -337,8 +338,9 @@ export const configuracoesGuides: Guide[] = [
     points: [
       "Os dados do pedido (jogos, datas, valores, pagamento, endereço) e o botão com o link entram sozinhos.",
       "Os próximos envios saem com a versão nova em até 1 minuto.",
+      "**Aviso de nova reserva (equipe)**: vai para os e-mails da equipe (Configurações → Geral → E-mails da equipe) a cada reserva, com o mesmo visual do e-mail do cliente (banner e rodapé do e-mail de reserva). Traz o código, data, horário, pessoas, o WhatsApp e o e-mail do cliente (clicáveis), a observação e um botão para abrir as reservas.",
     ],
-    keywords: ["e-mail", "aluguel", "senha", "reembolso"],
+    keywords: ["e-mail", "aluguel", "senha", "reembolso", "aviso da equipe", "nova reserva", "e-mail da equipe"],
     link: EMAILS,
   },
 

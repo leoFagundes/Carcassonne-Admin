@@ -8,7 +8,7 @@ import { TooltipProvider } from "@/components/Tooltip";
 import { SiteConfigProvider } from "@/contexts/siteConfigProvider";
 import { unstable_cache } from "next/cache";
 import { loadGeneralConfigs } from "@/services/generalConfigsServer";
-import { mergeShareMeta } from "@/utils/generalSettings";
+import { mergeShareMeta, shareImagePath } from "@/utils/generalSettings";
 
 // Fontes hospedadas no projeto (antes vinham de next/font/google): o build
 // do Turbopack quebrava ao baixar a Saira do Google Fonts ("next/font/google
@@ -43,10 +43,18 @@ const loadShareMeta = unstable_cache(
   { revalidate: 300 },
 );
 
+const SITE_URL = (process.env.SITE_URL || "https://www.carcassonnepub.com.br").replace(/\/+$/, "");
+
 export async function generateMetadata(): Promise<Metadata> {
-  const { title, description, image } = await loadShareMeta();
-  const images = image ? [{ url: image }] : undefined;
+  const { title, description, image, imageStyle } = await loadShareMeta();
+  // Cartão escuro gerado pelo site (padrão) ou a imagem como foi enviada
+  const images = image
+    ? imageStyle === "original"
+      ? [{ url: image }]
+      : [{ url: shareImagePath(image), width: 1200, height: 630, alt: title }]
+    : undefined;
   return {
+    metadataBase: new URL(SITE_URL),
     title,
     description,
     openGraph: { title, description, type: "website", locale: "pt_BR", siteName: "Carcassonne Pub", images },

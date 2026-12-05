@@ -208,8 +208,20 @@ export const DEFAULT_SHARE_META: ShareMeta = {
 };
 
 export function mergeShareMeta(saved?: Partial<ShareMeta>): ShareMeta {
-  const pick = (key: keyof ShareMeta) => (saved?.[key]?.trim() ? saved[key]!.trim() : DEFAULT_SHARE_META[key]);
-  return { title: pick("title"), description: pick("description"), image: pick("image") };
+  const pick = (key: "title" | "description" | "image") => (saved?.[key]?.trim() ? saved[key]!.trim() : DEFAULT_SHARE_META[key]);
+  return {
+    title: pick("title"),
+    description: pick("description"),
+    image: pick("image"),
+    imageStyle: saved?.imageStyle === "original" ? "original" : "dark",
+  };
+}
+
+/** Caminho da imagem de compartilhamento em cartão escuro (`v` muda com a imagem: o WhatsApp não usa a antiga do cache). */
+export function shareImagePath(image: string): string {
+  let hash = 0;
+  for (let i = 0; i < image.length; i++) hash = (hash * 31 + image.charCodeAt(i)) | 0;
+  return `/share-image?v=${(hash >>> 0).toString(36)}`;
 }
 
 // ---------- Sessão do admin ----------

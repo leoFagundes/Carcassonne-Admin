@@ -7,6 +7,10 @@ import { fillEmailTokens } from "@/utils/reservationEmail";
 import { loadGeneralConfigs } from "@/services/generalConfigsServer";
 import { mergePubInfo, reserveStaffEmails } from "@/utils/generalSettings";
 import { Resend } from "resend";
+import { staffReservationValues } from "@/components/react-email/clientResponseTemplate";
+import { loadEmailTemplate } from "@/services/server/emailTemplatesServer";
+import { siteUrl } from "@/services/server/accountEmails";
+import { fillTemplate } from "@/utils/emailTemplates";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -25,7 +29,11 @@ export async function POST(req) {
       // (Configurações → Geral → E-mails da equipe), nunca para quem o navegador pedir.
       const configs = await loadGeneralConfigs();
       to = reserveStaffEmails(configs?.staffReserveEmails, mergePubInfo(configs?.pubInfo).email);
-      component = <StaffReservationEmail {...props} />;
+      // Mesmo visual do e-mail do cliente (banner e rodapé do editor de reserva);
+      // textos de Configurações → E-mails → "Aviso de nova reserva (equipe)".
+      const [config, copy] = await Promise.all([loadReservationEmailConfig(), loadEmailTemplate("reserve-staff")]);
+      finalSubject = fillTemplate(copy.subject, staffReservationValues(props));
+      component = <StaffReservationEmail {...props} config={config} copy={copy} adminUrl={`${siteUrl()}/myreserves`} />;
     } else {
       // O conteúdo do e-mail do cliente é o editado no admin, lido aqui no
       // servidor — nunca vem do navegador de quem está reservando.

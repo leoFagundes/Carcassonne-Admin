@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LuKeyRound, LuMailCheck, LuPackage, LuPencil, LuUndo2, LuUserCheck } from "react-icons/lu";
+import { LuBellRing, LuKeyRound, LuMailCheck, LuPackage, LuPencil, LuUndo2, LuUserCheck } from "react-icons/lu";
 import Modal from "@/components/modal";
 import ReservationEmailForms from "@/components/reservationEmailForms";
 import { EMAIL_TEMPLATES, type EmailTemplateId } from "@/utils/emailTemplates";
@@ -9,6 +9,7 @@ import TemplateEmailEditor from "./template-email-editor";
 
 /** Os outros e-mails automáticos: textos editáveis (o visual segue o do pub). */
 const EDITABLE: { id: EmailTemplateId; icon: React.ReactNode }[] = [
+  { id: "reserve-staff", icon: <LuBellRing size={16} /> },
   { id: "rental-order", icon: <LuPackage size={16} /> },
   { id: "rental-refund", icon: <LuUndo2 size={16} /> },
   { id: "account-verify", icon: <LuUserCheck size={16} /> },
@@ -48,7 +49,8 @@ export default function EmailsTab({
             <p className="text-xs text-primary-gold/55 leading-relaxed">
               O e-mail que o cliente recebe ao fazer uma reserva: assunto, imagens, textos, aviso,
               endereço e assinatura. Dá para usar variáveis como {"{nome}"} e {"{data}"}, ver a prévia
-              no computador e no celular e enviar um teste.
+              no computador e no celular e enviar um teste. O banner e o rodapé valem também para o aviso
+              de nova reserva que a equipe recebe (os textos dele ficam logo abaixo).
             </p>
           </div>
         </div>

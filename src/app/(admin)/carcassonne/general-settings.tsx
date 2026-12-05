@@ -556,10 +556,36 @@ function ShareSettings() {
           )}
         </div>
       </Field>
+      {meta.image && (
+        <Field
+          label="Fundo da imagem"
+          hint={
+            shown.imageStyle === "original"
+              ? "A imagem vai como foi enviada (bom para fotos). Logo com fundo transparente aparece sobre branco no WhatsApp."
+              : "A imagem vai num cartão escuro do tamanho certo (1200 × 630), com um brilho dourado. Ideal para o logo."
+          }
+        >
+          <Pills
+            options={[
+              { value: "dark", label: "Cartão escuro" },
+              { value: "original", label: "Como enviada" },
+            ]}
+            value={shown.imageStyle ?? "dark"}
+            onChange={(imageStyle) => setMeta({ imageStyle })}
+          />
+        </Field>
+      )}
 
       {/* Como fica (aproximação do cartão do WhatsApp) */}
       <div className="flex flex-col overflow-hidden rounded-lg border border-primary-gold/15 bg-[#1f2c33] max-w-sm">
-        {shown.image ? (
+        {shown.image && shown.imageStyle !== "original" ? (
+          <div
+            className="flex aspect-[1200/630] w-full items-center justify-center"
+            style={{ background: "radial-gradient(circle at 50% 45%, rgba(230,197,107,0.16) 0%, #121111 62%)" }}
+          >
+            <img src={shown.image} alt="" className="max-h-[82%] max-w-[86%] object-contain" />
+          </div>
+        ) : shown.image ? (
           <img src={shown.image} alt="" className="aspect-[1200/630] w-full object-cover" />
         ) : (
           <div className="flex aspect-[1200/630] items-center justify-center text-[11px] text-white/40">Sem imagem</div>
