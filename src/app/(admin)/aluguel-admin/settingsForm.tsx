@@ -38,6 +38,7 @@ import PopularityPanel from "./popularityPanel";
 import { quickFiltersOf, sanitizeCustomQuick } from "@/rental/catalogSort";
 import QuickFiltersEditor from "./quickFiltersEditor";
 import ExtensionSettings from "./extensionSettings";
+import { ClosedDaysNoteLive } from "@/app/(admin)/carcassonne/closed-days-settings";
 import { extraRuleText, sanitizeExtension } from "@/rental/extension";
 import OnlinePaymentSection from "./onlinePaymentSettings";
 import { FieldNote, PillChoice, SettingsSection, ToggleRow } from "./settingsBlocks";
@@ -415,6 +416,7 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
           value={local.pickupWeekdays}
           onChange={toggleDay}
         />
+        <ClosedDaysNoteLive rentalOnly />
         <Input
           labelSpace
           label="Antecedência máxima (dias)"

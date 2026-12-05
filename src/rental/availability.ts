@@ -22,6 +22,8 @@ export type AvailabilityOptions = {
   gapDays?: number;
   /** Dias da semana em que o pub atende (0 = domingo). A devolução que cair fora vai para o próximo dia aberto. */
   openWeekdays?: number[];
+  /** Dias fechados do pub (feriados, eventos): sem retirada, e a devolução passa para o próximo dia aberto. */
+  closedDates?: string[];
 };
 
 export const MAX_GAP_DAYS = 14;
@@ -56,13 +58,21 @@ export function gapDaysOf(opts?: AvailabilityOptions): number {
 
 /** Opções de disponibilidade a partir das configurações do aluguel. */
 export const availabilityOptions = (
-  s?: Pick<RentalSettingsType, "allowQueue" | "queueMode" | "queueGapDays" | "pickupWeekdays"> | null,
+  s?: Pick<RentalSettingsType, "allowQueue" | "queueMode" | "queueGapDays" | "pickupWeekdays" | "closedDays"> | null,
 ): AvailabilityOptions => ({
   allowQueue: s?.allowQueue,
   queueMode: queueModeOf(s?.queueMode),
   gapDays: s?.queueGapDays,
   openWeekdays: s?.pickupWeekdays,
+  ...(s?.closedDays?.length ? { closedDates: s.closedDays.map((d) => d.date) } : {}),
 });
+
+/** O pub atende nesse dia? (dia da semana aberto e não é dia fechado) */
+export function isOpenDay(date: string, opts?: Pick<AvailabilityOptions, "openWeekdays" | "closedDates">): boolean {
+  const open = opts?.openWeekdays;
+  if (open?.length && !open.includes(weekdayOf(date))) return false;
+  return !opts?.closedDates?.includes(date);
+}
 
 /**
  * Data de devolução: retirada + prazo do jogo; se cair num dia em que o pub
@@ -71,9 +81,8 @@ export const availabilityOptions = (
  */
 export function dueDateFor(start: string, rentalDays: number, opts?: AvailabilityOptions): string {
   let due = addDays(start, rentalDays);
-  const open = opts?.openWeekdays;
-  if (!open?.length) return due;
-  for (let i = 0; i < 7 && !open.includes(weekdayOf(due)); i++) due = addDays(due, 1);
+  // Dias da semana fechados e dias fechados (feriados): até 60 dias à frente, por garantia
+  for (let i = 0; i < 60 && !isOpenDay(due, opts); i++) due = addDays(due, 1);
   return due;
 }
 
@@ -144,6 +153,7 @@ export function earliestStartForUnit(
   lowerBound: string = today,
   gapDays = 1,
   openWeekdays?: number[],
+  closedDates?: string[],
 ): { start: string; blocking: RentalBooking | null } {
   const min = lowerBound < today ? today : lowerBound;
   const candidates: { start: string; blocking: RentalBooking | null }[] = [
@@ -156,7 +166,7 @@ export function earliestStartForUnit(
   }
   candidates.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
   for (const c of candidates) {
-    if (isUnitFree(unitId, bookings, c.start, dueDateFor(c.start, rentalDays, { openWeekdays }), today, gapDays)) return c;
+    if (isUnitFree(unitId, bookings, c.start, dueDateFor(c.start, rentalDays, { openWeekdays, closedDates }), today, gapDays)) return c;
   }
   // Inalcançável: o dia após o fim da última reserva sempre está livre.
   return candidates[candidates.length - 1];
@@ -191,7 +201,7 @@ export function gameAvailability(game: GameLike, today: string, opts?: Availabil
 
   let best: { start: string; blocking: RentalBooking | null } | null = null;
   for (const u of active) {
-    const e = earliestStartForUnit(u.id, game.bookings, game.rentalDays, today, today, gapDaysOf(opts), opts?.openWeekdays);
+    const e = earliestStartForUnit(u.id, game.bookings, game.rentalDays, today, today, gapDaysOf(opts), opts?.openWeekdays, opts?.closedDates);
     if (e.start === today) return { state: "available" };
     if (!best || e.start < best.start) best = e;
   }
@@ -221,7 +231,7 @@ export function availabilityFor(
   if (restricted(opts)) return { ok: false, nextStart: firstAcceptedStart(game, today, today, opts) };
   let next: string | null = null;
   for (const u of active) {
-    const e = earliestStartForUnit(u.id, game.bookings, game.rentalDays, today, start, gapDaysOf(opts), opts?.openWeekdays);
+    const e = earliestStartForUnit(u.id, game.bookings, game.rentalDays, today, start, gapDaysOf(opts), opts?.openWeekdays, opts?.closedDates);
     if (next === null || e.start < next) next = e.start;
   }
   return { ok: false, nextStart: next };

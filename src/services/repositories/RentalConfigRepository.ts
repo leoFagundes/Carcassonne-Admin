@@ -1,7 +1,10 @@
 import { db } from "@/services/firebaseConfig";
 import {
+  collection,
   deleteDoc,
   doc,
+  limit,
+  query,
   getDoc,
   type Timestamp,
   setDoc,
@@ -10,6 +13,7 @@ import {
 } from "firebase/firestore";
 import { RentalRuleSection, RentalRulesType, RentalSettingsType } from "@/types";
 import { DEFAULT_RENTAL_RULES, DEFAULT_RENTAL_SETTINGS, mergeRentalSettings } from "@/rental/defaults";
+import { rentalClosedDays } from "@/utils/closedDays";
 
 class RentalConfigRepository {
   static collectionName = "rental-config";
@@ -50,19 +54,41 @@ class RentalConfigRepository {
     }
   }
 
+  /**
+   * Configurações do aluguel ao vivo, já com os dias fechados do pub
+   * (Configurações → Geral) em `closedDays` (só em memória: o formulário de
+   * Regras grava campo a campo e não leva esse).
+   */
   static subscribeSettings(callback: (settings: RentalSettingsType) => void): () => void {
-    return onSnapshot(
+    let settings: RentalSettingsType | null = null;
+    let closedDays: RentalSettingsType["closedDays"] = [];
+    const emit = () => {
+      if (settings) callback(closedDays?.length ? { ...settings, closedDays } : settings);
+    };
+    const stopSettings = onSnapshot(
       doc(db, this.collectionName, this.settingsDoc),
       (snap) => {
-        callback(
-          mergeRentalSettings(snap.exists() ? (snap.data() as Partial<RentalSettingsType>) : undefined)
-        );
+        settings = mergeRentalSettings(snap.exists() ? (snap.data() as Partial<RentalSettingsType>) : undefined);
+        emit();
       },
       (error) => {
         console.error("Erro ao ouvir configurações do aluguel:", error);
-        callback(DEFAULT_RENTAL_SETTINGS);
+        settings = DEFAULT_RENTAL_SETTINGS;
+        emit();
       }
     );
+    const stopClosed = onSnapshot(
+      query(collection(db, "general-configs"), limit(1)),
+      (snap) => {
+        closedDays = rentalClosedDays(snap.docs[0]?.get("blockedDates"));
+        emit();
+      },
+      (error) => console.error("Erro ao ouvir os dias fechados:", error)
+    );
+    return () => {
+      stopSettings();
+      stopClosed();
+    };
   }
 
   static subscribeRules(callback: (rules: RentalRulesType) => void): () => void {

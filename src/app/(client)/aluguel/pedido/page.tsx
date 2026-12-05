@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useAlert } from "@/contexts/alertProvider";
 import { FiCalendar, FiCheckCircle, FiTrash2 } from "react-icons/fi";
-import { LuCalendarDays, LuChevronDown, LuShoppingBag } from "react-icons/lu";
+import { LuBookOpen, LuCheck, LuScrollText, LuShoppingBag } from "react-icons/lu";
 import ShowcaseImage from "@/components/showcase/showcaseImage";
 import { BOARDGAME_PLACEHOLDER } from "@/app/(client)/clientCollection/collectionUtils";
 import type {
@@ -25,7 +26,9 @@ import {
   type BlockReason,
 } from "@/rental/availability";
 import { withLiveBookings } from "@/rental/payments";
-import { addDays, formatDateBR, todaySP, weekdayOf } from "@/rental/dates";
+import { addDays, diffDays, formatDateBR, todaySP, weekdayOf } from "@/rental/dates";
+
+const FULL_WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 import { formatBRL } from "@/rental/money";
 import {
   isProfileComplete,
@@ -39,6 +42,7 @@ import {
   takePendingOrder,
 } from "@/rental/pendingOrder";
 import { useRentalCart } from "../useRentalCart";
+import { useIsRentalAdmin, visibleToViewer } from "../useIsRentalAdmin";
 import { useRentalCustomer } from "../useRentalCustomer";
 import RentalPageShell from "../rentalPageShell";
 import HelpWhatsapp from "../helpWhatsapp";
@@ -94,6 +98,7 @@ function reasonText(r: BlockReason, gapDays: number): string {
 export default function PedidoPage() {
   const router = useRouter();
   const cart = useRentalCart();
+  const isAdmin = useIsRentalAdmin();
   const { user, customer, loading, emailVerified, reloadUser } =
     useRentalCustomer();
   const [games, setGames] = useState<Game[] | null>(null);
@@ -102,8 +107,16 @@ export default function PedidoPage() {
   const [today, setToday] = useState(() => todaySP());
   const [chosenDate, setChosenDate] = useState<string | null>(null);
   // Calendário completo (com o período "com você"): recolhido, abre por um toque
-  const [calendarOpen, setCalendarOpen] = useState(true);
   const [accepted, setAccepted] = useState(false);
+  // Tentou seguir sem aceitar as regras: aviso + destaque na caixa
+  const { addAlert } = useAlert();
+  const acceptRef = useRef<HTMLDivElement>(null);
+  const [acceptNudge, setAcceptNudge] = useState(false);
+  useEffect(() => {
+    if (!acceptNudge) return;
+    const timer = window.setTimeout(() => setAcceptNudge(false), 2400);
+    return () => window.clearTimeout(timer);
+  }, [acceptNudge]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [flaggedId, setFlaggedId] = useState<string | null>(null);
@@ -146,16 +159,21 @@ export default function PedidoPage() {
     return () => clearInterval(id);
   }, []);
 
+  // Dias fechados do pub (Configurações → Geral): sem retirada, com o motivo no calendário
+  const closedReason = useMemo(
+    () => new Map((settings?.closedDays ?? []).map((day) => [day.date, day.reason ?? ""])),
+    [settings],
+  );
   const dates = useMemo(() => {
     if (!settings) return [];
     return Array.from({ length: settings.maxAdvanceDays + 1 }, (_, i) => {
       const date = addDays(today, i);
       return {
         date,
-        enabled: settings.pickupWeekdays.includes(weekdayOf(date)),
+        enabled: settings.pickupWeekdays.includes(weekdayOf(date)) && !closedReason.has(date),
       };
     });
-  }, [settings, today]);
+  }, [settings, today, closedReason]);
 
   const startDate = useMemo(() => {
     const chosen = dates.find((d) => d.date === chosenDate && d.enabled);
@@ -166,9 +184,10 @@ export default function PedidoPage() {
     () =>
       cart.gameIds.map((id) => {
         const game = games?.find((g) => g.id === id);
-        return { id, game: game && game.isActive ? game : null };
+        // Jogo de teste só vale para admin (para o cliente é como se tivesse saído)
+        return { id, game: game && visibleToViewer(game, isAdmin) ? game : null };
       }),
-    [cart.gameIds, games],
+    [cart.gameIds, games, isAdmin],
   );
 
   const validGames = items.flatMap((i) => (i.game ? [i.game] : []));
@@ -233,6 +252,12 @@ export default function PedidoPage() {
       return;
     }
     if (!emailVerified) return;
+    if (!accepted) {
+      addAlert("Para continuar, marque que leu e aceita as regras do aluguel.");
+      acceptRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      setAcceptNudge(true);
+      return;
+    }
     setSending(true);
     setError(null);
     setFlaggedId(null);
@@ -300,7 +325,8 @@ export default function PedidoPage() {
     tooMany ||
     !startDate ||
     settings?.isEnabled === false ||
-    (!needsLogin && !needsProfile && (!accepted || needsVerify));
+    // Sem aceitar as regras o botão continua ativo: o clique avisa o que falta
+    (!needsLogin && !needsProfile && needsVerify);
 
   let buttonLabel = online
     ? payChannel === "pix"
@@ -511,7 +537,7 @@ export default function PedidoPage() {
                 return (
                   <li
                     key={id}
-                    className={`flex gap-3 p-2.5 rounded-lg border ${
+                    className={`flex flex-wrap gap-x-3 gap-y-2.5 p-2.5 rounded-lg border ${
                       flagged
                         ? "border-orange-400/50 bg-orange-500/10"
                         : "border-primary-gold/10 bg-primary-black/30"
@@ -587,46 +613,46 @@ export default function PedidoPage() {
                           </span>
                         )
                       )}
-                      {game && (shorterFits || !av || av.ok) && (
-                        <div className="pt-1">
-                          <PeriodPicker
-                            game={game}
-                            settings={settings}
-                            today={today}
-                            value={periods}
-                            onChange={(n) => {
-                              cart.setPeriods(game.id, n);
-                              setError(null);
-                              setFlaggedId(null);
-                            }}
-                            isFree={
-                              startDate ? (n) => freeFor(game, n) : undefined
-                            }
-                          />
-                        </div>
-                      )}
-                      <div className="flex flex-wrap items-center gap-2">
-                        {!shorterFits &&
-                          [before, after]
-                            .filter((d): d is string => !!d)
-                            .map((d) => (
-                              <button
-                                key={d}
-                                type="button"
-                                className={smallBtn}
-                                onClick={() => changeDate(d)}
-                              >
-                                Retirar {dayLabel(d)}
-                              </button>
-                            ))}
-                        <button
-                          type="button"
-                          onClick={() => cart.remove(id)}
-                          className="flex items-center gap-1 text-[11px] text-primary-gold/50 hover:text-red-300 cursor-pointer"
-                        >
-                          <FiTrash2 size={12} /> Remover
-                        </button>
+                    </div>
+                    {game && (shorterFits || !av || av.ok) && (
+                      <div className="basis-full">
+                        <PeriodPicker
+                          game={game}
+                          settings={settings}
+                          today={today}
+                          value={periods}
+                          onChange={(n) => {
+                            cart.setPeriods(game.id, n);
+                            setError(null);
+                            setFlaggedId(null);
+                          }}
+                          isFree={
+                            startDate ? (n) => freeFor(game, n) : undefined
+                          }
+                        />
                       </div>
+                    )}
+                    <div className="basis-full flex flex-wrap items-center gap-2">
+                      {!shorterFits &&
+                        [before, after]
+                          .filter((d): d is string => !!d)
+                          .map((d) => (
+                            <button
+                              key={d}
+                              type="button"
+                              className={smallBtn}
+                              onClick={() => changeDate(d)}
+                            >
+                              Retirar {dayLabel(d)}
+                            </button>
+                          ))}
+                      <button
+                        type="button"
+                        onClick={() => cart.remove(id)}
+                        className="flex items-center gap-1 text-[11px] text-primary-gold/50 hover:text-red-300 cursor-pointer"
+                      >
+                        <FiTrash2 size={12} /> Remover
+                      </button>
                     </div>
                   </li>
                 );
@@ -650,78 +676,7 @@ export default function PedidoPage() {
               </p>
             ) : (
               <>
-                {/* Próximos dias de retirada, numa faixa que rola de lado */}
-                {!calendarOpen && (
-                  <div
-                    role="radiogroup"
-                    aria-label="Data de retirada"
-                    className="no-scrollbar -mx-4 flex snap-x gap-2 overflow-x-auto px-8 pb-1 sm:-mx-5 sm:px-5"
-                  >
-                    {dates
-                      .filter((d) => d.enabled)
-                      .slice(0, 21)
-                      .map(({ date }) => {
-                        const selected = date === startDate;
-                        const busy = busyDates.has(date);
-                        const label =
-                          date === today
-                            ? "Hoje"
-                            : date === addDays(today, 1)
-                              ? "Amanhã"
-                              : WEEKDAYS[weekdayOf(date)];
-                        return (
-                          <button
-                            key={date}
-                            type="button"
-                            role="radio"
-                            aria-checked={selected}
-                            aria-label={`${label}, ${formatDateBR(date)}${busy ? " (algum jogo ocupado)" : ""}`}
-                            onClick={() => changeDate(date)}
-                            className={`relative flex w-[72px] shrink-0 snap-start flex-col items-center gap-0.5 rounded-xl border py-2.5 transition-colors cursor-pointer ${
-                              selected
-                                ? "border-primary-gold bg-primary-gold text-primary-black shadow-[0_6px_18px_rgba(230,197,107,0.25)]"
-                                : busy
-                                  ? "border-orange-400/30 text-primary-gold/55 hover:border-orange-300/60"
-                                  : "border-primary-gold/20 text-primary-gold/85 hover:border-primary-gold/50"
-                            }`}
-                          >
-                            <span
-                              className={`text-[10px] font-semibold uppercase tracking-wide ${selected ? "text-primary-black/70" : "text-primary-gold/55"}`}
-                            >
-                              {label}
-                            </span>
-                            <span
-                              className={`text-[15px] font-bold leading-tight ${busy && !selected ? "line-through decoration-orange-300/70" : ""}`}
-                            >
-                              {formatDateBR(date)}
-                            </span>
-                            {busy && (
-                              <span
-                                className={`absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full ${selected ? "bg-primary-black" : "bg-orange-400"}`}
-                              />
-                            )}
-                          </button>
-                        );
-                      })}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setCalendarOpen((v) => !v)}
-                  aria-expanded={calendarOpen}
-                  className="flex items-center gap-1.5 self-start text-[12.5px] font-medium text-primary-gold/70 hover:text-primary-gold cursor-pointer"
-                >
-                  <LuCalendarDays size={14} />
-                  {calendarOpen
-                    ? "Ver só os próximos dias"
-                    : "Ver no calendário (com o período do aluguel)"}
-                  <LuChevronDown
-                    size={14}
-                    className={`transition-transform ${calendarOpen ? "rotate-180" : ""}`}
-                  />
-                </button>
-                {calendarOpen && (
-                  <>
+                {/* Calendário: datas de retirada e o período do aluguel */}
                     <div
                       className="grid grid-cols-4 sm:grid-cols-5 gap-2"
                       role="radiogroup"
@@ -745,13 +700,16 @@ export default function PedidoPage() {
                           date > startDate &&
                           date <= lastReturn;
                         // Dia em que a loja não abre: apagado e com o motivo, mesmo dentro do período
-                        const closed = !enabled && !extra;
+                        const closed = (!enabled && !extra) || closedReason.has(date);
+                        const holiday = closedReason.get(date);
                         const tag = selected
                           ? "retira"
                           : isReturn
                             ? "devolve"
                             : closed
-                              ? "fechado"
+                              ? holiday
+                                ? holiday.slice(0, 12)
+                                : "fechado"
                               : withYou
                                 ? "com você"
                                 : null;
@@ -766,7 +724,9 @@ export default function PedidoPage() {
                             title={
                               extra
                                 ? "Fora do período de retirada: só mostra até quando o jogo fica com você"
-                                : !enabled
+                                : holiday !== undefined
+                                  ? `Pub fechado${holiday ? ` (${holiday})` : ""}: ${withYou ? "o jogo continua com você" : "não dá para retirar"}`
+                                  : !enabled
                                   ? withYou
                                     ? "A loja não abre neste dia (o jogo continua com você)"
                                     : "A loja não abre neste dia: não dá para retirar"
@@ -845,8 +805,6 @@ export default function PedidoPage() {
                         </span>
                       )}
                     </div>
-                  </>
-                )}
                 {busyDates.size > 0 && (
                   <p className="flex items-center gap-1.5 text-[11px] text-primary-gold/55">
                     <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-400" />{" "}
@@ -854,30 +812,51 @@ export default function PedidoPage() {
                     nesse dia.
                   </p>
                 )}
-                <div className="flex flex-col gap-1">
-                  <span className="text-sm">
-                    <FiCalendar size={14} className="inline -mt-0.5 mr-1" />
-                    Retirada:{" "}
-                    <strong className="text-primary-gold text-base">
-                      a partir de {dayLabel(startDate)}
-                    </strong>
-                  </span>
-                  {firstReturn && (
-                    <span className="text-sm">
-                      <FiCalendar size={14} className="inline -mt-0.5 mr-1" />
-                      Devolução:{" "}
-                      <strong className="text-primary-gold text-base">
-                        até {dayLabel(firstReturn)}
-                      </strong>
-                      {/* Mais tempo em algum jogo: as devoluções caem em dias diferentes */}
-                      {lastReturn && lastReturn !== firstReturn && (
-                        <span className="block text-xs text-primary-gold/60">
-                          O primeiro jogo volta em {formatDateBR(firstReturn)} e
-                          o último em {formatDateBR(lastReturn)} (veja em cada
-                          jogo acima).
+                {/* Resumo: retirada → devolução, com os dias com você */}
+                <div className="flex flex-col gap-2 rounded-xl border border-primary-gold/20 bg-primary-black/30 p-3">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                    <div className="flex min-w-0 flex-col">
+                      <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary-gold/50">
+                        <FiCalendar size={11} /> Retirada
+                      </span>
+                      <strong className="text-xl leading-tight text-primary-gold">{formatDateBR(startDate)}</strong>
+                      <span className="truncate text-[11px] text-primary-gold/55">
+                        {startDate === today ? "hoje" : FULL_WEEKDAYS[weekdayOf(startDate)]}
+                      </span>
+                    </div>
+                    <div className="flex flex-col items-center gap-1 px-1">
+                      {firstReturn && (
+                        <span className="whitespace-nowrap rounded-full border border-primary-gold/25 bg-primary-gold/[0.07] px-2 py-0.5 text-[11px] font-semibold text-primary-gold/85">
+                          {diffDays(startDate, lastReturn ?? firstReturn)} dias
                         </span>
                       )}
-                    </span>
+                      <span aria-hidden="true" className="flex w-14 items-center text-primary-gold/40">
+                        <span className="h-px flex-1 bg-primary-gold/30" />
+                        <span className="-ml-1 text-xs leading-none">▸</span>
+                      </span>
+                      <span className="text-[10px] text-primary-gold/40">com você</span>
+                    </div>
+                    {firstReturn ? (
+                      <div className="flex min-w-0 flex-col items-end text-right">
+                        <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary-gold/50">
+                          Devolução <FiCalendar size={11} />
+                        </span>
+                        <strong className="text-xl leading-tight text-primary-gold">{formatDateBR(lastReturn ?? firstReturn)}</strong>
+                        <span className="truncate text-[11px] text-primary-gold/55">
+                          até {FULL_WEEKDAYS[weekdayOf(lastReturn ?? firstReturn)]}
+                        </span>
+                      </div>
+                    ) : (
+                      <span />
+                    )}
+                  </div>
+                  {/* Mais tempo em algum jogo: as devoluções caem em dias diferentes */}
+                  {lastReturn && firstReturn && lastReturn !== firstReturn && (
+                    <p className="border-t border-primary-gold/10 pt-2 text-[11px] leading-relaxed text-primary-gold/60">
+                      Os jogos voltam em datas diferentes: o primeiro em{" "}
+                      <strong className="text-primary-gold/85">{formatDateBR(firstReturn)}</strong> e o último em{" "}
+                      <strong className="text-primary-gold/85">{formatDateBR(lastReturn)}</strong> (veja em cada jogo acima).
+                    </p>
                   )}
                 </div>
               </>
@@ -955,27 +934,66 @@ export default function PedidoPage() {
                     </div>
                   </div>
                 )}
-                <label className="flex items-start gap-2.5 text-sm text-primary-gold/85 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={accepted}
-                    onChange={(e) => setAccepted(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 shrink-0 accent-[#e6c56b]"
-                  />
-                  <span>
-                    Li e aceito as{" "}
-                    <RulesLink className="underline text-primary-gold cursor-pointer">
-                      regras do aluguel
-                    </RulesLink>{" "}
-                    (versão {formatRulesVersion(rules.version)}).{" "}
-                    {!accepted ? (
-                      <span className="text-orange-400 animate-pulse">
-                        (marque para continuar)
+                {/* Regras do aluguel: bloco próprio, com leitura e aceite */}
+                <div
+                  ref={acceptRef}
+                  className={`flex flex-col overflow-hidden rounded-xl border transition-[border-color,box-shadow] ${
+                    acceptNudge
+                      ? "border-orange-400 shadow-[0_0_0_3px_rgba(251,146,60,0.25)]"
+                      : accepted
+                        ? "border-primary-gold/45"
+                        : "border-primary-gold/20"
+                  }`}
+                >
+                  <div className="flex items-start gap-3 p-3.5">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary-gold/25 bg-primary-gold/[0.06] text-primary-gold/80">
+                      <LuScrollText size={17} />
+                    </span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <span className="flex flex-wrap items-baseline gap-x-2">
+                        <span className="text-sm font-semibold text-primary-gold">Regras do aluguel</span>
+                        <span className="text-[11px] text-primary-gold/45">versão {formatRulesVersion(rules.version)}</span>
                       </span>
-                    ) : null}
-                  </span>
-                </label>
+                      <span className="text-xs leading-relaxed text-primary-gold/55">
+                        Prazos, devolução, atraso e cuidado com as peças. Leia antes de confirmar.
+                      </span>
+                      <RulesLink className="mt-1 flex w-fit items-center gap-1.5 rounded-lg border border-primary-gold/30 px-3 py-1.5 text-xs font-semibold text-primary-gold transition-colors hover:border-primary-gold/60 hover:bg-primary-gold/5 cursor-pointer">
+                        <LuBookOpen size={13} /> Ler as regras
+                      </RulesLink>
+                    </div>
+                  </div>
+                  <label
+                    className={`flex items-center gap-3 border-t px-3.5 py-3 text-sm transition-colors cursor-pointer ${
+                      accepted
+                        ? "border-primary-gold/25 bg-primary-gold/[0.09] text-primary-gold"
+                        : "border-primary-gold/15 bg-primary-black/30 text-primary-gold/85 hover:bg-primary-gold/[0.04]"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={accepted}
+                      onChange={(e) => setAccepted(e.target.checked)}
+                      className="peer sr-only"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary-gold/60 ${
+                        accepted ? "border-primary-gold bg-primary-gold text-primary-black" : "border-primary-gold/45"
+                      }`}
+                    >
+                      {accepted && <LuCheck size={13} strokeWidth={3} />}
+                    </span>
+                    <span className="font-medium">
+                      {accepted ? "Regras aceitas" : "Li e aceito as regras do aluguel"}
+                    </span>
+                  </label>
+                </div>
               </>
+            )}
+            {pixDirect && (
+              <span className="-mb-1 mt-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-primary-gold/50">
+                Como pagar
+              </span>
             )}
             {pixDirect && (
               <div

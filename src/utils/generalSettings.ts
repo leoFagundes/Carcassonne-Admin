@@ -109,11 +109,26 @@ export type OpenStatus =
  * expediente que passa da meia-noite (fecha 02:00 = madrugada do dia seguinte).
  * Sem nenhum horário informado → "unknown" (o selo não aparece).
  */
-export function openStatus(hours: (OpeningHours | null)[], nowMs: number): OpenStatus {
+/** Data AAAA-MM-DD em São Paulo, `ahead` dias depois de `nowMs` (pode ser negativo). */
+function spDateAt(nowMs: number, ahead: number): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(nowMs + ahead * 86_400_000));
+}
+
+/**
+ * Aberto agora? `closed` são os dias fechados que fecham o pub inteiro
+ * (feriados, eventos): no dia, "Fechado hoje · Natal"; e o "abre …" pula esses dias.
+ */
+export function openStatus(
+  hours: (OpeningHours | null)[],
+  nowMs: number,
+  closed: { date: string; reason?: string }[] = [],
+): OpenStatus {
   if (!hours.some(Boolean)) return { state: "unknown" };
   const { weekday, minutes } = spClock(nowMs);
+  const closedOn = (ahead: number) => (closed.length ? closed.find((day) => day.date === spDateAt(nowMs, ahead)) : undefined);
+  const closedToday = closedOn(0);
 
-  const today = hours[weekday];
+  const today = closedToday ? null : hours[weekday];
   if (today) {
     const open = toMinutes(today.open);
     const close = toMinutes(today.close);
@@ -122,18 +137,27 @@ export function openStatus(hours: (OpeningHours | null)[], nowMs: number): OpenS
       return { state: "open", text: `Aberto agora · fecha às ${formatHour(today.close)}` };
     }
   }
-  const yesterday = hours[(weekday + 6) % 7];
+  const yesterday = closedOn(-1) ? null : hours[(weekday + 6) % 7];
   if (yesterday && toMinutes(yesterday.close) <= toMinutes(yesterday.open) && minutes < toMinutes(yesterday.close)) {
     return { state: "open", text: `Aberto agora · fecha às ${formatHour(yesterday.close)}` };
   }
 
+  if (closedToday) {
+    return { state: "closed", text: `Fechado hoje${closedToday.reason ? ` · ${closedToday.reason}` : ""}` };
+  }
   if (today && minutes < toMinutes(today.open)) {
     return { state: "closed", text: `Fechado · abre hoje às ${formatHour(today.open)}` };
   }
-  for (let ahead = 1; ahead <= 7; ahead++) {
+  for (let ahead = 1; ahead <= 14; ahead++) {
     const day = hours[(weekday + ahead) % 7];
-    if (!day) continue;
-    const when = ahead === 1 ? "amanhã" : WEEKDAYS[(weekday + ahead) % 7];
+    if (!day || closedOn(ahead)) continue;
+    // Mais de uma semana (dias fechados no caminho): a data, para não confundir o dia da semana
+    const when =
+      ahead === 1
+        ? "amanhã"
+        : ahead < 7
+          ? WEEKDAYS[(weekday + ahead) % 7]
+          : `dia ${spDateAt(nowMs, ahead).slice(8, 10)}/${spDateAt(nowMs, ahead).slice(5, 7)}`;
     return { state: "closed", text: `Fechado · abre ${when} às ${formatHour(day.open)}` };
   }
   return { state: "closed", text: "Fechado" };

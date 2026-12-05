@@ -17,7 +17,7 @@ export const ADMIN_OVERRIDES: AdminOverride[] = ["too_many_games", "advance_limi
 export const OVERRIDE_TEXT: Record<AdminOverride, string> = {
   too_many_games: "O pedido tem mais jogos do que o limite por pedido.",
   advance_limit: "A retirada está além da antecedência máxima.",
-  weekday_not_allowed: "A retirada cai num dia em que o pub não faz retiradas.",
+  weekday_not_allowed: "A retirada cai num dia em que o pub não faz retiradas (dia da semana fechado ou dia fechado em Configurações → Geral).",
   active_limit: "O cliente vai passar do limite de jogos ao mesmo tempo.",
 };
 
@@ -63,7 +63,7 @@ export type AdminOrderInput = {
 export type AdminOrderContext = Pick<OrderContext, "today" | "settings" | "customer" | "activeGamesCount" | "games">;
 
 export type AdminPlanResult =
-  | { ok: true; items: PlannedItem[]; overridden: AdminOverride[] }
+  | { ok: true; items: PlannedItem[]; overridden: AdminOverride[]; isTest?: true }
   | { ok: false; code: OrderErrorCode; gameId?: string }
   | { ok: false; code: "override_required"; overrides: AdminOverride[] };
 
@@ -77,7 +77,12 @@ export function adminOrderWarnings(
   const out: AdminOverride[] = [];
   if (gameCount > settings.maxGamesPerOrder) out.push("too_many_games");
   if (isRealDate(startDate) && startDate > addDays(today, settings.maxAdvanceDays)) out.push("advance_limit");
-  if (isRealDate(startDate) && !settings.pickupWeekdays.includes(weekdayOf(startDate))) out.push("weekday_not_allowed");
+  if (
+    isRealDate(startDate) &&
+    (!settings.pickupWeekdays.includes(weekdayOf(startDate)) || !!settings.closedDays?.some((day) => day.date === startDate))
+  ) {
+    out.push("weekday_not_allowed");
+  }
   if (ctx.activeGamesCount + gameCount > settings.maxActiveGamesPerCustomer) out.push("active_limit");
   return out;
 }
@@ -100,9 +105,10 @@ export function planAdminOrder(input: AdminOrderInput, ctx: AdminOrderContext): 
   const allowed = new Set(input.overrides);
   if (warnings.some((w) => !allowed.has(w))) return { ok: false, code: "override_required", overrides: warnings };
 
-  const plan = planItems(gameIds, startDate, ctx, input.periods);
+  // Balcão é sempre admin: pode alugar jogo de teste (sem misturar com jogos de verdade)
+  const plan = planItems(gameIds, startDate, { ...ctx, isStaff: true }, input.periods);
   if (!plan.ok) return plan;
-  return { ok: true, items: plan.items, overridden: warnings };
+  return { ok: true, items: plan.items, overridden: warnings, ...(plan.isTest ? { isTest: true as const } : {}) };
 }
 
 /** Pagamento de balcão gravado no pedido (pago na hora ou cortesia); null = paga depois ou online. */

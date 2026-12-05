@@ -8,6 +8,7 @@ import {
   LuCopy,
   LuEye,
   LuEyeOff,
+  LuFlaskConical,
   LuPackage,
   LuPencil,
   LuPlus,
@@ -169,6 +170,7 @@ export default function GamesTab() {
     const badges = (
       <>
         {inactive && <CatalogBadge icon={LuEyeOff}>Inativo</CatalogBadge>}
+        {game.testOnly && <CatalogBadge icon={LuFlaskConical}>Teste · só admin</CatalogBadge>}
         {soldOut && <CatalogBadge icon={LuPackage}>Esgotado</CatalogBadge>}
         {pricing.listPrice !== undefined && (
           <CatalogBadge icon={LuBadgePercent} tone="gold">

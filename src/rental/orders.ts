@@ -33,11 +33,13 @@ export type OrderErrorCode =
   | "duplicate_game"
   | "date_out_of_range"
   | "weekday_not_allowed"
+  | "day_closed"
   | "active_limit"
   | "game_not_found"
   | "game_inactive"
   | "game_unavailable"
-  | "period_not_allowed";
+  | "period_not_allowed"
+  | "test_mixed";
 
 export type OrderContext = {
   today: string;
@@ -47,6 +49,8 @@ export type OrderContext = {
   emailVerified: boolean;
   activeGamesCount: number;
   games: Record<string, RentalGameType & { id: string }>;
+  /** Quem pede é admin (pode alugar jogo de teste). */
+  isStaff?: boolean;
 };
 
 export type PlannedItem = {
@@ -66,7 +70,8 @@ export type PlannedItem = {
 };
 
 export type PlanResult =
-  | { ok: true; items: PlannedItem[] }
+  /** isTest: o pedido é de jogo(s) de teste (só aparece quando true). */
+  | { ok: true; items: PlannedItem[]; isTest?: true }
   | { ok: false; code: OrderErrorCode; gameId?: string };
 
 export const ORDER_ERROR_MESSAGES: Record<OrderErrorCode, string> = {
@@ -80,11 +85,13 @@ export const ORDER_ERROR_MESSAGES: Record<OrderErrorCode, string> = {
   duplicate_game: "O mesmo jogo aparece mais de uma vez no pedido.",
   date_out_of_range: "A data de retirada escolhida não é válida. Escolha outra data.",
   weekday_not_allowed: "Não fazemos retiradas neste dia da semana. Escolha outra data.",
+  day_closed: "O Carcassonne Pub está fechado neste dia. Escolha outra data de retirada.",
   active_limit: "Você atingiu o limite de jogos alugados ao mesmo tempo.",
   game_not_found: "Um dos jogos do pedido não existe mais.",
   game_inactive: "Um dos jogos do pedido não está mais disponível para aluguel.",
   game_unavailable: "Este jogo não está mais disponível para a data escolhida.",
   period_not_allowed: "O tempo escolhido para um dos jogos não está mais disponível. Escolha o tempo de novo.",
+  test_mixed: "Jogo de teste não pode ir no mesmo pedido que jogos de verdade. Faça pedidos separados.",
 };
 
 export function isProfileComplete(customer: RentalCustomerType | null, requireCpf: boolean): boolean {
@@ -120,6 +127,8 @@ export function planOrder(input: OrderInput, ctx: OrderContext): PlanResult {
     return fail("date_out_of_range");
   }
   if (!settings.pickupWeekdays.includes(weekdayOf(startDate))) return fail("weekday_not_allowed");
+  // Dia fechado do pub (Configurações → Geral)
+  if (settings.closedDays?.some((day) => day.date === startDate)) return fail("day_closed");
   if (ctx.activeGamesCount + gameIds.length > settings.maxActiveGamesPerCustomer) {
     return fail("active_limit");
   }
@@ -131,11 +140,16 @@ export function planOrder(input: OrderInput, ctx: OrderContext): PlanResult {
 export function planItems(
   gameIds: string[],
   startDate: string,
-  ctx: Pick<OrderContext, "today" | "settings" | "games">,
+  ctx: Pick<OrderContext, "today" | "settings" | "games" | "isStaff">,
   periodsByGame?: Record<string, number>,
 ): PlanResult {
   const { settings, today } = ctx;
   const items: PlannedItem[] = [];
+  // Jogo de teste: só admin aluga (para o cliente, ele "não está disponível") e não se mistura com jogos de verdade
+  const has = (id: string) => Object.prototype.hasOwnProperty.call(ctx.games, id);
+  const testIds = gameIds.filter((id) => has(id) && ctx.games[id].testOnly === true);
+  if (testIds.length && !ctx.isStaff) return fail("game_inactive", testIds[0]);
+  if (testIds.length && testIds.length !== gameIds.filter(has).length) return fail("test_mixed", testIds[0]);
   for (const gameId of gameIds) {
     const game = Object.prototype.hasOwnProperty.call(ctx.games, gameId) ? ctx.games[gameId] : undefined;
     if (!game) return fail("game_not_found", gameId);
@@ -164,7 +178,7 @@ export function planItems(
       periods,
     });
   }
-  return { ok: true, items };
+  return testIds.length ? { ok: true, items, isTest: true } : { ok: true, items };
 }
 
 /** Data AAAA-MM-DD que existe no calendário. */
@@ -185,6 +199,8 @@ export type OrderRecordsMeta = {
   initialStatus?: "reserved" | "awaiting_payment";
   /** Fim da reserva temporária (ms); obrigatório com "awaiting_payment". */
   holdUntil?: number;
+  /** Pedido de jogo de teste. */
+  isTest?: boolean;
 };
 
 export type OrderRecords = {
@@ -225,6 +241,7 @@ export function buildOrderRecords(items: PlannedItem[], meta: OrderRecordsMeta):
       dueDate: item.dueDate,
       status: online ? "awaiting_payment" : "reserved",
       rulesVersion: meta.rulesVersion,
+      ...(meta.isTest ? { isTest: true } : {}),
     });
     (bookingsByGame[item.gameId] ??= []).push({
       rentalId: meta.rentalIds[i],
@@ -243,6 +260,7 @@ export type RentalOrderDocMeta = {
   customer: RentalOrderType["customer"];
   /** Um id por rental, na mesma ordem. */
   rentalIds: string[];
+  isTest?: boolean;
 };
 
 /**
@@ -273,6 +291,7 @@ export function buildRentalOrderDoc(
     items,
     total: items.reduce((sum, item) => sum + item.price, 0),
     startDate: rentals[0]?.startDate ?? "",
+    ...(meta.isTest ? { isTest: true } : {}),
   };
   if (!online) return { ...base, paymentMode: "counter" };
   return {

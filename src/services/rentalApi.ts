@@ -150,6 +150,10 @@ export const rentalApi = {
   /** Admin: refaz a contagem de "mais pedidos" a partir dos aluguéis devolvidos. */
   recountPopularity: () => call<{ games: number; rentals: number }>("/api/rental/popularity"),
 
+  /** Admin: apaga os aluguéis de teste (libera as cópias; dinheiro em aberto no Mercado Pago impede). */
+  deleteTestRentals: () =>
+    call<{ deleted: number; skipped: { id: string; message: string }[]; remaining: number }>("/api/rental/rentals/delete-tests", {}),
+
   /** Admin: apaga o histórico de aluguéis do cliente; `force` inclui os em andamento. */
   deleteCustomerHistory: (uid: string, force = false) =>
     call<{ deleted: number; skipped: { id: string; message: string }[] }>(

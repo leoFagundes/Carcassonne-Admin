@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePubInfo, useSiteConfig } from "@/contexts/siteConfigProvider";
 import { openStatus } from "@/utils/generalSettings";
+import { rentalClosedDays } from "@/utils/closedDays";
 
 /**
  * Selo "Aberto agora · fecha às 2h" / "Fechado · abre amanhã às 18h".
@@ -21,7 +22,8 @@ export default function OpenNowBadge({ className = "" }: { className?: string })
   }, []);
 
   if (!configs?.showOpenNow || now === null) return null;
-  const status = openStatus(hours, now);
+  // Dias que fecham o pub inteiro (Configurações → Geral)
+  const status = openStatus(hours, now, rentalClosedDays(configs.blockedDates));
   if (status.state === "unknown") return null;
   const open = status.state === "open";
 

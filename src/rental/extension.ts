@@ -37,12 +37,25 @@ export function sanitizeExtension(raw: unknown): RentalExtension {
 }
 
 type Settings = Pick<RentalSettingsType, "extension" | "promotion"> | null | undefined;
-type GamePick = Pick<RentalGameType, "price" | "discount" | "rentalDays" | "allowExtension">;
+type GamePick = Pick<RentalGameType, "price" | "discount" | "rentalDays" | "allowExtension"> & Partial<TestPick>;
+
+type TestPick = Pick<RentalGameType, "testOnly" | "testRules">;
+
+/**
+ * Regras de mais tempo que valem para o jogo: as próprias do jogo de teste
+ * (quando ele tem) ou as gerais (Regras → Mais tempo de aluguel).
+ */
+export function extensionFor(game: Partial<TestPick>, settings: Settings): RentalExtension {
+  if (game.testOnly === true && game.testRules?.extension) return sanitizeExtension(game.testRules.extension);
+  return sanitizeExtension(settings?.extension);
+}
 
 /** Quantos períodos este jogo aceita (1 = só o prazo normal). */
-export function maxPeriodsFor(game: Pick<RentalGameType, "allowExtension">, settings: Settings): number {
-  const ext = sanitizeExtension(settings?.extension);
-  return ext.enabled && game.allowExtension !== false ? ext.maxPeriods : 1;
+export function maxPeriodsFor(game: Pick<RentalGameType, "allowExtension"> & Partial<TestPick>, settings: Settings): number {
+  const ext = extensionFor(game, settings);
+  // Regras próprias do jogo de teste valem sozinhas (sem o "permitir" do cadastro)
+  const own = game.testOnly === true && !!game.testRules?.extension;
+  return ext.enabled && (own || game.allowExtension !== false) ? ext.maxPeriods : 1;
 }
 
 /** Períodos pedidos: inteiro de 1 até o máximo do jogo; ausente = 1; inválido = null. */
@@ -67,7 +80,7 @@ export type PeriodPricing = GamePricing & {
 /** Preço e prazo de ficar `periods` períodos com o jogo hoje (promoção vale para o aluguel todo). */
 export function periodPricing(game: GamePick, settings: Settings, today: string, periods = 1): PeriodPricing {
   const base = gamePricing(game, settings, today);
-  const ext = sanitizeExtension(settings?.extension);
+  const ext = extensionFor(game, settings);
   const n = Math.max(1, Math.floor(periods)) - 1;
   const extra = n * extraPeriodPrice(base.price, ext);
   const listExtra = base.listPrice !== undefined ? n * extraPeriodPrice(base.listPrice, ext) : 0;

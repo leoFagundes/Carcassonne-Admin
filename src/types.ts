@@ -95,7 +95,8 @@ export interface GeneralConfigsType {
   hoursToCloseReserve: number;
   isMusicRecommendationEnable: boolean;
   isPersonCheckEnabled: boolean;
-  blockedDates: { date: string; reason?: string }[]; // date as "YYYY-MM-DD"
+  /** Dias fechados (Configurações → Geral): reservas e, com scope "all" (ou sem scope), aluguel e selo "Aberto agora". */
+  blockedDates: BlockedDate[];
   specialDates: { date: string; description?: string }[]; // date as "YYYY-MM-DD"
   /** Mostra no calendário de reservas quantos lugares cada dia já tem (ex: 45/75). */
   showDayOccupancy?: boolean;
@@ -552,6 +553,10 @@ export interface RentalGameType {
   timesRented?: number;
   /** false = só o prazo normal, mesmo com "mais tempo" ligado em Regras. Ausente = permite. */
   allowExtension?: boolean;
+  /** Jogo de teste: só admin vê e aluga; os aluguéis dele ficam marcados como teste. */
+  testOnly?: boolean;
+  /** Regras próprias do jogo de teste (só valem com testOnly). null/ausente = as regras gerais. */
+  testRules?: { extension?: RentalExtension } | null;
   sourceBoardgameId?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
@@ -583,6 +588,8 @@ export interface RentalType {
   rentalDays: number;
   /** Períodos escolhidos (ausente = 1, o prazo normal). */
   periods?: number;
+  /** Aluguel de um jogo de teste: fica fora das estatísticas e do "mais pedidos". */
+  isTest?: boolean;
   startDate: string;
   dueDate: string;
   status: RentalStatus;
@@ -646,6 +653,11 @@ export interface OnlinePaymentSettings {
 
 export interface RentalSettingsType {
   isEnabled: boolean;
+  /**
+   * Dias fechados do pub que valem para o aluguel (vêm de Configurações → Geral;
+   * só em memória, nunca gravado aqui). Sem retirada; devolução vai para o próximo dia aberto.
+   */
+  closedDays?: { date: string; reason?: string }[];
   /** Mais tempo de aluguel (o cliente escolhe 2, 3… períodos pagando mais). Ausente = desligado. */
   extension?: RentalExtension;
   pickupWeekdays: number[];
@@ -688,6 +700,14 @@ export interface RentalSettingsType {
   quickFilters?: string[];
   /** Atalhos criados pelo pub (categoria, jogadores, duração, dificuldade, preço). */
   customQuickFilters?: RentalCustomQuickFilter[];
+}
+
+/** Dia fechado do pub (feriado, evento). Data "AAAA-MM-DD". */
+export interface BlockedDate {
+  date: string;
+  reason?: string;
+  /** "all" (padrão): reservas, aluguel e selo "Aberto agora"; "reserves": só reservas de mesa. */
+  scope?: "all" | "reserves";
 }
 
 /** Mais tempo de aluguel: até quantos períodos e quanto custa cada período a mais. */
@@ -869,6 +889,8 @@ export interface RentalCancellationReview {
 
 export interface RentalOrderType {
   id?: string;
+  /** Pedido com jogo de teste (fora das estatísticas). */
+  isTest?: boolean;
   code: string;
   customerUid: string;
   customer: { name: string; email: string; phone: string };

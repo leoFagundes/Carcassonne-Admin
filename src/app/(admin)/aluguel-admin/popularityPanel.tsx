@@ -25,7 +25,7 @@ export default function PopularityPanel({ enabled }: { enabled: boolean }) {
   const ranked = useMemo(
     () =>
       (games ?? [])
-        .filter((game) => game.isActive)
+        .filter((game) => game.isActive && !game.testOnly)
         .map((game) => ({ id: game.id, name: game.name, image: game.image, count: timesRented(game) }))
         .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "pt-BR")),
     [games],

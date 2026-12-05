@@ -9,6 +9,7 @@ import { useAlert } from "@/contexts/alertProvider";
 import type { GeneralConfigsType } from "@/types";
 import { daysArray, daysMap } from "@/utils/patternValues";
 import { SettingsPanel, useGeneralConfigSection, type AlsoIn } from "./settings-ui";
+import { ClosedDaysNote } from "./closed-days-settings";
 
 const RESERVA_FIELDS = [
   "enabledTimes",
@@ -17,7 +18,6 @@ const RESERVA_FIELDS = [
   "maxCapacityInReserve",
   "maxMonthsInAdvance",
   "hoursToCloseReserve",
-  "blockedDates",
   "specialDates",
   "showDayOccupancy",
 ] as const satisfies readonly (keyof GeneralConfigsType)[];
@@ -81,24 +81,8 @@ function DateList({
 export default function ReserveSettings({ alsoIn, className }: { alsoIn?: AlsoIn; className?: string }) {
   const { addAlert } = useAlert();
   const { configs, set, loaded, dirty, saving, saved, save } = useGeneralConfigSection(RESERVA_FIELDS);
-  const [newBlockedDate, setNewBlockedDate] = useState("");
-  const [newBlockedReason, setNewBlockedReason] = useState("");
   const [newSpecialDate, setNewSpecialDate] = useState("");
   const [newSpecialDescription, setNewSpecialDescription] = useState("");
-
-  const addBlockedDate = () => {
-    if (!newBlockedDate) return addAlert("Selecione uma data.");
-    const existing = configs.blockedDates ?? [];
-    if (existing.some((b) => b.date === newBlockedDate)) return addAlert("Essa data já está bloqueada.");
-    set({
-      blockedDates: [
-        ...existing,
-        { date: newBlockedDate, ...(newBlockedReason.trim() && { reason: newBlockedReason.trim() }) },
-      ].sort((a, b) => a.date.localeCompare(b.date)),
-    });
-    setNewBlockedDate("");
-    setNewBlockedReason("");
-  };
 
   const addSpecialDate = () => {
     if (!newSpecialDate) return addAlert("Selecione uma data.");
@@ -218,36 +202,14 @@ export default function ReserveSettings({ alsoIn, className }: { alsoIn?: AlsoIn
         </div>
       </div>
 
-      {/* Datas bloqueadas */}
+      {/* Dias fechados: agora em Configurações → Geral (uma lista para o site inteiro) */}
       <div className="flex flex-col gap-3 pt-2 border-t border-primary-gold/10">
         <SectionTitle
           icon={<LuCalendarOff size={13} />}
           title="Datas bloqueadas"
-          text="Datas específicas em que o Carcassonne Pub não vai aceitar reservas. O cliente ainda pode clicar na data, mas verá o motivo e não conseguirá continuar."
+          text="Os dias em que o pub não aceita reservas (feriados, eventos) agora ficam numa lista só para o site inteiro."
         />
-        <div className="flex items-end gap-2 flex-wrap">
-          <input
-            type="date"
-            value={newBlockedDate}
-            onChange={(e) => setNewBlockedDate(e.target.value)}
-            className={smallInput}
-          />
-          <input
-            type="text"
-            placeholder="Motivo (opcional)"
-            value={newBlockedReason}
-            onChange={(e) => setNewBlockedReason(e.target.value)}
-            className={`flex-1 min-w-[160px] placeholder:text-primary-gold/30 ${smallInput}`}
-          />
-          <button onClick={addBlockedDate} className={addButton}>
-            <LuPlus size={13} /> Adicionar
-          </button>
-        </div>
-        <DateList
-          items={(configs.blockedDates ?? []).map((b) => ({ date: b.date, text: b.reason }))}
-          empty="Sem motivo especificado"
-          onRemove={(date) => set({ blockedDates: (configs.blockedDates ?? []).filter((b) => b.date !== date) })}
-        />
+        <ClosedDaysNote blocked={configs.blockedDates} />
       </div>
 
       {/* Datas especiais */}

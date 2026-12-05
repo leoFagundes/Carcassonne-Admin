@@ -30,6 +30,7 @@ import {
   pendingCheckInTx,
   pendingCheckMessage,
   readRulesVersion,
+  readClosedDays,
   readSettings,
   settingsRef,
 } from "./rentalService";
@@ -93,6 +94,8 @@ export async function createAdminOrder(token: DecodedIdToken, body: AdminOrderBo
     throw new ApiError(503, "payment_unavailable", "O Mercado Pago não está configurado no servidor.");
   }
 
+  // Dias fechados do pub (Configurações → Geral), lidos antes da transação
+  const closedDays = await readClosedDays(db);
   const order = await db.runTransaction(async (tx) => {
     // 1) Leituras.
     const existingUid = body.customer.kind === "existing" ? body.customer.uid : null;
@@ -109,7 +112,7 @@ export async function createAdminOrder(token: DecodedIdToken, body: AdminOrderBo
 
     const now = Date.now();
     const today = todaySP();
-    const settings = readSettings(settingsSnap);
+    const settings = { ...readSettings(settingsSnap), closedDays };
     const rulesVersion = readRulesVersion(rulesSnap);
 
     let customer: RentalCustomerType;
@@ -230,11 +233,12 @@ export async function createAdminOrder(token: DecodedIdToken, body: AdminOrderBo
       customer: customerInfo,
       gameNames: Object.fromEntries(Object.values(games).map((g) => [g.id, g.name])),
       rulesVersion,
+      ...(plan.isTest ? { isTest: true } : {}),
       ...(holdUntil !== undefined ? { initialStatus: "awaiting_payment" as const, holdUntil } : {}),
     });
     const orderDoc = buildRentalOrderDoc(
       records.rentals,
-      { code, customerUid, customer: customerInfo, rentalIds },
+      { code, customerUid, customer: customerInfo, rentalIds, ...(plan.isTest ? { isTest: true } : {}) },
       holdUntil !== undefined ? { holdUntil } : undefined,
     );
     const counterPayment = counterPaymentFor(choice, fullTotal, actor, now);

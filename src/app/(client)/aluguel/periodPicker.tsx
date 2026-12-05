@@ -2,10 +2,10 @@
 
 import type { RentalGameType, RentalSettingsType } from "@/types";
 import { formatBRL } from "@/rental/money";
-import { maxPeriodsFor, periodLabel, periodPricing, sanitizeExtension, extraPeriodPrice } from "@/rental/extension";
+import { extensionFor, extraPeriodPrice, maxPeriodsFor, periodLabel, periodPricing } from "@/rental/extension";
 import { gamePricing } from "@/rental/discounts";
 
-type GamePick = Pick<RentalGameType, "price" | "discount" | "rentalDays" | "allowExtension">;
+type GamePick = Pick<RentalGameType, "price" | "discount" | "rentalDays" | "allowExtension" | "testOnly" | "testRules">;
 type Settings = Pick<RentalSettingsType, "extension" | "promotion"> | null | undefined;
 
 /**
@@ -34,13 +34,13 @@ export default function PeriodPicker({
   const max = maxPeriodsFor(game, settings);
   if (max <= 1) return null;
   const options = Array.from({ length: max }, (_, i) => i + 1);
-  const ext = sanitizeExtension(settings?.extension);
+  const ext = extensionFor(game, settings);
   const each = extraPeriodPrice(gamePricing(game, settings, today).price, ext);
 
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-[11px] font-medium text-primary-gold/65">{label}</span>
-      <div role="radiogroup" aria-label={label} className={`grid gap-1.5 ${max === 4 ? "grid-cols-2" : max === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+      <div role="radiogroup" aria-label={label} className={`grid gap-1.5 ${max === 4 ? "grid-cols-2 min-[440px]:grid-cols-4" : max === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
         {options.map((n) => {
           const pricing = periodPricing(game, settings, today, n);
           const free = isFree ? isFree(n) : true;

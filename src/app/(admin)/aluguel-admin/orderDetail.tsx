@@ -201,7 +201,7 @@ export default function OrderDetail({
 
   return (
     <FormCard
-      title={`Pedido ${order.code}`}
+      title={`Pedido ${order.code}${order.isTest ? " · teste" : ""}`}
       subtitle={order.customer.name}
       icon={<LuReceipt size={18} />}
       onClose={onClose}

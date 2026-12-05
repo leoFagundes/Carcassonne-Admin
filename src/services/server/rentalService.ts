@@ -1,4 +1,5 @@
 import "server-only";
+import { rentalClosedDays } from "@/utils/closedDays";
 import type { DecodedIdToken } from "firebase-admin/auth";
 import {
   FieldValue,
@@ -55,7 +56,7 @@ import type {
   RentalSettingsType,
   RentalType,
 } from "@/types";
-import { ApiError, isDocId } from "./apiHelpers";
+import { ApiError, isAdminUid, isDocId } from "./apiHelpers";
 import { getAdminDb } from "./firebaseAdmin";
 import { paymentsStatus } from "./payments";
 import { rentalRulesUrl, sendOrderConfirmation } from "./rentalEmails";
@@ -82,6 +83,20 @@ function invalid(message: string): never {
 
 export function settingsRef(db: Firestore) {
   return db.collection("rental-config").doc("settings");
+}
+
+/**
+ * Dias fechados do pub que valem para o aluguel (Configurações → Geral). Lido
+ * fora da transação (muda pouco); erro → nenhum, para não travar pedidos.
+ */
+export async function readClosedDays(db: Firestore): Promise<{ date: string; reason?: string }[]> {
+  try {
+    const snap = await db.collection("general-configs").limit(1).get();
+    return rentalClosedDays(snap.docs[0]?.get("blockedDates"));
+  } catch (error) {
+    console.error("Não foi possível ler os dias fechados:", error);
+    return [];
+  }
 }
 
 /** Configurações salvas por cima dos padrões (doc ausente ou parcial). */
@@ -224,6 +239,8 @@ export async function createOrder(
   const ordersCol = db.collection("rentalOrders");
   // Repetidos são recusados pelo planOrder (duplicate_game); aqui só não lê duas vezes.
   const gameIds = [...new Set(input.gameIds)];
+  // Admin pode alugar jogo de teste (para o cliente ele não existe)
+  const [isStaff, closedDays] = await Promise.all([isAdminUid(uid), readClosedDays(db)]);
 
   const order = await db.runTransaction(async (tx) => {
     // 1) Leituras — o Admin SDK exige todas antes de qualquer escrita.
@@ -237,7 +254,7 @@ export async function createOrder(
       ]);
 
     const now = Date.now();
-    const settings = readSettings(settingsSnap);
+    const settings = { ...readSettings(settingsSnap), closedDays };
     const rulesVersion = readRulesVersion(rulesSnap);
     const customer = customerSnap.exists
       ? (customerSnap.data() as RentalCustomerType)
@@ -286,6 +303,7 @@ export async function createOrder(
       emailVerified: token.email_verified === true,
       activeGamesCount,
       games,
+      isStaff,
     });
     if (!plan.ok) {
       throw new ApiError(
@@ -338,13 +356,14 @@ export async function createOrder(
       customer: customerInfo,
       gameNames: Object.fromEntries(Object.values(games).map((g) => [g.id, g.name])),
       rulesVersion,
+      ...(plan.isTest ? { isTest: true } : {}),
       ...(holdUntil !== undefined
         ? { initialStatus: "awaiting_payment" as const, holdUntil }
         : {}),
     });
     const orderDoc = buildRentalOrderDoc(
       rentals,
-      { code, customerUid: uid, customer: customerInfo, rentalIds },
+      { code, customerUid: uid, customer: customerInfo, rentalIds, ...(plan.isTest ? { isTest: true } : {}) },
       holdUntil !== undefined ? { holdUntil } : undefined,
     );
 
@@ -776,8 +795,8 @@ export async function returnRental(
       const check = input.check;
       tx.update(gameRef, {
         bookings: removeBooking(liveBookings(asBookings(data?.bookings), Date.now()), rentalId),
-        // "Mais pedidos": só conta depois que o jogo foi alugado e voltou
-        timesRented: FieldValue.increment(1),
+        // "Mais pedidos": só conta depois que o jogo foi alugado e voltou (teste não conta)
+        ...(rental.isTest ? {} : { timesRented: FieldValue.increment(1) }),
         ...(check?.markUnitUnavailable
           ? {
               units: markUnitUnavailable(
@@ -801,12 +820,13 @@ export async function returnRental(
 export async function recountTimesRented(): Promise<{ games: number; rentals: number }> {
   const db = getAdminDb();
   const [returned, games] = await Promise.all([
-    db.collection("rentals").where("status", "==", "returned").select("gameId").get(),
+    db.collection("rentals").where("status", "==", "returned").select("gameId", "isTest").get(),
     db.collection("rentalGames").select().get(),
   ]);
   const counts = new Map<string, number>();
   returned.forEach((doc) => {
     const gameId = doc.get("gameId");
+    if (doc.get("isTest") === true) return;
     if (typeof gameId === "string" && gameId) counts.set(gameId, (counts.get(gameId) ?? 0) + 1);
   });
   // Em lotes de até 400 gravações (o limite do Firestore é 500)

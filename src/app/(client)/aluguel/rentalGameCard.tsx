@@ -24,6 +24,18 @@ export const asBoardgame = (game: RentalGameType) => game as unknown as Boardgam
 
 export const rentalAnchor = (game: RentalGameWithId) => `rental-game-${game.id}`;
 
+/** Jogo de teste (só admin vê): selo para não confundir com jogo de verdade. */
+export function TestBadge({ className = "" }: { className?: string }) {
+  return (
+    <span
+      title="Jogo de teste: só admins veem e alugam"
+      className={`inline-flex items-center rounded-full border border-sky-300/60 bg-primary-black/90 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-200 shadow-[0_1px_6px_rgba(0,0,0,0.6)] ${className}`}
+    >
+      Teste
+    </span>
+  );
+}
+
 /**
  * Pôr ou tirar do pedido direto do card (sem abrir o detalhe): + adiciona,
  * ✓ (já no pedido) tira. No computador, passar o mouse no ✓ mostra o "−".
@@ -111,6 +123,7 @@ export default function RentalGameCard({
           </span>
           <span className="flex items-center gap-2 flex-wrap">
             <AvailabilityBadge availability={availability} short />
+            {game.testOnly && <TestBadge />}
             <PromoBadge pricing={pricing} />
             <DifficultyMeter difficulty={game.difficulty} />
           </span>
@@ -141,6 +154,7 @@ export default function RentalGameCard({
         <div className="absolute inset-0 rounded-t-[11px] bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none" />
         <div className={`absolute top-2 left-2 flex flex-col items-start gap-1 ${onQuickToggle ? "max-w-[calc(100%-3.25rem)]" : "max-w-[calc(100%-1rem)]"}`}>
           <AvailabilityBadge availability={availability} short className="max-w-full" />
+          {game.testOnly && <TestBadge />}
           <PromoBadge pricing={pricing} />
         </div>
         {onQuickToggle && (

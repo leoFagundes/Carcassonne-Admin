@@ -147,9 +147,10 @@ export default function RentalStats() {
 
   useEffect(() => {
     const unsubs = [
-      RentalRepository.subscribeToAll(setRentals),
-      RentalOrderRepository.subscribeToAll(setOrders),
-      RentalGameRepository.subscribeToAll(setGames),
+      // Testes (jogos marcados como teste) ficam fora de todos os números
+      RentalRepository.subscribeToAll((list) => setRentals(list.filter((r) => !r.isTest))),
+      RentalOrderRepository.subscribeToAll((list) => setOrders(list.filter((o) => !o.isTest))),
+      RentalGameRepository.subscribeToAll((list) => setGames(list.filter((g) => !g.testOnly))),
       RentalCustomerRepository.subscribeToAll(setCustomers),
     ];
     return () => unsubs.forEach((u) => u());

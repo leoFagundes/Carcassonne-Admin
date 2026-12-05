@@ -36,6 +36,8 @@ import {
   sessionHours,
 } from "@/utils/generalSettings";
 import { SettingsPanel, useGeneralConfigSection } from "./settings-ui";
+import ClosedDaysSettings from "./closed-days-settings";
+import { rentalClosedDays } from "@/utils/closedDays";
 import { SITE_LOGOS, SITE_LOGO_ORDER, siteLogo } from "@/utils/siteLogo";
 
 // Painéis de Configurações → Geral. Cada um carrega e salva só os próprios campos.
@@ -101,6 +103,7 @@ const INFO = {
         <strong>Horário de funcionamento:</strong> aparece no selo &quot;Aberto agora / Fechado&quot; (linktree e
         página de reserva) e no verso do PDF do cardápio. Não muda os horários que o cliente pode reservar — esses ficam em{" "}
         <Link href="/carcassonne?tab=configuracoes&section=reservas" className="underline underline-offset-2">Configurações → Reservas</Link>.
+        Feriados e outros dias fechados ficam no painel <strong>Dias fechados</strong>, logo abaixo.
       </p>
       <p>
         Campo vazio volta ao valor padrão. O e-mail de confirmação de <em>reserva</em> tem o endereço próprio, editável
@@ -221,7 +224,7 @@ function PubInfoSettings() {
   const setInfo = (patch: Partial<PubInfo>) => s.set({ pubInfo: { ...raw, ...patch } });
   const setDay = (day: number, value: OpeningHours | null) =>
     setInfo({ hours: raw.hours.map((h, i) => (i === day ? value : h)) });
-  const preview = openStatus(raw.hours, Date.now());
+  const preview = openStatus(raw.hours, Date.now(), rentalClosedDays(s.configs.blockedDates));
 
   if (!s.loaded) return <Loading />;
 
@@ -723,6 +726,8 @@ export default function GeneralSettings() {
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
       <div className="flex flex-col gap-4">
         <PubInfoSettings />
+        {/* Logo abaixo do horário de funcionamento */}
+        <ClosedDaysSettings />
         <ShareSettings />
       </div>
       <div className="flex flex-col gap-4">

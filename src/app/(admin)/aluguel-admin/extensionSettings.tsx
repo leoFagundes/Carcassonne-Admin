@@ -38,11 +38,14 @@ function parseCents(text: string): number | null {
 export default function ExtensionSettings({
   value,
   onChange,
+  game,
 }: {
   value: RentalExtension | undefined;
   onChange: (next: RentalExtension) => void;
+  /** Regras de um jogo só (jogo de teste): sempre ligado, exemplo com o próprio jogo, sem a nota dos outros jogos. */
+  game?: { name: string; price: number; rentalDays: number };
 }) {
-  const ext = sanitizeExtension(value);
+  const ext = game ? { ...sanitizeExtension(value), enabled: true } : sanitizeExtension(value);
   const set = (patch: Partial<RentalExtension>) => onChange({ ...ext, ...patch });
 
   // Valor fixo digitado em reais (o número salvo é em centavos)
@@ -56,8 +59,9 @@ export default function ExtensionSettings({
   const active = useMemo(() => (games ?? []).filter((game) => game.isActive), [games]);
   const outside = active.filter((game) => game.allowExtension === false);
   const [exampleId, setExampleId] = useState<string>("");
-  const example =
-    active.find((game) => game.id === exampleId) ??
+  const example = game
+    ? ({ id: "", allowExtension: true, ...game } as Game)
+    : active.find((game) => game.id === exampleId) ??
     active.find((game) => game.allowExtension !== false) ??
     ({ id: "", name: "Jogo de exemplo", price: 3000, rentalDays: 7 } as Game);
 
@@ -66,6 +70,7 @@ export default function ExtensionSettings({
 
   return (
     <div className="flex flex-col gap-4">
+      {!game && (
       <ToggleRow
         checked={ext.enabled}
         onChange={(enabled) => set({ enabled })}
@@ -76,6 +81,7 @@ export default function ExtensionSettings({
             : "Desligado: cada jogo fica só o prazo do cadastro dele (ex.: 7 dias)."
         }
       />
+      )}
 
       {ext.enabled && (
         <>
@@ -186,7 +192,7 @@ export default function ExtensionSettings({
           <div className="flex flex-col gap-2 rounded-xl border border-primary-gold/15 bg-primary-black/40 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SubLabel>Como o cliente vê</SubLabel>
-              {active.length > 0 && (
+              {!game && active.length > 0 && (
                 <select
                   value={example.id}
                   onChange={(event) => setExampleId(event.target.value)}
@@ -223,6 +229,7 @@ export default function ExtensionSettings({
             )}
           </div>
 
+          {!game && (
           <FieldNote tone="box">
             Quer deixar um jogo só com o prazo normal (ex.: muito procurado)? Desmarque{" "}
             <strong>Permitir mais tempo</strong> no cadastro do jogo, em{" "}
@@ -239,6 +246,7 @@ export default function ExtensionSettings({
             A cópia precisa estar livre o período todo: se houver outra reserva logo depois, o cliente vê a opção como
             &ldquo;Ocupado&rdquo;.
           </FieldNote>
+          )}
         </>
       )}
     </div>

@@ -4,11 +4,8 @@ import "@/components/showcase/showcase.css";
 import "@/app/(client)/clientCollection/collection.css";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { onAuthStateChanged } from "firebase/auth";
 import { LuLayoutGrid, LuList, LuSearch, LuSlidersHorizontal, LuX } from "react-icons/lu";
 import type { BoardgameType, RentalSettingsType } from "@/types";
-import { auth } from "@/services/firebaseConfig";
-import AdminRepository from "@/services/repositories/AdminRepository";
 import RentalGameRepository from "@/services/repositories/RentalGameRepository";
 import RentalConfigRepository from "@/services/repositories/RentalConfigRepository";
 import { availabilityOptions, gameAvailability, queueWindows } from "@/rental/availability";
@@ -39,6 +36,7 @@ import { useRentalCart } from "./useRentalCart";
 import CartBar from "./cartBar";
 import { passesQuick, quickFiltersOf, sortRentalGames } from "@/rental/catalogSort";
 import { QuickIcon } from "@/rental/quickIcons";
+import { useIsRentalAdmin, visibleToViewer } from "./useIsRentalAdmin";
 import { maxPeriodsFor, periodPricing } from "@/rental/extension";
 
 function Star() {
@@ -60,7 +58,7 @@ function Star() {
 export default function RentalShowcase() {
   const [games, setGames] = useState<RentalGameWithId[] | null>(null);
   const [settings, setSettings] = useState<RentalSettingsType | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const isAdmin = useIsRentalAdmin();
   const [today, setToday] = useState(() => todaySP());
   // Reservas temporárias vencidas passam a contar como livres: reavalia a cada 30 s.
   const [, setTick] = useState(0);
@@ -94,19 +92,6 @@ export default function RentalShowcase() {
   useEffect(() => RentalConfigRepository.subscribeSettings(setSettings), []);
 
   // Admin logado vê o catálogo mesmo com o serviço desativado
-  useEffect(
-    () =>
-      onAuthStateChanged(auth, async (user) => {
-        if (!user) return setIsAdmin(false);
-        try {
-          setIsAdmin((await AdminRepository.getAccessStatus(user.uid)) === "admin");
-        } catch {
-          setIsAdmin(false);
-        }
-      }),
-    [],
-  );
-
   // "Hoje" é recalculado a cada minuto para os selos
   useEffect(() => {
     const timer = window.setInterval(() => setToday(todaySP()), 60_000);
@@ -154,7 +139,8 @@ export default function RentalShowcase() {
     return () => window.removeEventListener("resize", measure);
   }, []);
 
-  const active = useMemo(() => (games ?? []).filter((game) => game.isActive), [games]);
+  // Jogo de teste: só admin vê
+  const active = useMemo(() => (games ?? []).filter((game) => visibleToViewer(game, isAdmin)), [games, isAdmin]);
   const words = useMemo(() => searchWords(filters.query), [filters.query]);
   const popularityOn = settings?.sortByPopularity !== false;
   const availabilityOf = (game: RentalGameWithId) =>
@@ -197,7 +183,7 @@ export default function RentalShowcase() {
     if (deepLinked.current || !games) return;
     deepLinked.current = true;
     const id = new URLSearchParams(window.location.search).get("jogo");
-    const game = id ? games.find((item) => item.id === id && item.isActive) : undefined;
+    const game = id ? games.find((item) => item.id === id && visibleToViewer(item, isAdmin)) : undefined;
     if (game) setDetail({ game, origin: null });
   }, [games]);
 

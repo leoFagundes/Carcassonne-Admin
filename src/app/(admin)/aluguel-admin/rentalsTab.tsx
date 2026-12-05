@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { rentalApi } from "@/services/rentalApi";
 import { FaWhatsapp } from "react-icons/fa";
 import { LuPackage } from "react-icons/lu";
+import { TestBadge } from "@/app/(client)/aluguel/rentalGameCard";
+import { closedDayConflict } from "@/utils/closedDays";
+import type { RentalSettingsType } from "@/types";
 import type { RentalOrderType, RentalStatus, RentalType } from "@/types";
 import {
   CatalogEmpty,
@@ -130,8 +133,9 @@ function TodayAgenda({
                     className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg bg-primary-black/40 px-2.5 py-2"
                   >
                     <div className="flex flex-col min-w-0 flex-1">
-                      <span className="text-sm font-medium text-primary-gold truncate">
-                        {r.gameName}
+                      <span className="flex items-center gap-1.5 text-sm font-medium text-primary-gold min-w-0">
+                        <span className="truncate">{r.gameName}</span>
+                        {r.isTest && <TestBadge className="shrink-0" />}
                       </span>
                       <span className="flex items-center gap-1.5 text-[11px] text-primary-gold/60 min-w-0">
                         <button
@@ -314,11 +318,14 @@ function RentalRow({
   now,
   onOpenOrder,
   onOpenCustomer,
+  closedDays,
 }: {
   rental: Rental;
   today: string;
   order?: Order;
   now: number;
+  /** Dias fechados do pub (Configurações → Geral). */
+  closedDays?: RentalSettingsType["closedDays"];
   onOpenOrder: (order: Order) => void;
   onOpenCustomer: (rental: Rental) => void;
 }) {
@@ -329,6 +336,8 @@ function RentalRow({
   const canceled = rental.status === "canceled";
   const hint = dateHint(rental, today);
   const cancel = cancelText(rental);
+  // Retirada/devolução num dia que foi fechado depois do pedido
+  const closedClash = closedDayConflict(rental, closedDays, today);
   const counterPaid = order ? counterPaymentText(order) : null;
   const payment = order
     ? counterPaid
@@ -371,6 +380,7 @@ function RentalRow({
             <h3 className="min-w-0 text-sm font-semibold leading-snug text-primary-gold">
               {rental.gameName}
             </h3>
+            {rental.isTest && <TestBadge />}
 
             <span className="text-xs text-primary-gold/45">
               {rental.unitLabel}
@@ -481,6 +491,7 @@ function RentalRow({
 
       {/* Avisos */}
       {(cancel ||
+        closedClash ||
         (rental.returnCondition && rental.returnCondition !== "ok") ||
         payment ||
         (order && orderNeedsAttention(order))) && (
@@ -488,6 +499,16 @@ function RentalRow({
           {cancel && (
             <p className="rounded-lg bg-primary-gold/5 px-2.5 py-2 text-[11px] leading-relaxed text-primary-gold/55">
               {cancel}
+            </p>
+          )}
+
+          {closedClash && (
+            <p className="rounded-lg border border-orange-400/25 bg-orange-500/10 px-2.5 py-2 text-[11px] leading-relaxed text-orange-200">
+              <span className="font-semibold">
+                {closedClash.kind === "pickup" ? "Retirada" : "Devolução"} marcada num dia fechado
+              </span>{" "}
+              ({formatDateBR(closedClash.date)}{closedClash.reason ? ` · ${closedClash.reason}` : ""}). Combine outra data com o
+              cliente{closedClash.kind === "return" ? " (dá para mudar em Alterar devolução)" : ""}.
             </p>
           )}
 
@@ -589,6 +610,7 @@ export default function RentalsTab() {
   const [onlineEnabled, setOnlineEnabled] = useState(false);
   const [checkMode, setCheckMode] = useState<PendingCheckPickup>("block");
   const [pickupWeekdays, setPickupWeekdays] = useState<number[] | undefined>(undefined);
+  const [closedDays, setClosedDays] = useState<RentalSettingsType["closedDays"]>([]);
 
   useEffect(() => {
     const unsub = RentalRepository.subscribeToAll((list) => {
@@ -608,6 +630,7 @@ export default function RentalsTab() {
       setOnlineEnabled(s.onlinePayment.enabled);
       setCheckMode(pendingCheckMode(s));
       setPickupWeekdays(s.pickupWeekdays);
+      setClosedDays(s.closedDays ?? []);
     });
     return () => unsub();
   }, []);
@@ -852,6 +875,7 @@ export default function RentalsTab() {
               now={now}
               onOpenOrder={(o) => setOrderOpen(o.id)}
               onOpenCustomer={setCustomerOf}
+              closedDays={closedDays}
             />
           ))}
         </div>

@@ -33,6 +33,8 @@ import { todaySP } from "@/rental/dates";
 import { withLiveBookings } from "@/rental/payments";
 import UnitsEditor from "./unitsEditor";
 import DiscountEditor from "./discountEditor";
+import TestGameSection from "./testGameSection";
+import { sanitizeExtension as cleanExtension } from "@/rental/extension";
 import { discountFromDraft, draftFromDiscount } from "@/rental/discounts";
 
 export const emptyRentalGame: RentalGameType = {
@@ -177,6 +179,13 @@ export default function RentalGameForm({
       rentalDays: local.rentalDays,
       // Só grava quando o jogo fica de fora do "mais tempo" (ausente = permite)
       ...(local.allowExtension === false ? { allowExtension: false } : isEdit ? { allowExtension: true } : {}),
+      // Área de testes: jogo só para admin e as regras próprias dele (null apaga)
+      ...(local.testOnly ? { testOnly: true } : isEdit ? { testOnly: false } : {}),
+      ...(local.testOnly && local.testRules?.extension
+        ? { testRules: { extension: { ...cleanExtension(local.testRules.extension), enabled: true } } }
+        : isEdit
+          ? { testRules: null }
+          : {}),
       isActive: local.isActive,
       units,
       // null = sem promoção própria (apaga a anterior)
@@ -422,7 +431,9 @@ export default function RentalGameForm({
             icon={<LuHourglass size={"16px"} />}
           />
           <p className="-mt-1 text-xs text-primary-gold/55">
-            {!extension.enabled
+            {local.testOnly && local.testRules?.extension
+              ? "Jogo de teste com regras próprias de mais tempo (veja a Área de testes, no fim do cadastro)."
+              : !extension.enabled
               ? "\"Mais tempo de aluguel\" está desligado em Regras: hoje todos os jogos ficam só o prazo normal."
               : local.allowExtension === false
                 ? "Este jogo fica só o prazo normal, mesmo com \"Mais tempo de aluguel\" ligado em Regras."
@@ -465,6 +476,13 @@ export default function RentalGameForm({
             pendingCheck={pendingCheck}
           />
         </Section>
+
+        <TestGameSection
+          testOnly={local.testOnly === true}
+          testRules={local.testRules}
+          onChange={(patch) => setLocal((prev) => ({ ...prev, ...patch }))}
+          game={{ name: local.name || "Este jogo", price: pricePreview ?? 0, rentalDays: local.rentalDays || 1 }}
+        />
       </div>
     </FormCard>
   );

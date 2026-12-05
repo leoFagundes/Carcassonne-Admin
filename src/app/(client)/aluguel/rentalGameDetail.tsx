@@ -30,7 +30,7 @@ import AvailabilityBadge from "./availabilityBadge";
 import type { GamePricing } from "@/rental/discounts";
 import { PriceTag, PromoBadge } from "./priceTag";
 import { periodLabel } from "@/rental/extension";
-import { asBoardgame, type RentalGameWithId } from "./rentalGameCard";
+import { TestBadge, asBoardgame, type RentalGameWithId } from "./rentalGameCard";
 
 /** Descrição longa recolhida em poucas linhas, com "Ler mais". */
 function Description({ text }: { text: string }) {
@@ -209,6 +209,7 @@ export default function RentalGameDetail({
             className="!text-xs !px-2.5 !py-1"
           />
           <PromoBadge pricing={pricing} className="!text-xs !px-2.5 !py-1" />
+          {game.testOnly && <TestBadge className="!text-xs !px-2.5 !py-1" />}
         </>
       }
       origin={origin}
