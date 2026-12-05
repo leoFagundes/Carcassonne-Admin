@@ -1148,3 +1148,18 @@ html[data-st-fixed-header] .st-top-pad {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* Alertas (toasts): barra do tempo restante, que encolhe até sumir */
+.toast-progress {
+  animation-name: toast-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes toast-progress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast-progress { animation-name: toast-wait; }
+  @keyframes toast-wait { from { opacity: 1; } to { opacity: 1; } }
+}
