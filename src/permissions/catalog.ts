@@ -101,7 +101,7 @@ export const PERMISSION_SECTIONS = [
       { key: "config.geral", label: "Configurações gerais", description: "Dados do pub, horários, logo, áreas do site, aviso e sessão." },
       { key: "config.temas", label: "Temas do site", description: "Trocar e agendar o tema de datas especiais." },
       { key: "config.emails", label: "E-mails", description: "Editar e testar os e-mails que o site envia." },
-      { key: "config.mural", label: "Mural de fotos", description: "Fotos do mural do site." },
+      { key: "config.mural", label: "Galeria: mural de fotos", description: "Fotos do mural do site (Configurações → Galeria). Os vídeos de como jogar usam a permissão dos jogos do aluguel." },
     ],
   },
   {

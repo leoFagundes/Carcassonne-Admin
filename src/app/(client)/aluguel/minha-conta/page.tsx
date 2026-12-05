@@ -16,6 +16,9 @@ import {
   type CancelPreview,
 } from "@/rental/payments";
 import RentalRepository from "@/services/repositories/RentalRepository";
+import RentalGameRepository from "@/services/repositories/RentalGameRepository";
+import { videoAccess, videoPagePath } from "@/rental/videos";
+import { LuCirclePlay } from "react-icons/lu";
 import RentalConfigRepository from "@/services/repositories/RentalConfigRepository";
 import { accountApi, rentalApi } from "@/services/rentalApi";
 import { diffDays, formatDateBR, todaySP } from "@/rental/dates";
@@ -148,6 +151,12 @@ function MinhaContaContent() {
   const uid = user?.uid;
 
   useEffect(() => RentalConfigRepository.subscribeSettings(setSettings), []);
+  // Jogos com vídeo de como jogar (o botão aparece nos aluguéis ativos deles)
+  const [videoGames, setVideoGames] = useState<Set<string>>(() => new Set());
+  useEffect(
+    () => RentalGameRepository.subscribeToAll((games) => setVideoGames(new Set(games.filter((g) => g.hasVideo).map((g) => g.id)))),
+    [],
+  );
   useEffect(() => {
     const id = setInterval(() => setToday(todaySP()), 60_000);
     return () => clearInterval(id);
@@ -406,6 +415,15 @@ function MinhaContaContent() {
                             </span>
                           </div>
                           {mixed && <span className={`text-[11px] ${info.tone}`}>{info.label}</span>}
+
+                          {videoGames.has(rental.gameId) && videoAccess(rental) === "active" && (
+                            <Link
+                              href={rental.videoToken ? videoPagePath(rental.id, rental.videoToken) : `/aluguel/video/${encodeURIComponent(rental.id)}`}
+                              className="flex w-fit items-center gap-1.5 rounded-lg border border-primary-gold/35 bg-primary-gold/[0.06] px-3 py-1.5 text-xs font-semibold text-primary-gold transition-colors hover:border-primary-gold/60 hover:bg-primary-gold/10"
+                            >
+                              <LuCirclePlay size={14} /> Assistir: como jogar
+                            </Link>
+                          )}
 
                           {rental.status === "reserved" && confirmingId !== rental.id && (
                             <button

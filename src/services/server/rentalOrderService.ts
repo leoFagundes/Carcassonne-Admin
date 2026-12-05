@@ -1,4 +1,5 @@
 import "server-only";
+import { videoLinksFor } from "./videoService";
 import { FieldValue, type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { asBookings, asUnits, removeBooking } from "@/rental/bookings";
 import { todaySP } from "@/rental/dates";
@@ -398,7 +399,16 @@ type OrderSummary = Pick<RentalOrderType, "code" | "customer" | "total"> & {
   duplicatePayments: RentalDuplicatePayment[];
 };
 
-type EmailItem = { gameName: string; startDate: string; dueDate: string; price: number };
+type EmailItem = {
+  gameName: string;
+  startDate: string;
+  dueDate: string;
+  price: number;
+  /** Para o link do vídeo de como jogar (tirados antes de montar o e-mail). */
+  rentalId: string;
+  gameId: string;
+  videoToken?: string;
+};
 
 /** Confere se o pagamento é deste pedido online e do valor certo (diferente → log). */
 function paymentMatchesOrder(orderId: string, order: RentalOrderType, payment: ProviderPayment): boolean {
@@ -634,6 +644,9 @@ async function applyApproved(orderId: string, payment: ProviderPayment): Promise
               startDate: r.startDate,
               dueDate: r.dueDate,
               price: r.price,
+              rentalId: r.id,
+              gameId: r.gameId,
+              ...(r.videoToken ? { videoToken: r.videoToken } : {}),
             })),
         };
       }
@@ -696,12 +709,19 @@ async function sendPaidConfirmation(
     const settings = mergeRentalSettings(
       settingsSnap.exists ? (settingsSnap.data() as Partial<RentalSettingsType>) : undefined,
     );
+    const videoLinks = await videoLinksFor(items);
     await sendOrderConfirmation(
       summary.customer.email,
       {
         customerName: summary.customer.name,
         code: summary.code,
-        items,
+        items: items.map((item, i) => ({
+          gameName: item.gameName,
+          startDate: item.startDate,
+          dueDate: item.dueDate,
+          price: item.price,
+          ...(videoLinks[i] ? { videoUrl: videoLinks[i] } : {}),
+        })),
         total: summary.total,
         rulesUrl: rentalRulesUrl(),
         paidOnline: method,

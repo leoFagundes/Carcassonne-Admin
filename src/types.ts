@@ -553,6 +553,10 @@ export interface RentalGameType {
   timesRented?: number;
   /** false = só o prazo normal, mesmo com "mais tempo" ligado em Regras. Ausente = permite. */
   allowExtension?: boolean;
+  /** Tem vídeo de como jogar (o catálogo mostra; só o servidor muda). */
+  hasVideo?: boolean;
+  /** Vídeo da Galeria ligado a este jogo (rentalVideos/{id}); só o servidor muda. */
+  videoId?: string;
   /** Jogo de teste: só admin vê e aluga; os aluguéis dele ficam marcados como teste. */
   testOnly?: boolean;
   /** Regras próprias do jogo de teste (só valem com testOnly). null/ausente = as regras gerais. */
@@ -590,6 +594,8 @@ export interface RentalType {
   periods?: number;
   /** Aluguel de um jogo de teste: fica fora das estatísticas e do "mais pedidos". */
   isTest?: boolean;
+  /** Código secreto do link do vídeo de como jogar (vale enquanto o aluguel está ativo). */
+  videoToken?: string;
   startDate: string;
   dueDate: string;
   status: RentalStatus;
@@ -700,6 +706,27 @@ export interface RentalSettingsType {
   quickFilters?: string[];
   /** Atalhos criados pelo pub (categoria, jogadores, duração, dificuldade, preço). */
   customQuickFilters?: RentalCustomQuickFilter[];
+}
+
+/**
+ * Vídeo da Galeria (rentalVideos/{id}): avulso ou ligado a um jogo do
+ * aluguel (um jogo tem no máximo um vídeo). O arquivo fica em rental-videos/
+ * no Storage, que ninguém lê direto: o servidor gera um link temporário para
+ * quem está com o jogo alugado.
+ */
+export interface RentalVideo {
+  id?: string;
+  title: string;
+  /** Jogo ligado (null/ausente = avulso, só na Galeria). */
+  gameId?: string | null;
+  storagePath: string;
+  contentType: string;
+  size: number;
+  fileName: string;
+  uploadedAt: number;
+  uploadedBy: string;
+  views?: number;
+  lastViewedAt?: number;
 }
 
 /** Dia fechado do pub (feriado, evento). Data "AAAA-MM-DD". */

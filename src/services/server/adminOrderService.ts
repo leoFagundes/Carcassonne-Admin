@@ -1,4 +1,6 @@
 import "server-only";
+import { videoLinksFor } from "./videoService";
+import { newVideoToken } from "@/rental/videos";
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { FieldValue } from "firebase-admin/firestore";
 import {
@@ -234,6 +236,7 @@ export async function createAdminOrder(token: DecodedIdToken, body: AdminOrderBo
       gameNames: Object.fromEntries(Object.values(games).map((g) => [g.id, g.name])),
       rulesVersion,
       ...(plan.isTest ? { isTest: true } : {}),
+      videoTokens: rentalIds.map(() => newVideoToken()),
       ...(holdUntil !== undefined ? { initialStatus: "awaiting_payment" as const, holdUntil } : {}),
     });
     const orderDoc = buildRentalOrderDoc(
@@ -295,14 +298,18 @@ export async function createAdminOrder(token: DecodedIdToken, body: AdminOrderBo
   // Confirmação só para o cliente (quem criou já sabe); sem e-mail, nada sai.
   if (order.customer.email) {
     try {
+      const videoLinks = await videoLinksFor(
+        order.rentals.map((r, i) => ({ rentalId: order.orderDoc.rentalIds[i], gameId: r.gameId, videoToken: r.videoToken })),
+      );
       await sendOrderConfirmation(order.customer.email, {
         customerName: order.customer.name,
         code: order.code,
-        items: order.rentals.map((r) => ({
+        items: order.rentals.map((r, i) => ({
           gameName: r.gameName,
           startDate: r.startDate,
           dueDate: r.dueDate,
           price: r.price,
+          ...(videoLinks[i] ? { videoUrl: videoLinks[i] } : {}),
         })),
         total: order.rentals.reduce((sum, r) => sum + r.price, 0),
         rulesUrl: rentalRulesUrl(),

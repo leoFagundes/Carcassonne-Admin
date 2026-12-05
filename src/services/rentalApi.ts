@@ -15,11 +15,12 @@ export type RentalCheckInput = { condition: RentalReturnCondition; note?: string
 async function call<T>(
   path: string,
   body: unknown = {},
-  options: { auth?: boolean; method?: "GET" | "POST" } = {}
+  /** auth: true (padrão, exige login), false (sem login) ou "optional" (manda se estiver logado). */
+  options: { auth?: boolean | "optional"; method?: "GET" | "POST" } = {}
 ): Promise<ApiResult<T>> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
 
-  if (options.auth !== false) {
+  if (options.auth !== false && !(options.auth === "optional" && !auth.currentUser)) {
     const user = auth.currentUser;
     if (!user) {
       return { ok: false, code: "unauthenticated", message: "Faça login para continuar." };
@@ -149,6 +150,26 @@ export const rentalApi = {
 
   /** Admin: refaz a contagem de "mais pedidos" a partir dos aluguéis devolvidos. */
   recountPopularity: () => call<{ games: number; rentals: number }>("/api/rental/popularity"),
+
+  /** Admin: registra na Galeria o vídeo recém-enviado (e liga ao jogo, se vier). */
+  createVideo: (body: { videoId: string; storagePath: string; fileName: string; title?: string; gameId?: string }) =>
+    call<{ videoId: string }>("/api/rental/videos/create", body),
+  /** Admin: liga um vídeo da Galeria ao jogo (null = jogo sem vídeo). */
+  linkVideo: (videoId: string | null, gameId: string) => call<{ ok: true }>("/api/rental/videos/link", { videoId, gameId }),
+  /** Admin: desliga o vídeo do jogo (fica avulso na Galeria). */
+  unlinkVideo: (videoId: string) => call<{ ok: true }>("/api/rental/videos/unlink", { videoId }),
+  /** Admin: novo título do vídeo. */
+  renameVideo: (videoId: string, title: string) => call<{ ok: true }>("/api/rental/videos/rename", { videoId, title }),
+  /** Admin: apaga o vídeo de vez. */
+  deleteVideo: (videoId: string) => call<{ ok: true }>("/api/rental/videos/remove", { videoId }),
+  /** Admin: link temporário para conferir o vídeo. */
+  previewVideo: (videoId: string) => call<{ url: string; expiresAt: number }>("/api/rental/videos/preview", { videoId }),
+  /** Vídeo de um aluguel: pelo código do link (sem login) ou pela conta dona. */
+  watchVideo: (rentalId: string, token: string | undefined, refresh = false) =>
+    call<
+      | { state: "ok"; url: string; expiresAt: number; gameName: string; dueDate: string; status: string }
+      | { state: "not_yet" | "ended" | "no_video"; gameName: string }
+    >("/api/rental/videos/watch", { rentalId, ...(token ? { token } : {}), refresh }, { auth: "optional" }),
 
   /** Admin: apaga os aluguéis de teste (libera as cópias; dinheiro em aberto no Mercado Pago impede). */
   deleteTestRentals: () =>

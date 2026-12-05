@@ -11,6 +11,7 @@ import {
   LuGauge,
   LuLayers,
   LuCheck,
+  LuCirclePlay,
   LuPlus,
   LuShare2,
   LuTag,
@@ -298,6 +299,17 @@ export default function RentalGameDetail({
           {copies}
         </Stat>
       </div>
+
+      {/* Vídeo de como jogar: liberado só para quem aluga */}
+      {game.hasVideo && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-primary-gold/20 bg-primary-gold/[0.05] px-3 py-2.5">
+          <LuCirclePlay size={18} className="mt-0.5 shrink-0 text-primary-gold" />
+          <span className="flex flex-col text-xs leading-relaxed text-primary-gold/65">
+            <strong className="text-sm font-semibold text-primary-gold">Inclui vídeo de como jogar</strong>
+            Feito pela equipe do Carcassonne. Ao alugar, o link chega no e-mail e fica em Minha conta até a devolução.
+          </span>
+        </div>
+      )}
 
       {game.types.length > 0 && (
         <div className="flex flex-wrap gap-1.5">

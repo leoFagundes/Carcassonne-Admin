@@ -14,6 +14,7 @@ import {
   LuUserRoundPlus,
   LuCalendarDays,
   LuHourglass,
+  LuFilm,
 } from "react-icons/lu";
 import type { BoardgameType, RentalGameType, RentalSettingsType } from "@/types";
 import RentalConfigRepository from "@/services/repositories/RentalConfigRepository";
@@ -34,6 +35,8 @@ import { withLiveBookings } from "@/rental/payments";
 import UnitsEditor from "./unitsEditor";
 import DiscountEditor from "./discountEditor";
 import TestGameSection from "./testGameSection";
+import GameVideoSection, { applyPendingVideo, type PendingVideo } from "./gameVideoSection";
+import { rentalApi } from "@/services/rentalApi";
 import { sanitizeExtension as cleanExtension } from "@/rental/extension";
 import { discountFromDraft, draftFromDiscount } from "@/rental/discounts";
 
@@ -195,12 +198,22 @@ export default function RentalGameForm({
 
     setLoading(true);
     try {
-      const ok = isEdit
-        ? await RentalGameRepository.update(game.id!, data)
-        : !!(await RentalGameRepository.create(data));
+      const newId = isEdit ? null : await RentalGameRepository.create(data);
+      const ok = isEdit ? await RentalGameRepository.update(game.id!, data) : !!newId;
       if (!ok) {
         addAlert("Não foi possível salvar o jogo. Tente novamente.");
         return;
+      }
+      // Jogo novo com vídeo escolhido: envia agora (o jogo já existe)
+      if (newId && pendingVideo) {
+        if (pendingVideo.kind === "file") setVideoProgress(0);
+        const error = await applyPendingVideo(newId, pendingVideo, setVideoProgress);
+        setVideoProgress(null);
+        if (error) {
+          addAlert(`Jogo ${data.name} criado, mas o vídeo não foi ligado: ${error} Abra o jogo para tentar de novo.`);
+          closeForms();
+          return;
+        }
       }
       addAlert(`Jogo ${data.name} ${isEdit ? "editado" : "criado"} com sucesso!`);
       closeForms();
@@ -211,24 +224,53 @@ export default function RentalGameForm({
     }
   };
 
+  // Jogo com vídeo: antes de excluir, pergunta o que fazer com o vídeo
+  const [deleteAsk, setDeleteAsk] = useState(false);
+  const linkedVideoId = (live ?? game).videoId;
+
   const handleDelete = async () => {
     if (withLiveBookings(live ?? game, Date.now()).bookings.length > 0) {
       addAlert("Há aluguéis em aberto para este jogo.");
       return;
     }
+    if (linkedVideoId) {
+      setDeleteAsk(true);
+      return;
+    }
+    await deleteGame(null);
+  };
+
+  /** Exclui o jogo; o vídeo ligado é apagado ("delete") ou fica avulso na Galeria ("keep"). */
+  const deleteGame = async (videoChoice: "delete" | "keep" | null) => {
+    setDeleteAsk(false);
     setLoading(true);
     try {
+      if (linkedVideoId && videoChoice) {
+        const result = videoChoice === "delete" ? await rentalApi.deleteVideo(linkedVideoId) : await rentalApi.unlinkVideo(linkedVideoId);
+        if (!result.ok) {
+          addAlert(`Não foi possível ${videoChoice === "delete" ? "apagar" : "guardar"} o vídeo: ${result.message} O jogo não foi excluído.`);
+          return;
+        }
+      }
       const ok = await RentalGameRepository.delete(game.id!);
       if (!ok) {
         addAlert("Não foi possível excluir o jogo. Tente novamente.");
         return;
       }
-      addAlert(`Jogo ${game.name} excluído com sucesso!`);
+      addAlert(
+        videoChoice === "keep"
+          ? `Jogo ${game.name} excluído. O vídeo continua na Galeria.`
+          : `Jogo ${game.name} excluído com sucesso!`,
+      );
       closeForms();
     } finally {
       setLoading(false);
     }
   };
+
+  // Vídeo de como jogar escolhido num jogo novo: sobe depois de salvar
+  const [pendingVideo, setPendingVideo] = useState<PendingVideo>(null);
+  const [videoProgress, setVideoProgress] = useState<number | null>(null);
 
   // Regras do aluguel: para mostrar as opções de "mais tempo" deste jogo
   const [rentalSettings, setRentalSettings] = useState<RentalSettingsType | null>(null);
@@ -256,6 +298,52 @@ export default function RentalGameForm({
       loading={loading}
     >
       <div className="flex flex-col gap-4 text-primary-gold w-full">
+        {deleteAsk && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="O que fazer com o vídeo do jogo"
+            className="fixed inset-0 z-[9990] flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center"
+            onClick={() => setDeleteAsk(false)}
+          >
+            <div
+              onClick={(event) => event.stopPropagation()}
+              className="flex w-full max-w-md flex-col gap-3 rounded-2xl border border-primary-gold/25 bg-[#1b1916] p-4 shadow-[0_20px_50px_rgba(0,0,0,0.7)]"
+            >
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-gold/10 text-primary-gold">
+                  <LuFilm size={17} />
+                </span>
+                <div className="flex flex-col gap-1">
+                  <span className="text-sm font-semibold text-primary-gold">Este jogo tem um vídeo de como jogar</span>
+                  <span className="text-xs leading-relaxed text-primary-gold/60">
+                    Ao excluir {game.name}, o que fazer com o vídeo? Mantido, ele fica avulso em Configurações → Galeria e pode
+                    ser ligado a outro jogo depois.
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => void deleteGame("keep")}
+                  className="rounded-xl bg-primary-gold px-4 py-2.5 text-sm font-semibold text-primary-black hover:brightness-110 cursor-pointer"
+                >
+                  Excluir o jogo e manter o vídeo na Galeria
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void deleteGame("delete")}
+                  className="rounded-xl border border-invalid-color/60 px-4 py-2.5 text-sm font-semibold text-invalid-color hover:bg-invalid-color/10 cursor-pointer"
+                >
+                  Excluir o jogo e apagar o vídeo
+                </button>
+                <button type="button" onClick={() => setDeleteAsk(false)} className="px-4 py-2 text-xs text-primary-gold/60 hover:text-primary-gold cursor-pointer">
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {!isEdit && (
           <Section
             title="Começar pelo acervo"
@@ -476,6 +564,14 @@ export default function RentalGameForm({
             pendingCheck={pendingCheck}
           />
         </Section>
+
+        <GameVideoSection
+          gameId={game.id}
+          videoId={linkedVideoId}
+          pending={pendingVideo}
+          onPending={setPendingVideo}
+          savingProgress={videoProgress}
+        />
 
         <TestGameSection
           testOnly={local.testOnly === true}

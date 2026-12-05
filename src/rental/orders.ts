@@ -201,6 +201,8 @@ export type OrderRecordsMeta = {
   holdUntil?: number;
   /** Pedido de jogo de teste. */
   isTest?: boolean;
+  /** Código do link do vídeo de como jogar, um por aluguel (mesma ordem). */
+  videoTokens?: string[];
 };
 
 export type OrderRecords = {
@@ -242,6 +244,7 @@ export function buildOrderRecords(items: PlannedItem[], meta: OrderRecordsMeta):
       status: online ? "awaiting_payment" : "reserved",
       rulesVersion: meta.rulesVersion,
       ...(meta.isTest ? { isTest: true } : {}),
+      ...(meta.videoTokens?.[i] ? { videoToken: meta.videoTokens[i] } : {}),
     });
     (bookingsByGame[item.gameId] ??= []).push({
       rentalId: meta.rentalIds[i],

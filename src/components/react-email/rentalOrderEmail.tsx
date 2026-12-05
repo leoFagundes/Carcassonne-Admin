@@ -26,6 +26,8 @@ export type RentalOrderEmailItem = {
   dueDate: string;
   /** Centavos. */
   price: number;
+  /** Link da página do vídeo de como jogar (só jogos com vídeo). */
+  videoUrl?: string;
 };
 
 export type RentalOrderEmailProps = {
@@ -159,6 +161,14 @@ const itemDates: CSSProperties = {
   lineHeight: "1.5",
   color: color.muted,
 };
+const videoLink: CSSProperties = {
+  display: "inline-block",
+  marginTop: "6px",
+  fontSize: "13px",
+  fontWeight: 600,
+  color: color.gold,
+  textDecoration: "underline",
+};
 const priceCell: CSSProperties = {
   padding: "12px 0",
   verticalAlign: "top",
@@ -263,6 +273,11 @@ export const RentalOrderEmail = ({
                         Retirada: {formatDateBR(item.startDate, true)} ·
                         Devolução: {formatDateBR(item.dueDate, true)}
                       </Text>
+                      {item.videoUrl && (
+                        <Link href={item.videoUrl} style={videoLink}>
+                          ▶ Assista ao vídeo de como jogar
+                        </Link>
+                      )}
                     </Column>
                     <Column style={priceCell}>{formatBRL(item.price)}</Column>
                   </Row>

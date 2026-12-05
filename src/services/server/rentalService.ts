@@ -1,4 +1,6 @@
 import "server-only";
+import { videoLinksFor } from "./videoService";
+import { newVideoToken } from "@/rental/videos";
 import { rentalClosedDays } from "@/utils/closedDays";
 import type { DecodedIdToken } from "firebase-admin/auth";
 import {
@@ -357,6 +359,8 @@ export async function createOrder(
       gameNames: Object.fromEntries(Object.values(games).map((g) => [g.id, g.name])),
       rulesVersion,
       ...(plan.isTest ? { isTest: true } : {}),
+      // Link do vídeo de como jogar (vale enquanto o aluguel estiver ativo)
+      videoTokens: rentalIds.map(() => newVideoToken()),
       ...(holdUntil !== undefined
         ? { initialStatus: "awaiting_payment" as const, holdUntil }
         : {}),
@@ -420,16 +424,20 @@ export async function createOrder(
 
   // Fora da transação: falha no e-mail não desfaz o pedido.
   try {
+    const videoLinks = await videoLinksFor(
+      order.rentals.map((r, i) => ({ rentalId: order.orderDoc.rentalIds[i], gameId: r.gameId, videoToken: r.videoToken })),
+    );
     await sendOrderConfirmation(
       order.customer.email,
       {
         customerName: order.customer.name,
         code: order.code,
-        items: order.rentals.map((r) => ({
+        items: order.rentals.map((r, i) => ({
           gameName: r.gameName,
           startDate: r.startDate,
           dueDate: r.dueDate,
           price: r.price,
+          ...(videoLinks[i] ? { videoUrl: videoLinks[i] } : {}),
         })),
         total: order.rentals.reduce((sum, r) => sum + r.price, 0),
         rulesUrl: rentalRulesUrl(),

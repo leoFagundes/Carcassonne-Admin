@@ -33,6 +33,7 @@ import {
   Cell,
 } from "recharts";
 import { DragCards } from "./drag-cards";
+import GalleryVideos from "./gallery-videos";
 import SiteThemeSettings from "./site-theme-settings";
 import EmailsTab from "./emails-tab";
 import RentalStats from "./rental-stats";
@@ -209,6 +210,8 @@ export default function SettingsPage() {
   }, []);
   const emailEditorOpened = React.useCallback(() => setOpenEmailEditor(false), []);
   const [settingsTab, setSettingsTab] = useState<SettingsSection>("geral");
+  // Galeria: mural de fotos e vídeos de como jogar do aluguel
+  const [galleryTab, setGalleryTab] = useState<"fotos" | "videos">("fotos");
   const openSettings = React.useCallback((section: SettingsSection) => {
     setActiveTab("settings");
     setSettingsTab(section);
@@ -221,8 +224,10 @@ export default function SettingsPage() {
     settings: canAny(["config.geral", "reservas.config", "aluguel.regras"]),
     temas: can("config.temas"),
     emails: can("config.emails"),
-    mural: can("config.mural"),
+    mural: can("config.mural") || can("aluguel.jogos"),
   };
+  const galleryOk = { fotos: can("config.mural"), videos: can("aluguel.jogos") };
+  const shownGallery = galleryOk[galleryTab] ? galleryTab : galleryOk.fotos ? "fotos" : "videos";
   const settingsOk: Record<SettingsSection, boolean> = {
     geral: can("config.geral"),
     reservas: can("reservas.config"),
@@ -694,7 +699,7 @@ export default function SettingsPage() {
             { key: "settings", label: "Configurações" },
             { key: "temas", label: "Temas" },
             { key: "emails", label: "E-mails" },
-            { key: "mural", label: "Mural de fotos" },
+            { key: "mural", label: "Galeria" },
           ] as const
         ).filter((tab) => tabOk[tab.key]).map((tab) => (
           <button
@@ -1310,8 +1315,31 @@ export default function SettingsPage() {
 
       {shownTab === "mural" && (
         <>
-          {/* ── MURAL DE FOTOS ── */}
-          <DragCards />
+          {/* ── GALERIA: mural de fotos e vídeos ── */}
+          {galleryOk.fotos && galleryOk.videos && (
+            <div role="tablist" aria-label="Galeria" className="mx-auto flex w-fit items-center justify-center gap-1 rounded-full border border-primary-gold/15 bg-primary-black/30 p-1">
+              {(
+                [
+                  ["fotos", "Mural de fotos"],
+                  ["videos", "Vídeos"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={shownGallery === key}
+                  onClick={() => setGalleryTab(key)}
+                  className={`rounded-full px-4 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    shownGallery === key ? "bg-primary-gold text-primary-black" : "text-primary-gold/60 hover:text-primary-gold"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {shownGallery === "fotos" ? <DragCards /> : <GalleryVideos />}
         </>
       )}
     </section>
