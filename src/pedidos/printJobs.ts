@@ -1,0 +1,302 @@
+/**
+ * Fila de impressão das comandas (coleção printJobs). Compartilhado entre o
+ * site (cria os pedidos de impressão) e o programa de impressão do pub
+ * (print-agent/, que lê, imprime e marca como impresso).
+ *
+ * Sem imports com "@/": o print-agent junta este arquivo no programa dele.
+ *
+ * Andamento de um pedido de impressão:
+ *   pendente → imprimindo → impresso
+ *                        ↘ erro → (nova tentativa) → imprimindo → …
+ */
+
+export const PRINT_JOBS_COLLECTION = "printJobs";
+
+/** Setores que já existem no pub (cada impressora atende um ou mais). */
+export const DEFAULT_SECTORS = ["Bar", "Cozinha"] as const;
+
+/** "cancelado": alguém cancelou no site antes de sair (não imprime mais). */
+export type PrintJobStatus = "pendente" | "imprimindo" | "impresso" | "erro" | "cancelado";
+export type PrintJobKind = "teste" | "comanda";
+
+export type PrintJobItem = { qty: number; name: string; notes?: string };
+
+export type PrintJob = {
+  id: string;
+  kind: PrintJobKind;
+  /** Setor de destino ("Bar", "Cozinha"…): o programa escolhe a impressora por ele. */
+  sector: string;
+  comanda?: string;
+  table?: string;
+  waiter?: string;
+  items: PrintJobItem[];
+  notes?: string;
+  status: PrintJobStatus;
+  /** Quando foi pedido (ms). Null enquanto o servidor ainda não gravou. */
+  createdAt: number | null;
+  createdBy: string;
+  createdByName?: string;
+  attempts: number;
+  error?: string;
+  /** Qual computador pegou para imprimir, e quando (ms). */
+  agent?: string;
+  claimedAt?: number;
+  printedAt?: number;
+  /** Nome da impressora que imprimiu. */
+  printer?: string;
+  /** Reenvio: id do pedido original (a comanda sai marcada como REENVIO). */
+  resentFrom?: string;
+  /** Quem cancelou no site, e quando (ms). */
+  canceledByName?: string;
+  canceledAt?: number;
+};
+
+export const MAX_JOB_ITEMS = 60;
+const MAX_TEXT = 120;
+
+const text = (v: unknown, max = MAX_TEXT) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const ms = (v: unknown): number | null => {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  // Timestamp do Firestore (tem toMillis)
+  if (v && typeof v === "object" && typeof (v as { toMillis?: unknown }).toMillis === "function") return (v as { toMillis: () => number }).toMillis();
+  return null;
+};
+const STATUSES: PrintJobStatus[] = ["pendente", "imprimindo", "impresso", "erro", "cancelado"];
+
+/** Pode cancelar no site? Só o que ainda não saiu (e não está saindo agora). */
+export const canCancelJob = (job: PrintJob) => job.status === "pendente" || job.status === "erro";
+
+/** Documento lido do banco → PrintJob (campos estranhos viram padrão seguro). */
+export function sanitizePrintJob(id: string, raw: unknown): PrintJob {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const items = Array.isArray(r.items)
+    ? r.items
+        .slice(0, MAX_JOB_ITEMS)
+        .map((it) => {
+          const o = (it && typeof it === "object" ? it : {}) as Record<string, unknown>;
+          const qty = typeof o.qty === "number" && Number.isFinite(o.qty) && o.qty > 0 ? Math.round(o.qty) : 1;
+          const notes = text(o.notes);
+          return { qty, name: text(o.name) || "Item", ...(notes ? { notes } : {}) };
+        })
+    : [];
+  const opt = (key: string) => (text(r[key]) ? { [key]: text(r[key]) } : {});
+  const optMs = (key: string) => (ms(r[key]) !== null ? { [key]: ms(r[key]) as number } : {});
+  return {
+    id,
+    kind: r.kind === "comanda" ? "comanda" : "teste",
+    sector: text(r.sector, 40) || "Sem setor",
+    items,
+    status: STATUSES.includes(r.status as PrintJobStatus) ? (r.status as PrintJobStatus) : "pendente",
+    createdAt: ms(r.createdAt),
+    createdBy: text(r.createdBy, 128),
+    attempts: typeof r.attempts === "number" && r.attempts >= 0 ? Math.floor(r.attempts) : 0,
+    ...opt("comanda"),
+    ...opt("table"),
+    ...opt("waiter"),
+    ...opt("notes"),
+    ...opt("createdByName"),
+    ...opt("error"),
+    ...opt("agent"),
+    ...opt("printer"),
+    ...opt("resentFrom"),
+    ...opt("canceledByName"),
+    ...optMs("canceledAt"),
+    ...optMs("claimedAt"),
+    ...optMs("printedAt"),
+  };
+}
+
+/** Comanda de exemplo (Admin → Pedidos → Enviar comanda de teste). */
+export function testJobItems(sector: string): PrintJobItem[] {
+  return sector.toLowerCase().includes("cozinha")
+    ? [
+        { qty: 1, name: "Batata frita com cheddar e bacon", notes: "sem bacon" },
+        { qty: 2, name: "Pastel de queijo" },
+      ]
+    : [
+        { qty: 2, name: "Chopp Pilsen 500ml" },
+        { qty: 1, name: "Caipirinha de limão", notes: "pouco açúcar" },
+      ];
+}
+
+// ── Nova tentativa e pedido "preso" ──
+
+/** Depois de quanto tempo um "imprimindo" sem resposta volta para a fila (o programa pode ter fechado no meio). */
+export const STALE_CLAIM_MS = 2 * 60_000;
+
+/** Espera antes da próxima tentativa: 15 s, 30 s, 1 min, 2 min… até 5 min. */
+export function retryDelayMs(attempts: number): number {
+  return Math.min(15_000 * 2 ** Math.max(0, attempts - 1), 5 * 60_000);
+}
+
+/**
+ * Pedido mais velho que isso não sai sozinho (o computador ficou desligado e,
+ * ao ligar, imprimiria a fila antiga inteira). Dá para imprimir de novo à mão.
+ */
+export const JOB_MAX_AGE_MS = 6 * 3_600_000;
+
+export const isJobExpired = (job: PrintJob, now: number) => job.createdAt !== null && now - job.createdAt > JOB_MAX_AGE_MS;
+
+/**
+ * O programa deve tentar imprimir este pedido agora?
+ * `lastTry`: quando ESTE programa tentou pela última vez (ms), para o "erro".
+ */
+export function shouldPrintNow(job: PrintJob, now: number, lastTry?: number): boolean {
+  if (job.status === "impresso" || job.status === "cancelado" || isJobExpired(job, now)) return false;
+  if (job.status === "pendente") return true;
+  if (job.status === "imprimindo") return !job.claimedAt || now - job.claimedAt > STALE_CLAIM_MS;
+  if (job.status === "erro") return lastTry === undefined || now - lastTry >= retryDelayMs(job.attempts);
+  return false;
+}
+
+/** Os pedidos que o programa deve imprimir agora, do mais antigo para o mais novo. */
+export function jobsToPrint(jobs: PrintJob[], now: number, lastTry: Record<string, number> = {}): PrintJob[] {
+  return jobs
+    .filter((job) => shouldPrintNow(job, now, lastTry[job.id]))
+    .sort((a, b) => (a.createdAt ?? now) - (b.createdAt ?? now) || a.id.localeCompare(b.id));
+}
+
+// ── Desenho da comanda ──
+
+export type TicketLine =
+  | { kind: "text"; text: string; align?: "left" | "center"; bold?: boolean; big?: boolean }
+  | { kind: "rule" }
+  | { kind: "feed"; lines: number };
+
+/** Tira os acentos ("Garçom" → "Garcom"); o que não for letra simples vira "?". */
+export const plainText = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[ªº°]/g, "o")
+    .replace(/[^\x20-\x7e\n]/g, "?");
+
+/** Quebra um texto em linhas de até `cols` letras, sem cortar palavra quando dá. */
+export function wrap(value: string, cols: number, indent = ""): string[] {
+  const out: string[] = [];
+  let line = "";
+  for (const word of value.split(/\s+/).filter(Boolean)) {
+    const prefix = out.length ? indent : "";
+    const candidate = line ? `${line} ${word}` : `${prefix}${word}`;
+    if (candidate.length <= cols) {
+      line = candidate;
+      continue;
+    }
+    if (line) out.push(line);
+    let rest = `${out.length ? indent : ""}${word}`;
+    while (rest.length > cols) {
+      out.push(rest.slice(0, cols));
+      rest = indent + rest.slice(cols);
+    }
+    line = rest;
+  }
+  if (line) out.push(line);
+  return out.length ? out : [""];
+}
+
+const timeSP = (value: number) =>
+  new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/**
+ * As linhas da comanda impressa. `cols`: letras por linha na letra normal
+ * (58 mm = 32, 80 mm = 48); a letra grande ocupa o dobro.
+ */
+export function ticketLayout(job: PrintJob, cols: number, now = Date.now()): TicketLine[] {
+  const big = Math.floor(cols / 2);
+  const lines: TicketLine[] = [];
+  // A comanda sai sem acentos (todas as impressoras entendem, sem configurar nada)
+  const add = (t: string, opts: Omit<Extract<TicketLine, { kind: "text" }>, "kind" | "text"> = {}) => lines.push({ kind: "text", text: plainText(t), ...opts });
+
+  for (const l of wrap(job.sector.toUpperCase(), big)) add(l, { align: "center", big: true, bold: true });
+  if (job.kind === "teste") add("*** TESTE ***", { align: "center", bold: true });
+  if (job.resentFrom) add("*** REENVIO ***", { align: "center", bold: true });
+  lines.push({ kind: "rule" });
+
+  if (job.comanda) add(`COMANDA ${job.comanda}`.slice(0, big), { big: true, bold: true });
+  const who = [job.table ? `Mesa ${job.table}` : "", job.waiter ? `Garçom: ${job.waiter}` : ""].filter(Boolean).join("  ");
+  if (who) for (const l of wrap(who, cols)) add(l);
+  add(timeSP(job.createdAt ?? now));
+  lines.push({ kind: "rule" });
+
+  for (const item of job.items) {
+    const head = `${item.qty}x `;
+    wrap(item.name, cols - head.length).forEach((l, i) => add(i === 0 ? head + l : " ".repeat(head.length) + l, { bold: true }));
+    if (item.notes) for (const l of wrap(`> ${item.notes}`, cols - 2, "  ")) add(`  ${l}`);
+  }
+  if (!job.items.length) add("(sem itens)");
+
+  if (job.notes) {
+    lines.push({ kind: "rule" });
+    for (const l of wrap(`Obs: ${job.notes}`, cols)) add(l);
+  }
+  lines.push({ kind: "rule" });
+  add(`#${job.id.slice(0, 6)}${job.attempts > 1 ? `  (tentativa ${job.attempts})` : ""}`, { align: "center" });
+  lines.push({ kind: "feed", lines: 3 });
+  return lines;
+}
+
+/** A comanda como texto puro (prévia na tela e testes). */
+export function ticketText(lines: TicketLine[], cols: number): string {
+  return lines
+    .map((l) => {
+      if (l.kind === "rule") return "-".repeat(cols);
+      if (l.kind === "feed") return "";
+      const width = l.big ? Math.floor(cols / 2) : cols;
+      const t = l.align === "center" ? " ".repeat(Math.max(0, Math.floor((width - l.text.length) / 2))) + l.text : l.text;
+      return l.big ? t.split("").join(" ") : t;
+    })
+    .join("\n");
+}
+
+// ── Computadores com o programa (sinal de vida) ──
+
+export const PRINT_AGENTS_COLLECTION = "printAgents";
+/** O programa avisa que está ligado a cada minuto. */
+export const HEARTBEAT_MS = 60_000;
+/** Sem sinal por mais que isso: considerado desligado. */
+export const AGENT_OFFLINE_MS = 3 * 60_000;
+
+export type PrintAgentPrinter = { name: string; sectors: string[]; ok: boolean; error?: string };
+
+export type PrintAgentInfo = {
+  id: string;
+  /** Nome do computador no Windows. */
+  computer: string;
+  version: string;
+  lastSeen: number | null;
+  paused: boolean;
+  printers: PrintAgentPrinter[];
+};
+
+export function sanitizePrintAgent(id: string, raw: unknown): PrintAgentInfo {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const printers = Array.isArray(r.printers)
+    ? r.printers.slice(0, 20).map((p) => {
+        const o = (p && typeof p === "object" ? p : {}) as Record<string, unknown>;
+        const error = text(o.error);
+        return {
+          name: text(o.name, 80) || "Impressora",
+          sectors: Array.isArray(o.sectors) ? o.sectors.map((s) => text(s, 40)).filter(Boolean).slice(0, 20) : [],
+          ok: o.ok !== false,
+          ...(error ? { error } : {}),
+        };
+      })
+    : [];
+  return {
+    id,
+    computer: text(r.computer, 80) || "Computador",
+    version: text(r.version, 20),
+    lastSeen: ms(r.lastSeen),
+    paused: r.paused === true,
+    printers,
+  };
+}
+
+/** O programa desse computador está ligado agora? */
+export const isAgentOnline = (agent: PrintAgentInfo, now: number) => agent.lastSeen !== null && now - agent.lastSeen <= AGENT_OFFLINE_MS;
+
+/** Qual impressora atende o setor ("*" = atende qualquer setor sem impressora própria). */
+export function printerForSector<T extends { sectors: string[] }>(printers: T[], sector: string): T | null {
+  const norm = (s: string) => s.trim().toLowerCase();
+  return printers.find((p) => p.sectors.some((s) => norm(s) === norm(sector))) ?? printers.find((p) => p.sectors.includes("*")) ?? null;
+}

@@ -12,6 +12,13 @@ import {
 } from "firebase/firestore";
 import { MenuItemType } from "@/types";
 
+/** Tira o campo "sale" (dados de venda, gravados só pela página Pedidos). */
+function withoutSale<T extends object>(data: T): Omit<T, "sale"> {
+  const { sale: _sale, ...rest } = data as T & { sale?: unknown };
+  void _sale;
+  return rest;
+}
+
 class MenuItemRepository {
   static collectionName = "menuItems";
 
@@ -47,7 +54,7 @@ class MenuItemRepository {
 
   static async create(data: MenuItemType) {
     try {
-      const docRef = await addDoc(collection(db, this.collectionName), data);
+      await addDoc(collection(db, this.collectionName), withoutSale(data));
       return true;
     } catch (error) {
       console.error("Erro ao criar item do cardÃ¡pio: ", error);
@@ -65,7 +72,9 @@ class MenuItemRepository {
         return false;
       }
 
-      await updateDoc(docRef, data);
+      // Os dados de venda (sale) são da página Pedidos: o formulário do
+      // cardápio nunca regrava esse campo (nem com uma cópia antiga dele)
+      await updateDoc(docRef, withoutSale(data));
       return true;
     } catch (error) {
       console.error("Erro ao atualizar item do cardÃ¡pio: ", error);

@@ -1,0 +1,40 @@
+{
+  "name": "carcassonne-impressao",
+  "productName": "Carcassonne Impressão",
+  "version": "0.2.0",
+  "description": "Programa do computador do pub: recebe as comandas do site e imprime nas impressoras térmicas",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "typecheck": "tsc --noEmit -p .",
+    "dist": "node build.mjs && electron-builder --win portable"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "electron": "33.4.11",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.24.2",
+    "firebase": "^11.6.1",
+    "typescript": "^5"
+  },
+  "build": {
+    "appId": "br.com.carcassonne.impressao",
+    "productName": "Carcassonne Impressão",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "dist/icon.png"
+    },
+    "portable": {
+      "artifactName": "Carcassonne-Impressao-${version}.exe"
+    }
+  }
+}

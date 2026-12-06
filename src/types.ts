@@ -59,6 +59,8 @@ export interface MenuItemType {
   isVegan: boolean;
   isFocus: boolean;
   isVisible: boolean;
+  /** Dados de venda (código, preço, setor): só a página Pedidos grava. */
+  sale?: unknown;
 }
 
 export interface ComboType {
@@ -66,6 +68,8 @@ export interface ComboType {
   name: string;
   description: string;
   value: string;
+  /** Dados de venda (código, preço, partes): só a página Pedidos grava. */
+  sale?: unknown;
 }
 
 export interface InfoType {

@@ -343,6 +343,78 @@ service cloud.firestore {
     }
 
     // ───────────────────────────────────────────────────────────────────────
+    // Pedidos: fila de impressão das comandas.
+    // O programa de impressão do pub (print-agent/) entra com uma conta própria
+    // de perfil "Impressora" ('pedidos.imprimir'): lê a fila e marca o andamento.
+    // ───────────────────────────────────────────────────────────────────────
+
+    match /printJobs/{jobId} {
+      allow read: if canAny(['pedidos.ver', 'pedidos.imprimir']);
+      // Por enquanto só a comanda de teste e o "Reenviar" (Admin → Pedidos); a
+      // tela do garçom vem depois. Reenvio = cópia de um pedido que existe.
+      // Nasce "pendente", em nome de quem pediu, com a hora do servidor e até 60 itens.
+      allow create: if can('pedidos.ver')
+        && (request.resource.data.kind == 'teste'
+            || (request.resource.data.kind == 'comanda'
+                && request.resource.data.resentFrom is string
+                && exists(/databases/$(database)/documents/printJobs/$(request.resource.data.resentFrom))))
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.attempts == 0
+        && request.resource.data.sector is string && request.resource.data.sector.size() <= 40
+        && request.resource.data.items is list && request.resource.data.items.size() <= 60;
+      // O programa só mexe no andamento da impressão (nunca no conteúdo do pedido).
+      // Pedido cancelado no site não volta para a fila.
+      allow update: if can('pedidos.imprimir')
+        && resource.data.status != 'cancelado'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'attempts', 'error', 'agent', 'claimedAt', 'printedAt', 'printer'])
+        && request.resource.data.status in ['pendente', 'imprimindo', 'impresso', 'erro'];
+      // Site: cancelar o que ainda não saiu (aguardando ou com erro), em nome
+      // de quem cancelou. Já imprimindo não dá mais para cancelar.
+      allow update: if can('pedidos.ver')
+        && resource.data.status in ['pendente', 'erro']
+        && request.resource.data.status == 'cancelado'
+        && request.resource.data.canceledBy == request.auth.uid
+        && request.resource.data.canceledAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status', 'canceledBy', 'canceledByName', 'canceledAt']);
+      allow delete: if false;
+    }
+
+    // Sinal de vida de cada computador com o programa de impressão (um documento
+    // por computador): a página Pedidos mostra se ele está ligado e quais
+    // impressoras atendem cada setor. Só o próprio programa grava.
+    match /printAgents/{agentId} {
+      allow read: if canAny(['pedidos.ver', 'pedidos.imprimir']);
+      allow create, update: if can('pedidos.imprimir')
+        && agentId.matches('^[A-Za-z0-9_-]{8,64}$')
+        && request.resource.data.lastSeen == request.time;
+      allow delete: if false;
+    }
+    // Setores de impressão e o setor de cada categoria do cardápio (Pedidos →
+    // Setores). O programa de impressão também lê, para mostrar os setores.
+    match /pedidosConfig/{docId} {
+      allow read: if canAny(['pedidos.ver', 'pedidos.imprimir']);
+      allow write: if can('pedidos.cardapio') && docId == 'geral';
+    }
+
+    // Cardápio de vendas: quem edita em Pedidos grava SÓ o campo "sale"
+    // (código, preço, setor, combos) dos itens e combos. Ler e o resto do item
+    // seguem a regra geral lá embaixo (cardapio.editar).
+    match /menuItems/{itemId} {
+      allow update: if can('pedidos.cardapio')
+        && changes().hasOnly(['sale'])
+        && (!('sale' in request.resource.data) || request.resource.data.sale is map);
+    }
+    match /combos/{comboId} {
+      allow update: if can('pedidos.cardapio')
+        && changes().hasOnly(['sale'])
+        && (!('sale' in request.resource.data) || request.resource.data.sale is map);
+    }
+
+    // ───────────────────────────────────────────────────────────────────────
     // Regra geral: todas as outras coleções
     // ───────────────────────────────────────────────────────────────────────
 
@@ -393,8 +465,9 @@ service cloud.firestore {
       // - 'rentalVideos': onde estão os vídeos do aluguel; só o admin lê (regra própria lá em cima)
       // - videoShareLinks: o id é o segredo do link
       // - Caixa: cash-config, cash-days, cash-months (financeiro)
+      // - Pedidos: printJobs (fila de impressão), printAgents (computadores do pub) e pedidosConfig (setores)
       allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle', 'rentalVideos', 'videoShareLinks', 'videoPurchases',
-                                       'cash-config', 'cash-days', 'cash-months']);
+                                       'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig']);
       // Escrita bloqueada aqui para TODAS as coleções que têm regra própria acima
       // (senão esta regra, mais solta, somaria e liberaria o que lá é proibido).
       // Ao criar uma regra própria para uma coleção nova, incluir o nome nesta lista.
@@ -403,7 +476,7 @@ service cloud.firestore {
                             'quiz-participants', 'bolao-participants', 'voting-votes', 'voting-entries',
                             'rentalGames', 'rental-config', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle',
                             'rentalVideos', 'videoShareLinks', 'videoPurchases',
-                            'cash-config', 'cash-days', 'cash-months'])
+                            'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig'])
         && canWriteCollection(collection);
     }
 

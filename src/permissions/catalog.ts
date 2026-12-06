@@ -59,10 +59,22 @@ export const PERMISSION_SECTIONS = [
   {
     id: "pedidos",
     title: "Pedidos",
-    description: "Pedidos e comandas (em construção) e o programa de impressão.",
+    description: "Pedidos e comandas (em construção), o cardápio de vendas e o programa de impressão.",
     permissions: [
       { key: "pedidos.ver", label: "Ver Pedidos", description: "Abre Pedidos e baixa o programa de impressão das comandas." },
       { key: "pedidos.programa", label: "Atualizar o programa", description: "Envia uma nova versão do programa de impressão para download.", requires: "pedidos.ver" },
+      {
+        key: "pedidos.cardapio",
+        label: "Editar o cardápio de vendas",
+        description: "Códigos, preços de venda, setores de impressão e combos usados para lançar os pedidos. Não muda o cardápio que o cliente vê.",
+        requires: "pedidos.ver",
+      },
+      {
+        key: "pedidos.imprimir",
+        label: "Imprimir as comandas",
+        description: "Para a conta logada no computador do pub: o programa de impressão lê os pedidos e marca como impressos.",
+        requires: "pedidos.ver",
+      },
     ],
   },
   {
@@ -281,7 +293,7 @@ export const ROUTE_EDIT: { prefix: string; anyOf: Permission[] }[] = [
   { prefix: "/mapa", anyOf: ["mapa.dia", "mapa.planta", "mapa.jogos", "mapa.config"] },
   { prefix: "/aluguel-admin", anyOf: ["aluguel.operar", "aluguel.reembolsos", "aluguel.jogos", "aluguel.clientes", "aluguel.regras"] },
   { prefix: "/caixa", anyOf: ["caixa.lancar", "caixa.config"] },
-  { prefix: "/pedidos", anyOf: ["pedidos.programa"] },
+  { prefix: "/pedidos", anyOf: ["pedidos.programa", "pedidos.cardapio"] },
   { prefix: "/menu/pdf", anyOf: ["cardapio.pdf"] },
   { prefix: "/menu", anyOf: ["cardapio.editar"] },
   { prefix: "/collection", anyOf: ["colecao.editar"] },

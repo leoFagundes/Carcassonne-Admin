@@ -10,6 +10,9 @@ const compat = new FlatCompat({
 });
 
 const eslintConfig = [
+  // Programa de impressão do pub (Electron): tem tsconfig e build próprios
+  { ignores: ["print-agent/**"] },
+
   ...compat.extends("next/core-web-vitals", "next/typescript"),
 
   {

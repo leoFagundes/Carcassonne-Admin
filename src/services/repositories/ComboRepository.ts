@@ -12,6 +12,13 @@ import {
 } from "firebase/firestore";
 import { ComboType } from "@/types";
 
+/** Tira o campo "sale" (dados de venda, gravados só pela página Pedidos). */
+function withoutSale<T extends object>(data: T): Omit<T, "sale"> {
+  const { sale: _sale, ...rest } = data as T & { sale?: unknown };
+  void _sale;
+  return rest;
+}
+
 class ComboRepository {
   static collectionName = "combos";
 
@@ -47,7 +54,7 @@ class ComboRepository {
 
   static async create(data: ComboType) {
     try {
-      const docRef = await addDoc(collection(db, this.collectionName), data);
+      await addDoc(collection(db, this.collectionName), withoutSale(data));
       return true;
     } catch (error) {
       console.error("Erro ao criar combo: ", error);
@@ -58,7 +65,9 @@ class ComboRepository {
   static async update(id: string, data: Partial<ComboType>) {
     try {
       const docRef = doc(db, this.collectionName, id);
-      await updateDoc(docRef, data);
+      // Os dados de venda (sale) são da página Pedidos: o formulário do
+      // cardápio nunca regrava esse campo (nem com uma cópia antiga dele)
+      await updateDoc(docRef, withoutSale(data));
       return true;
     } catch (error) {
       console.error("Erro ao atualizar combo: ", error);

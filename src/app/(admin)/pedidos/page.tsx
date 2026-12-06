@@ -1,17 +1,24 @@
 "use client";
 
 /**
- * Pedidos (em construção): por enquanto só o download do programa de impressão
- * das comandas, que roda no computador do pub. A página nasce em manutenção
+ * Pedidos (em construção). Abas: Cardápio de vendas (código, preço e setor de
+ * cada item), Setores (setores de impressão e o de cada categoria) e Impressão
+ * (programa do computador do pub e fila). A página nasce em manutenção
  * (Configurações → Geral → Menu do admin).
  */
-import { useEffect, useRef, useState } from "react";
-import { LuConstruction, LuDownload, LuPrinter, LuReceiptText, LuShieldAlert, LuUpload } from "react-icons/lu";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { LuConstruction, LuDownload, LuLayers, LuListOrdered, LuPrinter, LuReceiptText, LuShieldAlert, LuUpload } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
+import { DEFAULT_PEDIDOS_CONFIG, type PedidosConfig } from "@/pedidos/config";
 import { formatBytes } from "@/rental/videos";
+import { loadSaleCatalog, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
 import { UploadProgress } from "../aluguel-admin/videoLibrary";
 import { agentFileProblem, loadAgentFile, uploadAgentFile, type AgentFile } from "./printAgent";
+import PrintQueue from "./printQueue";
+import SaleCatalog, { type Catalog } from "./saleCatalog";
+import SectorsConfig from "./sectorsConfig";
 
 const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -122,7 +129,56 @@ function PrintAgentCard() {
   );
 }
 
-export default function PedidosPage() {
+type Tab = "vendas" | "setores" | "impressao";
+const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
+  { id: "vendas", label: "Cardápio de vendas", icon: <LuListOrdered size={15} /> },
+  { id: "setores", label: "Setores", icon: <LuLayers size={15} /> },
+  { id: "impressao", label: "Impressão", icon: <LuPrinter size={15} /> },
+];
+
+function PedidosPage() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const aba = useSearchParams().get("aba");
+  const tab: Tab = aba === "setores" || aba === "impressao" ? aba : "vendas";
+  const { addAlert } = useAlert();
+  const { can } = usePermissions();
+  const canEditCatalog = can("pedidos.cardapio");
+
+  const [config, setConfig] = useState<PedidosConfig>(DEFAULT_PEDIDOS_CONFIG);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalogFailed, setCatalogFailed] = useState(false);
+
+  useEffect(
+    () =>
+      subscribePedidosConfig(setConfig, (e) => {
+        console.error("Erro ao ler os setores:", e);
+        addAlert("Não foi possível ler os setores. As regras do banco já foram publicadas?");
+      }),
+    [],
+  );
+
+  const loadCatalog = () => {
+    setCatalogFailed(false);
+    loadSaleCatalog()
+      .then(setCatalog)
+      .catch((error) => {
+        console.error("Erro ao ler o cardápio:", error);
+        setCatalogFailed(true);
+      });
+  };
+  useEffect(loadCatalog, []);
+
+  const go = (t: Tab) => router.replace(t === "vendas" ? pathname : `${pathname}?aba=${t}`, { scroll: false });
+  const onTabKey = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const i = TABS.findIndex((t) => t.id === tab);
+    const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length].id;
+    go(next);
+    document.getElementById(`pedidos-tab-${next}`)?.focus();
+  };
+
   return (
     <section className="flex h-full w-full flex-col gap-5 overflow-y-auto px-0 py-2 sm:px-6">
       <div className="admin-top flex flex-col gap-2">
@@ -136,10 +192,66 @@ export default function PedidosPage() {
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-10">
         <div className="flex gap-2.5 rounded-xl border border-[#ff9a3c]/25 bg-[#ff9a3c]/[0.07] px-4 py-3 text-sm leading-relaxed text-[#ffcf9e]/90">
           <LuConstruction size={18} className="mt-0.5 shrink-0 text-[#ff9a3c]" />
-          <span>Em construção: aqui vão ficar os pedidos e as comandas do pub. Por enquanto, só o programa de impressão.</span>
+          <span>
+            Em construção: o lançamento dos pedidos vem depois. Agora dá para preparar o cardápio de vendas (código, preço e setor de cada item), os setores e a
+            impressão.
+          </span>
         </div>
-        <PrintAgentCard />
+
+        <div role="tablist" aria-label="Pedidos" onKeyDown={onTabKey} className="flex flex-wrap gap-1 rounded-xl border border-primary-gold/20 bg-secondary-black/70 p-1">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              id={`pedidos-tab-${t.id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              aria-controls={`pedidos-panel-${t.id}`}
+              tabIndex={tab === t.id ? 0 : -1}
+              onClick={() => go(t.id)}
+              className={`flex min-h-10 flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
+                tab === t.id ? "border border-primary-gold/50 bg-primary-gold/15 text-primary-gold" : "border border-transparent text-primary-gold/55 hover:text-primary-gold/85"
+              }`}
+            >
+              {t.icon} <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* As abas ficam montadas: o que foi digitado e não salvo não se perde ao trocar de aba */}
+        <div id="pedidos-panel-vendas" role="tabpanel" aria-labelledby="pedidos-tab-vendas" hidden={tab !== "vendas"}>
+          {catalog ? (
+            <SaleCatalog catalog={catalog} setCatalog={setCatalog} config={config} canEdit={canEditCatalog} onGoToSectors={() => go("setores")} />
+          ) : catalogFailed ? (
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/55">
+              Não foi possível ler o cardápio.
+              <button type="button" onClick={loadCatalog} className="cursor-pointer text-xs text-primary-gold underline">
+                Tentar de novo
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              <div className="h-40 animate-pulse rounded-2xl bg-primary-gold/5" />
+              <div className="h-64 animate-pulse rounded-2xl bg-primary-gold/5" />
+            </div>
+          )}
+        </div>
+        <div id="pedidos-panel-setores" role="tabpanel" aria-labelledby="pedidos-tab-setores" hidden={tab !== "setores"}>
+          <SectorsConfig config={config} catalog={catalog} canEdit={canEditCatalog} />
+        </div>
+        <div id="pedidos-panel-impressao" role="tabpanel" aria-labelledby="pedidos-tab-impressao" hidden={tab !== "impressao"} className="flex flex-col gap-4">
+          <PrintAgentCard />
+          <PrintQueue sectors={config.sectors} />
+        </div>
       </div>
     </section>
+  );
+}
+
+export default function PedidosPageWrapper() {
+  return (
+    <Suspense fallback={null}>
+      <PedidosPage />
+    </Suspense>
   );
 }
