@@ -45,6 +45,8 @@ import { maxPeriodsFor, periodLabel, periodPricing, stretched } from "@/rental/e
 import PeriodPicker from "@/app/(client)/aluguel/periodPicker";
 import { VideoAddon } from "@/app/(client)/aluguel/videoAddon";
 import { gameHasVideos, packPrice } from "@/rental/videoPack";
+import { extraCharge, type CustomTime } from "@/rental/customTime";
+import CustomTimeEditor, { draftFor, draftTime, maxFreeExtra, type CustomDraft } from "./customTimeEditor";
 
 type Customer = RentalCustomerType & { id: string };
 type Game = RentalGameType & { id: string };
@@ -146,6 +148,9 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
   const [picked, setPicked] = useState<string[]>([]);
   // Mais tempo de aluguel: períodos por jogo (ausente = 1)
   const [periods, setPeriods] = useState<Record<string, number>>({});
+  // Tempo combinado no balcão (dias a mais e quanto cobra), por jogo
+  const [customOn, setCustomOn] = useState<string[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, CustomDraft>>({});
   // Vídeos de como jogar marcados (pacote pago); os grátis vêm sempre
   const [videoChoice, setVideoChoice] = useState<string[]>([]);
 
@@ -195,9 +200,45 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
   const periodsFor = (g: { id: string; allowExtension?: boolean }) => Math.min(periods[g.id] ?? 1, maxPeriodsFor(g, settings));
   const videoPriceOf = (g: (typeof pickedGames)[number]) =>
     gameHasVideos(g) && videoChoice.includes(g.id) ? packPrice(g, settings) : 0;
-  const fullTotal = pickedGames.reduce((sum, g) => sum + periodPricing(g, settings, today, periodsFor(g)).price + videoPriceOf(g), 0);
+  // Tempo combinado: substitui o mais tempo das Regras naquele jogo
+  const isCustom = (g: { id: string }) => customOn.includes(g.id) && !!drafts[g.id];
+  const customOf = (g: { id: string }): CustomTime | null => (isCustom(g) ? draftTime(drafts[g.id]) : null);
+  const daysOf = (g: Game) => (isCustom(g) ? g.rentalDays + drafts[g.id].extraDays : stretched(g, periodsFor(g)).rentalDays);
+  const pricingOf = (g: Game) => {
+    if (!isCustom(g)) return periodPricing(g, settings, today, periodsFor(g));
+    const base = periodPricing(g, settings, today, 1);
+    const custom = customOf(g);
+    const extra = custom ? extraCharge(custom) : 0;
+    return { ...base, price: base.price + extra, ...(base.listPrice !== undefined ? { listPrice: base.listPrice + extra } : {}) };
+  };
+  const fullTotal = pickedGames.reduce((sum, g) => sum + pricingOf(g).price + videoPriceOf(g), 0);
   const chosenVideos = pickedGames.filter((g) => videoPriceOf(g) > 0).map((g) => g.id);
-  const chosenPeriods = Object.fromEntries(pickedGames.filter((g) => periodsFor(g) > 1).map((g) => [g.id, periodsFor(g)]));
+  const chosenPeriods = Object.fromEntries(
+    pickedGames.filter((g) => !isCustom(g) && periodsFor(g) > 1).map((g) => [g.id, periodsFor(g)]),
+  );
+  const chosenCustom = Object.fromEntries(
+    pickedGames.flatMap((g) => {
+      const c = customOf(g);
+      return c ? [[g.id, c] as const] : [];
+    }),
+  );
+  // Algum tempo combinado com valor inválido ou mais dias do que a cópia aguenta
+  const customProblem = pickedGames.some(
+    (g) => isCustom(g) && (!customOf(g) || drafts[g.id].extraDays > maxFreeExtra(g, startDate, today, opts)),
+  );
+  const setCustom = (g: Game, on: boolean) => {
+    setCustomOn((list) => (on ? [...new Set([...list, g.id])] : list.filter((id) => id !== g.id)));
+    if (on && !drafts[g.id]) {
+      const room = startDate >= today ? maxFreeExtra(g, startDate, today, opts) : 0;
+      setDrafts((all) => ({ ...all, [g.id]: draftFor(g, Math.min(g.rentalDays, Math.max(1, room))) }));
+    }
+  };
+  const copyToAll = (from: Game) => {
+    const draft = drafts[from.id];
+    if (!draft) return;
+    setCustomOn(pickedGames.map((g) => g.id));
+    setDrafts((all) => ({ ...all, ...Object.fromEntries(pickedGames.map((g) => [g.id, { ...draft }])) }));
+  };
   const choice: AdminPaymentChoice =
     kind === "paid" ? { kind, method } : kind === "courtesy" ? { kind, reason } : { kind };
   const pickupAllowed = canPickupNow(choice, startDate, today);
@@ -226,6 +267,7 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
     customerReady &&
     picked.length > 0 &&
     startDate >= today &&
+    !customProblem &&
     paymentReady &&
     acceptedRules &&
     (warnings.length === 0 || ack) &&
@@ -257,6 +299,7 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
       startDate,
       overrides: ack ? warnings : [],
       ...(Object.keys(chosenPeriods).length ? { periods: chosenPeriods } : {}),
+      ...(Object.keys(chosenCustom).length ? { customTime: chosenCustom } : {}),
       ...(chosenVideos.length ? { videos: chosenVideos } : {}),
       payment: choice,
       pickupNow: pickupAllowed && pickupNow,
@@ -524,7 +567,7 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
           {activeGames.map((g) => {
             const free = startDate >= today && pickUnit(g, startDate, today, opts) !== null;
             const on = picked.includes(g.id);
-            const timedDays = stretched(g, periodsFor(g)).rentalDays;
+            const timedDays = daysOf(g);
             const due = dueDateFor(startDate, timedDays, opts);
             return (
               <li key={g.id}>
@@ -552,7 +595,7 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
                     </span>
                   </span>
                   {(() => {
-                    const p = periodPricing(g, settings, today, periodsFor(g));
+                    const p = pricingOf(g);
                     return (
                       <span className="flex shrink-0 flex-col items-end leading-tight">
                         {p.listPrice !== undefined && (
@@ -588,26 +631,67 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
               ))}
           </div>
         )}
-        {/* Mais tempo: o seletor de cada jogo escolhido que aceita */}
-        {pickedGames.some((g) => maxPeriodsFor(g, settings) > 1) && (
+        {/* Tempo com o cliente: o prazo do jogo (com o mais tempo das Regras, se tiver) ou combinado aqui */}
+        {pickedGames.length > 0 && (
           <div className="flex flex-col gap-3 rounded-lg border border-primary-gold/15 bg-primary-black/30 p-3">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary-gold/55">Tempo com o cliente</span>
-            {pickedGames
-              .filter((g) => maxPeriodsFor(g, settings) > 1)
-              .map((g) => (
-                <div key={g.id} className="flex flex-col gap-1">
-                  <span className="text-xs font-medium text-primary-gold/85">{g.name}</span>
-                  <PeriodPicker
-                    game={g}
-                    settings={settings}
-                    today={today}
-                    value={periodsFor(g)}
-                    label="Quanto tempo fica com o cliente?"
-                    onChange={(n) => setPeriods((current) => ({ ...current, [g.id]: n }))}
-                    isFree={(n) => startDate >= today && pickUnit(stretched(g, n), startDate, today, opts) !== null}
-                  />
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary-gold/55">Tempo com o cliente</span>
+              <span className="text-[11px] leading-snug text-primary-gold/40">
+                Em &ldquo;Combinar aqui&rdquo; você decide os dias a mais e quanto cobra, mesmo se o jogo não tiver mais tempo nas Regras.
+              </span>
+            </div>
+            {pickedGames.map((g) => {
+              const custom = isCustom(g);
+              const byRules = maxPeriodsFor(g, settings) > 1;
+              return (
+                <div key={g.id} className="flex flex-col gap-2 border-t border-primary-gold/10 pt-3 first:border-t-0 first:pt-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-primary-gold/85">{g.name}</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button type="button" className={pill(!custom)} onClick={() => setCustom(g, false)}>
+                        {byRules ? "Pelas Regras" : `Prazo normal (${periodLabel(g.rentalDays)})`}
+                      </button>
+                      <button
+                        type="button"
+                        className={pill(custom)}
+                        onClick={() => {
+                          setCustom(g, true);
+                          setPeriods((current) => ({ ...current, [g.id]: 1 }));
+                        }}
+                      >
+                        Combinar aqui
+                      </button>
+                    </div>
+                  </div>
+                  {custom ? (
+                    <CustomTimeEditor
+                      game={g}
+                      settings={settings}
+                      today={today}
+                      startDate={startDate}
+                      opts={opts}
+                      draft={drafts[g.id]}
+                      onChange={(d) => setDrafts((all) => ({ ...all, [g.id]: d }))}
+                      onCopyAll={pickedGames.length > 1 ? () => copyToAll(g) : undefined}
+                    />
+                  ) : byRules ? (
+                    <PeriodPicker
+                      game={g}
+                      settings={settings}
+                      today={today}
+                      value={periodsFor(g)}
+                      label="Quanto tempo fica com o cliente?"
+                      onChange={(n) => setPeriods((current) => ({ ...current, [g.id]: n }))}
+                      isFree={(n) => startDate >= today && pickUnit(stretched(g, n), startDate, today, opts) !== null}
+                    />
+                  ) : (
+                    <p className="text-[11px] text-primary-gold/45">
+                      Volta até {formatDateBR(dueDateFor(startDate, g.rentalDays, opts))}. Sem mais tempo nas Regras para este jogo.
+                    </p>
+                  )}
                 </div>
-              ))}
+              );
+            })}
           </div>
         )}
       </Step>

@@ -585,6 +585,17 @@ export type RentalStatus =
   | "canceled";
 export type RentalReturnCondition = "ok" | "damaged" | "missing_parts";
 
+/** Dias a mais combinados no balcão (admin decide na hora). */
+export interface RentalExtraTime {
+  days: number;
+  /** "per_day": `amount` por dia; "total": `amount` pelos dias todos. */
+  charge: "per_day" | "total";
+  /** Centavos. */
+  amount: number;
+  /** Quanto os dias a mais somaram (já dentro de `price`). */
+  total: number;
+}
+
 export interface RentalType {
   id?: string;
   orderId: string;
@@ -603,6 +614,8 @@ export interface RentalType {
   rentalDays: number;
   /** Períodos escolhidos (ausente = 1, o prazo normal). */
   periods?: number;
+  /** Dias a mais combinados no balcão (já contados em rentalDays, dueDate e price). */
+  extraTime?: RentalExtraTime;
   /** Aluguel de um jogo de teste: fica fora das estatísticas e do "mais pedidos". */
   isTest?: boolean;
   /** Código secreto do link do vídeo de como jogar (vale enquanto o aluguel está ativo). */

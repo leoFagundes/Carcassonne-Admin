@@ -61,6 +61,9 @@ export const emptyRentalGame: RentalGameType = {
 
 type Tab = "jogo" | "aluguel" | "copias" | "videos";
 
+/** Tempo para o banco confirmar o "Salvar" antes de avisar. */
+const SAVE_TIMEOUT_MS = 20_000;
+
 /** O que falta em cada aba para salvar (vazio = pode salvar). */
 function formProblems(local: RentalGameType, priceText: string): Record<"jogo" | "aluguel", string[]> {
   const price = parseBRL(priceText);
@@ -217,8 +220,18 @@ export default function RentalGameForm({
 
     setLoading(true);
     try {
-      const newId = isEdit ? null : await RentalGameRepository.create(data);
-      const ok = isEdit ? await RentalGameRepository.update(game.id!, data) : !!newId;
+      // O banco confirma a gravação; se não responder, avisa em vez de girar para sempre
+      const slow = new Promise<"timeout">((resolve) => setTimeout(() => resolve("timeout"), SAVE_TIMEOUT_MS));
+      const write = isEdit ? RentalGameRepository.update(game.id!, data) : RentalGameRepository.create(data);
+      const outcome = await Promise.race([write, slow]);
+      if (outcome === "timeout") {
+        addAlert(
+          "O banco não confirmou a gravação. Pode ser falta de conexão nesta aba: recarregue a página (Ctrl+Shift+R) e confira se a mudança ficou. Se ficar sem salvar de novo, abra o console (F12) e me mande o erro vermelho.",
+        );
+        return;
+      }
+      const newId = isEdit ? null : (outcome as string | null);
+      const ok = isEdit ? (outcome as boolean) : !!newId;
       if (!ok) {
         addAlert("Não foi possível salvar o jogo. Tente novamente.");
         return;
@@ -666,6 +679,7 @@ export default function RentalGameForm({
             onPending={setPendingVideo}
             savingProgress={videoProgress}
             onCount={setVideoTotal}
+            expectedCount={(live ?? game).videoCount}
           />
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { availabilityOptions, bookingEnd, dueDateFor, pickUnit, type GameLike } from "./availability";
+import { extraCharge, extraTimeRecord, type CustomTime } from "./customTime";
 import { sameRulesVersion } from "./rulesVersion";
 import { isValidCpf } from "./cpf";
 import { addDays, weekdayOf } from "./dates";
@@ -74,6 +75,8 @@ export type PlannedItem = {
   video?: import("@/types").RentalVideoEntitlement;
   /** Quanto os vídeos somam (0 quando grátis, recusados ou sem vídeo). Fora de `price`. */
   videoPrice: number;
+  /** Dias a mais combinados no balcão (já dentro de rentalDays, dueDate e price). */
+  extraTime?: import("@/types").RentalExtraTime;
 };
 
 export type PlanResult =
@@ -153,6 +156,8 @@ export function planItems(
   videoGameIds?: string[],
   /** Quem pediu: site ("order") ou balcão ("counter"). */
   videoSource: "order" | "counter" = "order",
+  /** Dias a mais combinados no balcão, por jogo (só admin). */
+  customTimes?: Record<string, CustomTime>,
 ): PlanResult {
   const { settings, today } = ctx;
   const items: PlannedItem[] = [];
@@ -165,18 +170,26 @@ export function planItems(
     const game = Object.prototype.hasOwnProperty.call(ctx.games, gameId) ? ctx.games[gameId] : undefined;
     if (!game) return fail("game_not_found", gameId);
     if (!game.isActive) return fail("game_inactive", gameId);
-    const periods = periodsOf(
+    const custom = customTimes && Object.prototype.hasOwnProperty.call(customTimes, gameId) ? customTimes[gameId] : undefined;
+    // Tempo combinado: só no balcão, e não junta com o "mais tempo" das Regras no mesmo jogo
+    if (custom && (!ctx.isStaff || (periodsByGame && Object.prototype.hasOwnProperty.call(periodsByGame, gameId) && periodsByGame[gameId] > 1))) {
+      return fail("period_not_allowed", gameId);
+    }
+    const periods = custom ? 1 : periodsOf(
       periodsByGame && Object.prototype.hasOwnProperty.call(periodsByGame, gameId) ? periodsByGame[gameId] : undefined,
       maxPeriodsFor(game, settings),
     );
     if (periods === null) return fail("period_not_allowed", gameId);
     // Mais tempo: a cópia precisa estar livre o período todo
-    const long = stretched(game, periods);
+    const long = custom ? { ...game, rentalDays: game.rentalDays + custom.extraDays } : stretched(game, periods);
     const unitId = pickUnit(long, startDate, today, availabilityOptions(settings));
     if (unitId === null) return fail("game_unavailable", gameId);
     const unitLabel = game.units.find((u) => u.id === unitId)?.label ?? unitId;
     // Promoção do dia do pedido (do jogo ou de todos) e os períodos a mais: o servidor decide o preço.
-    const pricing = periodPricing(game, settings, today, periods);
+    const base = periodPricing(game, settings, today, periods);
+    // Dias a mais do balcão: somam ao aluguel (a promoção vale só sobre o preço do jogo)
+    const extra = custom ? extraCharge(custom) : 0;
+    const pricing = { price: base.price + extra, listPrice: base.listPrice !== undefined ? base.listPrice + extra : undefined };
     items.push({
       gameId,
       unitId,
@@ -187,6 +200,7 @@ export function planItems(
       ...(pricing.listPrice !== undefined ? { listPrice: pricing.listPrice } : {}),
       rentalDays: long.rentalDays,
       periods,
+      ...(custom ? { extraTime: extraTimeRecord(custom) } : {}),
       ...(() => {
         // Vídeos: decididos agora (preço do pacote; desconto nunca vale para eles)
         const video = planVideo(game, settings, !!videoGameIds?.includes(gameId), videoSource);
@@ -255,6 +269,7 @@ export function buildOrderRecords(items: PlannedItem[], meta: OrderRecordsMeta):
       ...(item.listPrice !== undefined ? { listPrice: item.listPrice } : {}),
       rentalDays: item.rentalDays,
       ...(item.periods > 1 ? { periods: item.periods } : {}),
+      ...(item.extraTime ? { extraTime: item.extraTime } : {}),
       startDate: item.startDate,
       dueDate: item.dueDate,
       status: online ? "awaiting_payment" : "reserved",

@@ -139,19 +139,41 @@ export async function uploadVideo(
   return result.ok ? { ok: true, videoId } : { ok: false, message: result.message };
 }
 
-/** Todos os vídeos da Galeria, ao vivo. */
-export function useVideoLibrary(): LibraryVideo[] | null {
-  const [videos, setVideos] = useState<LibraryVideo[] | null>(null);
+export type LibraryState = {
+  videos: LibraryVideo[] | null;
+  /** Erro ao ler a Galeria (ex.: "permission-denied: …"). */
+  error: string | null;
+  /** Só o que está guardado no aparelho: o banco ainda não respondeu. */
+  offline: boolean;
+};
+
+/** Todos os vídeos da Galeria, ao vivo, com o erro (se houver) e se veio só do cache. */
+export function useVideoLibraryState(): LibraryState {
+  const [state, setState] = useState<LibraryState>({ videos: null, error: null, offline: false });
   useEffect(
     () =>
       onSnapshot(
         collection(db, "rentalVideos"),
-        (snap) => setVideos(snap.docs.map((doc) => ({ ...(doc.data() as RentalVideo), id: doc.id }))),
-        () => setVideos([]),
+        { includeMetadataChanges: true },
+        (snap) =>
+          setState({
+            videos: snap.docs.map((doc) => ({ ...(doc.data() as RentalVideo), id: doc.id })),
+            error: null,
+            offline: snap.metadata.fromCache,
+          }),
+        (error) => {
+          console.error("Erro ao ler a Galeria de vídeos:", error);
+          setState({ videos: [], error: `${error.code}: ${error.message}`, offline: false });
+        },
       ),
     [],
   );
-  return videos;
+  return state;
+}
+
+/** Todos os vídeos da Galeria, ao vivo. */
+export function useVideoLibrary(): LibraryVideo[] | null {
+  return useVideoLibraryState().videos;
 }
 
 /** Vídeos de um jogo, na ordem em que o cliente vê. */

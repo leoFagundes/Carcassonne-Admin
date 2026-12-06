@@ -2,6 +2,7 @@ import { ApiError, isDocId, parsePeriods, parseVideoChoice, readJson, requirePer
 import { createAdminOrder, type AdminOrderBody } from "@/services/server/adminOrderService";
 import { ADMIN_OVERRIDES, checkGuest, type AdminOverride, type AdminPaymentChoice } from "@/rental/adminOrders";
 import { getAdminDb } from "@/services/server/firebaseAdmin";
+import { parseCustomTimes } from "@/rental/customTime";
 import { mergeRentalSettings } from "@/rental/defaults";
 import type { CounterPaymentMethod, RentalSettingsType } from "@/types";
 
@@ -48,7 +49,8 @@ export const POST = withApi(async (req) => {
   }
   const periods = parsePeriods(b.periods, gameIds as string[]);
   const videos = parseVideoChoice(b.videos, gameIds as string[]);
-  if (periods === null || videos === null) throw bad();
+  const customTime = parseCustomTimes(b.customTime, gameIds as string[]);
+  if (periods === null || videos === null || customTime === null) throw bad();
   if (acceptedRules !== true) {
     throw new ApiError(400, "rules_required", "Confirme que o cliente leu e aceitou as regras do aluguel.");
   }
@@ -74,6 +76,7 @@ export const POST = withApi(async (req) => {
     overrides: (overrides as AdminOverride[] | undefined) ?? [],
     ...(periods ? { periods } : {}),
     ...(videos ? { videos } : {}),
+    ...(customTime && Object.keys(customTime).length ? { customTime } : {}),
     payment: parsePayment(b.payment),
     pickupNow: b.pickupNow === true,
   });

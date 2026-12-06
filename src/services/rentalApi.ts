@@ -72,6 +72,8 @@ export const rentalApi = {
     startDate: string;
     overrides: import("@/rental/adminOrders").AdminOverride[];
     periods?: Record<string, number>;
+    videos?: string[];
+    customTime?: Record<string, import("@/rental/customTime").CustomTime>;
     payment: import("@/rental/adminOrders").AdminPaymentChoice;
     pickupNow: boolean;
     acceptedRules: boolean;

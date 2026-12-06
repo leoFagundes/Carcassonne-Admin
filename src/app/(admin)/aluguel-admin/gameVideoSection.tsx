@@ -17,7 +17,7 @@ import {
   setVideoThumbnail,
   thumbnailProblem,
   uploadVideo,
-  useVideoLibrary,
+  useVideoLibraryState,
   videosOfGame,
   type LibraryVideo,
 } from "./videoLibrary";
@@ -330,6 +330,7 @@ export default function GameVideoSection({
   onPending,
   savingProgress,
   onCount,
+  expectedCount,
 }: {
   /** Sem id = jogo novo (ainda não salvo). */
   gameId?: string;
@@ -343,10 +344,19 @@ export default function GameVideoSection({
   savingProgress: VideoUploadProgress | null;
   /** Quantos vídeos o jogo tem (para o selo da aba). */
   onCount?: (count: number) => void;
+  /** Quantos vídeos o servidor diz que o jogo tem (para notar quando a lista não chegou). */
+  expectedCount?: number;
 }) {
   const { addAlert } = useAlert();
   const inputRef = useRef<HTMLInputElement>(null);
-  const library = useVideoLibrary();
+  const { videos: library, error: libraryError, offline } = useVideoLibraryState();
+  // O cache responde na hora; só avisa "sem conexão" se o banco não responder em alguns segundos
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!offline) return setSlow(false);
+    const timer = window.setTimeout(() => setSlow(true), 5000);
+    return () => window.clearTimeout(timer);
+  }, [offline]);
   const videos = useMemo(() => (gameId && library ? videosOfGame(library, gameId) : []), [library, gameId]);
   const [progress, setProgress] = useState<VideoUploadProgress | null>(null);
   const [preview, setPreview] = useState<{ id: string; url: string } | null>(null);
@@ -460,6 +470,17 @@ export default function GameVideoSection({
       />
 
       {/* Lista na ordem do cliente */}
+      {libraryError ? (
+        <p role="alert" className="rounded-lg border border-orange-400/40 bg-orange-500/10 px-3 py-2 text-xs text-orange-100">
+          Não deu para carregar a lista de vídeos ({libraryError}). Os envios continuam valendo; recarregue a página para ver.
+        </p>
+      ) : gameId && slow && videos.length < (expectedCount ?? 0) ? (
+        <p role="alert" className="rounded-lg border border-orange-400/40 bg-orange-500/10 px-3 py-2 text-xs text-orange-100">
+          O banco não está respondendo nesta aba: o jogo tem {expectedCount} {expectedCount === 1 ? "vídeo" : "vídeos"}, mas a lista não
+          chegou. Recarregue a página (Ctrl+Shift+R). Se continuar, feche as outras abas do admin.
+        </p>
+      ) : null}
+
       {gameId && library === null ? (
         <span className="text-xs text-primary-gold/45">Carregando os vídeos…</span>
       ) : gameId && videos.length > 0 ? (

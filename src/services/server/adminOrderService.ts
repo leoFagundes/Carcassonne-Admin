@@ -38,6 +38,7 @@ import {
   settingsRef,
 } from "./rentalService";
 import { pendingCheckMode } from "@/rental/returns";
+import type { CustomTime } from "@/rental/customTime";
 
 export type AdminCustomerRef = { kind: "existing"; uid: string } | { kind: "new"; guest: GuestInput };
 
@@ -48,6 +49,7 @@ export type AdminOrderBody = {
   overrides: AdminOverride[];
   periods?: Record<string, number>;
   videos?: string[];
+  customTime?: Record<string, CustomTime>;
   payment: AdminPaymentChoice;
   pickupNow: boolean;
 };
@@ -169,6 +171,7 @@ export async function createAdminOrder(token: DecodedIdToken, body: AdminOrderBo
         overrides: body.overrides,
         ...(body.periods ? { periods: body.periods } : {}),
         ...(body.videos ? { videos: body.videos } : {}),
+        ...(body.customTime ? { customTime: body.customTime } : {}),
       },
       { today, settings, customer, activeGamesCount, games },
     );

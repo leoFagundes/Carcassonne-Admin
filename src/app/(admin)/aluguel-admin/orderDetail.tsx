@@ -10,6 +10,7 @@ import { rentalApi } from "@/services/rentalApi";
 import FormCard from "@/components/formCard";
 import PaymentBadge from "@/app/(client)/aluguel/paymentBadge";
 import { formatBRL } from "@/rental/money";
+import { extraTimeLabel } from "@/rental/customTime";
 import {
   isPaidOnline,
   orderPaymentView,
@@ -330,6 +331,13 @@ export default function OrderDetail({
                     >
                       {item.gameName}
                     </p>
+
+                    {rental?.extraTime && (
+                      <p className="mt-0.5 text-[11px] text-primary-gold/50">
+                        Tempo combinado no balcão: {extraTimeLabel(rental.extraTime, formatBRL)} = {formatBRL(rental.extraTime.total)} a mais ·{" "}
+                        {rental.rentalDays} dias
+                      </p>
+                    )}
 
                     {videoLine(rental, item.videoPrice) && (
                       <p className="mt-0.5 text-[11px] text-primary-gold/50">{videoLine(rental, item.videoPrice)}</p>
