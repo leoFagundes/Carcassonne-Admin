@@ -12,6 +12,7 @@ import type { IconType } from "react-icons";
 import {
   LuArrowLeft,
   LuArrowRight,
+  LuBookOpen,
   LuCalendarDays,
   LuChevronRight,
   LuExternalLink,
@@ -35,7 +36,10 @@ import {
 } from "react-icons/lu";
 import { AREAS, GUIDES, POPULAR, areaOf, countByArea, guideById, guidesByArea, type AreaId, type Guide } from "@/help";
 import { searchGuides } from "@/help/search";
-import { GuideVideoBadge, GuideVideos, HelpVideosProvider } from "./guideVideos";
+import { usePermissions } from "@/permissions/PermissionsProvider";
+import { GuideVideoBadge, GuideVideos, HelpVideosProvider, MainHelpVideo } from "./guideVideos";
+import { Rich } from "./rich";
+import HelpChat, { type ChatEntry } from "./helpChat";
 
 const AREA_ICONS: Record<AreaId, IconType> = {
   reservas: LuCalendarDays,
@@ -52,24 +56,6 @@ const AREA_ICONS: Record<AreaId, IconType> = {
   temas: LuPalette,
   extras: LuWandSparkles,
 };
-
-/** Texto com **negrito** → nomes de botões e menus em destaque. */
-function Rich({ text }: { text: string }) {
-  const parts = text.split(/\*\*/);
-  return (
-    <>
-      {parts.map((p, i) =>
-        i % 2 ? (
-          <strong key={i} className="font-semibold text-primary-gold">
-            {p}
-          </strong>
-        ) : (
-          <React.Fragment key={i}>{p}</React.Fragment>
-        ),
-      )}
-    </>
-  );
-}
 
 function AreaIcon({ area, size = 18, className = "" }: { area: AreaId; size?: number; className?: string }) {
   const Icon = AREA_ICONS[area];
@@ -379,6 +365,34 @@ function GuideView({ guide, onOpen, onArea, onHome }: { guide: Guide; onOpen: (i
 
 /* ─── Página ─── */
 
+/** Abas "Taverneiro" (IA) e "Guias": só para master e acesso total. */
+function HelpTabs({ tab, onTab }: { tab: "perguntar" | "guias"; onTab: (t: "perguntar" | "guias") => void }) {
+  const tabs = [
+    { id: "perguntar" as const, label: "Taverneiro", icon: LuSparkles },
+    { id: "guias" as const, label: "Guias", icon: LuBookOpen },
+  ];
+  return (
+    <div className="admin-top flex justify-center">
+      <div role="tablist" aria-label="Ajuda" className="flex gap-1 rounded-xl border border-primary-gold/20 bg-secondary-black/70 p-1">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => onTab(t.id)}
+            className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-4 py-1.5 text-sm transition-all ${
+              tab === t.id ? "bg-primary-gold font-semibold text-primary-black" : "text-primary-gold/60 hover:text-primary-gold"
+            }`}
+          >
+            <t.icon size={14} /> {t.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function AjudaContent() {
   const router = useRouter();
   const pathname = usePathname();
@@ -387,6 +401,13 @@ function AjudaContent() {
   const areaParam = params.get("area") as AreaId | null;
   const area = areaParam && AREAS.some((a) => a.id === areaParam) ? areaParam : null;
   const [query, setQuery] = useState("");
+  const [chat, setChat] = useState<ChatEntry[]>([]);
+  const { ready, access } = usePermissions();
+  // A IA só aparece para master e acesso total (o servidor confere de novo)
+  const canAsk = access.kind === "master" || access.kind === "total";
+  const abaParam = params.get("aba");
+  // Sem nada no endereço, quem pode perguntar começa na IA
+  const tab: "perguntar" | "guias" = canAsk && !guide && !area && abaParam !== "guias" ? "perguntar" : "guias";
   const inputRef = useRef<HTMLInputElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
 
@@ -396,7 +417,8 @@ function AjudaContent() {
   };
   const openGuide = (id: string) => go(`guia=${id}`);
   const openArea = (a: AreaId) => go(`area=${a}`);
-  const home = () => go("");
+  const home = () => go(canAsk ? "aba=guias" : "");
+  const switchTab = (t: "perguntar" | "guias") => go(t === "guias" ? "aba=guias" : "");
 
   // "/" vai direto para a busca (fora de campos de texto)
   useEffect(() => {
@@ -409,7 +431,7 @@ function AjudaContent() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [guide, area]);
+  }, [guide, area, canAsk]);
 
   // Ao digitar numa área ou num guia, volta para a entrada com os resultados
   const onSearch = (v: string) => {
@@ -419,33 +441,48 @@ function AjudaContent() {
 
   const showHome = !guide && !area;
 
+  // Antes de saber quem é, não mostra nada na entrada (evita piscar Guias → IA)
+  if (!ready && showHome && !abaParam) return <div ref={topRef} />;
+
   return (
     <div ref={topRef} className="mx-auto flex w-full max-w-[920px] flex-col gap-7 pb-16 pt-2 text-primary-gold">
-      {showHome ? (
-        <header className="flex flex-col items-center gap-3 pt-4 text-center sm:pt-8">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-b from-primary-gold/25 to-primary-gold/5 ring-1 ring-primary-gold/20">
-            <LuLifeBuoy size={24} />
-          </span>
-          <h1 className="text-2xl font-semibold tracking-wide sm:text-3xl">Como podemos ajudar?</h1>
-          <p className="max-w-md text-sm text-primary-gold/50">
-            Pergunte do seu jeito: &ldquo;estornar&rdquo;, &ldquo;devolver dinheiro&rdquo; e &ldquo;reembolsar&rdquo; levam ao mesmo lugar.
-          </p>
-          <div className="mt-2 w-full max-w-[620px]">
-            <SearchBox value={query} onChange={onSearch} big inputRef={inputRef} />
-          </div>
-        </header>
+      {canAsk && <HelpTabs tab={tab} onTab={switchTab} />}
+      {tab === "perguntar" ? (
+        <HelpChat entries={chat} setEntries={setChat} onOpenGuide={openGuide} />
       ) : (
-        <SearchBox value={query} onChange={onSearch} inputRef={inputRef} />
-      )}
+        <>
+          {showHome ? (
+            <header className="flex flex-col items-center gap-3 pt-4 text-center sm:pt-8">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-b from-primary-gold/25 to-primary-gold/5 ring-1 ring-primary-gold/20">
+                <LuLifeBuoy size={24} />
+              </span>
+              <h1 className="text-2xl font-semibold tracking-wide sm:text-3xl">Como podemos ajudar?</h1>
+              <p className="max-w-md text-sm text-primary-gold/50">
+                Pergunte do seu jeito: &ldquo;estornar&rdquo;, &ldquo;devolver dinheiro&rdquo; e &ldquo;reembolsar&rdquo; levam ao mesmo lugar.
+              </p>
+              <div className="mt-2 w-full max-w-[620px]">
+                <SearchBox value={query} onChange={onSearch} big inputRef={inputRef} />
+              </div>
+              {!query.trim() && (
+                <div className="mt-3 w-full max-w-[620px]">
+                  <MainHelpVideo />
+                </div>
+              )}
+            </header>
+          ) : (
+            <SearchBox value={query} onChange={onSearch} inputRef={inputRef} />
+          )}
 
-      {guide ? (
-        <GuideView guide={guide} onOpen={openGuide} onArea={openArea} onHome={home} />
-      ) : area ? (
-        <AreaView area={area} onOpen={openGuide} onBack={home} />
-      ) : query.trim() ? (
-        <Results query={query} onOpen={openGuide} />
-      ) : (
-        <Home onOpen={openGuide} onArea={openArea} />
+          {guide ? (
+            <GuideView guide={guide} onOpen={openGuide} onArea={openArea} onHome={home} />
+          ) : area ? (
+            <AreaView area={area} onOpen={openGuide} onBack={home} />
+          ) : query.trim() ? (
+            <Results query={query} onOpen={openGuide} />
+          ) : (
+            <Home onOpen={openGuide} onArea={openArea} />
+          )}
+        </>
       )}
     </div>
   );

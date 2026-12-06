@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
+import PageHelp from "../pageHelp";
+
 import { useAlert } from "@/contexts/alertProvider";
 import ReserveRepository from "@/services/repositories/ReserveRepository";
 import { LinkType, ReserveType } from "@/types";
@@ -676,12 +678,15 @@ export default function SettingsPage() {
         <TabFromQuery onTab={openTab} onSettings={openSettings} />
       </Suspense>
       {/* Header */}
-      <div className="flex flex-col gap-2">
+      <div className="admin-top flex flex-col gap-2">
         <div className="flex items-center justify-center gap-2 w-full">
           <LuSettings size={22} className="text-primary-gold/70 shrink-0" />
           <h1 className="text-lg sm:text-xl font-semibold text-primary-gold">
             Configurações
           </h1>
+          <span className="ml-2">
+            <PageHelp area={shownTab === "temas" ? "temas" : "configuracoes"} size={14} />
+          </span>
         </div>
         {currentUserEmail && (
           <p className="text-center text-[11px] text-primary-gold/35 -mt-1">
@@ -692,7 +697,7 @@ export default function SettingsPage() {
       </div>
 
       {/* Abas */}
-      <div className="flex items-center justify-center gap-2 flex-wrap">
+      <div className="admin-top flex items-center justify-center gap-2 flex-wrap">
         {(
           [
             { key: "stats", label: "Estatísticas" },

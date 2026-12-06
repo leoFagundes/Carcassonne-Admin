@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AREAS, GUIDES, POPULAR, guideById, guidesByArea } from "../index";
 import { concepts, normalize, searchGuides } from "../search";
-import { MAX_HELP_GUIDES, cleanHelpGuides } from "../videos";
+import { HELP_MAIN_VIDEO, MAX_HELP_GUIDES, cleanHelpGuides } from "../videos";
 
 describe("conteúdo da Ajuda", () => {
   it("ids únicos e no formato de endereço", () => {
@@ -86,5 +86,9 @@ describe("vídeos ligados a guias", () => {
   it("respeita o limite e recusa o que não é lista", () => {
     expect(cleanHelpGuides(GUIDES.map((g) => g.id))).toHaveLength(Math.min(MAX_HELP_GUIDES, GUIDES.length));
     expect(cleanHelpGuides("fechar-o-dia")).toBeNull();
+  });
+  it("aceita a marca do vídeo principal, que não é id de guia", () => {
+    expect(GUIDES.some((g) => g.id === HELP_MAIN_VIDEO)).toBe(false);
+    expect(cleanHelpGuides([HELP_MAIN_VIDEO, HELP_MAIN_VIDEO])).toEqual([HELP_MAIN_VIDEO]);
   });
 });

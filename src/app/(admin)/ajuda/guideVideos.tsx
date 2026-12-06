@@ -1,11 +1,11 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { LuFilm, LuPlay, LuPlus, LuX } from "react-icons/lu";
+import { LuClapperboard, LuFilm, LuPlay, LuPlus, LuRefreshCw, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import { rentalApi } from "@/services/rentalApi";
-import type { HelpVideo } from "@/help/videos";
+import { HELP_MAIN_VIDEO, type HelpVideo } from "@/help/videos";
 import { VideoPicker, VideoThumb, type LibraryVideo } from "../aluguel-admin/videoLibrary";
 
 // Vídeos da Galeria ligados a guias da Ajuda: qualquer admin assiste; quem
@@ -158,6 +158,144 @@ export function GuideVideos({ guideId }: { guideId: string }) {
             <LuPlus size={13} /> {list.length ? "Ligar outro vídeo da Galeria" : "Ligar um vídeo da Galeria a este guia"}
           </button>
         ))}
+    </section>
+  );
+}
+
+/**
+ * Vídeo principal da Ajuda, logo abaixo da busca: o que ensina o básico.
+ * Todo admin assiste; quem cuida dos vídeos (aluguel.jogos) escolhe, troca ou
+ * tira. Sem vídeo, quem cuida vê um espaço para escolher um da Galeria.
+ */
+export function MainHelpVideo() {
+  const { addAlert } = useAlert();
+  const { can } = usePermissions();
+  const manage = can("aluguel.jogos");
+  const { videos, reload } = useContext(HelpVideosContext);
+  const main = (videos ?? []).find((v) => v.guides.includes(HELP_MAIN_VIDEO)) ?? null;
+  const [url, setUrl] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  if (videos === null || (!main && !manage)) return null;
+
+  const play = async () => {
+    if (!main) return;
+    setBusy(true);
+    const result = await rentalApi.watchHelpVideo(main.id);
+    setBusy(false);
+    if (result.ok) setUrl(result.data.url);
+    else addAlert(result.message);
+  };
+
+  /** Tira a marca de vídeo principal (sem mexer nos guias do vídeo). */
+  const clear = async (video: HelpVideo) => {
+    const result = await rentalApi.updateVideo(video.id, { helpGuides: video.guides.filter((g) => g !== HELP_MAIN_VIDEO) });
+    if (!result.ok) addAlert(result.message);
+    return result.ok;
+  };
+
+  const choose = async (video: LibraryVideo) => {
+    setPicking(false);
+    setBusy(true);
+    if (main && !(await clear(main))) return setBusy(false);
+    const result = await rentalApi.updateVideo(video.id, { helpGuides: [...(video.helpGuides ?? []), HELP_MAIN_VIDEO] });
+    setBusy(false);
+    addAlert(result.ok ? `“${video.title}” agora é o vídeo principal da Ajuda.` : result.message);
+    setUrl(null);
+    reload();
+  };
+
+  const remove = async () => {
+    if (!main) return;
+    setBusy(true);
+    const ok = await clear(main);
+    setBusy(false);
+    if (!ok) return;
+    addAlert("O vídeo saiu do topo da Ajuda (continua na Galeria).");
+    setUrl(null);
+    reload();
+  };
+
+  const picker = picking && (
+    <VideoPicker
+      exclude={new Set(main ? [main.id] : [])}
+      gameNames={new Map()}
+      onPick={(video) => void choose(video)}
+      onClose={() => setPicking(false)}
+      describe={(video) => (video.gameId ? "Vídeo de jogo" : (video.category ?? "Sem categoria"))}
+    />
+  );
+
+  if (!main)
+    return (
+      <div className="flex w-full flex-col gap-2 text-left">
+        {picker || (
+          <button
+            type="button"
+            onClick={() => setPicking(true)}
+            disabled={busy}
+            className="group flex w-full cursor-pointer items-center gap-3.5 rounded-2xl border-2 border-dashed border-primary-gold/25 bg-secondary-black/30 px-4 py-5 text-left transition-colors hover:border-primary-gold/55 hover:bg-secondary-black/60 disabled:opacity-40"
+          >
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary-gold/10 text-primary-gold/70 ring-1 ring-primary-gold/20 transition-colors group-hover:text-primary-gold">
+              <LuClapperboard size={22} />
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="flex items-center gap-1.5 text-sm font-semibold text-primary-gold/85 group-hover:text-primary-gold">
+                <LuPlus size={14} /> Adicionar o vídeo principal
+              </span>
+              <span className="mt-0.5 text-xs leading-snug text-primary-gold/45">
+                Escolha um vídeo da Galeria que ensine o básico do admin. Ele aparece aqui, abaixo da busca, para todos.
+              </span>
+            </span>
+          </button>
+        )}
+      </div>
+    );
+
+  return (
+    <section className="flex w-full flex-col gap-2 text-left" aria-label="Vídeo principal da Ajuda">
+      <div className="overflow-hidden rounded-2xl border border-primary-gold/20 bg-secondary-black/50 p-2.5">
+        {url ? (
+          <video src={url} controls autoPlay playsInline className="aspect-video w-full rounded-lg bg-black" />
+        ) : (
+          <button type="button" onClick={() => void play()} disabled={busy} aria-label={`Assistir ${main.title}`} className="group relative block w-full cursor-pointer">
+            <VideoThumb video={{ title: main.title, durationSec: main.durationSec, thumbnailUrl: main.cover }} />
+            <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/10 transition-colors group-hover:bg-black/30">
+              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary-gold text-primary-black shadow-lg transition-transform group-hover:scale-105">
+                <LuPlay size={24} className="translate-x-0.5" />
+              </span>
+            </span>
+          </button>
+        )}
+        <div className="flex flex-wrap items-center gap-2 px-0.5 pt-2">
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-gold/45">Comece por aqui</span>
+            <span className="truncate text-sm font-medium text-primary-gold/90">{main.title}</span>
+          </span>
+          {manage && !picking && (
+            <span className="flex shrink-0 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPicking(true)}
+                disabled={busy}
+                className="flex items-center gap-1.5 rounded-lg border border-primary-gold/25 px-2.5 py-1.5 text-xs text-primary-gold/65 transition-colors hover:border-primary-gold/60 hover:text-primary-gold disabled:opacity-40 cursor-pointer"
+              >
+                <LuRefreshCw size={12} /> Trocar
+              </button>
+              <button
+                type="button"
+                onClick={() => void remove()}
+                disabled={busy}
+                className="flex items-center gap-1.5 rounded-lg border border-primary-gold/25 px-2.5 py-1.5 text-xs text-primary-gold/65 transition-colors hover:border-invalid-color/60 hover:text-invalid-color disabled:opacity-40 cursor-pointer"
+              >
+                <LuX size={12} /> Tirar
+              </button>
+            </span>
+          )}
+        </div>
+      </div>
+      {picker}
     </section>
   );
 }

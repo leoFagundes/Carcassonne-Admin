@@ -1,5 +1,7 @@
 "use client";
 
+import PageHelp from "../../pageHelp";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -182,7 +184,7 @@ export default function FreelancerAdminPage() {
       {loading && <LoaderFullscreen />}
 
       {/* Header */}
-      <div className="flex flex-col gap-4">
+      <div className="admin-top flex flex-col gap-4">
         <div className="flex items-center justify-center gap-3 sm:gap-4 w-full flex-wrap px-2">
           <Tooltip direction="bottom" content="Voltar para reservas">
             <button
@@ -220,6 +222,7 @@ export default function FreelancerAdminPage() {
               <LuCalendarRange size={16} />
             </button>
           </Tooltip>
+          <PageHelp area="reservas" />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
 

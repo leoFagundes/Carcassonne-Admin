@@ -1,5 +1,7 @@
 "use client";
 
+import PageHelp from "../pageHelp";
+
 import React, { ReactNode } from "react";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import type { Permission } from "@/permissions/catalog";
@@ -184,10 +186,13 @@ export default function AddPage() {
   return (
     <section className="flex flex-col gap-5 w-full h-full overflow-y-auto">
       {/* Header */}
-      <div className="flex flex-col gap-2">
+      <div className="admin-top flex flex-col gap-2">
         <div className="flex items-center justify-center gap-2">
           <LuPlus size={32} className="text-primary-gold/70 shrink-0" />
           <h1 className="text-3xl font-semibold text-primary-gold">Adicionar</h1>
+          <span className="ml-2">
+            <PageHelp area="extras" />
+          </span>
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
         <p className="text-center text-xs text-primary-gold/45 px-6">

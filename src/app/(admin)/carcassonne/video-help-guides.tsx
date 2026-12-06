@@ -6,6 +6,7 @@ import { useAlert } from "@/contexts/alertProvider";
 import { rentalApi } from "@/services/rentalApi";
 import { GUIDES, areaOf, guideById } from "@/help";
 import { searchGuides } from "@/help/search";
+import { HELP_MAIN_VIDEO } from "@/help/videos";
 import type { LibraryVideo } from "@/app/(admin)/aluguel-admin/videoLibrary";
 import { field } from "./gallery-video-parts";
 
@@ -15,6 +16,7 @@ export default function VideoHelpGuides({ video, onClose }: { video: LibraryVide
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const linked = (video.helpGuides ?? []).map((id) => guideById(id)).filter((g) => !!g);
+  const isMain = (video.helpGuides ?? []).includes(HELP_MAIN_VIDEO);
   const results = useMemo(() => {
     const taken = new Set(video.helpGuides ?? []);
     const list = query.trim() ? searchGuides(GUIDES, query) : [];
@@ -40,6 +42,23 @@ export default function VideoHelpGuides({ video, onClose }: { video: LibraryVide
         </button>
       </div>
 
+      {isMain && (
+        <div className="flex items-center gap-2 rounded-lg border border-primary-gold/25 bg-primary-gold/10 px-2 py-1.5 text-xs">
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate font-semibold text-primary-gold">Vídeo principal da Ajuda</span>
+            <span className="text-[10px] text-primary-gold/50">Aparece logo abaixo da busca</span>
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void save((video.helpGuides ?? []).filter((id) => id !== HELP_MAIN_VIDEO), "O vídeo saiu do topo da Ajuda.")}
+            aria-label="Tirar do topo da Ajuda"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-primary-gold/45 hover:text-invalid-color disabled:opacity-40 cursor-pointer"
+          >
+            <LuX size={13} />
+          </button>
+        </div>
+      )}
       {linked.length ? (
         <ul className="flex flex-col gap-1">
           {linked.map((guide) => (
@@ -60,7 +79,7 @@ export default function VideoHelpGuides({ video, onClose }: { video: LibraryVide
             </li>
           ))}
         </ul>
-      ) : (
+      ) : isMain ? null : (
         <span className="text-[11px] text-primary-gold/45">Ainda não aparece em nenhum guia.</span>
       )}
 

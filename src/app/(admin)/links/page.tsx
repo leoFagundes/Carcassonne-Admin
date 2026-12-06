@@ -1,5 +1,7 @@
 "use client";
 
+import PageHelp from "../pageHelp";
+
 import LinksForms from "@/components/linksForms";
 import LoaderFullscreen from "@/components/loaderFullscreen";
 import Modal from "@/components/modal";
@@ -131,7 +133,7 @@ export default function LinksPage() {
       {loading && <LoaderFullscreen />}
 
       {/* Header */}
-      <div className="flex flex-col gap-2">
+      <div className="admin-top flex flex-col gap-2">
         <div className="flex items-center justify-center gap-4 w-full">
           <div className="flex items-center gap-2">
             <LuExternalLink
@@ -167,6 +169,7 @@ export default function LinksPage() {
                 <LuLink size={16} />
               </button>
             </Tooltip>
+            <PageHelp area="links" />
           </div>
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />

@@ -1,5 +1,7 @@
 "use client";
 
+import PageHelp from "../pageHelp";
+
 import React, { useEffect, useRef, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Reorder, useDragControls } from "framer-motion";
@@ -1487,7 +1489,7 @@ export default function EventosPage() {
       </Suspense>
 
       {/* Header */}
-      <div className="flex flex-col gap-2">
+      <div className="admin-top flex flex-col gap-2">
         <div className="flex items-center justify-center gap-4 w-full">
           <div className="flex items-center gap-2">
             <LuCalendarDays
@@ -1516,6 +1518,7 @@ export default function EventosPage() {
               <LuPlus size={16} />
             </button>
           </Tooltip>
+          <PageHelp area="eventos" />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>

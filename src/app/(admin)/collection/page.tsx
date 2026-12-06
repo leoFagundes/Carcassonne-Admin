@@ -1,5 +1,7 @@
 "use client";
 
+import PageHelp from "../pageHelp";
+
 import { BoardgameType } from "@/types";
 import { useEffect, useMemo, useState } from "react";
 import { LuDices, LuDollarSign, LuEyeOff, LuLink, LuPlus, LuSparkles, LuTag } from "react-icons/lu";
@@ -154,7 +156,7 @@ export default function CollectionPage() {
   return (
     <section className="flex flex-col gap-5 w-full h-full overflow-y-auto py-2 px-6">
       {/* Header */}
-      <div className="flex flex-col gap-2">
+      <div className="admin-top flex flex-col gap-2">
         <div className="flex items-center justify-center gap-4 w-full">
           <div className="flex items-center gap-2">
             <LuDices size={32} className="text-primary-gold/70 shrink-0" />
@@ -198,6 +200,7 @@ export default function CollectionPage() {
                 <LuDollarSign size={14} />
               </button>
             </Tooltip>
+            <PageHelp area="colecao" size={14} />
           </div>
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />

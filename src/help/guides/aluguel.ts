@@ -399,6 +399,7 @@ export const aluguelGuides: Guide[] = [
       "**Outros vídeos (sem jogo)**: vídeos avulsos, como uma explicação do sistema. Não aparecem para clientes; podem ser enviados por link especial.",
       "**Categorias** (só para vídeos sem jogo): no ⋮, **Pôr numa categoria**. A Galeria separa Outros vídeos em blocos por categoria (A–Z), com os sem categoria no fim. O lápis ao lado do nome renomeia a categoria em todos os vídeos dela de uma vez; deixar o nome vazio tira todos da categoria.",
       "**Vídeo na Ajuda**: no ⋮, **Mostrar na Ajuda**, busque o guia e toque nele (um vídeo pode estar em vários guias). Também dá para fazer pelo próprio guia: **Ligar um vídeo da Galeria a este guia**. O vídeo aparece no topo do guia, e a lista de guias mostra um selo de vídeo. Qualquer admin assiste; ligar e tirar exige a permissão de jogos do aluguel.",
+      "**Vídeo principal da Ajuda**: na entrada da Ajuda, logo abaixo da busca, toque em **Adicionar o vídeo principal** e escolha um vídeo da Galeria que ensine o básico. Depois aparecem **Trocar** e **Tirar**. Só um vídeo fica nesse lugar; tirar não apaga o vídeo da Galeria.",
       "Um vídeo fica em um jogo só; um jogo pode ter vários. Mudar o vídeo de jogo tira ele do anterior.",
       "Quem assiste: o cliente que alugou com os vídeos incluídos (grátis ou pagos), da reserva confirmada até a devolução. Pedido aguardando pagamento ainda não vê.",
       "O link vai no **e-mail de confirmação** e fica em **Minha conta**, em cada jogo. A página mostra a lista na ordem, com miniaturas e ✓ nos já assistidos.",

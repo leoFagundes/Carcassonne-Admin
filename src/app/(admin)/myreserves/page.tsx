@@ -1,5 +1,7 @@
 "use client";
 
+import PageHelp from "../pageHelp";
+
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar } from "@heroui/react";
@@ -835,7 +837,7 @@ export default function Rerserve() {
       )}
 
       {/* Header */}
-      <div className="flex flex-col gap-4">
+      <div className="admin-top flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 w-full">
           <div className="flex items-center gap-2">
             <LuCalendar size={32} className="text-primary-gold/70 shrink-0" />
@@ -913,6 +915,7 @@ export default function Rerserve() {
                 <LuPrinter size={16} />
               </button>
             </Tooltip>
+            <PageHelp area="reservas" />
           </div>
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />

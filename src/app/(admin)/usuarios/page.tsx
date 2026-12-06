@@ -1,5 +1,7 @@
 "use client";
 
+import PageHelp from "../pageHelp";
+
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { LuContact, LuShieldCheck, LuUsers } from "react-icons/lu";
@@ -74,15 +76,19 @@ function UsuariosPage() {
     <section className="relative flex h-full w-full flex-col gap-5 overflow-y-auto outline-none">
       {loading && <LoaderFullscreen />}
 
-      <div className="flex flex-col gap-2">
+      <div className="admin-top flex shrink-0 flex-col gap-2">
         <div className="flex w-full items-center justify-center gap-2">
           <LuUsers size={32} className="shrink-0 text-primary-gold/70" />
           <h1 className="text-3xl font-semibold text-primary-gold">Usuários</h1>
+          <span className="ml-2">
+            <PageHelp area="usuarios" />
+          </span>
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>
 
-      <div role="tablist" aria-label="Usuários" className="mx-auto flex w-full max-w-2xl gap-1 overflow-x-auto rounded-xl border border-primary-gold/20 bg-secondary-black/70 p-1 [scrollbar-width:none]">
+      <div className="admin-top shrink-0">
+      <div role="tablist" aria-label="Usuários" className="mx-auto flex w-full max-w-2xl shrink-0 flex-wrap gap-1 rounded-xl border border-primary-gold/20 bg-secondary-black/70 p-1">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -90,14 +96,15 @@ function UsuariosPage() {
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => go(t.id)}
-            className={`flex h-10 min-w-0 shrink-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-semibold transition-colors ${
+            className={`flex min-h-10 flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
               tab === t.id ? "border border-primary-gold/50 bg-primary-gold/15 text-primary-gold" : "border border-transparent text-primary-gold/55 hover:text-primary-gold/85"
             }`}
           >
-            {t.icon} <span className="truncate">{t.label}</span>
+            {t.icon} <span>{t.label}</span>
             {t.count >= 0 && <span className="rounded-full bg-primary-gold/10 px-1.5 text-[10px] text-primary-gold/70">{t.count}</span>}
           </button>
         ))}
+      </div>
       </div>
 
       {tab === "usuarios" ? (

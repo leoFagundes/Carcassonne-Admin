@@ -57,3 +57,18 @@ export function getAdminBucket() {
   if (!name) throw new Error("Variável de ambiente ausente: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET.");
   return getStorage(getAdminApp()).bucket(name);
 }
+
+/**
+ * Token de acesso da conta de serviço do Firebase, para chamar outras APIs do
+ * Google Cloud (ex.: Vertex AI). Reaproveita o token até perto de vencer.
+ */
+let cachedToken: { value: string; expiresAt: number } | null = null;
+export async function getAdminAccessToken(): Promise<string> {
+  if (cachedToken && Date.now() < cachedToken.expiresAt) return cachedToken.value;
+  const credential = getAdminApp().options.credential;
+  if (!credential) throw new Error("Credencial do Firebase Admin ausente.");
+  const token = await credential.getAccessToken();
+  // Renova 5 minutos antes de vencer
+  cachedToken = { value: token.access_token, expiresAt: Date.now() + (token.expires_in - 300) * 1000 };
+  return token.access_token;
+}

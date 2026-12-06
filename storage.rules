@@ -2,9 +2,6 @@
 // Regras de segurança do Storage (arquivos: fotos e vídeos) do Carcassonne.
 // ═══════════════════════════════════════════════════════════════════════════
 //
-// Este arquivo é a fonte da verdade, versionada junto com o código.
-// Publicar: copiar tudo e colar no console do Firebase (Storage → Regras).
-//
 // Como ler:
 // - Cada "match" é uma pasta (ou arquivo) do Storage.
 // - "read" = get (baixar um arquivo) + list (listar os nomes de uma pasta).

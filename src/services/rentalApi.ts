@@ -1,4 +1,5 @@
 import type { HelpVideo } from "@/help/videos";
+import type { ChatAnswer, ChatMessage } from "@/help/assistant";
 import { auth } from "@/services/firebaseConfig";
 import type { OrderPaymentStatus, RentalReturnCondition } from "@/types";
 import type { OrderInput } from "@/rental/orders";
@@ -183,6 +184,8 @@ export const rentalApi = {
   helpVideos: () => call<{ videos: HelpVideo[] }>("/api/help/videos"),
   /** Qualquer admin: link temporário de um vídeo da Ajuda. */
   watchHelpVideo: (videoId: string) => call<{ url: string; expiresAt: number }>("/api/help/videos/watch", { videoId }),
+  /** Assistente da Ajuda (só master e acesso total). */
+  askHelp: (messages: ChatMessage[]) => call<ChatAnswer>("/api/help/ask", { messages }),
   /** Admin, ao excluir um jogo: vídeos vão para "Outros vídeos" (keep) ou são apagados. */
   detachGameVideos: (gameId: string, mode: "keep" | "delete") =>
     call<{ count: number }>("/api/rental/videos/detach-game", { gameId, mode }),

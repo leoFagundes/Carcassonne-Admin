@@ -12,9 +12,15 @@ export type HelpVideo = {
 
 export const MAX_HELP_GUIDES = 20;
 
-/** Lista de guias de um vídeo: só ids de guias que existem, sem repetir. */
+/**
+ * Marca do vídeo principal da Ajuda (o que ensina o básico e aparece logo
+ * abaixo da busca). Vai na mesma lista dos guias do vídeo; só um por vez.
+ */
+export const HELP_MAIN_VIDEO = "inicio";
+
+/** Lista de guias de um vídeo: só ids de guias que existem (ou a marca do vídeo principal), sem repetir. */
 export function cleanHelpGuides(raw: unknown): string[] | null {
   if (!Array.isArray(raw)) return null;
-  const ids = raw.filter((id): id is string => typeof id === "string" && !!guideById(id));
+  const ids = raw.filter((id): id is string => typeof id === "string" && (id === HELP_MAIN_VIDEO || !!guideById(id)));
   return [...new Set(ids)].slice(0, MAX_HELP_GUIDES);
 }

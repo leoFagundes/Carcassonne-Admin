@@ -1,16 +1,15 @@
 "use client";
 
 import { Suspense } from "react";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LuCircleHelp, LuWallet } from "react-icons/lu";
-import Tooltip from "@/components/Tooltip";
+import { LuWallet } from "react-icons/lu";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import { isCashDate } from "@/caixa/defaults";
 import CloseDayTab from "./closeDayTab";
 import MonthTab from "./monthTab";
 import RepiqueTab from "./repiqueTab";
 import SettingsTab from "./settingsTab";
+import PageHelp from "../pageHelp";
 
 const TABS = [
   { key: "dia", label: "Fechar o dia" },
@@ -41,26 +40,18 @@ function Caixa() {
 
   return (
     <section className="flex flex-col gap-5 w-full h-full overflow-y-auto py-2 px-0 sm:px-6">
-      <div className="flex flex-col gap-2">
+      <div className="admin-top flex flex-col gap-2">
         <div className="flex items-center justify-center gap-4 w-full">
           <div className="flex items-center gap-2 min-w-0">
             <LuWallet size={32} className="text-primary-gold/70 shrink-0" />
             <h1 className="text-2xl sm:text-3xl font-semibold text-primary-gold">Caixa</h1>
           </div>
-          <Tooltip direction="bottom" content="Como funciona o caixa">
-            <Link
-              href="/ajuda?area=caixa"
-              aria-label="Como funciona o caixa"
-              className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all"
-            >
-              <LuCircleHelp size={16} />
-            </Link>
-          </Tooltip>
+          <PageHelp area="caixa" />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>
 
-      <div className="flex items-center justify-center gap-2 flex-wrap">
+      <div className="admin-top flex items-center justify-center gap-2 flex-wrap">
         {TABS.filter((t) => tabOk[t.key]).map((t) => (
           <button
             key={t.key}

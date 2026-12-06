@@ -1163,3 +1163,31 @@ html[data-st-fixed-header] .st-top-pad {
   .toast-progress { animation-name: toast-wait; }
   @keyframes toast-wait { from { opacity: 1; } to { opacity: 1; } }
 }
+
+/* Admin: botões e abas do topo das páginas (marcados com .admin-top). Com um
+   tema ativo, o cenário do tema passa por trás e eles quase somem: ganham um
+   fundo escuro, borda e texto mais fortes. No tema padrão nada muda. A aba ou
+   pílula selecionada (fundo dourado) fica como está. */
+html[data-site-theme]:not([data-site-theme="default"]) .admin-top :is(button, a).border:not(.bg-primary-gold):not([role="tab"]) {
+  background-color: rgb(18 17 17 / 0.85);
+  border-color: rgb(230 197 107 / 0.42);
+  color: rgb(230 197 107 / 0.88);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+html[data-site-theme]:not([data-site-theme="default"]) .admin-top :is(button, a).border:not(.bg-primary-gold):not([role="tab"]):hover {
+  border-color: rgb(230 197 107 / 0.8);
+  color: #e6c56b;
+}
+
+html[data-site-theme]:not([data-site-theme="default"]) .admin-top [role="tablist"] {
+  background-color: rgb(18 17 17 / 0.9);
+  border-color: rgb(230 197 107 / 0.42);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+html[data-site-theme]:not([data-site-theme="default"]) .admin-top [role="tab"][aria-selected="false"] {
+  color: rgb(230 197 107 / 0.85);
+}

@@ -145,6 +145,20 @@ export async function requirePermission(req: Request, permission: Permission): P
   return user;
 }
 
+/**
+ * Só master ou "Acesso total" (admin sem perfil). Usado no que não cabe num
+ * perfil de permissão, como o assistente da Ajuda.
+ */
+export async function requireFullAccess(req: Request): Promise<DecodedIdToken> {
+  const user = await requireUser(req);
+  const snap = await getAdminDb().collection("admins").doc(user.uid).get();
+  const kind = snap.exists ? resolveAccess(snap.data() as { role?: string; profileId?: string | null }, null).kind : null;
+  if (kind !== "master" && kind !== "total") {
+    throw new ApiError(403, "forbidden", "Disponível só para master e acesso total.");
+  }
+  return user;
+}
+
 export async function requireAdmin(req: Request): Promise<DecodedIdToken> {
   const user = await requireUser(req);
   if (!(await isAdminUid(user.uid))) {

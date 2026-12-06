@@ -2,10 +2,6 @@
 // Regras de segurança do Firestore (banco de dados) do Carcassonne.
 // ═══════════════════════════════════════════════════════════════════════════
 //
-// Este arquivo é a fonte da verdade, versionada junto com o código.
-// Publicar: copiar tudo e colar no console do Firebase (Firestore → Regras),
-// depois de subir o código do site que depende da mudança.
-//
 // Como ler:
 // - Cada "match" é um caminho do banco (coleção/documento).
 // - "allow read" cobre get (abrir um documento) e list (consultas).

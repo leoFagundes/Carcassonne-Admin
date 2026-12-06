@@ -1,5 +1,7 @@
 "use client";
 
+import PageHelp from "../pageHelp";
+
 import Checkbox from "@/components/checkbox";
 import LoaderFullscreen from "@/components/loaderFullscreen";
 import Tooltip from "@/components/Tooltip";
@@ -435,7 +437,7 @@ export default function MusicRecommendationPage() {
       </div>
 
       {/* Header */}
-      <div className="relative z-10 flex flex-col gap-2">
+      <div className="admin-top relative z-10 flex flex-col gap-2">
         <div className="flex items-center justify-center gap-4 w-full">
           <div className="flex items-center gap-2">
             <LuMusic size={32} className="text-primary-gold/70 shrink-0" />
@@ -461,6 +463,7 @@ export default function MusicRecommendationPage() {
                 <LuLink size={16} />
               </button>
             </Tooltip>
+            <PageHelp area="musicas" />
           </div>
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />

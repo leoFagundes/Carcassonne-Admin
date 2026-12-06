@@ -1,5 +1,7 @@
 "use client";
 
+import PageHelp from "../pageHelp";
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -1370,7 +1372,7 @@ export default function FloorMap() {
       {/* Cabeçalho */}
       <header className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="admin-top flex min-w-0 items-center gap-2.5">
             <Link
               href="/myreserves"
               title="Voltar para Reservas"
@@ -1395,6 +1397,7 @@ export default function FloorMap() {
                   : `Editando a planta · ${summary.reduce((s, x) => s + x.tables, 0)} mesas, ${summary.reduce((s, x) => s + x.seats, 0)} lugares`}
               </p>
             </div>
+            <PageHelp area="mapa" size={15} />
           </div>
           <Seg
             label="Modo"
