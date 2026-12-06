@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { LuLock, LuLockOpen, LuPencil, LuRotateCcw } from "react-icons/lu";
+import { LuCheck, LuLock, LuLockOpen, LuPencil, LuRotateCcw, LuTarget } from "react-icons/lu";
+import { usePubInfo } from "@/contexts/siteConfigProvider";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import CashRepository from "@/services/repositories/CashRepository";
 import { amountToInput, formatPercent, parseAmountExpr } from "@/caixa/amounts";
-import { monthSummary, splitRepique, type MonthSummary } from "@/caixa/calc";
-import { businessDate, monthLabel, monthOf, WEEKDAY_LONG } from "@/caixa/dates";
+import { goalPace, monthSummary, resolveGoal, splitRepique, type GoalSource, type MonthSummary } from "@/caixa/calc";
+import { businessDate, monthLabel, monthOf, shiftMonth, WEEKDAY_LONG } from "@/caixa/dates";
 import { CASH_KINDS, type CashDay } from "@/caixa/types";
 import { weekdayOf } from "@/rental/dates";
 import type { ExportSheet } from "../carcassonne/stats-export";
@@ -15,7 +16,7 @@ import CashSheets from "./cashSheets";
 import CashResetDialog from "./cashReset";
 import { CASH_TIPS } from "./cashTips";
 import { Btn, ConfirmDialog } from "../mapa/ui";
-import { Bar, brl, dayLabel, MonthPicker, Notice, stampLabel, StatCard, TableWrap, td, th, useCashMonth, useCashSettings, useMonthDays } from "./cashShared";
+import { Bar, brl, dayLabel, InfoTip, MonthPicker, Notice, stampLabel, StatCard, TableWrap, td, th, useCashMonth, useCashSettings, useMonthDays } from "./cashShared";
 
 const reais = (cents: number) => Math.round(cents) / 100;
 const shortDate = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
@@ -41,7 +42,11 @@ export default function MonthTab({
   const [busy, setBusy] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const goal = cashMonth.data.goal ?? settings.data.defaultGoal;
+  const previousMonth = useCashMonth(shiftMonth(ym, -1));
+  const { goal, source: goalSource } = resolveGoal(cashMonth.data.goal, previousMonth.data.goal, settings.data.defaultGoal);
+  const { hours } = usePubInfo();
+  // Dias da semana em que o pub não abre (horário em Configurações → Geral); sem horário, conta todos
+  const closedWeekdays = new Set(hours.some(Boolean) ? [0, 1, 2, 3, 4, 5, 6].filter((wd) => !hours[wd]) : []);
   const s = monthSummary(days.data, {
     month: ym,
     goal,
@@ -114,6 +119,17 @@ export default function MonthTab({
       )}
       {(days.error || settings.error) && <Notice tone="error">Não foi possível carregar o mês. Confira a internet e a permissão.</Notice>}
 
+      {!loading && (
+        <GoalPanel
+          ym={ym}
+          summary={s}
+          source={goalSource}
+          today={businessDate(new Date(), settings.data.dayTurnHour)}
+          closedWeekdays={closedWeekdays}
+          canEdit={canConfig}
+        />
+      )}
+
       {loading ? (
         <p className="py-10 text-center text-sm text-primary-gold/50">Carregando…</p>
       ) : s.days.length === 0 ? (
@@ -140,7 +156,6 @@ export default function MonthTab({
             />
             <StatCard label="Ticket médio" value={s.ticket === null ? "—" : brl(s.ticket)} hint="Com repique" info={CASH_TIPS.ticketMes} />
             <StatCard label="Ticket real" value={s.ticketReal === null ? "—" : brl(s.ticketReal)} hint="Sem repique: o consumo" info={CASH_TIPS.ticketRealMes} />
-            <GoalCard ym={ym} summary={s} custom={cashMonth.data.goal !== undefined} canEdit={canConfig} />
           </div>
 
           {s.participations.length > 0 && (
@@ -322,71 +337,172 @@ function customersHint(s: MonthSummary): string | undefined {
   return [perDay, warn].filter(Boolean).join(" · ") || undefined;
 }
 
-/** Meta do mês: % alcançado com barra; quem configura edita ali mesmo. */
-function GoalCard({ ym, summary, custom, canEdit }: { ym: string; summary: MonthSummary; custom: boolean; canEdit: boolean }) {
+const SOURCE_NOTE: Record<Exclude<GoalSource, "mes" | "nenhuma">, (prev: string) => string> = {
+  anterior: (prev) => `Mesma meta de ${prev}, ainda não confirmada para este mês.`,
+  padrao: () => "Meta padrão antiga das Configurações. Defina a meta deste mês.",
+};
+
+/**
+ * Meta do mês: cada mês tem a sua. Mostra quanto já foi, quanto falta, quanto
+ * precisa vender por dia nos dias de abertura que restam e, no ritmo atual,
+ * onde o mês deve terminar. Quem configura define ou confirma ali mesmo.
+ */
+function GoalPanel({
+  ym,
+  summary,
+  source,
+  today,
+  closedWeekdays,
+  canEdit,
+}: {
+  ym: string;
+  summary: MonthSummary;
+  source: GoalSource;
+  today: string;
+  closedWeekdays: ReadonlySet<number>;
+  canEdit: boolean;
+}) {
   const { addAlert } = useAlert();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
+  const [saving, setSaving] = useState(false);
   const cents = parseAmountExpr(text);
-  const save = async () => {
-    if (cents === null) return;
+  const monthName = monthLabel(ym).split(" ")[0];
+  const prevName = monthLabel(shiftMonth(ym, -1)).split(" ")[0];
+
+  const save = async (value: number) => {
+    setSaving(true);
     try {
-      await CashRepository.saveMonth(ym, { goal: cents });
+      await CashRepository.saveMonth(ym, { goal: value });
       setEditing(false);
+      addAlert(value > 0 ? `Meta de ${monthName}: ${brl(value)}.` : `${monthName[0].toUpperCase()}${monthName.slice(1)} sem meta.`, { tone: "success" });
     } catch (error) {
       console.error(error);
       addAlert("Não foi possível salvar a meta.", { tone: "error" });
+    } finally {
+      setSaving(false);
     }
   };
+
+  const goal = summary.goal;
   const ratio = summary.goalRatio;
+  const pace = goalPace({
+    goal,
+    sales: summary.sales,
+    ym,
+    today,
+    closedDates: summary.days.filter((d) => d.total > 0).map((d) => d.date),
+    closedWeekdays,
+  });
+  const isPast = ym < monthOf(today);
+  const hit = ratio !== null && ratio >= 1;
+
+  const editor = editing ? (
+    <span className="flex items-center gap-1.5">
+      <span className="relative flex items-center">
+        <span className="pointer-events-none absolute left-2.5 text-[11px] text-primary-gold/40">R$</span>
+        <input
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && cents !== null) void save(cents);
+            if (e.key === "Escape") setEditing(false);
+          }}
+          inputMode="decimal"
+          placeholder="65.000"
+          aria-label={`Meta de venda de ${monthName}`}
+          className={`w-36 rounded-lg border bg-primary-black/70 py-1.5 pl-8 pr-2 text-sm tabular-nums text-primary-gold outline-none ${cents === null ? "border-invalid-color/70" : "border-primary-gold/30 focus:border-primary-gold/70"}`}
+        />
+      </span>
+      <Btn tone="primary" onClick={() => cents !== null && void save(cents)} disabled={cents === null || saving}>
+        Salvar
+      </Btn>
+      <Btn onClick={() => setEditing(false)}>Cancelar</Btn>
+    </span>
+  ) : null;
+
+  const startEdit = () => {
+    setText(goal > 0 ? amountToInput(goal) : "");
+    setEditing(true);
+  };
+
   return (
-    <StatCard
-      label="Meta de venda"
-      info={CASH_TIPS.meta}
-      tone={ratio !== null && ratio >= 1 ? "strong" : "default"}
-      value={ratio === null ? "Sem meta" : `${Math.round(ratio * 100)}%`}
-      hint={
-        summary.goal > 0
-          ? `${brl(summary.sales)} de ${brl(summary.goal)}${custom ? "" : " (meta padrão)"}`
-          : canEdit
-            ? "Nenhuma meta definida"
-            : undefined
-      }
+    <section
+      className={`flex flex-col gap-3 rounded-2xl border p-4 ${hit ? "border-[#7bd88f]/35 bg-[#7bd88f]/[0.05]" : "border-primary-gold/20 bg-secondary-black/50"}`}
+      aria-label={`Meta de ${monthName}`}
     >
-      {ratio !== null && <Bar ratio={ratio} tone={ratio >= 1 ? "green" : "gold"} />}
-      {canEdit &&
-        (editing ? (
-          <span className="mt-1 flex items-center gap-1">
-            <input
-              autoFocus
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") save();
-                if (e.key === "Escape") setEditing(false);
-              }}
-              inputMode="decimal"
-              placeholder="65000"
-              aria-label="Meta de venda do mês"
-              className={`w-full min-w-0 rounded-lg border bg-primary-black/70 px-2 py-1 text-xs text-primary-gold outline-none ${cents === null ? "border-invalid-color/70" : "border-primary-gold/30"}`}
-            />
-            <Btn tone="primary" onClick={save} disabled={cents === null}>
-              OK
-            </Btn>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/55">
+            <LuTarget size={12} /> Meta de venda de {monthName}
+            <InfoTip text={CASH_TIPS.meta} label="O que é a meta?" />
           </span>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setText(amountToInput(summary.goal));
-              setEditing(true);
-            }}
-            className="mt-1 inline-flex items-center gap-1 self-start text-[11px] text-primary-gold/50 underline underline-offset-2 hover:text-primary-gold cursor-pointer"
-          >
-            <LuPencil size={10} /> Alterar a meta do mês
-          </button>
-        ))}
-    </StatCard>
+          {goal > 0 ? (
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <span className={`text-2xl font-semibold tabular-nums ${hit ? "text-[#7bd88f]" : "text-primary-gold"}`}>{Math.round((ratio ?? 0) * 100)}%</span>
+              <span className="text-sm tabular-nums text-primary-gold/60">
+                {brl(summary.sales)} de {brl(goal)}
+              </span>
+            </span>
+          ) : (
+            <span className="text-sm text-primary-gold/60">Nenhuma meta para {monthName}.</span>
+          )}
+        </div>
+        {canEdit && !editing && (
+          <div className="flex flex-wrap items-center gap-2">
+            {source === "anterior" && (
+              <Btn tone="primary" onClick={() => void save(goal)} disabled={saving}>
+                <LuCheck size={13} /> Confirmar {brl(goal)}
+              </Btn>
+            )}
+            <Btn onClick={startEdit}>
+              <LuPencil size={12} /> {goal > 0 ? (source === "mes" ? "Alterar a meta" : "Outro valor") : "Definir a meta"}
+            </Btn>
+          </div>
+        )}
+        {editor}
+      </div>
+
+      {ratio !== null && <Bar ratio={ratio} tone={hit ? "green" : "gold"} />}
+
+      {(source === "anterior" || source === "padrao") && <p className="text-[11px] text-[#ffbd80]/90">{SOURCE_NOTE[source](prevName)}</p>}
+
+      {pace && (
+        <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+          <PaceItem
+            label={hit ? (isPast ? "Resultado" : "Meta batida") : isPast ? "Faltou" : "Falta"}
+            value={hit ? `+${brl(summary.sales - goal)}` : brl(pace.remaining)}
+            hint={hit ? "acima da meta" : "para bater a meta"}
+          />
+          {!isPast && !hit && (
+            <PaceItem
+              label="Por dia"
+              value={pace.perDay === null ? "—" : brl(pace.perDay)}
+              hint={pace.daysLeft ? `nos ${pace.daysLeft} ${pace.daysLeft === 1 ? "dia de abertura que falta" : "dias de abertura que faltam"}` : "sem dias de abertura no resto do mês"}
+            />
+          )}
+          {!isPast && pace.projection !== null && (
+            <PaceItem
+              label="No ritmo atual"
+              value={brl(pace.projection)}
+              hint={`${Math.round((pace.projection / goal) * 100)}% da meta, pela média dos dias fechados`}
+              tone={pace.projection >= goal ? "good" : "warn"}
+            />
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function PaceItem({ label, value, hint, tone }: { label: string; value: string; hint: string; tone?: "good" | "warn" }) {
+  return (
+    <div className="flex flex-col gap-0.5 rounded-xl border border-primary-gold/10 bg-primary-black/30 px-3 py-2">
+      <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-primary-gold/45">{label}</span>
+      <span className={`text-sm font-semibold tabular-nums ${tone === "good" ? "text-[#7bd88f]" : tone === "warn" ? "text-[#ffbd80]" : "text-primary-gold"}`}>{value}</span>
+      <span className="text-[11px] leading-snug text-primary-gold/45">{hint}</span>
+    </div>
   );
 }
 

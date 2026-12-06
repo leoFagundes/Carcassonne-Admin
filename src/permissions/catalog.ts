@@ -53,20 +53,44 @@ export const PERMISSION_SECTIONS = [
     permissions: [
       { key: "caixa.ver", label: "Ver o caixa", description: "Abre o Caixa: números do mês, estatísticas e repique de cada funcionário." },
       { key: "caixa.lancar", label: "Fechar o dia", description: "Lançar, corrigir e excluir o fechamento de um dia.", requires: "caixa.ver" },
-      { key: "caixa.config", label: "Configurar o caixa", description: "Formas de pagamento e taxas, equipe, metas, participações e travar o mês.", requires: "caixa.ver" },
+      { key: "caixa.config", label: "Configurar o caixa", description: "Formas de pagamento e taxas, equipe, meta do mês, porcentagens e travar o mês.", requires: "caixa.ver" },
     ],
   },
   {
     id: "pedidos",
     title: "Pedidos",
-    description: "Pedidos e comandas (em construção), o cardápio de vendas e o programa de impressão.",
+    description: "Lançar pedidos (garçons), comandas ao vivo, fechar a conta, o cardápio de vendas e o programa de impressão. Por enquanto só no modo treino.",
     permissions: [
       { key: "pedidos.ver", label: "Ver Pedidos", description: "Abre Pedidos e baixa o programa de impressão das comandas." },
+      {
+        key: "pedidos.lancar",
+        label: "Lançar pedidos",
+        description: "Para os garçons: abre a tela Lançar pedidos (comanda, mesa e códigos) e manda os itens para as impressoras. Não abre o resto de Pedidos.",
+      },
+      {
+        key: "pedidos.aovivo",
+        label: "Ver comandas ao vivo",
+        description: "Aba Ao vivo em Pedidos: comandas abertas, pedidos de cada uma e situação da impressão. Fecha as comandas do treino.",
+        requires: "pedidos.ver",
+      },
+      {
+        key: "pedidos.fechar",
+        label: "Fechar contas",
+        description:
+          "Na aba Ao vivo: fecha a conta (junta comandas, divide, registra os pagamentos e imprime a conta). Entrada, combos automáticos, desconto por consumo e serviço entram sozinhos. Abre a aba Contas.",
+        requires: "pedidos.aovivo",
+      },
+      {
+        key: "pedidos.desconto",
+        label: "Dar desconto e cortesia",
+        description: "No fechamento: desconto em R$ ou %, cortesia e cancelar item, em qualquer linha (inclusive a entrada) ou na conta toda, sempre com o motivo.",
+        requires: "pedidos.fechar",
+      },
       { key: "pedidos.programa", label: "Atualizar o programa", description: "Envia uma nova versão do programa de impressão para download.", requires: "pedidos.ver" },
       {
         key: "pedidos.cardapio",
         label: "Editar o cardápio de vendas",
-        description: "Códigos, preços de venda, setores de impressão e combos usados para lançar os pedidos. Não muda o cardápio que o cliente vê.",
+        description: "Códigos, preços de venda, setores de impressão, combos e as regras do fechamento (entrada, serviço, desconto por consumo, combos automáticos). Não muda o cardápio que o cliente vê.",
         requires: "pedidos.ver",
       },
       {
@@ -261,6 +285,7 @@ export const ROUTE_ACCESS: { prefix: string; anyOf: Permission[]; title: string 
   { prefix: "/aluguel-admin", anyOf: ["aluguel.ver"], title: "Aluguel" },
   { prefix: "/caixa", anyOf: ["caixa.ver"], title: "Caixa" },
   { prefix: "/pedidos", anyOf: ["pedidos.ver"], title: "Pedidos" },
+  { prefix: "/lancar", anyOf: ["pedidos.lancar"], title: "Lançar pedidos" },
   { prefix: "/menu/pdf", anyOf: ["cardapio.pdf"], title: "PDF do cardápio" },
   { prefix: "/menu", anyOf: ["cardapio.ver"], title: "Cardápio" },
   { prefix: "/collection", anyOf: ["colecao.ver"], title: "Coleção" },
@@ -293,7 +318,8 @@ export const ROUTE_EDIT: { prefix: string; anyOf: Permission[] }[] = [
   { prefix: "/mapa", anyOf: ["mapa.dia", "mapa.planta", "mapa.jogos", "mapa.config"] },
   { prefix: "/aluguel-admin", anyOf: ["aluguel.operar", "aluguel.reembolsos", "aluguel.jogos", "aluguel.clientes", "aluguel.regras"] },
   { prefix: "/caixa", anyOf: ["caixa.lancar", "caixa.config"] },
-  { prefix: "/pedidos", anyOf: ["pedidos.programa", "pedidos.cardapio"] },
+  { prefix: "/pedidos", anyOf: ["pedidos.programa", "pedidos.cardapio", "pedidos.aovivo", "pedidos.fechar"] },
+  { prefix: "/lancar", anyOf: ["pedidos.lancar"] },
   { prefix: "/menu/pdf", anyOf: ["cardapio.pdf"] },
   { prefix: "/menu", anyOf: ["cardapio.editar"] },
   { prefix: "/collection", anyOf: ["colecao.editar"] },

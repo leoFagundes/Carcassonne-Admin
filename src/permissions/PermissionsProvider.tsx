@@ -12,6 +12,8 @@ interface PermissionsValue {
   /** Já sabe quem é e o que pode (antes disso, nada é escondido nem liberado). */
   ready: boolean;
   uid: string | null;
+  /** Nome e e-mail do admin logado (Usuários), ao vivo. */
+  me: { name: string | null; email: string | null };
   access: Access;
   can: (p: Permission) => boolean;
   canAny: (ps: readonly Permission[]) => boolean;
@@ -20,6 +22,7 @@ interface PermissionsValue {
 const LOADING: PermissionsValue = {
   ready: false,
   uid: null,
+  me: { name: null, email: null },
   access: { kind: "missing", profileId: "" },
   can: () => false,
   canAny: () => false,
@@ -66,7 +69,8 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
     if (!uid || !admin || profile === undefined) return LOADING;
     const access = resolveAccess(admin, profile);
     const can = (p: Permission) => accessCan(access, p);
-    return { ready: true, uid, access, can, canAny: (ps) => ps.some(can) };
+    const me = { name: admin.name?.trim() || null, email: admin.email ?? auth.currentUser?.email ?? null };
+    return { ready: true, uid, me, access, can, canAny: (ps) => ps.some(can) };
   }, [uid, admin, profile]);
 
   return <PermissionsContext.Provider value={value}>{children}</PermissionsContext.Provider>;

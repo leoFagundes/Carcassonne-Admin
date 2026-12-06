@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { amountToInput, parseAmountExpr, parsePercent } from "../amounts";
 import { businessDate, monthDates, shiftMonth, weeksOfMonth } from "../dates";
 import { DEFAULT_CASH_SETTINGS, DEFAULT_METHODS, sanitizeCashDay, sanitizeCashSettings } from "../defaults";
-import { dayTotals, monthSummary, splitByShares, splitRepique, staffForDate } from "../calc";
+import { dayTotals, goalPace, monthSummary, resolveGoal, splitByShares, splitRepique, staffForDate } from "../calc";
 import type { CashDay, CashStaff } from "../types";
 
 const snaps = DEFAULT_METHODS.map(({ id, name, code, kind, feeBps }) => ({ id, name, code, kind, feeBps }));
@@ -216,5 +216,56 @@ describe("mês", () => {
     expect(m.customersPerDay).toBeNull();
     expect(m.ticket).toBeNull();
     expect(m.ticketReal).toBeNull();
+  });
+});
+
+describe("meta do mês", () => {
+  it("usa a do mês; sem ela, a do mês anterior; depois a padrão antiga", () => {
+    expect(resolveGoal(9000000, 6500000, 100)).toEqual({ goal: 9000000, source: "mes" });
+    expect(resolveGoal(0, 6500000, 100)).toEqual({ goal: 0, source: "nenhuma" });
+    expect(resolveGoal(undefined, 6500000, 100)).toEqual({ goal: 6500000, source: "anterior" });
+    expect(resolveGoal(undefined, undefined, 100)).toEqual({ goal: 100, source: "padrao" });
+    expect(resolveGoal(undefined, 0, 0)).toEqual({ goal: 0, source: "nenhuma" });
+  });
+
+  it("ritmo: dias abertos que faltam, valor por dia e projeção", () => {
+    // Dezembro/2026: hoje é 28 (seg); o pub não abre na segunda (1)
+    const pace = goalPace({
+      goal: 100000,
+      sales: 40000,
+      ym: "2026-12",
+      today: "2026-12-28",
+      closedDates: ["2026-12-04", "2026-12-05"],
+      closedWeekdays: new Set([1]),
+    });
+    // Faltam 29, 30 e 31 (28 é segunda)
+    expect(pace).toEqual({ remaining: 60000, daysLeft: 3, perDay: 20000, projection: 40000 + 20000 * 3 });
+  });
+
+  it("dia de hoje já fechado não conta; meta batida não pede nada por dia", () => {
+    const pace = goalPace({ goal: 30000, sales: 40000, ym: "2026-12", today: "2026-12-31", closedDates: ["2026-12-31"], closedWeekdays: new Set() });
+    expect(pace).toMatchObject({ remaining: 0, daysLeft: 0, perDay: null, projection: 40000 });
+  });
+
+  it("mês passado não tem dias pela frente; sem meta não há ritmo", () => {
+    expect(goalPace({ goal: 50000, sales: 40000, ym: "2026-11", today: "2026-12-06", closedDates: ["2026-11-02"], closedWeekdays: new Set() })).toMatchObject({
+      remaining: 10000,
+      daysLeft: 0,
+      perDay: null,
+    });
+    expect(goalPace({ goal: 0, sales: 1, ym: "2026-12", today: "2026-12-06", closedDates: [], closedWeekdays: new Set() })).toBeNull();
+  });
+});
+
+describe("participação antiga", () => {
+  it("a Participação 1% que vinha pronta deixa de valer; outra porcentagem continua", () => {
+    const s = sanitizeCashSettings({
+      participations: [
+        { id: "participacao", name: "Participação", bps: 100 },
+        { id: "part-x", name: "Bônus do gerente", bps: 150 },
+      ],
+    });
+    expect(s.participations).toEqual([{ id: "part-x", name: "Bônus do gerente", bps: 150 }]);
+    expect(DEFAULT_CASH_SETTINGS.participations).toEqual([]);
   });
 });

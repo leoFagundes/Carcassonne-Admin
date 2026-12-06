@@ -1,0 +1,147 @@
+/**
+ * Regras do fechamento da conta (Pedidos → Regras; documento
+ * pedidosConfig/fechamento): entrada por dia da semana, taxa de serviço,
+ * desconto na entrada por consumo e combos que se montam sozinhos.
+ * Dinheiro em centavos; porcentagens em pontos-base (10% = 1000), como no Caixa.
+ */
+import { businessDate } from "@/caixa/dates";
+import { weekdayOf } from "@/rental/dates";
+
+export const CLOSING_RULES_DOC = "fechamento";
+/** Virada do dia de trabalho (igual ao padrão do Caixa): antes das 6h é o dia anterior. */
+export const WORKDAY_TURN_HOUR = 6;
+export const MAX_AUTO_COMBOS = 20;
+const MAX_SLOTS = 6;
+const MAX_CODES = 80;
+const MAX_CENTS = 100_000_00;
+
+export type AutoComboSlot = {
+  id: string;
+  label: string;
+  /** Códigos do cardápio de vendas que servem nesta parte. */
+  codes: number[];
+  /** A parte é a entrada da comanda (ex.: Passaporte do CarcaPromo). */
+  entrada: boolean;
+};
+export type AutoCombo = { id: string; name: string; priceCents: number; active: boolean; slots: AutoComboSlot[] };
+
+export type ConsumoMode = "valor" | "percentual";
+/** A cada `everyCents` de consumo, uma entrada ganha `amount` (centavos ou pontos-base) de desconto. */
+export type ConsumoRule = { enabled: boolean; everyCents: number; mode: ConsumoMode; amount: number };
+
+export type ClosingRules = {
+  entrada: { enabled: boolean; label: string; /** dom..sáb, centavos */ byWeekday: number[] };
+  service: { bps: number; onEntrada: boolean };
+  /**
+   * Desconto na entrada por consumo. `enabled` liga tudo; com `byWeekday`, vale a
+   * regra de cada dia (`days`, dom..sáb), senão a mesma regra todo dia.
+   */
+  consumo: ConsumoRule & { byWeekday: boolean; days: ConsumoRule[] };
+  combos: AutoCombo[];
+  /** Setor (impressora) que imprime a conta; vazio = o primeiro setor. */
+  billSector: string;
+};
+
+export const DEFAULT_CLOSING_RULES: ClosingRules = {
+  entrada: { enabled: true, label: "Entrada", byWeekday: [2500, 2500, 2500, 2000, 2500, 2500, 2500] },
+  service: { bps: 1000, onEntrada: false },
+  consumo: {
+    enabled: false,
+    everyCents: 10000,
+    mode: "valor",
+    amount: 1000,
+    byWeekday: false,
+    days: Array.from({ length: 7 }, () => ({ enabled: true, everyCents: 10000, mode: "valor" as const, amount: 1000 })),
+  },
+  combos: [],
+  billSector: "",
+};
+
+const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
+const int = (v: unknown, min: number, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null);
+
+function sanitizeConsumoRule(raw: unknown, fallback: ConsumoRule): ConsumoRule | null {
+  const c = obj(raw);
+  if (!c) return null;
+  const mode: ConsumoMode = c.mode === "percentual" ? "percentual" : "valor";
+  const amount = int(c.amount, 0, mode === "percentual" ? 10000 : MAX_CENTS);
+  return {
+    enabled: typeof c.enabled === "boolean" ? c.enabled : fallback.enabled,
+    everyCents: int(c.everyCents, 100, MAX_CENTS) ?? fallback.everyCents,
+    mode: amount === null ? fallback.mode : mode,
+    amount: amount ?? fallback.amount,
+  };
+}
+
+function sanitizeSlot(raw: unknown): AutoComboSlot | null {
+  const r = obj(raw);
+  if (!r) return null;
+  const codes: number[] = [];
+  for (const c of Array.isArray(r.codes) ? r.codes : []) {
+    const n = int(c, 1, 99_999);
+    if (n !== null && !codes.includes(n)) codes.push(n);
+  }
+  const entrada = r.entrada === true;
+  if (!entrada && !codes.length) return null;
+  return { id: str(r.id, 24) || "parte", label: str(r.label, 40) || (entrada ? "Entrada" : "Parte"), codes: entrada ? [] : codes.slice(0, MAX_CODES), entrada };
+}
+
+function sanitizeCombo(raw: unknown): AutoCombo | null {
+  const r = obj(raw);
+  if (!r) return null;
+  const name = str(r.name, 60);
+  const priceCents = int(r.priceCents, 0, MAX_CENTS);
+  const slots = (Array.isArray(r.slots) ? r.slots : []).slice(0, MAX_SLOTS).map(sanitizeSlot);
+  if (!name || priceCents === null || !slots.length || slots.some((s) => s === null)) return null;
+  return { id: str(r.id, 24) || name, name, priceCents, active: r.active !== false, slots: slots as AutoComboSlot[] };
+}
+
+export function sanitizeClosingRules(raw: unknown): ClosingRules {
+  const r = obj(raw) ?? {};
+  const d = DEFAULT_CLOSING_RULES;
+  const e = obj(r.entrada);
+  const week = Array.isArray(e?.byWeekday) && e.byWeekday.length === 7 && e.byWeekday.every((v) => int(v, 0, MAX_CENTS) !== null) ? (e.byWeekday as number[]) : d.entrada.byWeekday;
+  const s = obj(r.service);
+  const c = obj(r.consumo);
+  const geral = sanitizeConsumoRule(c ?? {}, { ...d.consumo, enabled: false }) as ConsumoRule;
+  const geralDia = { ...geral, enabled: true };
+  const rawDays = Array.isArray(c?.days) && c.days.length === 7 ? (c.days as unknown[]) : null;
+  return {
+    entrada: {
+      enabled: typeof e?.enabled === "boolean" ? e.enabled : d.entrada.enabled,
+      label: str(e?.label, 30) || d.entrada.label,
+      byWeekday: [...week],
+    },
+    service: { bps: int(s?.bps, 0, 3000) ?? d.service.bps, onEntrada: s?.onEntrada === true },
+    consumo: {
+      ...geral,
+      enabled: c?.enabled === true,
+      byWeekday: c?.byWeekday === true,
+      days: Array.from({ length: 7 }, (_, i) => (rawDays ? sanitizeConsumoRule(rawDays[i], geralDia) : null) ?? { ...geralDia }),
+    },
+    combos: (Array.isArray(r.combos) ? r.combos : [])
+      .slice(0, MAX_AUTO_COMBOS)
+      .map(sanitizeCombo)
+      .filter((x): x is AutoCombo => x !== null),
+    billSector: str(r.billSector, 40),
+  };
+}
+
+/** Dia da semana (0 = domingo) do dia de trabalho em Brasília. */
+export const workdayOf = (ms: number) => weekdayOf(businessDate(new Date(ms), WORKDAY_TURN_HOUR));
+
+/** Preço da entrada de uma comanda aberta nessa hora (0 = sem entrada). */
+export function entradaPriceFor(rules: ClosingRules, openedAt: number): number {
+  if (!rules.entrada.enabled) return 0;
+  return rules.entrada.byWeekday[workdayOf(openedAt)] ?? 0;
+}
+
+/** Regra de desconto por consumo que vale para uma conta aberta nessa hora. */
+export function consumoRuleFor(rules: ClosingRules, openedAt: number): ConsumoRule {
+  const { enabled, everyCents, mode, amount, byWeekday, days } = rules.consumo;
+  if (!enabled) return { enabled: false, everyCents, mode, amount };
+  if (!byWeekday) return { enabled, everyCents, mode, amount };
+  const day = days[workdayOf(openedAt)];
+  return day ? { ...day } : { enabled: false, everyCents, mode, amount };
+}

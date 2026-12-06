@@ -42,6 +42,24 @@ export const usuariosGuides: Guide[] = [
     link: USERS,
   },
   {
+    id: "nome-admin",
+    area: "usuarios",
+    section: "Acesso ao admin",
+    title: "Trocar o nome de um administrador",
+    summary: "O nome aparece em Usuários e sai na comanda impressa como o garçom que lançou.",
+    steps: [
+      "O próprio nome: toque no nome (ou em **Sem nome**) no pé do menu lateral, digite e aperte **Enter**.",
+      "O nome de outra pessoa (só master): em **Usuários → Administradores**, toque no lápis ao lado do nome.",
+    ],
+    points: [
+      "Sem nome, a lista mostra o e-mail e a marca **sem nome**.",
+      "Até 30 letras. Um nome curto (ex.: **Ana**, **Estêvão**) fica melhor na comanda.",
+      "Apagar o nome e salvar volta a mostrar o e-mail.",
+    ],
+    keywords: ["nome", "apelido", "garçom", "comanda", "renomear"],
+    link: USERS,
+  },
+  {
     id: "remover-admin",
     area: "usuarios",
     section: "Acesso ao admin",

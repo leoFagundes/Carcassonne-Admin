@@ -1,24 +1,38 @@
 "use client";
 
 /**
- * Pedidos (em construção). Abas: Cardápio de vendas (código, preço e setor de
- * cada item), Setores (setores de impressão e o de cada categoria) e Impressão
- * (programa do computador do pub e fila). A página nasce em manutenção
+ * Pedidos (em construção). Abas: Ao vivo (comandas abertas e fechar conta, para
+ * quem tem pedidos.aovivo), Contas (contas fechadas, pedidos.fechar), Cardápio
+ * de vendas (código, preço e setor de cada item), Regras (o que o fechamento
+ * aplica sozinho), Setores (setores de impressão e o de cada categoria) e
+ * Impressão (programa do computador do pub e fila). A página nasce em manutenção
  * (Configurações → Geral → Menu do admin).
  */
 import { Suspense, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LuConstruction, LuDownload, LuLayers, LuListOrdered, LuPrinter, LuReceiptText, LuShieldAlert, LuUpload } from "react-icons/lu";
+import { LuConstruction, LuDownload, LuLayers, LuListOrdered, LuPrinter, LuRadio, LuReceipt, LuReceiptText, LuShieldAlert, LuSlidersHorizontal, LuUpload } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
+import type { ClosingRules } from "@/pedidos/closingRules";
 import { DEFAULT_PEDIDOS_CONFIG, type PedidosConfig } from "@/pedidos/config";
 import { formatBytes } from "@/rental/videos";
 import { loadSaleCatalog, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
 import { UploadProgress } from "../aluguel-admin/videoLibrary";
 import { agentFileProblem, loadAgentFile, uploadAgentFile, type AgentFile } from "./printAgent";
+import { closeComandas, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
+import { closeConta, printConta, saveClosingRules, subscribeClosingRules, subscribePaymentMethods, subscribeRecentContas } from "@/services/repositories/ContaRepository";
+import { cancelJob, resendJob } from "@/services/repositories/PrintJobRepository";
+import ClosingRulesTab from "./closingRulesTab";
+import ContasTab, { type ContasServices } from "./contasTab";
+import type { CloseServices } from "./fechar/closeBill";
+import LiveComandas, { type LiveServices } from "./liveComandas";
 import PrintQueue from "./printQueue";
 import SaleCatalog, { type Catalog } from "./saleCatalog";
 import SectorsConfig from "./sectorsConfig";
+
+const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, closeComandas, resendJob, cancelJob };
+const CLOSE_SERVICES: CloseServices = { subscribeComandaOrders, subscribeClosingRules, subscribePaymentMethods, closeConta, printConta };
+const CONTAS_SERVICES: ContasServices = { subscribeRecentContas, printConta };
 
 const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -129,9 +143,12 @@ function PrintAgentCard() {
   );
 }
 
-type Tab = "vendas" | "setores" | "impressao";
-const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
+type Tab = "aovivo" | "contas" | "vendas" | "regras" | "setores" | "impressao";
+const ALL_TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
+  { id: "aovivo", label: "Ao vivo", icon: <LuRadio size={15} /> },
+  { id: "contas", label: "Contas", icon: <LuReceipt size={15} /> },
   { id: "vendas", label: "Cardápio de vendas", icon: <LuListOrdered size={15} /> },
+  { id: "regras", label: "Regras", icon: <LuSlidersHorizontal size={15} /> },
   { id: "setores", label: "Setores", icon: <LuLayers size={15} /> },
   { id: "impressao", label: "Impressão", icon: <LuPrinter size={15} /> },
 ];
@@ -140,14 +157,36 @@ function PedidosPage() {
   const router = useRouter();
   const pathname = usePathname();
   const aba = useSearchParams().get("aba");
-  const tab: Tab = aba === "setores" || aba === "impressao" ? aba : "vendas";
   const { addAlert } = useAlert();
-  const { can } = usePermissions();
+  const { can, me } = usePermissions();
   const canEditCatalog = can("pedidos.cardapio");
+  const canLive = can("pedidos.aovivo");
+  const canBill = canLive && can("pedidos.fechar");
+  // Ao vivo só para quem acompanha as comandas; é a primeira aba (a mais usada no movimento)
+  const TABS = ALL_TABS.filter((t) => (t.id !== "aovivo" || canLive) && (t.id !== "contas" || canBill));
+  const defaultTab = TABS[0].id;
+  const tab: Tab = TABS.some((t) => t.id === aba) ? (aba as Tab) : defaultTab;
 
   const [config, setConfig] = useState<PedidosConfig>(DEFAULT_PEDIDOS_CONFIG);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogFailed, setCatalogFailed] = useState(false);
+  const [rules, setRules] = useState<ClosingRules | null>(null);
+  const [rulesFailed, setRulesFailed] = useState(false);
+
+  useEffect(
+    () =>
+      subscribeClosingRules(
+        (r) => {
+          setRules(r);
+          setRulesFailed(false);
+        },
+        (e) => {
+          console.error("Erro ao ler as regras do fechamento:", e);
+          setRulesFailed(true);
+        },
+      ),
+    [],
+  );
 
   useEffect(
     () =>
@@ -169,7 +208,7 @@ function PedidosPage() {
   };
   useEffect(loadCatalog, []);
 
-  const go = (t: Tab) => router.replace(t === "vendas" ? pathname : `${pathname}?aba=${t}`, { scroll: false });
+  const go = (t: Tab) => router.replace(t === defaultTab ? pathname : `${pathname}?aba=${t}`, { scroll: false });
   const onTabKey = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
@@ -193,8 +232,8 @@ function PedidosPage() {
         <div className="flex gap-2.5 rounded-xl border border-[#ff9a3c]/25 bg-[#ff9a3c]/[0.07] px-4 py-3 text-sm leading-relaxed text-[#ffcf9e]/90">
           <LuConstruction size={18} className="mt-0.5 shrink-0 text-[#ff9a3c]" />
           <span>
-            Em construção: o lançamento dos pedidos vem depois. Agora dá para preparar o cardápio de vendas (código, preço e setor de cada item), os setores e a
-            impressão.
+            Em construção: lançar pedidos e fechar a conta funcionam no modo treino, que imprime como TESTE e não conta em nada. Ligar ao Caixa vem quando o
+            treino acabar.
           </span>
         </div>
 
@@ -219,6 +258,20 @@ function PedidosPage() {
         </div>
 
         {/* As abas ficam montadas: o que foi digitado e não salvo não se perde ao trocar de aba */}
+        {canLive && (
+          <div id="pedidos-panel-aovivo" role="tabpanel" aria-labelledby="pedidos-tab-aovivo" hidden={tab !== "aovivo"}>
+            <LiveComandas
+              services={LIVE_SERVICES}
+              canClose={canLive}
+              billing={canBill ? { services: CLOSE_SERVICES, canDiscount: can("pedidos.desconto"), sectors: config.sectors, myName: me.name || me.email || "Admin" } : undefined}
+            />
+          </div>
+        )}
+        {canBill && (
+          <div id="pedidos-panel-contas" role="tabpanel" aria-labelledby="pedidos-tab-contas" hidden={tab !== "contas"}>
+            <ContasTab services={CONTAS_SERVICES} sectors={config.sectors} billSector={rules?.billSector ?? ""} />
+          </div>
+        )}
         <div id="pedidos-panel-vendas" role="tabpanel" aria-labelledby="pedidos-tab-vendas" hidden={tab !== "vendas"}>
           {catalog ? (
             <SaleCatalog catalog={catalog} setCatalog={setCatalog} config={config} canEdit={canEditCatalog} onGoToSectors={() => go("setores")} />
@@ -236,12 +289,15 @@ function PedidosPage() {
             </div>
           )}
         </div>
+        <div id="pedidos-panel-regras" role="tabpanel" aria-labelledby="pedidos-tab-regras" hidden={tab !== "regras"}>
+          <ClosingRulesTab rules={rules} failed={rulesFailed} canEdit={canEditCatalog} sectors={config.sectors} catalog={catalog} onSave={saveClosingRules} />
+        </div>
         <div id="pedidos-panel-setores" role="tabpanel" aria-labelledby="pedidos-tab-setores" hidden={tab !== "setores"}>
           <SectorsConfig config={config} catalog={catalog} canEdit={canEditCatalog} />
         </div>
         <div id="pedidos-panel-impressao" role="tabpanel" aria-labelledby="pedidos-tab-impressao" hidden={tab !== "impressao"} className="flex flex-col gap-4">
           <PrintAgentCard />
-          <PrintQueue sectors={config.sectors} />
+          <PrintQueue sectors={config.sectors} active={tab === "impressao"} />
         </div>
       </div>
     </section>

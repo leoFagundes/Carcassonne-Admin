@@ -21,6 +21,7 @@ import {
   LuWallet,
   LuReceiptText,
   LuConstruction,
+  LuSmartphone,
 } from "react-icons/lu";
 import { signOut } from "firebase/auth";
 import { auth } from "@/services/firebaseConfig";
@@ -44,6 +45,7 @@ import { rentalAttention } from "@/rental/attention";
 import { todaySP } from "@/rental/dates";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import { canOpenRoute } from "@/permissions/catalog";
+import SidebarAccount from "./sidebarAccount";
 
 interface ItemProps {
   message: string;
@@ -171,6 +173,7 @@ const MENU_ICONS: Record<string, ReactNode> = {
   "/aluguel-admin": <LuPackage size={18} />,
   "/caixa": <LuWallet size={18} />,
   "/pedidos": <LuReceiptText size={18} />,
+  "/lancar": <LuSmartphone size={18} />,
   "/collection": <LuDices size={18} />,
   "/menu": <LuPizza size={18} />,
   "/mapa": <LuMap size={18} />,
@@ -449,6 +452,7 @@ export default function Sidebar() {
 
           {/* Bottom actions */}
           <div className="p-3 border-t border-primary-gold/10 space-y-1">
+            <SidebarAccount />
             <div
               onClick={() => {
                 router.push("/ajuda");

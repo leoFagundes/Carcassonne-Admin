@@ -29,7 +29,8 @@ export const DEFAULT_METHODS: CashMethod[] = [
 export const DEFAULT_CASH_SETTINGS: CashSettings = {
   methods: DEFAULT_METHODS,
   staff: [],
-  participations: [{ id: "participacao", name: "Participação", bps: 100 }],
+  // Nenhuma porcentagem por padrão: só aparece no Mês quem for cadastrado
+  participations: [],
   defaultGoal: 0,
   weekStartsOn: 1,
   dayTurnHour: 6,
@@ -82,8 +83,14 @@ function participation(raw: unknown): CashParticipation | null {
   const id = str(r?.id, 60);
   const name = str(r?.name);
   if (!r || !id || !name) return null;
-  return { id, name, bps: int(r.bps, 0, 10000) ?? 0 };
+  const bps = int(r.bps, 0, 10000) ?? 0;
+  // A "Participação 1%" que vinha pronta da planilha antiga (ninguém sabia para
+  // quem era): deixa de valer. Uma porcentagem cadastrada de propósito continua.
+  if (id === LEGACY_PARTICIPATION.id && name === LEGACY_PARTICIPATION.name && bps === LEGACY_PARTICIPATION.bps) return null;
+  return { id, name, bps };
 }
+
+const LEGACY_PARTICIPATION = { id: "participacao", name: "Participação", bps: 100 };
 
 const list = <T,>(v: unknown, map: (x: unknown, i: number) => T | null): T[] =>
   Array.isArray(v) ? v.map(map).filter((x): x is T => x !== null) : [];

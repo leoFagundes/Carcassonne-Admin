@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Timestamp } from "firebase/firestore";
-import { LuBan, LuCheck, LuClock, LuCrown, LuEllipsis, LuShieldCheck, LuTrash2, LuTriangleAlert, LuUserMinus, LuUserPlus, LuUsers, LuX } from "react-icons/lu";
+import { LuBan, LuCheck, LuClock, LuCrown, LuEllipsis, LuPencil, LuShieldCheck, LuTrash2, LuTriangleAlert, LuUserMinus, LuUserPlus, LuUsers, LuX } from "react-icons/lu";
 import LoaderFullscreen from "@/components/loaderFullscreen";
 import { useAlert } from "@/contexts/alertProvider";
 import { NO_ACCESS, type PermissionProfile } from "@/permissions/catalog";
 import AdminRepository from "@/services/repositories/AdminRepository";
 import { adminApi } from "@/services/rentalApi";
 import type { AdminRequestType, AdminType } from "@/types";
+import AdminNameEditor from "@/components/adminNameEditor";
+import { adminInitials } from "@/utils/adminName";
 import ProfileDropdown, { accessLook } from "./profileDropdown";
 
 function formatDate(value?: Timestamp) {
@@ -27,9 +29,8 @@ function since(value?: Timestamp): string {
 }
 
 /** Bolinha com as iniciais, na cor do perfil. */
-function Avatar({ email, color, master }: { email: string; color: string; master?: boolean }) {
-  const name = email.split("@")[0].replace(/[._-]+/g, " ").trim();
-  const initials = name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+function Avatar({ email, name, color, master }: { email: string; name?: string; color: string; master?: boolean }) {
+  const initials = adminInitials({ name, email });
   return (
     <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-primary-gold/25 bg-primary-black/60 text-[13px] font-bold text-primary-gold">
       {initials}
@@ -131,6 +132,8 @@ export default function UsersTab({
 }) {
   const { addAlert } = useAlert();
   const [busy, setBusy] = useState(false);
+  // Linha com o nome em edição (a própria, ou qualquer uma para um master)
+  const [editingName, setEditingName] = useState<string | null>(null);
   // Perfil escolhido para cada pedido antes de aprovar (padrão: Sem acesso, até alguém escolher)
   const [approveAs, setApproveAs] = useState<Record<string, string | null>>({});
   const defaultProfile: string | null = NO_ACCESS;
@@ -266,17 +269,42 @@ export default function UsersTab({
             return (
               <div key={admin.id} className={`flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center ${i ? "border-t border-primary-gold/10" : ""}`}>
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <Avatar email={email} color={look.color} master={isMasterRow} />
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-sm font-semibold text-primary-gold">{email}</span>
-                      {isSelf && <span className="shrink-0 rounded-full bg-primary-gold px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-primary-black">você</span>}
+                  <Avatar email={email} name={admin.name} color={look.color} master={isMasterRow} />
+                  {editingName === admin.id ? (
+                    <AdminNameEditor
+                      initial={admin.name ?? ""}
+                      label={`Nome de ${email}`}
+                      onSave={async (name) => {
+                        await AdminRepository.setName(admin.id, name);
+                        addAlert(name ? `Nome de ${email}: ${name}.` : `Nome de ${email} apagado.`);
+                      }}
+                      onClose={() => setEditingName(null)}
+                    />
+                  ) : (
+                    <span className="flex min-w-0 flex-col gap-0.5">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate text-sm font-semibold text-primary-gold">{admin.name?.trim() || email}</span>
+                        {isSelf && <span className="shrink-0 rounded-full bg-primary-gold px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-primary-black">você</span>}
+                        {!admin.name?.trim() && <span className="shrink-0 rounded-full border border-orange-300/40 px-1.5 py-px text-[9px] font-semibold text-orange-300/90">sem nome</span>}
+                        {(isSelf || currentIsMaster) && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingName(admin.id)}
+                            aria-label={`Trocar o nome de ${email}`}
+                            title="Trocar o nome"
+                            className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-primary-gold/40 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold"
+                          >
+                            <LuPencil size={12} />
+                          </button>
+                        )}
+                      </span>
+                      <span className="truncate text-[11px] text-primary-gold/45">
+                        {admin.name?.trim() && `${email} · `}
+                        {admin.createdAt ? `Admin desde ${formatDate(admin.createdAt)}` : "Admin"}
+                        {protectedRow && " · protegido (só outro master mexe)"}
+                      </span>
                     </span>
-                    <span className="truncate text-[11px] text-primary-gold/45">
-                      {admin.createdAt ? `Admin desde ${formatDate(admin.createdAt)}` : "Admin"}
-                      {protectedRow && " · protegido (só outro master mexe)"}
-                    </span>
-                  </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   {isMasterRow ? (
@@ -323,7 +351,8 @@ export default function UsersTab({
         <li className="flex gap-2 rounded-xl border border-primary-gold/10 bg-primary-black/30 p-3">
           <LuCrown size={15} className="mt-0.5 shrink-0 text-primary-gold/60" />
           <span>
-            <strong className="text-primary-gold/80">Master</strong> pode tudo e só outro master remove o acesso dele. Ninguém troca o próprio perfil.
+            <strong className="text-primary-gold/80">Master</strong> pode tudo e só outro master remove o acesso dele. Ninguém troca o próprio perfil. O{" "}
+            <strong className="text-primary-gold/80">nome</strong> (sai na comanda) é trocado pela própria pessoa, no menu lateral, ou por um master.
           </span>
         </li>
         <li className="flex gap-2 rounded-xl border border-primary-gold/10 bg-primary-black/30 p-3">

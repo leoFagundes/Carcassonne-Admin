@@ -148,7 +148,7 @@ function fromDraft(d: Draft): {
   });
   const participations = d.participations.map((p) => {
     const name = p.name.trim();
-    if (!name) errors.push("Toda participação precisa de nome.");
+    if (!name) errors.push("Toda porcentagem precisa de nome.");
     const bps = parsePercent(p.pct);
     if (bps === null)
       errors.push(`Porcentagem inválida em "${name || "sem nome"}".`);
@@ -587,42 +587,42 @@ function SettingsForm({ saved }: { saved: CashSettings }) {
 
       <SettingsSection
         icon={<LuPercent size={18} />}
-        title="Meta e participações"
-        summary="Meta de venda mensal e porcentagens calculadas sobre a venda."
+        title="Meta e porcentagens"
+        summary="A meta é de cada mês e fica na aba Mês. Aqui, porcentagens opcionais sobre a venda."
         info={
           <>
-            A meta padrão vale para todos os meses. Na aba Mês, cada mês pode
-            ter uma meta própria. As participações são calculadas sobre a venda
-            do mês (arrecadação menos repique).
+            Cada mês tem a sua meta, definida na aba Mês. Um mês ainda sem meta
+            mostra a do mês anterior até ser confirmada. As porcentagens são
+            calculadas sobre a venda do mês (arrecadação menos repique).
           </>
         }
       >
-        <label className="flex max-w-xs flex-col gap-1">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-primary-gold/55">
-            Meta padrão de venda (R$)
-          </span>
-          <input
-            value={draft.defaultGoal}
-            onChange={(e) =>
-              setDraft((d) => ({ ...d, defaultGoal: e.target.value }))
-            }
-            inputMode="decimal"
-            placeholder="Sem meta"
-            className={`${inputCls} tabular-nums`}
-          />
-        </label>
+        <p className="text-xs leading-relaxed text-primary-gold/60">
+          A meta de venda é definida mês a mês, na aba <strong className="text-primary-gold/85">Mês</strong>, no painel da meta.
+        </p>
+        {(parseAmountExpr(draft.defaultGoal) ?? 0) > 0 && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#ff9a3c]/30 bg-[#ff9a3c]/[0.06] px-3 py-2 text-xs text-[#ffbd80]">
+            <span>
+              Meta padrão antiga: R$ {draft.defaultGoal}. Só vale para mês sem meta própria e sem meta no mês anterior.
+            </span>
+            <Btn onClick={() => setDraft((d) => ({ ...d, defaultGoal: "" }))}>Apagar (salvar em seguida)</Btn>
+          </div>
+        )}
         <div className="flex flex-col gap-2">
           <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-primary-gold/55">
-            Participações
+            Porcentagens sobre a venda (opcional)
           </span>
+          <p className="text-[11px] leading-relaxed text-primary-gold/45">
+            Para calcular uma comissão ou um bônus combinado, ex.: &ldquo;Bônus do gerente&rdquo;, 1%. O valor aparece na aba Mês. Sem nenhuma cadastrada, nada aparece.
+          </p>
           {draft.participations.map((p, i) => (
             <div key={p.id} className="flex items-center gap-2">
               <input
                 value={p.name}
                 maxLength={MAX_NAME}
                 onChange={(e) => setPart(i, { name: e.target.value })}
-                placeholder="Nome"
-                aria-label="Nome da participação"
+                placeholder="Ex.: Bônus do gerente"
+                aria-label="Nome da porcentagem"
                 className={`${inputCls} max-w-[220px]`}
               />
               <span className="relative flex w-24 items-center">
@@ -664,7 +664,7 @@ function SettingsForm({ saved }: { saved: CashSettings }) {
               }))
             }
           >
-            <LuPlus size={13} /> Nova participação
+            <LuPlus size={13} /> Nova porcentagem
           </Btn>
         </div>
       </SettingsSection>

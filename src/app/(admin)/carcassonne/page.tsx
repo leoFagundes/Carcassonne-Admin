@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
 import PageHelp from "../pageHelp";
@@ -16,7 +15,6 @@ import {
   LuUsers,
   LuTrendingDown,
   LuClock,
-  LuCalendarDays,
   LuExternalLink,
 } from "react-icons/lu";
 import { onAuthStateChanged } from "firebase/auth";
@@ -30,8 +28,6 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
-  PieChart,
-  Pie,
   Cell,
 } from "recharts";
 import { DragCards } from "./drag-cards";
@@ -40,6 +36,7 @@ import SiteThemeSettings from "./site-theme-settings";
 import EmailsTab from "./emails-tab";
 import RentalStats from "./rental-stats";
 import VisitorsChart from "./visitors-chart";
+import { CancelSplit, GroupSizeList, MonthlyTrend, ReserveHeatmap } from "./reserve-charts";
 import EmailStats from "./email-stats";
 import { ExportButtons, StatsExportProvider, useExportSheets, type ExportSheet } from "./stats-export";
 
@@ -159,43 +156,6 @@ const DAY_NAMES_FULL = [
   "Sábado",
 ];
 
-function CustomBarTooltip({
-  active,
-  payload,
-  label,
-}: {
-  active?: boolean;
-  payload?: { value: number }[];
-  label?: string;
-}) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="bg-primary-black border border-primary-gold/20 rounded-lg px-3 py-2 text-xs text-primary-gold shadow-lg">
-      <p className="font-semibold mb-0.5">{label}</p>
-      <p>
-        {payload[0].value} reserva{payload[0].value !== 1 ? "s" : ""}
-      </p>
-    </div>
-  );
-}
-
-function CustomPieTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: { name: string; value: number; payload: { fill: string } }[];
-}) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="bg-primary-black border border-primary-gold/20 rounded-lg px-3 py-2 text-xs shadow-lg">
-      <p style={{ color: payload[0].payload.fill }} className="font-semibold">
-        {payload[0].name}: {payload[0].value}
-      </p>
-    </div>
-  );
-}
-
 export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<
@@ -253,6 +213,8 @@ export default function SettingsPage() {
   });
 
   const [rawReserves, setRawReserves] = useState<ReserveType[]>([]);
+  /** Reservas do período escolhido (confirmadas e canceladas). */
+  const [periodReserves, setPeriodReserves] = useState<ReserveType[]>([]);
   const [rawLinks, setRawLinks] = useState<(LinkType & { id: string })[]>([]);
   const [dayOfWeekData, setDayOfWeekData] = useState<
     { name: string; reservas: number }[]
@@ -280,9 +242,6 @@ export default function SettingsPage() {
   const [groupSizeData, setGroupSizeData] = useState<
     { name: string; reservas: number }[]
   >([]);
-  const [groupSizeDetails, setGroupSizeDetails] = useState<
-    Record<string, { date: string; code: string }[]>
-  >({});
   const [monthlyData, setMonthlyData] = useState<
     { name: string; reservas: number }[]
   >([]);
@@ -482,6 +441,7 @@ export default function SettingsPage() {
       { name: "Canceladas", value: canceledF.length, fill: RED },
     ]);
     setPeriodTotal(filtered.length);
+    setPeriodReserves(filtered);
 
     // Reservas por horário — normaliza "18:0" → "18:00" antes de agrupar
     const hourCount: Record<string, number> = {};
@@ -503,19 +463,10 @@ export default function SettingsPage() {
 
     // Distribuição de tamanho de grupo — todos os tamanhos reais, sem cap
     const sizeCount: Record<number, number> = {};
-    const sizeDetails: Record<string, { date: string; code: string }[]> = {};
     confirmedF.forEach((r) => {
       const size = (r.adults || 0) + (r.childs || 0);
-      const label = `${size} pessoa${size === 1 ? "" : "s"}`;
       sizeCount[size] = (sizeCount[size] || 0) + 1;
-      if (!sizeDetails[label]) sizeDetails[label] = [];
-      const d = r.bookingDate;
-      sizeDetails[label].push({
-        date: `${String(d.day).padStart(2, "0")}/${String(d.month).padStart(2, "0")}/${d.year}`,
-        code: r.code,
-      });
     });
-    setGroupSizeDetails(sizeDetails);
     setGroupSizeData(
       Object.keys(sizeCount)
         .map(Number)
@@ -624,6 +575,8 @@ export default function SettingsPage() {
       computeMonthlyData(rawReserves, selectedYear);
     }
   }, [rawReserves, selectedYear]);
+
+  const sinceLabel = chartPeriod === "all" && reserveStats.firstReserveDate ? reserveStats.firstReserveDate : undefined;
 
   // Período compartilhado pelas subabas Reservas e Links.
   const periodSelector = (
@@ -850,336 +803,17 @@ export default function SettingsPage() {
         </span>
 
         {periodSelector}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {/* Bar chart — reservas por dia da semana */}
-          <div className="bg-secondary-black/40 border border-primary-gold/15 rounded-xl p-4 flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <LuCalendarDays size={14} className="text-primary-gold/50" />
-              <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/45">
-                Reservas por dia da semana
-              </span>
-              {chartPeriod === "all" && reserveStats.firstReserveDate && (
-                <span className="text-[10px] text-primary-gold/25 ml-auto">
-                  desde {reserveStats.firstReserveDate}
-                </span>
-              )}
-            </div>
-            <ResponsiveContainer width="100%" height={180}>
-              <BarChart
-                data={dayOfWeekData}
-                margin={{ top: 4, right: 4, left: -20, bottom: 0 }}
-              >
-                <XAxis
-                  dataKey="name"
-                  tick={{ fill: "#e6c56b", fontSize: 11, opacity: 0.6 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: "#e6c56b", fontSize: 10, opacity: 0.4 }}
-                  axisLine={false}
-                  tickLine={false}
-                  allowDecimals={false}
-                />
-                <Tooltip
-                  content={<CustomBarTooltip />}
-                  cursor={{ fill: "rgba(230,197,107,0.05)" }}
-                />
-                <Bar dataKey="reservas" radius={[4, 4, 0, 0]}>
-                  {dayOfWeekData.map((entry, index) => {
-                    const max = Math.max(
-                      ...dayOfWeekData.map((d) => d.reservas),
-                    );
-                    return (
-                      <Cell
-                        key={index}
-                        fill={
-                          entry.reservas === max && max > 0
-                            ? GOLD
-                            : GOLD_DIM + "60"
-                        }
-                      />
-                    );
-                  })}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* Donut — confirmadas vs canceladas */}
-          <div className="bg-secondary-black/40 border border-primary-gold/15 rounded-xl p-4 flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/45">
-                Confirmadas vs Canceladas
-              </span>
-              {chartPeriod === "all" && reserveStats.firstReserveDate && (
-                <span className="text-[10px] text-primary-gold/25 ml-auto">
-                  desde {reserveStats.firstReserveDate}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-4">
-              <ResponsiveContainer width="55%" height={180}>
-                <PieChart>
-                  <Pie
-                    data={statusData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={50}
-                    outerRadius={75}
-                    paddingAngle={3}
-                    dataKey="value"
-                    strokeWidth={0}
-                  >
-                    {statusData.map((entry, index) => (
-                      <Cell key={index} fill={entry.fill} />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<CustomPieTooltip />} />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="flex flex-col gap-3">
-                {statusData.map((entry) => (
-                  <div key={entry.name} className="flex flex-col gap-0.5">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: entry.fill }}
-                      />
-                      <span className="text-xs text-primary-gold/60">
-                        {entry.name}
-                      </span>
-                    </div>
-                    <span
-                      className="text-xl font-bold ml-4"
-                      style={{ color: entry.fill }}
-                    >
-                      {entry.value}
-                    </span>
-                    {statusData.reduce((s, e) => s + e.value, 0) > 0 && (
-                      <span className="text-[10px] text-primary-gold/30 ml-4">
-                        {Math.round(
-                          (entry.value /
-                            statusData.reduce((s, e) => s + e.value, 0)) *
-                            100,
-                        )}
-                        %
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Bar chart — reservas por horário */}
-          <div className="bg-secondary-black/40 border border-primary-gold/15 rounded-xl p-4 flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <LuClock size={14} className="text-primary-gold/50" />
-              <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/45">
-                Reservas por horário
-              </span>
-              {chartPeriod === "all" && reserveStats.firstReserveDate && (
-                <span className="text-[10px] text-primary-gold/25 ml-auto">
-                  desde {reserveStats.firstReserveDate}
-                </span>
-              )}
-            </div>
-            <ResponsiveContainer width="100%" height={180}>
-              <BarChart
-                data={hourData}
-                margin={{ top: 4, right: 4, left: -20, bottom: 0 }}
-              >
-                <XAxis
-                  dataKey="name"
-                  tick={{ fill: "#e6c56b", fontSize: 11, opacity: 0.6 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: "#e6c56b", fontSize: 10, opacity: 0.4 }}
-                  axisLine={false}
-                  tickLine={false}
-                  allowDecimals={false}
-                />
-                <Tooltip
-                  content={<CustomBarTooltip />}
-                  cursor={{ fill: "rgba(230,197,107,0.05)" }}
-                />
-                <Bar dataKey="reservas" radius={[4, 4, 0, 0]}>
-                  {hourData.map((entry, index) => {
-                    const max = Math.max(...hourData.map((d) => d.reservas));
-                    return (
-                      <Cell
-                        key={index}
-                        fill={
-                          entry.reservas === max && max > 0
-                            ? GOLD
-                            : GOLD_DIM + "60"
-                        }
-                      />
-                    );
-                  })}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* Bar chart — distribuição de tamanho de grupo */}
-          <div className="bg-secondary-black/40 border border-primary-gold/15 rounded-xl p-4 flex flex-col gap-3">
-            <div className="flex items-center gap-2">
-              <LuUsers size={14} className="text-primary-gold/50" />
-              <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/45">
-                Tamanho de grupo
-              </span>
-              {chartPeriod === "all" && reserveStats.firstReserveDate && (
-                <span className="text-[10px] text-primary-gold/25 ml-auto">
-                  desde {reserveStats.firstReserveDate}
-                </span>
-              )}
-            </div>
-            <ResponsiveContainer width="100%" height={180}>
-              <BarChart
-                data={groupSizeData}
-                margin={{ top: 4, right: 4, left: -20, bottom: 0 }}
-              >
-                <XAxis
-                  dataKey="name"
-                  tick={{ fill: "#e6c56b", fontSize: 10, opacity: 0.6 }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: "#e6c56b", fontSize: 10, opacity: 0.4 }}
-                  axisLine={false}
-                  tickLine={false}
-                  allowDecimals={false}
-                />
-                <Tooltip
-                  cursor={{ fill: "rgba(230,197,107,0.05)" }}
-                  content={(props: any) => {
-                    if (!props.active || !props.payload?.length || !props.label)
-                      return null;
-                    const { label } = props;
-                    const items: { date: string; code: string }[] =
-                      groupSizeDetails[label] ?? [];
-                    return (
-                      <div className="bg-primary-black border border-primary-gold/20 rounded-lg px-3 py-2 text-xs text-primary-gold shadow-lg max-w-[210px]">
-                        <p className="font-semibold mb-1">{label}</p>
-                        <p className="text-primary-gold/60 mb-1.5">
-                          {props.payload[0].value} reserva
-                          {props.payload[0].value !== 1 ? "s" : ""}
-                        </p>
-                        <div className="flex flex-col gap-0.5 border-t border-primary-gold/10 pt-1.5">
-                          {items.slice(0, 6).map((item, i) => (
-                            <p key={i} className="text-primary-gold/55">
-                              <span className="text-primary-gold/35">
-                                #{item.code}
-                              </span>{" "}
-                              — {item.date}
-                            </p>
-                          ))}
-                          {items.length > 6 && (
-                            <p className="text-primary-gold/30 italic">
-                              +{items.length - 6} mais
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  }}
-                />
-                <Bar dataKey="reservas" radius={[4, 4, 0, 0]}>
-                  {groupSizeData.map((entry, index) => {
-                    const max = Math.max(
-                      ...groupSizeData.map((d) => d.reservas),
-                    );
-                    return (
-                      <Cell
-                        key={index}
-                        fill={
-                          entry.reservas === max && max > 0
-                            ? GOLD
-                            : GOLD_DIM + "60"
-                        }
-                      />
-                    );
-                  })}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+        {/* Período "Tudo": cada gráfico diz desde quando conta */}
+        <ReserveHeatmap reserves={periodReserves} since={sinceLabel} />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <CancelSplit
+            confirmed={statusData.find((d) => d.name === "Confirmadas")?.value ?? 0}
+            canceled={statusData.find((d) => d.name === "Canceladas")?.value ?? 0}
+            since={sinceLabel}
+          />
+          <GroupSizeList reserves={periodReserves} since={sinceLabel} />
         </div>
-
-        {/* Bar chart — reservas mês a mês (anual) */}
-        <div className="bg-secondary-black/40 border border-primary-gold/15 rounded-xl p-4 flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <LuCalendar size={14} className="text-primary-gold/50" />
-            <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/45">
-              Reservas por mês
-            </span>
-            <div className="flex items-center gap-1 ml-auto">
-              <button
-                onClick={() => setSelectedYear((y) => y - 1)}
-                className="text-[10px] px-1.5 py-0.5 rounded border border-primary-gold/15 text-primary-gold/40 hover:border-primary-gold/30 hover:text-primary-gold/70 transition-all cursor-pointer"
-              >
-                ‹
-              </button>
-              <span className="text-[11px] font-semibold text-primary-gold/60 px-1 min-w-[38px] text-center">
-                {selectedYear}
-              </span>
-              <button
-                onClick={() =>
-                  setSelectedYear((y) =>
-                    Math.min(y + 1, new Date().getFullYear()),
-                  )
-                }
-                disabled={selectedYear >= new Date().getFullYear()}
-                className="text-[10px] px-1.5 py-0.5 rounded border border-primary-gold/15 text-primary-gold/40 hover:border-primary-gold/30 hover:text-primary-gold/70 transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-              >
-                ›
-              </button>
-            </div>
-          </div>
-          <ResponsiveContainer width="100%" height={180}>
-            <BarChart
-              data={monthlyData}
-              margin={{ top: 4, right: 4, left: -20, bottom: 0 }}
-            >
-              <XAxis
-                dataKey="name"
-                tick={{ fill: "#e6c56b", fontSize: 11, opacity: 0.6 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tick={{ fill: "#e6c56b", fontSize: 10, opacity: 0.4 }}
-                axisLine={false}
-                tickLine={false}
-                allowDecimals={false}
-              />
-              <Tooltip
-                content={<CustomBarTooltip />}
-                cursor={{ fill: "rgba(230,197,107,0.05)" }}
-              />
-              <Bar dataKey="reservas" radius={[4, 4, 0, 0]}>
-                {monthlyData.map((entry, index) => {
-                  const max = Math.max(...monthlyData.map((d) => d.reservas));
-                  return (
-                    <Cell
-                      key={index}
-                      fill={
-                        entry.reservas === max && max > 0
-                          ? GOLD
-                          : GOLD_DIM + "60"
-                      }
-                    />
-                  );
-                })}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+        <MonthlyTrend reserves={rawReserves} year={selectedYear} onYear={setSelectedYear} />
       </div>
               <VisitorsChart reserves={rawReserves} />
             </>

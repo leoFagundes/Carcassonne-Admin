@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from "firebase/firestore";
+import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, Timestamp, updateDoc, where, type QueryConstraint } from "firebase/firestore";
 import { auth, db } from "@/services/firebaseConfig";
 import {
   PRINT_AGENTS_COLLECTION,
@@ -62,6 +62,9 @@ export async function resendJob(job: PrintJob): Promise<string> {
     sector: job.sector,
     ...optional,
     items: job.items,
+    // Conta para o cliente: reenvia as linhas da conta junto
+    ...(job.bill?.length ? { bill: job.bill } : {}),
+    ...(job.contaId ? { contaId: job.contaId } : {}),
     status: "pendente",
     attempts: 0,
     createdAt: serverTimestamp(),
@@ -72,11 +75,28 @@ export async function resendJob(job: PrintJob): Promise<string> {
   return ref.id;
 }
 
-/** Os últimos pedidos de impressão, ao vivo (mais novos primeiro). */
-export function subscribeRecentJobs(count: number, onData: (jobs: PrintJob[]) => void, onError: (e: Error) => void) {
-  const q = query(collection(db, PRINT_JOBS_COLLECTION), orderBy("createdAt", "desc"), limit(count));
-  // Pedido recém-criado aparece já (com a hora ainda vazia) enquanto o servidor grava
-  return onSnapshot(q, { includeMetadataChanges: false }, (snap) => onData(snap.docs.map((d) => sanitizePrintJob(d.id, d.data({ serverTimestamps: "estimate" })))), onError);
+/**
+ * Pedidos de impressão de um período (mais novos primeiro), ao vivo. Filtro e
+ * ordem no mesmo campo: não precisa de índice composto.
+ */
+export function subscribeJobsBetween(startMs: number, endMs: number | null, max: number, onData: (jobs: PrintJob[]) => void, onError: (e: Error) => void) {
+  const parts: QueryConstraint[] = [where("createdAt", ">=", Timestamp.fromMillis(startMs))];
+  if (endMs !== null) parts.push(where("createdAt", "<", Timestamp.fromMillis(endMs)));
+  const q = query(collection(db, PRINT_JOBS_COLLECTION), ...parts, orderBy("createdAt", "desc"), limit(max));
+  return onSnapshot(q, (snap) => onData(snap.docs.map((d) => sanitizePrintJob(d.id, d.data({ serverTimestamps: "estimate" })))), onError);
+}
+
+/** O que ainda não saiu (aguardando, imprimindo ou com erro), de qualquer dia, ao vivo. */
+export function subscribeOpenJobs(max: number, onData: (jobs: PrintJob[]) => void, onError: (e: Error) => void) {
+  const q = query(collection(db, PRINT_JOBS_COLLECTION), where("status", "in", ["pendente", "imprimindo", "erro"]), limit(max));
+  return onSnapshot(q, (snap) => onData(snap.docs.map((d) => sanitizePrintJob(d.id, d.data({ serverTimestamps: "estimate" })))), onError);
+}
+
+/** Cancela vários de uma vez; devolve quantos deram certo. */
+export async function cancelJobs(ids: string[]): Promise<{ ok: number; failed: number }> {
+  const results = await Promise.allSettled(ids.map((id) => cancelJob(id)));
+  const ok = results.filter((r) => r.status === "fulfilled").length;
+  return { ok, failed: results.length - ok };
 }
 
 /** Computadores com o programa de impressão (sinal de vida), ao vivo. */

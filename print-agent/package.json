@@ -1,7 +1,7 @@
 {
   "name": "carcassonne-impressao",
   "productName": "Carcassonne Impressão",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Programa do computador do pub: recebe as comandas do site e imprime nas impressoras térmicas",
   "private": true,
   "main": "dist/main.js",

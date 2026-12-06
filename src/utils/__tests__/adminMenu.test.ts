@@ -15,10 +15,10 @@ describe("menu do admin", () => {
     expect(cleanAdminMenu({ order: ["/caixa", "/x", "/caixa"], hidden: ["/carcassonne", "/links", 3], maintenance: ["/carcassonne"] })).toEqual({
       order: ["/caixa"],
       hidden: ["/links"],
-      maintenance: ["/pedidos"],
+      maintenance: ["/pedidos", "/lancar"],
       released: [],
     });
-    expect(cleanAdminMenu("lixo")).toEqual({ order: [], hidden: [], maintenance: ["/pedidos"], released: [] });
+    expect(cleanAdminMenu("lixo")).toEqual({ order: [], hidden: [], maintenance: ["/pedidos", "/lancar"], released: [] });
   });
 
   it("ordem salva vale; página nova entra perto de onde estaria no padrão", () => {
@@ -55,8 +55,8 @@ describe("menu do admin", () => {
 
   it("página comum: pôr e tirar da manutenção não mexe nas liberadas", () => {
     const on = toggleMaintenance(undefined, "/caixa");
-    expect(on.maintenance).toEqual(["/pedidos", "/caixa"]);
-    expect(toggleMaintenance(on, "/caixa").maintenance).toEqual(["/pedidos"]);
+    expect(on.maintenance).toEqual(["/pedidos", "/lancar", "/caixa"]);
+    expect(toggleMaintenance(on, "/caixa").maintenance).toEqual(["/pedidos", "/lancar"]);
     expect(toggleMaintenance(on, "/caixa").released).toEqual([]);
   });
 });

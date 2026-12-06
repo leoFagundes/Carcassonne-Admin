@@ -130,6 +130,13 @@ export default function SaleCatalog({
     const hay = norm(`${item.name} ${item.subtype} ${item.type} ${codes}`);
     return words.every((w) => hay.includes(w));
   });
+  // Código sugerido: o próximo depois dos códigos já usados na mesma categoria
+  const codeStart = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const { item, sale } of rows) for (const o of sale?.options ?? []) if (o.code !== null) m.set(item.type, Math.max(m.get(item.type) ?? 0, o.code + 1));
+    return m;
+  }, [rows]);
+
   const groups = categoryList
     .map((cat) => ({
       cat,
@@ -379,6 +386,7 @@ export default function SaleCatalog({
                   categorySector={catSector}
                   sectors={config.sectors}
                   usage={usage}
+                  suggestFrom={codeStart.get(cat)}
                   canEdit={canEdit}
                   onChange={(sale) => setDrafts((prev) => ({ ...prev, [r.item.id]: sale }))}
                   onSave={() => r.sale && void saveItem(r.item.id, r.sale)}

@@ -12,6 +12,8 @@ export interface AdminType {
   /** "master": não pode ter o acesso removido nem a conta excluída por um admin normal (definido no banco). */
   role: "admin" | "master";
   email?: string;
+  /** Nome que aparece em Usuários e sai na comanda (garçom). A própria pessoa ou um master troca. */
+  name?: string;
   createdAt?: Timestamp;
   /**
    * Perfil de permissão (Usuários → Perfis de permissão). Sem perfil = acesso

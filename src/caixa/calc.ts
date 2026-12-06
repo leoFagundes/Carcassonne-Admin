@@ -1,5 +1,5 @@
 import { weekdayOf } from "@/rental/dates";
-import { monthOf, weeksOfMonth } from "./dates";
+import { monthDates, monthOf, weeksOfMonth } from "./dates";
 import { CASH_KINDS, type CashDay, type CashKind, type CashParticipation, type CashStaff, type CashStaffSnap } from "./types";
 
 // Contas do fechamento de caixa. Tudo em centavos, sem efeitos colaterais.
@@ -232,5 +232,48 @@ export function splitRepique(days: CashDay[]): RepiqueSplit {
     staff: [...people.values()].sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
     total: out.reduce((s, d) => s + d.repique, 0),
     unassigned,
+  };
+}
+
+/** De onde veio a meta mostrada no mês. */
+export type GoalSource = "mes" | "anterior" | "padrao" | "nenhuma";
+
+/**
+ * A meta é de cada mês. Mês sem meta própria mostra a do mês anterior (para
+ * confirmar); sem nenhuma das duas, a meta padrão antiga das Configurações.
+ */
+export function resolveGoal(own: number | undefined, previous: number | undefined, legacyDefault: number): { goal: number; source: GoalSource } {
+  if (own !== undefined) return { goal: own, source: own > 0 ? "mes" : "nenhuma" };
+  if (previous !== undefined && previous > 0) return { goal: previous, source: "anterior" };
+  if (legacyDefault > 0) return { goal: legacyDefault, source: "padrao" };
+  return { goal: 0, source: "nenhuma" };
+}
+
+export interface GoalPace {
+  /** Quanto falta para a meta (0 se já bateu). */
+  remaining: number;
+  /** Dias em que o pub abre, de hoje ao fim do mês, ainda sem fechamento. */
+  daysLeft: number;
+  /** Venda necessária por dia nos dias que faltam (null sem dias ou já batida). */
+  perDay: number | null;
+  /** No ritmo da média dos dias fechados, quanto o mês deve vender (null sem dias fechados). */
+  projection: number | null;
+}
+
+/** Ritmo até a meta do mês. Mês passado: só o que faltou (sem dias pela frente). */
+export function goalPace(o: { goal: number; sales: number; ym: string; today: string; closedDates: string[]; closedWeekdays: ReadonlySet<number> }): GoalPace | null {
+  if (o.goal <= 0) return null;
+  const remaining = Math.max(0, o.goal - o.sales);
+  const done = new Set(o.closedDates);
+  const isPast = o.ym < monthOf(o.today);
+  const daysLeft = isPast
+    ? 0
+    : monthDates(o.ym).filter((d) => d >= o.today && !done.has(d) && !o.closedWeekdays.has(weekdayOf(d))).length;
+  const avg = done.size ? o.sales / done.size : null;
+  return {
+    remaining,
+    daysLeft,
+    perDay: remaining > 0 && daysLeft > 0 ? Math.ceil(remaining / daysLeft) : null,
+    projection: avg === null ? null : Math.round(o.sales + avg * daysLeft),
   };
 }

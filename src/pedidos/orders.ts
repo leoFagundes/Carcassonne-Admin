@@ -1,0 +1,373 @@
+/**
+ * Lançar pedidos (Pedidos, etapa 2): a lógica da tela do garçom e da tela ao
+ * vivo, sem banco. Comanda + mesa digitadas, código → item do cardápio de
+ * vendas, linhas do pedido, total e a divisão por setor (impressora).
+ *
+ * Tudo que é lançado guarda uma CÓPIA (nome, preço, setor): mudar o cardápio
+ * depois não muda o que já foi lançado.
+ */
+import {
+  codeUsage,
+  comboSaleProblems,
+  comboSaleStatus,
+  itemSector,
+  menuSaleProblems,
+  menuSaleStatus,
+  newSaleId,
+  saleItemName,
+  type ComboSale,
+  type MenuSale,
+} from "./catalog";
+import type { PedidosConfig } from "./config";
+import type { PrintJobItem } from "./printJobs";
+
+export const MAX_COMANDA = 99_999;
+export const MAX_TABLE = 999;
+export const MAX_ORDER_LINES = 60;
+const MAX_QTY = 99;
+
+// ── Comanda e mesa ──
+
+/** "1001,5" / "1018.42" / "1001" (como no Catedral). Null se não for comanda válida. */
+export function parseComandaInput(raw: string): { number: number; table: number | null } | null {
+  const m = /^(\d{1,5})(?:[.,](\d{1,3}))?$/.exec(raw.trim());
+  if (!m) return null;
+  const number = Number(m[1]);
+  const table = m[2] === undefined ? null : Number(m[2]);
+  if (number < 1 || number > MAX_COMANDA) return null;
+  if (table !== null && (table < 1 || table > MAX_TABLE)) return null;
+  return { number, table };
+}
+
+/** Chave da comanda aberta: o treino ("T1001") nunca esbarra numa comanda de verdade ("1001"). */
+export const comandaKey = (number: number, treino: boolean) => `${treino ? "T" : ""}${number}`;
+
+/** Comanda nova exige a mesa; aberta usa a última ou passa a ser a informada. */
+export function resolveTable(open: { table: number } | null, typed: number | null): { ok: true; table: number } | { ok: false; error: string } {
+  if (typed !== null) return { ok: true, table: typed };
+  if (open) return { ok: true, table: open.table };
+  return { ok: false, error: "Comanda nova: informe a mesa (ex.: 1001,5)." };
+}
+
+// ── Código → o que lançar ──
+
+type Addon = { id: string; label: string; priceCents: number };
+export type LaunchItem = {
+  kind: "item";
+  code: number;
+  refId: string;
+  optionId: string;
+  name: string;
+  priceCents: number;
+  sector: string;
+  addons: Addon[];
+  /** Acompanhamentos para escolher um (só quando há 2 ou mais; ex.: molho, sabor da borda). */
+  sides: string[];
+};
+export type LaunchSlot = { id: string; label: string; qty: number; choices: { itemId: string; optionId: string; name: string; sector: string }[] };
+export type LaunchCombo = { kind: "combo"; code: number; refId: string; name: string; priceCents: number; slots: LaunchSlot[] };
+export type LaunchEntry = LaunchItem | LaunchCombo;
+
+type LaunchSourceItem = { id: string; name: string; type: string; subtype?: string; sideDish?: string[]; sale: MenuSale | null };
+
+/** Acompanhamentos distintos; um só não é escolha (já vem com o item). */
+function sideChoices(list: string[] | undefined): string[] {
+  const out: string[] = [];
+  for (const raw of list ?? []) {
+    const s = raw.trim().replace(/\s+/g, " ").slice(0, 40);
+    if (s && !out.some((x) => x.toLowerCase() === s.toLowerCase())) out.push(s);
+  }
+  return out.length > 1 ? out : [];
+}
+
+/** Só o que está "Pronto" no cardápio de vendas entra (código, preço e impressora certos). */
+export function buildLaunchIndex(
+  catalog: { items: LaunchSourceItem[]; combos: { id: string; name: string; sale: ComboSale | null }[] },
+  config: PedidosConfig,
+): Map<number, LaunchEntry> {
+  const usage = codeUsage([
+    ...catalog.items.flatMap((it) => (it.sale?.options ?? []).map((o) => ({ code: o.code, ref: saleItemName(it.name, o) }))),
+    ...catalog.combos.map((c) => ({ code: c.sale?.code ?? null, ref: c.name })),
+  ]);
+
+  const index = new Map<number, LaunchEntry>();
+  // itemId:optionId → o que a parte do combo precisa (só itens prontos)
+  const ready = new Map<string, { name: string; sector: string }>();
+  const exists = new Set<string>();
+
+  for (const item of catalog.items) {
+    const sale = item.sale;
+    if (!sale) continue;
+    for (const o of sale.options) exists.add(`${item.id}:${o.id}`);
+    const problems = menuSaleProblems(sale, item.type, config, usage);
+    const sector = itemSector(sale, item.type, config);
+    if (menuSaleStatus(sale, problems) !== "pronto" || !sector) continue;
+    const addons = sale.addons.filter((a): a is Addon => a.priceCents !== null);
+    const sides = sideChoices(item.sideDish);
+    for (const o of sale.options) {
+      if (o.code === null || o.priceCents === null) continue;
+      const name = saleItemName(item.name, o);
+      ready.set(`${item.id}:${o.id}`, { name, sector });
+      index.set(o.code, { kind: "item", code: o.code, refId: item.id, optionId: o.id, name, priceCents: o.priceCents, sector, addons, sides });
+    }
+  }
+
+  for (const combo of catalog.combos) {
+    const sale = combo.sale;
+    if (!sale || sale.code === null || sale.priceCents === null) continue;
+    const problems = comboSaleProblems(sale, usage, (itemId, optionId) => exists.has(`${itemId}:${optionId}`));
+    if (comboSaleStatus(sale, problems) !== "pronto") continue;
+    const slots: LaunchSlot[] = sale.slots.map((s) => ({
+      id: s.id,
+      label: s.label,
+      qty: s.qty,
+      choices: s.choices.flatMap((c) => {
+        const r = ready.get(`${c.itemId}:${c.optionId}`);
+        return r ? [{ itemId: c.itemId, optionId: c.optionId, ...r }] : [];
+      }),
+    }));
+    // Parte que tinha escolhas e ficou sem nenhuma pronta: o combo não dá para lançar
+    if (slots.some((s, i) => sale.slots[i].choices.length > 0 && s.choices.length === 0)) continue;
+    index.set(sale.code, { kind: "combo", code: sale.code, refId: combo.id, name: combo.name, priceCents: sale.priceCents, slots });
+  }
+  return index;
+}
+
+/** A parte do combo tem mais de uma opção: o garçom precisa escolher. */
+export const slotNeedsPick = (slot: LaunchSlot) => slot.choices.length > 1;
+
+// ── Linhas do pedido ──
+
+export type OrderPart =
+  | { slotId: string; label: string; qty: number; itemId: string; optionId: string; name: string; sector: string }
+  | { slotId: string; label: string; qty: number; itemId: null; optionId: null; name: string; sector: null };
+
+export type OrderLine = {
+  key: string;
+  kind: "item" | "combo";
+  refId: string;
+  optionId: string | null;
+  code: number;
+  name: string;
+  qty: number;
+  unitCents: number;
+  addons: Addon[];
+  /** Acompanhamento escolhido (null = não tem ou falta escolher). */
+  side: string | null;
+  notes: string;
+  /** Setor do item (combo: null, cada parte tem o seu). */
+  sector: string | null;
+  parts: OrderPart[];
+};
+
+/** Linha nova (qty 1). `picks`: parte do combo → índice da escolha; `side`: acompanhamento. */
+export function lineFromEntry(entry: LaunchEntry, picks: Record<string, number> = {}, side: string | null = null): OrderLine {
+  const chosen = entry.kind === "item" && side && entry.sides.includes(side) ? side : null;
+  const base = { key: newSaleId(), refId: entry.refId, code: entry.code, name: entry.name, qty: 1, unitCents: entry.priceCents, addons: [], side: chosen, notes: "" };
+  if (entry.kind === "item") return { ...base, kind: "item", optionId: entry.optionId, sector: entry.sector, parts: [] };
+  const parts: OrderPart[] = entry.slots.map((s) => {
+    const choice = s.choices[Math.min(Math.max(0, picks[s.id] ?? 0), s.choices.length - 1)];
+    return choice
+      ? { slotId: s.id, label: s.label, qty: s.qty, itemId: choice.itemId, optionId: choice.optionId, name: choice.name, sector: choice.sector }
+      : { slotId: s.id, label: s.label, qty: s.qty, itemId: null, optionId: null, name: s.label, sector: null };
+  });
+  return { ...base, kind: "combo", optionId: null, sector: null, parts };
+}
+
+/** Lança um item: o mesmo item (mesmo acompanhamento, sem observação nem extra) soma na quantidade. */
+export function addEntry(lines: OrderLine[], entry: LaunchEntry, picks?: Record<string, number>, side: string | null = null): OrderLine[] {
+  const line = lineFromEntry(entry, picks, side);
+  if (entry.kind === "item") {
+    const same = lines.findIndex((l) => l.kind === "item" && l.code === entry.code && l.side === line.side && !l.notes && !l.addons.length && l.qty < MAX_QTY);
+    if (same >= 0) return lines.map((l, i) => (i === same ? { ...l, qty: l.qty + 1 } : l));
+  }
+  return [...lines, line];
+}
+
+/** O que impede a linha de ser enviada (null = pronta). */
+export function lineProblem(line: OrderLine, index: Map<number, LaunchEntry>): string | null {
+  const entry = index.get(line.code);
+  if (entry?.kind === "item" && entry.sides.length > 0 && !line.side) return "Escolha o acompanhamento.";
+  return null;
+}
+
+export const lineTotalCents = (l: OrderLine) => l.qty * (l.unitCents + l.addons.reduce((s, a) => s + a.priceCents, 0));
+export const orderTotalCents = (lines: OrderLine[]) => lines.reduce((s, l) => s + lineTotalCents(l), 0);
+export const itemCount = (lines: OrderLine[]) => lines.reduce((s, l) => s + l.qty, 0);
+
+/** O que sai em cada impressora, na ordem dos setores. Combo sai repartido pelas partes. */
+export function splitBySector(lines: OrderLine[], sectorOrder: string[]): { sector: string; items: PrintJobItem[] }[] {
+  const groups = new Map<string, PrintJobItem[]>();
+  const push = (sector: string, item: PrintJobItem) => groups.set(sector, [...(groups.get(sector) ?? []), item]);
+  const withNotes = (qty: number, name: string, notes: string[]): PrintJobItem => {
+    const text = notes.filter(Boolean).join(" · ");
+    return text ? { qty, name, notes: text } : { qty, name };
+  };
+
+  for (const l of lines) {
+    if (l.kind === "item" && l.sector) {
+      push(l.sector, withNotes(l.qty, l.name, [l.side ?? "", ...l.addons.map((a) => `+ ${a.label}`), l.notes]));
+      continue;
+    }
+    // "Combo Happy" já diz que é combo; "Happy" vira "Combo Happy"
+    const comboNote = /^combo\b/i.test(l.name) ? l.name : `Combo ${l.name}`;
+    for (const p of l.parts) if (p.sector) push(p.sector, withNotes(l.qty * p.qty, p.name, [comboNote, l.notes]));
+  }
+  const rank = (s: string) => {
+    const i = sectorOrder.findIndex((x) => x.toLowerCase() === s.toLowerCase());
+    return i < 0 ? sectorOrder.length : i;
+  };
+  return [...groups.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0])).map(([sector, items]) => ({ sector, items }));
+}
+
+// ── Leitura do banco ──
+
+export type Comanda = {
+  id: string;
+  key: string;
+  number: number;
+  treino: boolean;
+  status: "aberta" | "fechada";
+  table: number;
+  firstTable: number;
+  openedAt: number | null;
+  openedByName: string;
+  lastOrderAt: number | null;
+  lastWaiterName: string;
+  totalCents: number;
+  itemCount: number;
+  orderCount: number;
+};
+
+export type ComandaOrder = {
+  id: string;
+  comandaId: string;
+  number: number;
+  table: number;
+  treino: boolean;
+  createdAt: number | null;
+  createdBy: string;
+  waiterName: string;
+  totalCents: number;
+  items: OrderLine[];
+  printJobIds: string[];
+};
+
+const str = (v: unknown, max = 120) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const int = (v: unknown, min: number, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null);
+const ms = (v: unknown): number | null => {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (v && typeof v === "object" && typeof (v as { toMillis?: unknown }).toMillis === "function") return (v as { toMillis: () => number }).toMillis();
+  return null;
+};
+const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+
+export function sanitizeComanda(id: string, raw: unknown): Comanda {
+  const r = obj(raw);
+  const table = int(r.table, 1, MAX_TABLE) ?? 0;
+  return {
+    id,
+    key: str(r.key, 12),
+    number: int(r.number, 1, MAX_COMANDA) ?? 0,
+    treino: r.treino === true,
+    status: r.status === "fechada" ? "fechada" : "aberta",
+    table,
+    firstTable: int(r.firstTable, 1, MAX_TABLE) ?? table,
+    openedAt: ms(r.openedAt),
+    openedByName: str(r.openedByName, 60),
+    lastOrderAt: ms(r.lastOrderAt),
+    lastWaiterName: str(r.lastWaiterName, 60),
+    totalCents: int(r.totalCents, 0, Number.MAX_SAFE_INTEGER) ?? 0,
+    itemCount: int(r.itemCount, 0, Number.MAX_SAFE_INTEGER) ?? 0,
+    orderCount: int(r.orderCount, 0, Number.MAX_SAFE_INTEGER) ?? 0,
+  };
+}
+
+function sanitizeLine(raw: unknown): OrderLine {
+  const r = obj(raw);
+  const addons = (Array.isArray(r.addons) ? r.addons : []).slice(0, 20).map((a) => {
+    const x = obj(a);
+    return { id: str(x.id, 24), label: str(x.label, 40), priceCents: int(x.priceCents, 0, 100_000_00) ?? 0 };
+  });
+  const parts = (Array.isArray(r.parts) ? r.parts : []).slice(0, 8).map((p): OrderPart => {
+    const x = obj(p);
+    const base = { slotId: str(x.slotId, 24), label: str(x.label, 60), qty: int(x.qty, 1, 20) ?? 1, name: str(x.name) || "Item" };
+    const itemId = str(x.itemId, 64);
+    return itemId ? { ...base, itemId, optionId: str(x.optionId, 24), sector: str(x.sector, 40) } : { ...base, itemId: null, optionId: null, sector: null };
+  });
+  return {
+    key: str(r.key, 24),
+    kind: r.kind === "combo" ? "combo" : "item",
+    refId: str(r.refId, 64),
+    optionId: str(r.optionId, 24) || null,
+    code: int(r.code, 1, 99_999) ?? 0,
+    name: str(r.name) || "Item",
+    qty: int(r.qty, 1, MAX_QTY) ?? 1,
+    unitCents: int(r.unitCents, 0, 100_000_00) ?? 0,
+    addons,
+    side: str(r.side, 40) || null,
+    notes: str(r.notes),
+    sector: str(r.sector, 40) || null,
+    parts,
+  };
+}
+
+export function sanitizeComandaOrder(id: string, raw: unknown): ComandaOrder {
+  const r = obj(raw);
+  return {
+    id,
+    comandaId: str(r.comandaId, 64),
+    number: int(r.number, 1, MAX_COMANDA) ?? 0,
+    table: int(r.table, 1, MAX_TABLE) ?? 0,
+    treino: r.treino === true,
+    createdAt: ms(r.createdAt),
+    createdBy: str(r.createdBy, 128),
+    waiterName: str(r.waiterName, 60),
+    totalCents: int(r.totalCents, 0, Number.MAX_SAFE_INTEGER) ?? 0,
+    items: (Array.isArray(r.items) ? r.items : []).slice(0, MAX_ORDER_LINES).map(sanitizeLine),
+    printJobIds: (Array.isArray(r.printJobIds) ? r.printJobIds : []).map((x) => str(x, 64)).filter(Boolean).slice(0, 20),
+  };
+}
+
+// ── Cardápio para tocar (categorias → itens) ──
+
+export type LaunchGroup = { itemId: string; name: string; subtype: string; options: LaunchItem[] };
+export type LaunchMenu = { categories: { name: string; groups: LaunchGroup[] }[]; combos: LaunchCombo[] };
+
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "pt-BR");
+
+/** Os itens prontos agrupados por categoria (ordem do cardápio) e subcategoria, com as variações juntas. */
+export function buildLaunchMenu(
+  catalog: { items: LaunchSourceItem[]; combos: { id: string; name: string }[] },
+  index: Map<number, LaunchEntry>,
+  categories: { name: string; order: number; subtypes: { name: string; order: number }[] }[],
+): LaunchMenu {
+  const entries = [...index.values()];
+  const catOrder = (name: string) => categories.find((c) => c.name === name)?.order ?? 999;
+  const subOrder = (cat: string, sub: string) => categories.find((c) => c.name === cat)?.subtypes.find((s) => s.name === sub)?.order ?? 999;
+  const map = new Map<string, LaunchGroup[]>();
+  for (const item of catalog.items) {
+    const options = entries.filter((e): e is LaunchItem => e.kind === "item" && e.refId === item.id);
+    if (!options.length) continue;
+    const order = item.sale?.options.map((o) => o.id) ?? [];
+    options.sort((a, b) => order.indexOf(a.optionId) - order.indexOf(b.optionId));
+    const groups = map.get(item.type) ?? [];
+    groups.push({ itemId: item.id, name: item.name.trim(), subtype: (item.subtype ?? "").trim(), options });
+    map.set(item.type, groups);
+  }
+  const result = [...map.entries()]
+    .sort((a, b) => catOrder(a[0]) - catOrder(b[0]) || a[0].localeCompare(b[0], "pt-BR"))
+    .map(([name, groups]) => ({ name, groups: groups.sort((a, b) => subOrder(name, a.subtype) - subOrder(name, b.subtype) || byName(a, b)) }));
+  const combos = entries.filter((e): e is LaunchCombo => e.kind === "combo").sort(byName);
+  return { categories: result, combos };
+}
+
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Busca da tela de lançar: nome sem acento, ou o começo do código. */
+export function matchesSearch(name: string, code: number, term: string): boolean {
+  const t = term.trim();
+  if (!t) return true;
+  if (/^\d+$/.test(t)) return String(code).startsWith(t);
+  return fold(name).includes(fold(t));
+}

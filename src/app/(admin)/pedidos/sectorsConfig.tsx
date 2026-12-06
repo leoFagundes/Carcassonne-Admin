@@ -145,7 +145,7 @@ export default function SectorsConfig({ config, catalog, canEdit }: { config: Pe
         </ul>
         {confirmRemove && (
           <p className="text-[11px] text-[#ffcf9e]/85">
-            {confirmRemove} está em uso. As categorias dele ficam sem setor e os itens com esse setor próprio passam a mostrar o aviso &ldquo;o setor não existe mais&rdquo;.
+            {confirmRemove} está em uso. As categorias dele ficam sem setor e os itens com esse setor próprio passam a avisar que a impressora não existe mais.
           </p>
         )}
         {canEdit && draft.sectors.length < MAX_SECTORS && (

@@ -12,6 +12,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { AdminAccessStatus, AdminRequestType, AdminType } from "@/types";
+import { cleanAdminName } from "@/utils/adminName";
 
 // O ID de cada documento é o UID da conta no Firebase Auth — é isso que as
 // regras do Firestore checam em isAdmin().
@@ -155,6 +156,15 @@ class AdminRepository {
       console.error("Erro ao trocar o perfil do administrador: ", error);
       return false;
     }
+  }
+
+  /**
+   * Troca o nome (vazio apaga). Só a própria pessoa ou um master (garantido no
+   * banco). Lança o erro para quem chama mostrar a mensagem.
+   */
+  static async setName(uid: string, name: string): Promise<void> {
+    const clean = cleanAdminName(name);
+    await updateDoc(doc(db, this.adminsCollection, uid), { name: clean || deleteField() });
   }
 
   /** O próprio documento de admin, ao vivo (perfil trocado vale na hora). */

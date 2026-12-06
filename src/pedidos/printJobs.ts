@@ -21,6 +21,13 @@ export type PrintJobKind = "teste" | "comanda";
 
 export type PrintJobItem = { qty: number; name: string; notes?: string };
 
+/**
+ * Linha da conta impressa (fechar conta): texto à esquerda e valor à direita.
+ * `sub`: detalhe abaixo da linha (recuado). O site monta; o programa só desenha.
+ */
+export type BillPrintRow = { left: string; right?: string; bold?: boolean; sub?: boolean } | { rule: true };
+export const MAX_BILL_ROWS = 200;
+
 export type PrintJob = {
   id: string;
   kind: PrintJobKind;
@@ -44,8 +51,13 @@ export type PrintJob = {
   printedAt?: number;
   /** Nome da impressora que imprimiu. */
   printer?: string;
+  /** Pedido lançado (comandaPedidos) que gerou esta impressão. */
+  orderId?: string;
   /** Reenvio: id do pedido original (a comanda sai marcada como REENVIO). */
   resentFrom?: string;
+  /** Conta para o cliente (fechar conta): sai no lugar dos itens. Programa v0.3.0 em diante. */
+  bill?: BillPrintRow[];
+  contaId?: string;
   /** Quem cancelou no site, e quando (ms). */
   canceledByName?: string;
   canceledAt?: number;
@@ -79,6 +91,14 @@ export function sanitizePrintJob(id: string, raw: unknown): PrintJob {
           return { qty, name: text(o.name) || "Item", ...(notes ? { notes } : {}) };
         })
     : [];
+  const bill = Array.isArray(r.bill)
+    ? r.bill.slice(0, MAX_BILL_ROWS).map((row): BillPrintRow => {
+        const o = (row && typeof row === "object" ? row : {}) as Record<string, unknown>;
+        if (o.rule === true) return { rule: true };
+        const right = text(o.right, 40);
+        return { left: text(o.left), ...(right ? { right } : {}), ...(o.bold === true ? { bold: true } : {}), ...(o.sub === true ? { sub: true } : {}) };
+      })
+    : null;
   const opt = (key: string) => (text(r[key]) ? { [key]: text(r[key]) } : {});
   const optMs = (key: string) => (ms(r[key]) !== null ? { [key]: ms(r[key]) as number } : {});
   return {
@@ -99,6 +119,9 @@ export function sanitizePrintJob(id: string, raw: unknown): PrintJob {
     ...opt("agent"),
     ...opt("printer"),
     ...opt("resentFrom"),
+    ...opt("orderId"),
+    ...opt("contaId"),
+    ...(bill ? { bill } : {}),
     ...opt("canceledByName"),
     ...optMs("canceledAt"),
     ...optMs("claimedAt"),
@@ -207,6 +230,7 @@ export function ticketLayout(job: PrintJob, cols: number, now = Date.now()): Tic
   // A comanda sai sem acentos (todas as impressoras entendem, sem configurar nada)
   const add = (t: string, opts: Omit<Extract<TicketLine, { kind: "text" }>, "kind" | "text"> = {}) => lines.push({ kind: "text", text: plainText(t), ...opts });
 
+  if (job.bill) return billLayout(job, job.bill, cols, now);
   for (const l of wrap(job.sector.toUpperCase(), big)) add(l, { align: "center", big: true, bold: true });
   if (job.kind === "teste") add("*** TESTE ***", { align: "center", bold: true });
   if (job.resentFrom) add("*** REENVIO ***", { align: "center", bold: true });
@@ -229,6 +253,45 @@ export function ticketLayout(job: PrintJob, cols: number, now = Date.now()): Tic
     lines.push({ kind: "rule" });
     for (const l of wrap(`Obs: ${job.notes}`, cols)) add(l);
   }
+  lines.push({ kind: "rule" });
+  add(`#${job.id.slice(0, 6)}${job.attempts > 1 ? `  (tentativa ${job.attempts})` : ""}`, { align: "center" });
+  lines.push({ kind: "feed", lines: 3 });
+  return lines;
+}
+
+/** A conta do cliente: cabeçalho, linhas com o valor à direita e o total. */
+function billLayout(job: PrintJob, rows: BillPrintRow[], cols: number, now: number): TicketLine[] {
+  const lines: TicketLine[] = [];
+  const add = (t: string, opts: Omit<Extract<TicketLine, { kind: "text" }>, "kind" | "text"> = {}) => lines.push({ kind: "text", text: plainText(t), ...opts });
+
+  add("CONTA", { align: "center", big: true, bold: true });
+  if (job.kind === "teste") add("*** TESTE ***", { align: "center", bold: true });
+  lines.push({ kind: "rule" });
+  if (job.comanda) for (const l of wrap(`${job.comanda.includes(",") ? "Comandas" : "Comanda"} ${job.comanda}`, cols)) add(l, { bold: true });
+  add([job.table ? `Mesa ${job.table}` : "", timeSP(job.createdAt ?? now)].filter(Boolean).join("  "));
+  lines.push({ kind: "rule" });
+
+  for (const row of rows) {
+    if ("rule" in row) {
+      lines.push({ kind: "rule" });
+      continue;
+    }
+    // Detalhe recuado em 1 letra (58 mm tem só 32 por linha)
+    const indent = row.sub ? " " : "";
+    const right = plainText(row.right ?? "");
+    const opts = row.bold ? { bold: true } : {};
+    const parts = wrap(plainText(row.left), cols - indent.length).map((p) => indent + p);
+    const last = parts.pop() ?? "";
+    for (const p of parts) add(p, opts);
+    if (!right) add(last, opts);
+    else if (last.length + 1 + right.length <= cols) add(last.padEnd(cols - right.length) + right, opts);
+    else {
+      // O valor não cabe ao lado: vai sozinho na linha de baixo, à direita
+      add(last, opts);
+      add(right.padStart(cols), opts);
+    }
+  }
+
   lines.push({ kind: "rule" });
   add(`#${job.id.slice(0, 6)}${job.attempts > 1 ? `  (tentativa ${job.attempts})` : ""}`, { align: "center" });
   lines.push({ kind: "feed", lines: 3 });

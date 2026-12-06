@@ -195,15 +195,15 @@ export function itemSector(sale: MenuSale | null, category: string, config: Pedi
 export function menuSaleProblems(sale: MenuSale, category: string, config: PedidosConfig, usage: Map<number, string[]>): string[] {
   const problems: string[] = [];
   const name = (o: SaleOption) => (sale.options.length > 1 ? ` (${o.label || "sem nome"})` : "");
-  if (sale.sector && !findSector(config.sectors, sale.sector)) problems.push(`O setor ${sale.sector} não existe mais.`);
-  else if (!itemSector(sale, category, config)) problems.push("Falta o setor de impressão.");
-  if (sale.options.length > 1 && sale.options.some((o) => !o.label)) problems.push("Dê nome a cada variação (ex.: 350 ml, Broto).");
+  if (sale.sector && !findSector(config.sectors, sale.sector)) problems.push(`A impressora (setor) ${sale.sector} não existe mais.`);
+  else if (!itemSector(sale, category, config)) problems.push("Falta escolher a impressora.");
+  if (sale.options.length > 1 && sale.options.some((o) => !o.label)) problems.push("Dê nome a cada opção (ex.: 350 ml, Broto).");
   for (const o of sale.options) {
     if (o.code === null) problems.push(`Falta o código${name(o)}.`);
     else if ((usage.get(o.code)?.length ?? 0) > 1) problems.push(`Código ${o.code} repetido.`);
     if (o.priceCents === null) problems.push(`Falta o preço${name(o)}.`);
   }
-  if (sale.addons.some((a) => a.priceCents === null)) problems.push("Falta o preço de um adicional.");
+  if (sale.addons.some((a) => a.priceCents === null)) problems.push("Falta o preço de um extra.");
   return problems;
 }
 
@@ -238,3 +238,11 @@ export function nextFreeCode(used: Iterable<number>, from = 1): number | null {
 
 /** Nome para a comanda: "Chopp Pilsen (500 ml)". */
 export const saleItemName = (itemName: string, option: SaleOption) => (option.label ? `${itemName.trim()} (${option.label})` : itemName.trim());
+
+/** Como o item aparece na hora de lançar: uma linha por variação (código, nome da comanda, preço). */
+export function salePreview(itemName: string, sale: MenuSale): { id: string; code: number | null; name: string; priceCents: number | null }[] {
+  return sale.options.map((o) => ({ id: o.id, code: o.code, name: saleItemName(itemName, o), priceCents: o.priceCents }));
+}
+
+/** Todos os códigos em uso (para sugerir o próximo livre). */
+export const usedCodes = (usage: Map<number, string[]>) => [...usage.keys()];

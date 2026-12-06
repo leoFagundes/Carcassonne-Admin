@@ -1,0 +1,265 @@
+import { describe, expect, it } from "vitest";
+import type { ComboSale, MenuSale } from "../catalog";
+import type { PedidosConfig } from "../config";
+import {
+  addEntry,
+  buildLaunchIndex,
+  buildLaunchMenu,
+  lineProblem,
+  matchesSearch,
+  comandaKey,
+  itemCount,
+  lineFromEntry,
+  lineTotalCents,
+  orderTotalCents,
+  parseComandaInput,
+  resolveTable,
+  sanitizeComanda,
+  sanitizeComandaOrder,
+  slotNeedsPick,
+  splitBySector,
+  type LaunchCombo,
+  type LaunchItem,
+  type OrderLine,
+} from "../orders";
+
+const config: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: { Bebidas: "Bar", Porções: "Cozinha" } };
+
+const sale = (over: Partial<MenuSale> = {}): MenuSale => ({
+  active: true,
+  sector: null,
+  options: [{ id: "o0", label: "", code: 101, priceCents: 1500 }],
+  addons: [],
+  ...over,
+});
+
+describe("comanda e mesa digitadas", () => {
+  it("aceita vírgula, ponto ou só a comanda", () => {
+    expect(parseComandaInput("1001,5")).toEqual({ number: 1001, table: 5 });
+    expect(parseComandaInput("1018.42")).toEqual({ number: 1018, table: 42 });
+    expect(parseComandaInput(" 1001 ")).toEqual({ number: 1001, table: null });
+  });
+  it("recusa o que não é comanda", () => {
+    for (const bad of ["0", "100000", "1001,0", "1001,1000", "abc", "1001,5,3", "", ","]) expect(parseComandaInput(bad)).toBeNull();
+  });
+  it("chave separa o treino", () => {
+    expect(comandaKey(1001, true)).toBe("T1001");
+    expect(comandaKey(1001, false)).toBe("1001");
+  });
+});
+
+describe("mesa da comanda", () => {
+  it("comanda nova exige a mesa", () => {
+    expect(resolveTable(null, 5)).toEqual({ ok: true, table: 5 });
+    expect(resolveTable(null, null)).toEqual({ ok: false, error: "Comanda nova: informe a mesa (ex.: 1001,5)." });
+  });
+  it("comanda aberta usa a última mesa ou troca pela informada", () => {
+    expect(resolveTable({ table: 3 }, null)).toEqual({ ok: true, table: 3 });
+    expect(resolveTable({ table: 3 }, 7)).toEqual({ ok: true, table: 7 });
+  });
+});
+
+const catalog = {
+  items: [
+    {
+      id: "chopp",
+      name: "Chopp",
+      type: "Bebidas",
+      sale: sale({
+        options: [
+          { id: "p", label: "300 ml", code: 101, priceCents: 1200 },
+          { id: "g", label: "500 ml", code: 102, priceCents: 1600 },
+        ],
+      }),
+    },
+    { id: "caipi", name: "Caipirinha", type: "Bebidas", sale: sale({ options: [{ id: "o0", label: "", code: 110, priceCents: 2000 }], addons: [{ id: "a1", label: "Vodka", priceCents: 500 }] }) },
+    { id: "batata", name: "Batata", type: "Porções", sale: sale({ options: [{ id: "o0", label: "", code: 201, priceCents: 2900 }] }) },
+    { id: "fora", name: "Fora", type: "Bebidas", sale: sale({ active: false, options: [{ id: "o0", label: "", code: 120, priceCents: 1000 }] }) },
+    { id: "semimpressora", name: "Sem impressora", type: "Outros", sale: sale({ options: [{ id: "o0", label: "", code: 130, priceCents: 1000 }] }) },
+    { id: "semsale", name: "Sem sale", type: "Bebidas", sale: null },
+  ],
+  combos: [
+    {
+      id: "combo1",
+      name: "Combo Happy",
+      sale: {
+        active: true,
+        code: 900,
+        priceCents: 5000,
+        slots: [
+          { id: "s1", label: "Bebida", qty: 1, choices: [{ itemId: "chopp", optionId: "g" }, { itemId: "fora", optionId: "o0" }, { itemId: "caipi", optionId: "o0" }] },
+          { id: "s2", label: "Porção", qty: 1, choices: [{ itemId: "batata", optionId: "o0" }] },
+          { id: "s3", label: "Passaporte", qty: 1, choices: [] },
+        ],
+      } satisfies ComboSale,
+    },
+    {
+      id: "combo2",
+      name: "Combo Quebrado",
+      sale: { active: true, code: 901, priceCents: 3000, slots: [{ id: "s1", label: "Bebida", qty: 1, choices: [{ itemId: "fora", optionId: "o0" }] }] } satisfies ComboSale,
+    },
+  ],
+};
+
+describe("índice de códigos para lançar", () => {
+  const index = buildLaunchIndex(catalog, config);
+
+  it("cada variação pronta vira um código, com nome, preço, setor e extras", () => {
+    expect(index.get(102)).toEqual({ kind: "item", code: 102, refId: "chopp", optionId: "g", name: "Chopp (500 ml)", priceCents: 1600, sector: "Bar", addons: [], sides: [] });
+    expect((index.get(110) as LaunchItem).addons).toEqual([{ id: "a1", label: "Vodka", priceCents: 500 }]);
+    expect((index.get(201) as LaunchItem).sector).toBe("Cozinha");
+  });
+
+  it("fora dos pedidos, com problema ou sem configurar não entra", () => {
+    expect(index.has(120)).toBe(false);
+    expect(index.has(130)).toBe(false);
+    expect([...index.keys()].sort()).toEqual([101, 102, 110, 201, 900]);
+  });
+
+  it("combo leva o nome e o setor de cada escolha pronta", () => {
+    const combo = index.get(900) as LaunchCombo;
+    expect(combo.slots[0].choices).toEqual([
+      { itemId: "chopp", optionId: "g", name: "Chopp (500 ml)", sector: "Bar" },
+      { itemId: "caipi", optionId: "o0", name: "Caipirinha", sector: "Bar" },
+    ]);
+    expect(combo.slots[2].choices).toEqual([]);
+    expect(slotNeedsPick(combo.slots[0])).toBe(true);
+    expect(slotNeedsPick(combo.slots[1])).toBe(false);
+    expect(slotNeedsPick(combo.slots[2])).toBe(false);
+  });
+
+  it("combo com uma parte que ficou sem escolha não entra", () => {
+    expect(index.has(901)).toBe(false);
+  });
+});
+
+describe("linhas do pedido", () => {
+  const index = buildLaunchIndex(catalog, config);
+  const chopp = index.get(102)!;
+  const combo = index.get(900)!;
+
+  it("o mesmo código soma na quantidade", () => {
+    const lines = addEntry(addEntry([], chopp), chopp);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].qty).toBe(2);
+  });
+
+  it("linha com observação ou extra não junta", () => {
+    const first = addEntry([], chopp);
+    const withNote = [{ ...first[0], notes: "sem gelo" }];
+    expect(addEntry(withNote, chopp)).toHaveLength(2);
+    const caipi = index.get(110)!;
+    const withAddon = addEntry([], caipi).map((l) => ({ ...l, addons: [{ id: "a1", label: "Vodka", priceCents: 500 }] }));
+    expect(addEntry(withAddon, caipi)).toHaveLength(2);
+  });
+
+  it("combo nunca junta e guarda a escolha de cada parte", () => {
+    const lines = addEntry(addEntry([], combo, { s1: 1 }), combo, { s1: 0 });
+    expect(lines).toHaveLength(2);
+    expect(lines[0].parts.map((p) => p.name)).toEqual(["Caipirinha", "Batata", "Passaporte"]);
+    expect(lines[0].parts[2]).toMatchObject({ itemId: null, sector: null });
+    expect(lines[1].parts[0].name).toBe("Chopp (500 ml)");
+  });
+
+  it("total: quantidade × (preço + extras)", () => {
+    const line: OrderLine = { ...lineFromEntry(index.get(110)!), qty: 2, addons: [{ id: "a1", label: "Vodka", priceCents: 500 }] };
+    expect(lineTotalCents(line)).toBe(5000);
+    const lines = [line, lineFromEntry(chopp)];
+    expect(orderTotalCents(lines)).toBe(6600);
+    expect(itemCount(lines)).toBe(3);
+  });
+});
+
+describe("comandas por setor", () => {
+  const index = buildLaunchIndex(catalog, config);
+
+  it("separa por setor, na ordem dos setores, com extras e observação na nota", () => {
+    const batata = lineFromEntry(index.get(201)!);
+    const caipi = { ...lineFromEntry(index.get(110)!), addons: [{ id: "a1", label: "Vodka", priceCents: 500 }], notes: "sem gelo" };
+    expect(splitBySector([batata, caipi], config.sectors)).toEqual([
+      { sector: "Bar", items: [{ qty: 1, name: "Caipirinha", notes: "+ Vodka · sem gelo" }] },
+      { sector: "Cozinha", items: [{ qty: 1, name: "Batata" }] },
+    ]);
+  });
+
+  it("combo sai repartido: cada parte no setor do item escolhido", () => {
+    const combo = { ...lineFromEntry(index.get(900)!, { s1: 0 }), qty: 2 };
+    expect(splitBySector([combo], config.sectors)).toEqual([
+      { sector: "Bar", items: [{ qty: 2, name: "Chopp (500 ml)", notes: "Combo Happy" }] },
+      { sector: "Cozinha", items: [{ qty: 2, name: "Batata", notes: "Combo Happy" }] },
+    ]);
+  });
+
+  it("nada para imprimir: nenhum setor", () => {
+    expect(splitBySector([], config.sectors)).toEqual([]);
+  });
+});
+
+describe("leitura do banco", () => {
+  it("comanda com campos estranhos volta ao padrão seguro", () => {
+    const c = sanitizeComanda("abc", { number: "x", table: 5, totalCents: -3, status: "???", treino: true, key: "T1" });
+    expect(c).toMatchObject({ id: "abc", number: 0, table: 5, totalCents: 0, status: "aberta", treino: true, key: "T1", itemCount: 0, orderCount: 0 });
+  });
+  it("pedido corta as linhas além de 60", () => {
+    const line = { key: "k", kind: "item", refId: "r", optionId: "o", code: 1, name: "X", qty: 1, unitCents: 100, addons: [], side: null, notes: "", sector: "Bar", parts: [] };
+    const o = sanitizeComandaOrder("p1", { items: Array.from({ length: 70 }, () => line), totalCents: 100, comandaId: "c1" });
+    expect(o.items).toHaveLength(60);
+    expect(o.items[0]).toEqual(line);
+    expect(o.comandaId).toBe("c1");
+  });
+});
+
+describe("acompanhamentos (escolha de um)", () => {
+  const withSides = {
+    items: [
+      { id: "abalone", name: "Abalone", type: "Snacks", sideDish: ["Pesto", "Cheddar", "Pesto"], sale: sale({ options: [{ id: "o0", label: "", code: 301, priceCents: 3800 }] }) },
+      { id: "sushi", name: "Sushi go", type: "Snacks", sideDish: ["Doce de Leite"], sale: sale({ options: [{ id: "o0", label: "", code: 302, priceCents: 3800 }] }) },
+    ],
+    combos: [],
+  };
+  const cfg: PedidosConfig = { sectors: ["Cozinha"], categorySectors: { Snacks: "Cozinha" } };
+  const index = buildLaunchIndex(withSides, cfg);
+
+  it("só vira escolha com duas ou mais opções (sem repetir)", () => {
+    expect((index.get(301) as LaunchItem).sides).toEqual(["Pesto", "Cheddar"]);
+    expect((index.get(302) as LaunchItem).sides).toEqual([]);
+  });
+
+  it("falta escolher: a linha avisa e não junta com outro acompanhamento", () => {
+    const abalone = index.get(301)!;
+    const lines = addEntry([], abalone);
+    expect(lineProblem(lines[0], index)).toBe("Escolha o acompanhamento.");
+    const chosen = addEntry([], abalone, undefined, "Pesto");
+    expect(lineProblem(chosen[0], index)).toBeNull();
+    expect(addEntry(chosen, abalone, undefined, "Pesto")[0].qty).toBe(2);
+    expect(addEntry(chosen, abalone, undefined, "Cheddar")).toHaveLength(2);
+  });
+
+  it("o acompanhamento vai na frente da nota da impressão", () => {
+    const line = { ...lineFromEntry(index.get(301)!, undefined, "Pesto"), notes: "bem passado" };
+    expect(splitBySector([line], cfg.sectors)[0].items[0]).toEqual({ qty: 1, name: "Abalone", notes: "Pesto · bem passado" });
+  });
+});
+
+describe("cardápio para tocar (categorias)", () => {
+  const index = buildLaunchIndex(catalog, config);
+  const categories = [
+    { name: "Porções", order: 2, subtypes: [] },
+    { name: "Bebidas", order: 1, subtypes: [] },
+  ];
+
+  it("categorias na ordem do cardápio, itens agrupados com as variações, combos à parte", () => {
+    const menu = buildLaunchMenu(catalog, index, categories);
+    expect(menu.categories.map((c) => c.name)).toEqual(["Bebidas", "Porções"]);
+    expect(menu.categories[0].groups.map((g) => g.name)).toEqual(["Caipirinha", "Chopp"]);
+    expect(menu.categories[0].groups[1].options.map((o) => o.code)).toEqual([101, 102]);
+    expect(menu.combos.map((c) => c.code)).toEqual([900]);
+  });
+
+  it("busca sem acento, por nome ou começo do código", () => {
+    expect(matchesSearch("Caipirinha de limão", 110, "limao")).toBe(true);
+    expect(matchesSearch("Caipirinha de limão", 110, "11")).toBe(true);
+    expect(matchesSearch("Caipirinha de limão", 110, "chopp")).toBe(false);
+    expect(matchesSearch("Caipirinha", 110, "")).toBe(true);
+  });
+});

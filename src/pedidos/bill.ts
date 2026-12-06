@@ -1,0 +1,379 @@
+/**
+ * Cálculo da conta (Pedidos, etapa 3), sem banco e sem tela: o mesmo cálculo
+ * serve a tela de fechamento, a impressão e (no futuro) o servidor.
+ *
+ * Ordem (docs/superpowers/specs/2026-12-06-fechar-conta-design.md):
+ *   1. itens lançados, unidade por unidade;
+ *   2. ajustes do gerente (cancelar, cortesia, desconto R$/%) em itens e entradas;
+ *   3. entradas (uma por comanda, pelo dia de trabalho em que abriu);
+ *   4. combos automáticos com o que sobrou sem ajuste;
+ *   5. desconto por consumo nas entradas que sobraram;
+ *   6. desconto na conta toda;
+ *   7. taxa de serviço sobre o resultado (sem a entrada, salvo regra).
+ * Centavos sempre inteiros; repartições por maior resto (somam exato).
+ */
+import { splitByShares } from "@/caixa/calc";
+import { consumoRuleFor, entradaPriceFor, type AutoCombo, type ClosingRules } from "./closingRules";
+import type { ComandaOrder } from "./orders";
+
+export type BillLine = { id: string; kind: "item" | "combo"; code: number; name: string; detail: string; qty: number; unitCents: number };
+export type BillComanda = { id: string; number: number; table: number; openedAt: number; lines: BillLine[] };
+
+export type AdjustMode = "valor" | "percentual" | "cortesia" | "cancelar";
+export type AdjustTarget = { kind: "linha"; lineId: string; qty: number } | { kind: "entrada"; comandaId: string } | { kind: "conta" };
+/** `amount`: centavos ("valor") ou pontos-base ("percentual"; 10% = 1000). */
+export type Adjustment = { id: string; target: AdjustTarget; mode: AdjustMode; amount: number; reason: string; byName: string };
+
+export type BillOptions = { service: boolean; autoCombos: boolean };
+
+export type BillPart = { comandaId: string; label: string; cents: number; serviceBaseCents: number };
+
+export type BillRow = {
+  key: string;
+  type: "item" | "entrada" | "combo";
+  label: string;
+  detail: string;
+  qty: number;
+  grossCents: number;
+  discountCents: number;
+  netCents: number;
+  adjustment: Adjustment | null;
+  /** Desconto que a regra deu sozinha. */
+  auto: "consumo" | null;
+  /** Linha lançada (itens) e comanda dona (itens e entradas). */
+  lineId: string | null;
+  comandaId: string | null;
+  /** Para quem vai o valor (combo: cada parte para a sua comanda). */
+  parts: BillPart[];
+  serviceBaseCents: number;
+};
+
+export type BillResult = {
+  rows: BillRow[];
+  subtotalCents: number;
+  contaAdjustments: { adjustment: Adjustment; cents: number }[];
+  contaDiscountCents: number;
+  serviceBps: number;
+  serviceBaseCents: number;
+  serviceCents: number;
+  totalCents: number;
+  /** Tudo que o cliente deixou de pagar (combos, consumo, ajustes), sem os cancelados. */
+  savingsCents: number;
+  consumo: { baseCents: number; count: number; applied: number };
+  byComanda: { comandaId: string; number: number; netCents: number; contaDiscountCents: number; serviceCents: number; totalCents: number }[];
+  warnings: string[];
+};
+
+// ── Linhas a partir dos pedidos lançados ──
+
+/** Uma linha por item lançado (preço com os extras). Observação da cozinha não vai para a conta. */
+export function billLinesFromOrders(orders: ComandaOrder[]): BillLine[] {
+  return orders.flatMap((o) =>
+    o.items.map((l) => ({
+      id: `${o.id}:${l.key}`,
+      kind: l.kind,
+      code: l.code,
+      name: l.name,
+      detail:
+        l.kind === "combo"
+          ? l.parts.map((p) => (p.qty > 1 ? `${p.qty}x ${p.name}` : p.name)).join(" · ")
+          : [l.side ?? "", ...l.addons.map((a) => `+ ${a.label}`)].filter(Boolean).join(" · "),
+      qty: l.qty,
+      unitCents: l.unitCents + l.addons.reduce((s, a) => s + a.priceCents, 0),
+    })),
+  );
+}
+
+// ── Cálculo ──
+
+type Unit = {
+  line: BillLine;
+  comandaId: string;
+  adj: Adjustment | null;
+  combo: number | null;
+};
+type Entrada = { comanda: BillComanda; priceCents: number; adj: Adjustment | null; combo: number | null; consumoCents: number };
+type ComboMatch = { combo: AutoCombo; units: Unit[]; entradas: Entrada[]; saving: number; same: number };
+
+const discountFor = (adj: Adjustment, gross: number) => {
+  if (adj.mode === "cortesia" || adj.mode === "cancelar") return gross;
+  if (adj.mode === "valor") return Math.min(Math.max(0, adj.amount), gross);
+  return Math.min(gross, Math.round((gross * Math.min(Math.max(0, adj.amount), 10000)) / 10000));
+};
+
+/** Procura a melhor montagem de cada combo (maior desconto; no empate, mais itens da mesma comanda). */
+function bestCombo(combos: AutoCombo[], units: Unit[], entradas: Entrada[], comandas: BillComanda[]): ComboMatch | null {
+  let best: ComboMatch | null = null;
+  for (const combo of combos) {
+    for (const anchor of comandas) {
+      const used = new Set<Unit>();
+      const usedE = new Set<Entrada>();
+      const pickedUnits: Unit[] = [];
+      const pickedEntradas: Entrada[] = [];
+      let ok = true;
+      for (const slot of combo.slots) {
+        if (slot.entrada) {
+          const e = entradas
+            .filter((x) => !usedE.has(x))
+            .sort((a, b) => Number(b.comanda.id === anchor.id) - Number(a.comanda.id === anchor.id) || b.priceCents - a.priceCents)[0];
+          if (!e) {
+            ok = false;
+            break;
+          }
+          usedE.add(e);
+          pickedEntradas.push(e);
+        } else {
+          const u = units
+            .filter((x) => !used.has(x) && slot.codes.includes(x.line.code))
+            .sort((a, b) => Number(b.comandaId === anchor.id) - Number(a.comandaId === anchor.id) || b.line.unitCents - a.line.unitCents)[0];
+          if (!u) {
+            ok = false;
+            break;
+          }
+          used.add(u);
+          pickedUnits.push(u);
+        }
+      }
+      if (!ok) continue;
+      const gross = pickedUnits.reduce((s, u) => s + u.line.unitCents, 0) + pickedEntradas.reduce((s, e) => s + e.priceCents, 0);
+      const saving = gross - combo.priceCents;
+      if (saving <= 0) continue;
+      const same = pickedUnits.filter((u) => u.comandaId === anchor.id).length + pickedEntradas.filter((e) => e.comanda.id === anchor.id).length;
+      if (!best || saving > best.saving || (saving === best.saving && same > best.same)) best = { combo, units: pickedUnits, entradas: pickedEntradas, saving, same };
+    }
+  }
+  return best;
+}
+
+/** Reparte `total` entre os donos pelos pesos (maior resto). Pesos todos zero: nada. */
+const shareOut = (total: number, weights: number[]) => (weights.some((w) => w > 0) ? splitByShares(total, weights.map((w) => Math.max(0, w) / 100)) : weights.map(() => 0));
+
+export function computeBill(comandas: BillComanda[], rules: ClosingRules, adjustments: Adjustment[], options: BillOptions): BillResult {
+  const warnings: string[] = [];
+  const multi = comandas.length > 1;
+  const entradaLabel = (c: BillComanda) => (multi ? `${rules.entrada.label} (${c.number})` : rules.entrada.label);
+
+  // 1. Unidades
+  const units: Unit[] = comandas.flatMap((c) => c.lines.flatMap((line) => Array.from({ length: line.qty }, () => ({ line, comandaId: c.id, adj: null, combo: null }))));
+  // 3. Entradas (antes dos ajustes, que podem mirar nelas)
+  const entradas: Entrada[] = comandas
+    .map((c) => ({ comanda: c, priceCents: entradaPriceFor(rules, c.openedAt), adj: null, combo: null, consumoCents: 0 }))
+    .filter((e) => e.priceCents > 0);
+
+  // 2. Ajustes do gerente
+  const contaAdjs: Adjustment[] = [];
+  for (const a of adjustments) {
+    if (a.target.kind === "conta") {
+      if (a.mode !== "cancelar") contaAdjs.push(a);
+      continue;
+    }
+    if (a.target.kind === "entrada") {
+      const comandaId = a.target.comandaId;
+      const e = entradas.find((x) => x.comanda.id === comandaId && !x.adj);
+      if (e) e.adj = a;
+      else warnings.push(`Ajuste na entrada ignorado (${a.reason}): a comanda não tem entrada.`);
+      continue;
+    }
+    const lineId = a.target.lineId;
+    const free = units.filter((u) => u.line.id === lineId && !u.adj);
+    if (!free.length) {
+      warnings.push(`Ajuste ignorado (${a.reason}): o item não está mais na conta.`);
+      continue;
+    }
+    for (const u of free.slice(0, Math.max(1, a.target.qty))) u.adj = a;
+  }
+
+  // 4. Combos automáticos
+  const applied: ComboMatch[] = [];
+  const activeCombos = rules.combos.filter((c) => c.active);
+  if (options.autoCombos && activeCombos.length) {
+    for (;;) {
+      const freeUnits = units.filter((u) => !u.adj && u.combo === null && u.line.kind === "item");
+      const freeEntradas = entradas.filter((e) => !e.adj && e.combo === null);
+      const match = bestCombo(activeCombos, freeUnits, freeEntradas, comandas);
+      if (!match) break;
+      const idx = applied.length;
+      match.units.forEach((u) => (u.combo = idx));
+      match.entradas.forEach((e) => (e.combo = idx));
+      applied.push(match);
+    }
+  }
+
+  // Linhas de itens: unidades seguidas da mesma linha e do mesmo ajuste
+  const rows: BillRow[] = [];
+  const itemRow = (group: Unit[]): BillRow => {
+    const { line, comandaId, adj } = group[0];
+    const gross = line.unitCents * group.length;
+    const discount = adj ? discountFor(adj, gross) : 0;
+    const net = gross - discount;
+    return {
+      key: `item:${line.id}:${adj?.id ?? "-"}`,
+      type: "item",
+      label: line.name,
+      detail: line.detail,
+      qty: group.length,
+      grossCents: gross,
+      discountCents: discount,
+      netCents: net,
+      adjustment: adj,
+      auto: null,
+      lineId: line.id,
+      comandaId,
+      parts: [{ comandaId, label: line.name, cents: net, serviceBaseCents: net }],
+      serviceBaseCents: net,
+    };
+  };
+  for (const c of comandas) {
+    for (const line of c.lines) {
+      const left = units.filter((u) => u.line === line && u.combo === null);
+      const groups = new Map<string, Unit[]>();
+      for (const u of left) groups.set(u.adj?.id ?? "-", [...(groups.get(u.adj?.id ?? "-") ?? []), u]);
+      for (const g of groups.values()) rows.push(itemRow(g));
+    }
+  }
+
+  // Linhas dos combos automáticos
+  applied.forEach((m, i) => {
+    const comps = [
+      ...m.units.map((u) => ({ comandaId: u.comandaId, label: u.line.name, price: u.line.unitCents, entrada: false })),
+      ...m.entradas.map((e) => ({ comandaId: e.comanda.id, label: entradaLabel(e.comanda), price: e.priceCents, entrada: true })),
+    ];
+    const gross = comps.reduce((s, x) => s + x.price, 0);
+    const shares = shareOut(m.combo.priceCents, comps.map((x) => x.price));
+    const parts = comps.map((x, j) => ({ comandaId: x.comandaId, label: x.label, cents: shares[j], serviceBaseCents: x.entrada && !rules.service.onEntrada ? 0 : shares[j] }));
+    rows.push({
+      key: `combo:${m.combo.id}:${i}`,
+      type: "combo",
+      label: m.combo.name,
+      detail: comps.map((x) => x.label).join(" + "),
+      qty: 1,
+      grossCents: gross,
+      discountCents: gross - m.combo.priceCents,
+      netCents: m.combo.priceCents,
+      adjustment: null,
+      auto: null,
+      lineId: null,
+      comandaId: null,
+      parts,
+      serviceBaseCents: parts.reduce((s, p) => s + p.serviceBaseCents, 0),
+    });
+  });
+
+  // 5. Desconto por consumo (itens pelo preço do cardápio, menos o que o gerente descontou)
+  const consumoBase =
+    rows.filter((r) => r.type === "item").reduce((s, r) => s + r.netCents, 0) +
+    applied.reduce((s, m) => s + m.units.reduce((t, u) => t + u.line.unitCents, 0), 0);
+  // Regra do dia em que a primeira comanda abriu (comandas juntas somam)
+  const firstOpened = comandas.reduce((m, c) => Math.min(m, c.openedAt), Infinity);
+  const consumoRule = comandas.length ? consumoRuleFor(rules, firstOpened) : null;
+  const consumoCount = consumoRule?.enabled && consumoRule.everyCents > 0 ? Math.floor(consumoBase / consumoRule.everyCents) : 0;
+  const eligible = entradas.filter((e) => !e.adj && e.combo === null).sort((a, b) => b.priceCents - a.priceCents);
+  eligible.slice(0, consumoCount).forEach((e) => {
+    e.consumoCents =
+      consumoRule!.mode === "valor" ? Math.min(consumoRule!.amount, e.priceCents) : Math.min(e.priceCents, Math.round((e.priceCents * consumoRule!.amount) / 10000));
+  });
+
+  // Linhas das entradas
+  for (const e of entradas) {
+    if (e.combo !== null) continue;
+    const discount = e.adj ? discountFor(e.adj, e.priceCents) : e.consumoCents;
+    const net = e.priceCents - discount;
+    const sbase = rules.service.onEntrada ? net : 0;
+    rows.push({
+      key: `entrada:${e.comanda.id}`,
+      type: "entrada",
+      label: entradaLabel(e.comanda),
+      detail: "",
+      qty: 1,
+      grossCents: e.priceCents,
+      discountCents: discount,
+      netCents: net,
+      adjustment: e.adj,
+      auto: !e.adj && e.consumoCents > 0 ? "consumo" : null,
+      lineId: null,
+      comandaId: e.comanda.id,
+      parts: [{ comandaId: e.comanda.id, label: entradaLabel(e.comanda), cents: net, serviceBaseCents: sbase }],
+      serviceBaseCents: sbase,
+    });
+  }
+
+  // 6. Desconto na conta toda
+  const subtotal = rows.reduce((s, r) => s + r.netCents, 0);
+  let left = subtotal;
+  const contaAdjustments = contaAdjs.map((a) => {
+    const cents = a.mode === "percentual" ? Math.min(left, Math.round((subtotal * Math.min(Math.max(0, a.amount), 10000)) / 10000)) : a.mode === "valor" ? Math.min(left, Math.max(0, a.amount)) : left;
+    left -= cents;
+    return { adjustment: a, cents };
+  });
+  const contaDiscount = subtotal - left;
+
+  // 7. Serviço
+  const rawBase = rows.reduce((s, r) => s + r.serviceBaseCents, 0);
+  const serviceBase = subtotal > 0 ? Math.round((rawBase * (subtotal - contaDiscount)) / subtotal) : 0;
+  const serviceCents = options.service ? Math.round((serviceBase * rules.service.bps) / 10000) : 0;
+  const total = subtotal - contaDiscount + serviceCents;
+
+  // Por comanda
+  const allParts = rows.flatMap((r) => r.parts);
+  const netBy = comandas.map((c) => allParts.filter((p) => p.comandaId === c.id).reduce((s, p) => s + p.cents, 0));
+  const sbaseBy = comandas.map((c) => allParts.filter((p) => p.comandaId === c.id).reduce((s, p) => s + p.serviceBaseCents, 0));
+  const discBy = shareOut(contaDiscount, netBy);
+  const servBy = shareOut(serviceCents, sbaseBy);
+  const byComanda = comandas.map((c, i) => ({
+    comandaId: c.id,
+    number: c.number,
+    netCents: netBy[i],
+    contaDiscountCents: discBy[i],
+    serviceCents: servBy[i],
+    totalCents: netBy[i] - discBy[i] + servBy[i],
+  }));
+
+  const savings = rows.filter((r) => r.adjustment?.mode !== "cancelar").reduce((s, r) => s + r.discountCents, 0) + contaDiscount;
+
+  return {
+    rows,
+    subtotalCents: subtotal,
+    contaAdjustments,
+    contaDiscountCents: contaDiscount,
+    serviceBps: rules.service.bps,
+    serviceBaseCents: serviceBase,
+    serviceCents,
+    totalCents: total,
+    savingsCents: savings,
+    consumo: { baseCents: consumoBase, count: consumoCount, applied: entradas.filter((e) => e.consumoCents > 0 && !e.adj && e.combo === null).length },
+    byComanda,
+    warnings,
+  };
+}
+
+// ── Divisão ──
+
+/** Dividir igual: o centavo que sobra vai para os primeiros. */
+export function splitEqual(total: number, people: number): number[] {
+  const n = Math.max(1, Math.floor(people));
+  const base = Math.floor(Math.max(0, total) / n);
+  const extra = Math.max(0, total) - base * n;
+  return Array.from({ length: n }, (_, i) => base + (i < extra ? 1 : 0));
+}
+
+/**
+ * Dividir por item: `owners[row.key]` = quem divide aquela linha (índices das
+ * pessoas); linha sem dono é de todos. Serviço pela base de cada um, desconto
+ * da conta pelo consumo de cada um. A soma dá o total da conta.
+ */
+export function splitByOwners(bill: BillResult, owners: Record<string, number[]>, people: number): number[] {
+  const n = Math.max(1, Math.floor(people));
+  const net = Array<number>(n).fill(0);
+  const sbase = Array<number>(n).fill(0);
+  const everyone = Array.from({ length: n }, (_, i) => i);
+  for (const row of bill.rows) {
+    const who = (owners[row.key] ?? []).filter((i) => i >= 0 && i < n);
+    const list = who.length ? [...new Set(who)].sort((a, b) => a - b) : everyone;
+    const ones = list.map(() => 1);
+    splitByShares(row.netCents, ones).forEach((c, j) => (net[list[j]] += c));
+    splitByShares(row.serviceBaseCents, ones).forEach((c, j) => (sbase[list[j]] += c));
+  }
+  const disc = shareOut(bill.contaDiscountCents, net);
+  const serv = shareOut(bill.serviceCents, sbase);
+  return net.map((x, i) => x - disc[i] + serv[i]);
+}

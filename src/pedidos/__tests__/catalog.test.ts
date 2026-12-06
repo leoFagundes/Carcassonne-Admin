@@ -6,6 +6,8 @@ import {
   menuSaleProblems,
   menuSaleStatus,
   nextFreeCode,
+  salePreview,
+  usedCodes,
   parseAddons,
   parsePriceText,
   sanitizeComboSale,
@@ -137,8 +139,8 @@ describe("conferência", () => {
     });
     const problems = menuSaleProblems(s, "Snacks", config, usage);
     expect(problems).toEqual([
-      "Falta o setor de impressão.",
-      "Dê nome a cada variação (ex.: 350 ml, Broto).",
+      "Falta escolher a impressora.",
+      "Dê nome a cada opção (ex.: 350 ml, Broto).",
       "Código 10 repetido.",
       "Falta o preço (350 ml).",
       "Falta o código (sem nome).",
@@ -161,5 +163,27 @@ describe("conferência", () => {
   it("próximo código livre", () => {
     expect(nextFreeCode([1, 2, 4])).toBe(3);
     expect(nextFreeCode([100, 101], 100)).toBe(102);
+  });
+});
+
+describe("prévia do item no pedido", () => {
+  it("uma linha por variação, com o nome que vai na comanda", () => {
+    const lines = salePreview("Batata frita", {
+      active: true,
+      sector: null,
+      options: [
+        { id: "a", label: "meia", code: 101, priceCents: 2500 },
+        { id: "b", label: "inteira", code: null, priceCents: 4000 },
+      ],
+      addons: [],
+    });
+    expect(lines).toEqual([
+      { id: "a", code: 101, name: "Batata frita (meia)", priceCents: 2500 },
+      { id: "b", code: null, name: "Batata frita (inteira)", priceCents: 4000 },
+    ]);
+  });
+
+  it("próximo código livre a partir de um número", () => {
+    expect(nextFreeCode(usedCodes(new Map([[101, ["x"]], [102, ["y"]]])), 101)).toBe(103);
   });
 });

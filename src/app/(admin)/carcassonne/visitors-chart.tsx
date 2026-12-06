@@ -2,14 +2,16 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { LuUsers } from "react-icons/lu";
-import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { ReserveType } from "@/types";
 import DayAttendanceRepository, { type DayAttendanceType } from "@/services/repositories/DayAttendanceRepository";
 import { monthlyVisitors } from "@/utils/attendance";
 import { useExportSheets } from "./stats-export";
 
 const GOLD = "#e6c56b";
-const GOLD_DIM = "#d4af37";
+/** Duas origens dos números (paleta validada para o fundo escuro). */
+const FROM_CASH = "#4a9fd8";
+const FROM_RESERVES = "#b8952c";
 
 /**
  * Clientes por mês: soma o público de cada dia (Clientes do fechamento do
@@ -24,10 +26,13 @@ export default function VisitorsChart({ reserves }: { reserves: ReserveType[] })
     DayAttendanceRepository.getAll().then(setAttendance);
   }, []);
 
-  const months = useMemo(() => monthlyVisitors(reserves, attendance, year), [reserves, attendance, year]);
+  const months = useMemo(
+    () => monthlyVisitors(reserves, attendance, year).map((m) => ({ ...m, caixa: m.anotado, reservas: m.pessoas - m.anotado })),
+    [reserves, attendance, year],
+  );
   const total = months.reduce((s, m) => s + m.pessoas, 0);
   const noted = months.reduce((s, m) => s + m.diasAnotados, 0);
-  const max = Math.max(0, ...months.map((m) => m.pessoas));
+  const best = months.reduce((b, m) => (m.pessoas > b.pessoas ? m : b), months[0]);
   useExportSheets("visitantes", [
     {
       name: `Clientes por mês ${year}`,
@@ -63,8 +68,22 @@ export default function VisitorsChart({ reserves }: { reserves: ReserveType[] })
           </button>
         </div>
       </div>
-      <ResponsiveContainer width="100%" height={180}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-primary-gold/60">
+        <span className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: FROM_CASH }} /> Clientes do fechamento do Caixa
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: FROM_RESERVES }} /> Pessoas das reservas (dias sem fechamento)
+        </span>
+        {best && best.pessoas > 0 && (
+          <span className="ml-auto text-primary-gold/45">
+            Melhor mês: <strong className="text-primary-gold/80">{best.name}</strong> ({best.pessoas.toLocaleString("pt-BR")})
+          </span>
+        )}
+      </div>
+      <ResponsiveContainer width="100%" height={200}>
         <BarChart data={months} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke="rgba(230,197,107,0.07)" />
           <XAxis dataKey="name" tick={{ fill: GOLD, fontSize: 11, opacity: 0.6 }} axisLine={false} tickLine={false} />
           <YAxis tick={{ fill: GOLD, fontSize: 10, opacity: 0.4 }} axisLine={false} tickLine={false} allowDecimals={false} />
           <Tooltip
@@ -76,20 +95,19 @@ export default function VisitorsChart({ reserves }: { reserves: ReserveType[] })
                 <div className="bg-primary-black border border-primary-gold/20 rounded-lg px-3 py-2 text-xs text-primary-gold shadow-lg">
                   <p className="font-semibold mb-0.5">{label}</p>
                   <p>{m.pessoas.toLocaleString("pt-BR")} pessoas</p>
-                  {m.diasAnotados > 0 && (
+                  {m.caixa > 0 && (
                     <p className="text-primary-gold/60">
-                      {m.diasAnotados} {m.diasAnotados === 1 ? "dia anotado" : "dias anotados"} ({m.anotado} pessoas)
+                      Caixa: {m.caixa.toLocaleString("pt-BR")} em {m.diasAnotados} {m.diasAnotados === 1 ? "dia" : "dias"}
                     </p>
                   )}
+                  {m.reservas > 0 && <p className="text-primary-gold/60">Reservas: {m.reservas.toLocaleString("pt-BR")}</p>}
                 </div>
               );
             }}
           />
-          <Bar dataKey="pessoas" radius={[4, 4, 0, 0]}>
-            {months.map((m) => (
-              <Cell key={m.name} fill={m.pessoas === max && max > 0 ? GOLD : GOLD_DIM + "60"} />
-            ))}
-          </Bar>
+          {/* Traço da cor do fundo: separa as duas partes da coluna */}
+          <Bar dataKey="caixa" stackId="p" fill={FROM_CASH} stroke="#1a1a1a" strokeWidth={2} isAnimationActive={false} />
+          <Bar dataKey="reservas" stackId="p" fill={FROM_RESERVES} stroke="#1a1a1a" strokeWidth={2} radius={[4, 4, 0, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
       <p className="text-[10px] text-primary-gold/35">

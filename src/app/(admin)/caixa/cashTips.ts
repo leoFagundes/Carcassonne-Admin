@@ -6,7 +6,7 @@ export const CASH_TIPS = {
   arrecadacao: "Tudo o que entrou no mês, somando todas as formas de pagamento. Já inclui o repique.",
   taxas: "O que as maquininhas descontam, pela taxa de cada forma de pagamento (Configurações). Forma sem taxa não desconta nada.",
   liquido: "O que sobra depois das taxas das maquininhas: Total − Taxas.",
-  venda: "O que foi vendido de fato: Total − Repique. É a base da meta e da participação.",
+  venda: "O que foi vendido de fato: Total − Repique. É a base da meta e das porcentagens.",
   repique:
     "A taxa de serviço paga junto com a conta. Já está dentro dos valores das formas de pagamento e é dividida entre a equipe que trabalhou no dia.",
   repiqueMes: "Soma do repique dos dias. Quanto cada pessoa recebe está na aba Repique.",
@@ -22,8 +22,8 @@ export const CASH_TIPS = {
   ticketMes: "Total ÷ Clientes, contando o repique. Dias sem o número de clientes preenchido ficam fora da conta.",
   ticketRealMes:
     "Venda (sem repique) ÷ Clientes: quanto cada cliente consumiu, em média. Dias sem o número de clientes preenchido ficam fora da conta.",
-  meta: "Venda do mês (sem repique) comparada com a meta. A meta padrão fica em Configurações e pode ser mudada só para este mês.",
-  participacao: "Porcentagem da venda do mês (sem repique), como configurado em Configurações.",
+  meta: "Venda do mês (sem repique) comparada com a meta. Cada mês tem a sua meta. Mês ainda sem meta mostra a do mês anterior até ser confirmada. \"Por dia\" divide o que falta pelos dias em que o pub abre até o fim do mês (horário em Configurações → Geral).",
+  participacao: "Porcentagem da venda do mês (sem repique), cadastrada em Configurações → Meta e porcentagens.",
   repiqueDivisao:
     "O repique de cada dia é dividido entre quem trabalhou naquele dia. No mês, soma-se o que cada pessoa recebeu em cada dia. Quem trabalha menos dias recebe menos.",
 } as const;
