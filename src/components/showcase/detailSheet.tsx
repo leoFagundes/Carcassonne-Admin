@@ -14,7 +14,7 @@ import { FiX } from "react-icons/fi";
 import { LuMaximize2 } from "react-icons/lu";
 import Button from "@/components/button";
 import { useBackToClose } from "@/components/useBackToClose";
-import { HERO_RADIUS, HERO_SHADE, prefersReducedMotion } from "./motion";
+import { HERO_RADIUS, HERO_SHADE, afterNextPaint, prefersReducedMotion, whenDecoded } from "./motion";
 import { useScrollLock } from "./scrollLock";
 import ImageViewer from "./imageViewer";
 
@@ -63,7 +63,7 @@ function createFlyer(src: string, rect: DOMRect, radius: string, shade: number, 
   });
   box.append(image, shadeLayer);
   document.body.appendChild(box);
-  return { box, shade: shadeLayer };
+  return { box, image, shade: shadeLayer };
 }
 
 interface DragState {
@@ -242,83 +242,102 @@ export default function DetailSheet({
     // Onde a foto vai pousar — medido antes de qualquer animação
     const target = heroImage.getBoundingClientRect();
     const from = still ? null : visibleRect(origin);
-    // Adianta a decodificação da foto para a troca no pouso não piscar
-    heroImage.decode?.().catch(() => undefined);
+    let cancelled = false;
 
     // Mesma duração e curva para a gaveta e a foto: chegam juntas
     const duration = phone ? 0.55 : 0.5;
 
-    track(
+    // Tudo num só roteiro, que só começa com as fotos prontas para pintar
+    // (véu e gaveta já ficam na posição inicial, invisíveis)
+    const intro = gsap.timeline({ paused: true });
+    track(intro);
+    let flyer: ReturnType<typeof createFlyer> | null = null;
+
+    intro.add(
       gsap.fromTo(
         overlay,
         { opacity: 0 },
         { opacity: 1, duration: still ? 0.2 : 0.35, ease: "power1.out" },
       ),
+      0,
     );
     if (still) {
-      track(gsap.fromTo(panel, { opacity: 0 }, { opacity: 1, duration: 0.2 }));
+      intro.add(gsap.fromTo(panel, { opacity: 0 }, { opacity: 1, duration: 0.2 }), 0);
     } else if (phone) {
-      track(
+      intro.add(
         gsap.fromTo(
           panel,
           { y: panel.offsetHeight + 40 },
           { y: 0, duration, ease: "power4.out" },
         ),
+        0,
       );
     } else {
-      track(
+      intro.add(
         gsap.fromTo(
           panel,
           { opacity: 0, y: 24, scale: 0.96 },
           { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: "power3.out" },
         ),
+        0,
       );
     }
 
     if (from && origin) {
-      // A foto sai do card e pousa no topo do painel
-      const flyer = createFlyer(src, from, CARD_RADIUS, 0, FLY_SHADOW);
-      flyers.current.push(flyer.box);
-      origin.style.visibility = "hidden";
+      // A foto sai do card e pousa no topo do painel. A cópia nasce escondida
+      // e só toma o lugar do card quando estiver pronta para pintar.
+      const copy = createFlyer(src, from, CARD_RADIUS, 0, FLY_SHADOW);
+      copy.box.style.visibility = "hidden";
+      flyer = copy;
+      flyers.current.push(copy.box);
       heroImage.style.opacity = "0";
       hideHeroParts();
-      track(
-        gsap
-          .timeline()
-          .to(
-            flyer.box,
-            {
-              left: target.left,
-              top: target.top,
-              width: target.width,
-              height: target.height,
-              borderRadius: HERO_RADIUS,
-              boxShadow: NO_SHADOW,
-              duration,
-              ease: "power4.out",
-            },
-            0,
-          )
-          .to(flyer.shade, { opacity: 1, duration: duration * 0.75, ease: "power1.out" }, 0)
-          // Visualmente já pousou (falta menos de 1px): troca a cópia pela
-          // foto do painel e os elementos começam a entrar, sem tempo parado
-          .call(
-            () => {
-              heroImage.style.opacity = "";
-              flyer.box.remove();
-              track(revealHeroParts());
-            },
-            undefined,
-            duration * 0.82,
-          ),
-      );
+      intro
+        .to(
+          copy.box,
+          {
+            left: target.left,
+            top: target.top,
+            width: target.width,
+            height: target.height,
+            borderRadius: HERO_RADIUS,
+            boxShadow: NO_SHADOW,
+            duration,
+            ease: "power4.out",
+          },
+          0,
+        )
+        .to(copy.shade, { opacity: 1, duration: duration * 0.75, ease: "power1.out" }, 0)
+        // Visualmente já pousou (falta menos de 1px): a foto do painel aparece
+        // por baixo e os elementos começam a entrar; a cópia só sai depois
+        // que a foto do painel foi pintada, para não sobrar um quadro vazio
+        .call(
+          () => {
+            heroImage.style.opacity = "";
+            afterNextPaint(() => copy.box.remove());
+            track(revealHeroParts());
+          },
+          undefined,
+          duration * 0.82,
+        );
     } else if (!still) {
       // Sem voo (card fora da tela): os elementos entram junto com o painel
       hideHeroParts();
-      track(revealHeroParts().delay(phone ? 0.22 : 0.12));
+      intro.add(revealHeroParts(), phone ? 0.22 : 0.12);
     }
 
+    whenDecoded([heroImage, flyer?.image]).then(() => {
+      // Fechou, ou já foi levado ao fim (arrastar, abrir a foto) antes disso
+      if (cancelled || intro.progress() > 0) return;
+      if (flyer && origin) {
+        flyer.box.style.visibility = "";
+        origin.style.visibility = "hidden";
+      }
+      intro.play();
+    });
+
     return () => {
+      cancelled = true;
       animations.current.forEach((animation) => animation.kill());
       animations.current = [];
       flyers.current.forEach((flyer) => flyer.remove());
@@ -354,10 +373,14 @@ export default function DetailSheet({
       // Tempo para título, X e selos saírem antes de a foto decolar
       const lift = to && !immediate ? 0.16 : 0;
 
+      // Com cópia voando, o fechamento só começa com ela pronta para pintar
       const timeline = gsap.timeline({
+        paused: !!to,
         onComplete: () => {
+          // O card aparece por baixo da cópia; ela só sai (com o detalhe)
+          // depois que o card foi pintado
           if (origin) origin.style.visibility = "";
-          onClosed();
+          afterNextPaint(onClosed);
         },
       });
 
@@ -411,11 +434,11 @@ export default function DetailSheet({
               borderRadius: CARD_RADIUS,
               duration: 0.5,
               ease: "power3.inOut",
-              onComplete: () => flyer.box.remove(),
             },
             lift,
           )
           .to(flyer.shade, { opacity: 0, duration: 0.4, ease: "power1.in" }, lift);
+        whenDecoded([flyer.image]).then(() => timeline.play());
       } else if (origin) {
         origin.style.visibility = "";
       }

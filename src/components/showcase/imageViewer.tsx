@@ -15,7 +15,7 @@ import gsap from "gsap";
 import { FiX } from "react-icons/fi";
 import { useBackToClose } from "@/components/useBackToClose";
 import "./showcase.css";
-import { HERO_RADIUS, HERO_SHADE, prefersReducedMotion } from "./motion";
+import { HERO_RADIUS, HERO_SHADE, afterNextPaint, prefersReducedMotion, whenDecoded } from "./motion";
 
 const MAX_SCALE = 4;
 const DOUBLE_TAP_SCALE = 2.5;
@@ -96,7 +96,10 @@ export default function ImageViewer({
   const frameRef = useRef<HTMLDivElement>(null);
   const shadeRef = useRef<HTMLDivElement>(null);
   const chromeRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
   const opening = useRef<gsap.core.Timeline | null>(null);
+  // Troca a foto do detalhe pela cópia daqui (só uma vez)
+  const takeOver = useRef<() => void>(() => undefined);
   const rest = useRef<Rect>({ left: 0, top: 0, width: 0, height: 0 });
   const ratio = useRef(1);
   const view = useRef<View>({ ...REST });
@@ -173,6 +176,12 @@ export default function ImageViewer({
 
   // ── Abrir ──────────────────────────────────────────────────────────────────
 
+  /** Leva a abertura ao fim na hora (o dedo ou o fechar assumem dali). */
+  const finishOpening = () => {
+    takeOver.current();
+    opening.current?.progress(1);
+  };
+
   useLayoutEffect(() => {
     const heroImage = hero.current;
     const frame = frameRef.current;
@@ -190,14 +199,17 @@ export default function ImageViewer({
     rest.current = target;
     view.current = { ...REST };
 
-    // Começa exatamente sobre a foto do detalhe, com o mesmo corte e degradê
+    // Começa exatamente sobre a foto do detalhe, com o mesmo corte e degradê.
+    // Fica escondida até estar pronta para pintar; aí toma o lugar da foto do
+    // detalhe de uma vez (são idênticas, a troca não aparece). Aparecer aos
+    // poucos antes de a foto decodificar mostrava o fundo escuro: piscava.
     gsap.set(frame, {
       left: from.left,
       top: from.top,
       width: from.width,
       height: from.height,
       borderRadius: HERO_RADIUS,
-      opacity: 0,
+      visibility: "hidden",
       x: 0,
       y: 0,
       scale: 1,
@@ -205,20 +217,18 @@ export default function ImageViewer({
     });
     gsap.set(shade, { opacity: 1 });
     gsap.set([backdrop, chrome], { opacity: 0 });
-    onLeaveHero();
 
-    const fadeIn = still ? 0.01 : 0.14;
+    let tookOver = false;
+    takeOver.current = () => {
+      if (tookOver) return;
+      tookOver = true;
+      frame.style.visibility = "visible";
+      heroImage.style.opacity = "0";
+      onLeaveHero();
+    };
+
     opening.current = gsap
-      .timeline()
-      .to(frame, { opacity: 1, duration: fadeIn, ease: "power1.out" }, 0)
-      // A cópia já cobre a foto do detalhe: a de baixo some
-      .call(
-        () => {
-          heroImage.style.opacity = "0";
-        },
-        undefined,
-        fadeIn,
-      )
+      .timeline({ paused: true })
       .to(backdrop, { opacity: 1, duration: still ? 0.2 : 0.4, ease: "power1.out" }, 0)
       // O corte vai se abrindo até a foto aparecer inteira
       .to(
@@ -237,7 +247,15 @@ export default function ImageViewer({
       .to(shade, { opacity: 0, duration: still ? 0.01 : 0.35, ease: "power1.out" }, still ? 0 : 0.1)
       .to(chrome, { opacity: 1, duration: 0.3, ease: "power1.out" }, still ? 0 : 0.3);
 
+    let cancelled = false;
+    whenDecoded([imageRef.current]).then(() => {
+      if (cancelled || closing.current) return;
+      takeOver.current();
+      opening.current?.play();
+    });
+
     return () => {
+      cancelled = true;
       opening.current?.kill();
       opening.current = null;
       gsap.killTweensOf([frame, backdrop, shade, chrome]);
@@ -291,7 +309,14 @@ export default function ImageViewer({
       onClosed();
       return;
     }
-    opening.current?.progress(1);
+    // Ainda nem tinha aparecido (foto carregando): só sai
+    if (frame.style.visibility === "hidden") {
+      opening.current?.kill();
+      onReturnHero();
+      onClosed();
+      return;
+    }
+    finishOpening();
     syncView();
     const still = prefersReducedMotion();
 
@@ -324,9 +349,13 @@ export default function ImageViewer({
     gsap
       .timeline({
         onComplete: () => {
+          // A foto do detalhe aparece por baixo da cópia (idêntica, no mesmo
+          // lugar); a cópia só sai depois que ela foi pintada
           heroImage.style.opacity = "";
-          onReturnHero();
-          onClosed();
+          afterNextPaint(() => {
+            onReturnHero();
+            onClosed();
+          });
         },
       })
       .to(chrome, { opacity: 0, duration: 0.15 }, 0)
@@ -354,7 +383,7 @@ export default function ImageViewer({
   useEffect(() => {
     const onResize = () => {
       if (closing.current) return;
-      opening.current?.progress(1);
+      finishOpening();
       rest.current = fitRect(ratio.current);
       const frame = frameRef.current;
       if (!frame) return;
@@ -373,7 +402,7 @@ export default function ImageViewer({
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       if (closing.current) return;
-      opening.current?.progress(1);
+      finishOpening();
       // A pinça do trackpad chega como roda com Ctrl, em passos menores
       const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0015));
       const scale = clamp(view.current.scale * factor, 1, MAX_SCALE);
@@ -394,7 +423,7 @@ export default function ImageViewer({
     const next = naturalWidth / naturalHeight;
     if (Math.abs(next - ratio.current) < 0.01) return;
     ratio.current = next;
-    opening.current?.progress(1);
+    finishOpening();
     rest.current = fitRect(next);
     gsap.to(frameRef.current, { ...rest.current, duration: 0.35, ease: "power2.out" });
     animateTo({ ...REST }, 0.35);
@@ -415,7 +444,7 @@ export default function ImageViewer({
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (closing.current) return;
-    opening.current?.progress(1);
+    finishOpening();
     syncView();
     const point = { x: event.clientX, y: event.clientY };
     pointers.current.set(event.pointerId, point);
@@ -605,6 +634,7 @@ export default function ImageViewer({
       >
         <div ref={frameRef} className="fixed overflow-hidden bg-[#191714] cursor-zoom-in">
           <img
+            ref={imageRef}
             src={src}
             alt={alt}
             draggable={false}

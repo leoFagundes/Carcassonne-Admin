@@ -21,6 +21,31 @@ export function prefersReducedMotion() {
 }
 
 /**
+ * Espera as fotos ficarem prontas para pintar (decodificadas), sem passar de
+ * `maxWait`. Uma cópia da foto que aparece antes disso mostra o fundo escuro
+ * por um instante: em aparelho mais fraco, a foto "pisca" ao abrir e fechar.
+ */
+export function whenDecoded(
+  images: (HTMLImageElement | null | undefined)[],
+  maxWait = 400,
+): Promise<void> {
+  const ready = Promise.all(
+    images.map((image) => image?.decode?.().catch(() => undefined)),
+  ).then(() => undefined);
+  const limit = new Promise<void>((resolve) => window.setTimeout(resolve, maxWait));
+  return Promise.race([ready, limit]);
+}
+
+/**
+ * Roda depois que o navegador pintar o próximo quadro. Para trocar uma cópia
+ * pela foto de verdade sem buraco: mostra a de baixo, espera ela ser pintada
+ * e só então tira a de cima.
+ */
+export function afterNextPaint(callback: () => void) {
+  requestAnimationFrame(() => requestAnimationFrame(callback));
+}
+
+/**
  * Chama `callback` quando a rolagem da página termina — ou logo, se ela nem
  * começar. Não depende do evento "scrollend", que o Safari não tem.
  */
