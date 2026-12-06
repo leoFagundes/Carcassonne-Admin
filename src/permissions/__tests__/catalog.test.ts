@@ -38,7 +38,7 @@ describe("catálogo de permissões", () => {
     const rules = readFileSync("firestore.rules", "utf8");
     const routes = JSON.stringify(ROUTE_ACCESS);
     const viewOnly = ["reservas.ver", "mapa.ver", "aluguel.ver", "cardapio.ver", "colecao.ver", "eventos.ver", "musicas.ver", "links.ver", "usuarios.ver"];
-    const uiOnly = ["cardapio.pdf", "config.estatisticas", "aluguel.operar", "aluguel.reembolsos", "aluguel.clientes", "usuarios.excluir"];
+    const uiOnly = ["cardapio.pdf", "config.estatisticas", "aluguel.operar", "aluguel.reembolsos", "aluguel.clientes", "usuarios.excluir", "pedidos.programa"];
     for (const { key } of ALL_PERMISSIONS) {
       const covered = rules.includes(`'${key}'`) || routes.includes(`"${key}"`) || viewOnly.includes(key) || uiOnly.includes(key);
       expect(covered, key).toBe(true);

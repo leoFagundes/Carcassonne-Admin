@@ -57,6 +57,15 @@ export const PERMISSION_SECTIONS = [
     ],
   },
   {
+    id: "pedidos",
+    title: "Pedidos",
+    description: "Pedidos e comandas (em construção) e o programa de impressão.",
+    permissions: [
+      { key: "pedidos.ver", label: "Ver Pedidos", description: "Abre Pedidos e baixa o programa de impressão das comandas." },
+      { key: "pedidos.programa", label: "Atualizar o programa", description: "Envia uma nova versão do programa de impressão para download.", requires: "pedidos.ver" },
+    ],
+  },
+  {
     id: "cardapio",
     title: "Cardápio",
     description: "Itens, combos, avisos, categorias, popups e o PDF.",
@@ -239,6 +248,7 @@ export const ROUTE_ACCESS: { prefix: string; anyOf: Permission[]; title: string 
   { prefix: "/mapa", anyOf: ["mapa.ver"], title: "Mapa" },
   { prefix: "/aluguel-admin", anyOf: ["aluguel.ver"], title: "Aluguel" },
   { prefix: "/caixa", anyOf: ["caixa.ver"], title: "Caixa" },
+  { prefix: "/pedidos", anyOf: ["pedidos.ver"], title: "Pedidos" },
   { prefix: "/menu/pdf", anyOf: ["cardapio.pdf"], title: "PDF do cardápio" },
   { prefix: "/menu", anyOf: ["cardapio.ver"], title: "Cardápio" },
   { prefix: "/collection", anyOf: ["colecao.ver"], title: "Coleção" },
@@ -271,6 +281,7 @@ export const ROUTE_EDIT: { prefix: string; anyOf: Permission[] }[] = [
   { prefix: "/mapa", anyOf: ["mapa.dia", "mapa.planta", "mapa.jogos", "mapa.config"] },
   { prefix: "/aluguel-admin", anyOf: ["aluguel.operar", "aluguel.reembolsos", "aluguel.jogos", "aluguel.clientes", "aluguel.regras"] },
   { prefix: "/caixa", anyOf: ["caixa.lancar", "caixa.config"] },
+  { prefix: "/pedidos", anyOf: ["pedidos.programa"] },
   { prefix: "/menu/pdf", anyOf: ["cardapio.pdf"] },
   { prefix: "/menu", anyOf: ["cardapio.editar"] },
   { prefix: "/collection", anyOf: ["colecao.editar"] },

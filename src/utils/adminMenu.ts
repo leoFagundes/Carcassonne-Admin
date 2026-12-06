@@ -8,11 +8,15 @@ export interface AdminMenuConfig {
   hidden?: string[];
   /** Pede a senha de testes para abrir. */
   maintenance?: string[];
+  /** Páginas que nascem em manutenção e alguém já liberou. */
+  released?: string[];
 }
 
 export interface AdminPage {
   path: string;
   label: string;
+  /** Página nova em construção: começa em manutenção até alguém tirar (Menu do admin). */
+  startsInMaintenance?: boolean;
 }
 
 /** Ordem padrão do menu. */
@@ -20,6 +24,7 @@ export const ADMIN_PAGES: AdminPage[] = [
   { path: "/myreserves", label: "Reservas" },
   { path: "/aluguel-admin", label: "Aluguel" },
   { path: "/caixa", label: "Caixa" },
+  { path: "/pedidos", label: "Pedidos", startsInMaintenance: true },
   { path: "/collection", label: "Coleção" },
   { path: "/menu", label: "Cardápio" },
   { path: "/mapa", label: "Mapa" },
@@ -38,13 +43,32 @@ const KNOWN = new Set(ADMIN_PAGES.map((p) => p.path));
 const paths = (v: unknown): string[] =>
   Array.isArray(v) ? [...new Set(v.filter((p): p is string => typeof p === "string" && KNOWN.has(p)))] : [];
 
-/** Configuração lida do banco: só caminhos conhecidos, sem repetir; Configurações sempre livre. */
+/**
+ * Configuração lida do banco: só caminhos conhecidos, sem repetir; Configurações
+ * sempre livre. Página que nasce em manutenção fica nela até ser liberada.
+ */
 export function cleanAdminMenu(raw: unknown): Required<AdminMenuConfig> {
   const r = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+  const released = paths(r.released);
+  const born = ADMIN_PAGES.filter((p) => p.startsInMaintenance && !released.includes(p.path)).map((p) => p.path);
   return {
     order: paths(r.order),
     hidden: paths(r.hidden).filter((p) => p !== LOCKED_PAGE),
-    maintenance: paths(r.maintenance).filter((p) => p !== LOCKED_PAGE),
+    maintenance: [...new Set([...paths(r.maintenance), ...born])].filter((p) => p !== LOCKED_PAGE),
+    released,
+  };
+}
+
+/** Pôr ou tirar uma página da manutenção (o que salvar no Menu do admin). */
+export function toggleMaintenance(config: AdminMenuConfig | null | undefined, path: string): Required<AdminMenuConfig> {
+  const menu = cleanAdminMenu(config);
+  const on = menu.maintenance.includes(path);
+  const startsIn = ADMIN_PAGES.find((p) => p.path === path)?.startsInMaintenance;
+  return {
+    ...menu,
+    maintenance: on ? menu.maintenance.filter((p) => p !== path) : [...menu.maintenance, path],
+    // Página que nasce em manutenção: tirar fica registrado, senão ela voltaria sozinha
+    released: startsIn ? (on ? [...new Set([...menu.released, path])] : menu.released.filter((p) => p !== path)) : menu.released,
   };
 }
 

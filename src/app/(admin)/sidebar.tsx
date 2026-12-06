@@ -19,6 +19,7 @@ import {
   LuPackage,
   LuMap,
   LuWallet,
+  LuReceiptText,
   LuConstruction,
 } from "react-icons/lu";
 import { signOut } from "firebase/auth";
@@ -169,6 +170,7 @@ const MENU_ICONS: Record<string, ReactNode> = {
   "/myreserves": <LuCalendar size={18} />,
   "/aluguel-admin": <LuPackage size={18} />,
   "/caixa": <LuWallet size={18} />,
+  "/pedidos": <LuReceiptText size={18} />,
   "/collection": <LuDices size={18} />,
   "/menu": <LuPizza size={18} />,
   "/mapa": <LuMap size={18} />,

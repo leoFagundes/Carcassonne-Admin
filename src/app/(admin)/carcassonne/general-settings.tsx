@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { LuChevronDown, LuChevronUp, LuConstruction, LuEye, LuEyeOff, LuImagePlus, LuLock } from "react-icons/lu";
-import { LOCKED_PAGE, cleanAdminMenu, orderedAdminPages } from "@/utils/adminMenu";
+import { LOCKED_PAGE, cleanAdminMenu, orderedAdminPages, toggleMaintenance } from "@/utils/adminMenu";
 import Checkbox from "@/components/checkbox";
 import ConstructionGate from "@/components/constructionGate";
 import { NoticeBarView } from "@/components/siteNoticeBar";
@@ -599,7 +599,8 @@ function AdminMenuSettings() {
             storageKey="maintenance-toggle"
             onCancel={() => setAsking(null)}
             onUnlock={() => {
-              save({ maintenance: toggle(menu.maintenance, asking) });
+              const next = toggleMaintenance(menu, asking);
+              save({ maintenance: next.maintenance, released: next.released });
               setAsking(null);
             }}
           />

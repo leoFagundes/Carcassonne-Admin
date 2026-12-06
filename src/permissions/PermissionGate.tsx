@@ -11,7 +11,7 @@ import { useSiteConfig } from "@/contexts/siteConfigProvider";
 import { maintenancePage, visibleAdminPages } from "@/utils/adminMenu";
 
 /** Ordem do menu: para onde mandar quem não pode abrir a página. */
-export const ADMIN_ROUTE_ORDER = ["/myreserves", "/mapa", "/aluguel-admin", "/caixa", "/collection", "/menu", "/musicRecommendation", "/links", "/eventos", "/add", "/carcassonne", "/usuarios", "/ajuda"];
+export const ADMIN_ROUTE_ORDER = ["/myreserves", "/mapa", "/aluguel-admin", "/caixa", "/pedidos", "/collection", "/menu", "/musicRecommendation", "/links", "/eventos", "/add", "/carcassonne", "/usuarios", "/ajuda"];
 
 const titleOf = (path: string) => ROUTE_ACCESS.find((r) => r.prefix === path)?.title ?? (path === "/ajuda" ? "Ajuda" : path);
 
