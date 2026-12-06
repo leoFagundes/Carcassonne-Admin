@@ -1,4 +1,6 @@
 import "server-only";
+import { applyVideoPurchasePayment, isVideoPurchaseId, refundVideoPurchasesOfCanceled } from "./videoPurchaseService";
+import { videoCharge } from "@/rental/videoPack";
 import { videoLinksFor } from "./videoService";
 import { FieldValue, type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { asBookings, asUnits, removeBooking } from "@/rental/bookings";
@@ -77,6 +79,13 @@ const CANCELABLE_AFTER_REFUND: RentalType["status"][] = ["awaiting_payment", "re
  * cliente: registre a devolução quando voltar). Seguro para repetir.
  */
 export async function cancelUnpickedRentals(orderId: string, adminUid: string, reason: string): Promise<number> {
+  const count = await cancelUnpickedRentalsCore(orderId, adminUid, reason);
+  // Vídeos comprados depois para esses aluguéis voltam junto
+  if (count > 0) await refundVideoPurchasesOfCanceled({ orderId });
+  return count;
+}
+
+async function cancelUnpickedRentalsCore(orderId: string, adminUid: string, reason: string): Promise<number> {
   const db = getAdminDb();
   return db.runTransaction(async (tx) => {
     const orderSnap = await tx.get(ordersCol().doc(orderId));
@@ -408,6 +417,8 @@ type EmailItem = {
   rentalId: string;
   gameId: string;
   videoToken?: string;
+  entitled?: boolean;
+  videoPrice?: number;
 };
 
 /** Confere se o pagamento é deste pedido online e do valor certo (diferente → log). */
@@ -445,6 +456,11 @@ export async function applyPayment(
   orderId: string,
   payment: ProviderPayment,
 ): Promise<ApplyPaymentResult> {
+  // Compra de vídeos feita depois do pedido: pagamento próprio, tratado à parte
+  if (isVideoPurchaseId(orderId)) {
+    const result = await applyVideoPurchasePayment(orderId, payment);
+    return result === "refunded" ? "late_refunded" : result;
+  }
   if (!isDocId(orderId) || payment.externalReference !== orderId) {
     console.error(
       `Pagamento ${payment.id} com referência ${payment.externalReference} não é do pedido ${orderId}; ignorado.`,
@@ -647,6 +663,8 @@ async function applyApproved(orderId: string, payment: ProviderPayment): Promise
               rentalId: r.id,
               gameId: r.gameId,
               ...(r.videoToken ? { videoToken: r.videoToken } : {}),
+              entitled: r.video?.status === "included",
+              ...(videoCharge(r.video) ? { videoPrice: videoCharge(r.video) } : {}),
             })),
         };
       }
@@ -720,6 +738,7 @@ async function sendPaidConfirmation(
           startDate: item.startDate,
           dueDate: item.dueDate,
           price: item.price,
+          ...(item.videoPrice ? { videoPrice: item.videoPrice } : {}),
           ...(videoLinks[i] ? { videoUrl: videoLinks[i] } : {}),
         })),
         total: summary.total,

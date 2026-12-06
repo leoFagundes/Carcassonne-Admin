@@ -113,6 +113,16 @@ function CounterPaymentForm({ order, undo = false }: { order: Order; undo?: bool
   );
 }
 
+/** Situação dos vídeos de como jogar de um aluguel, numa linha curta. */
+function videoLine(rental: (RentalType & { id: string }) | undefined, videoPrice: number | undefined): string | null {
+  const v = rental?.video;
+  if (!v) return videoPrice ? `Inclui vídeos (${formatBRL(videoPrice)})` : null;
+  if (v.status === "declined") return `Vídeos não incluídos (oferecidos por ${formatBRL(v.price)})`;
+  if (v.source === "free" || v.price === 0) return "Vídeos grátis";
+  if (v.source === "later") return `Vídeos comprados depois · ${formatBRL(v.price)} pago à parte`;
+  return `Inclui vídeos · ${formatBRL(v.price)}${v.source === "counter" ? " (no balcão)" : ""}`;
+}
+
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 text-xs">
@@ -320,6 +330,10 @@ export default function OrderDetail({
                     >
                       {item.gameName}
                     </p>
+
+                    {videoLine(rental, item.videoPrice) && (
+                      <p className="mt-0.5 text-[11px] text-primary-gold/50">{videoLine(rental, item.videoPrice)}</p>
+                    )}
 
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                       {statusLabel && (

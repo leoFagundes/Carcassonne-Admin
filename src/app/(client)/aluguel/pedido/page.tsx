@@ -58,6 +58,8 @@ import {
 } from "@/rental/extension";
 import { PriceTag } from "../priceTag";
 import PeriodPicker from "../periodPicker";
+import { VideoAddon, VideoOfferDialog } from "../videoAddon";
+import { gameHasVideos, packPrice, sanitizeVideoSettings } from "@/rental/videoPack";
 
 type Game = RentalGameType & { id: string };
 
@@ -201,11 +203,20 @@ export default function PedidoPage() {
   // Mesmo cálculo do servidor: a promoção que valer hoje (do jogo ou de todos) e os períodos a mais
   const pricingOf = (g: Game) =>
     periodPricing(g, settings, today, periodsFor(g));
-  const total = validGames.reduce((sum, g) => sum + pricingOf(g).price, 0);
+  // Vídeos de como jogar: pacote pago marcado (os grátis vêm sempre, sem custo)
+  const paidPack = (g: Game) => (gameHasVideos(g) ? packPrice(g, settings) : 0);
+  const videoPriceOf = (g: Game) => (paidPack(g) > 0 && cart.hasVideo(g.id) ? paidPack(g) : 0);
+  const chosenVideos = validGames.filter((g) => videoPriceOf(g) > 0).map((g) => g.id);
+  const total = validGames.reduce((sum, g) => sum + pricingOf(g).price + videoPriceOf(g), 0);
   const fullTotal = validGames.reduce(
-    (sum, g) => sum + (pricingOf(g).listPrice ?? pricingOf(g).price),
+    (sum, g) => sum + (pricingOf(g).listPrice ?? pricingOf(g).price) + videoPriceOf(g),
     0,
   );
+  // Aviso antes de pagar: uma vez por pedido (volta se o pedido mudar)
+  const [videoOffer, setVideoOffer] = useState(false);
+  const [offerDoneFor, setOfferDoneFor] = useState("");
+  const offerKey = `${cart.gameIds.join(",")}|${chosenVideos.join(",")}`;
+  const notChosenPaid = validGames.filter((g) => paidPack(g) > 0 && !cart.hasVideo(g.id));
   const chosenPeriods = Object.fromEntries(
     validGames
       .filter((g) => periodsFor(g) > 1)
@@ -241,7 +252,7 @@ export default function PedidoPage() {
   const pixDirect = online && settings?.onlinePayment?.pixDirect !== false;
   const payChannel = pixDirect ? channel : "checkout";
 
-  async function submit() {
+  async function submit(addedVideos?: string[]) {
     if (!settings || !rules || !startDate || sending) return;
     if (!user) {
       router.push("/aluguel/entrar?next=/aluguel/pedido");
@@ -258,6 +269,17 @@ export default function PedidoPage() {
       setAcceptNudge(true);
       return;
     }
+    // Vídeos pagos não marcados: oferece antes de pagar (se ligado em Regras)
+    if (
+      addedVideos === undefined &&
+      sanitizeVideoSettings(settings.videos).askBeforePayment &&
+      notChosenPaid.length > 0 &&
+      offerDoneFor !== offerKey
+    ) {
+      setVideoOffer(true);
+      return;
+    }
+    const videosToSend = [...new Set([...chosenVideos, ...(addedVideos ?? [])])];
     setSending(true);
     setError(null);
     setFlaggedId(null);
@@ -266,6 +288,7 @@ export default function PedidoPage() {
       startDate,
       rulesVersion: rules.version,
       ...(Object.keys(chosenPeriods).length ? { periods: chosenPeriods } : {}),
+      ...(videosToSend.length ? { videos: videosToSend } : {}),
       ...(online ? { paymentChannel: payChannel } : {}),
     });
     if (!result.ok || !online) setSending(false);
@@ -629,6 +652,16 @@ export default function PedidoPage() {
                           isFree={
                             startDate ? (n) => freeFor(game, n) : undefined
                           }
+                        />
+                      </div>
+                    )}
+                    {game && gameHasVideos(game) && (
+                      <div className="basis-full">
+                        <VideoAddon
+                          game={game}
+                          settings={settings}
+                          chosen={cart.hasVideo(game.id)}
+                          onToggle={(on) => cart.setVideo(game.id, on)}
                         />
                       </div>
                     )}
@@ -1064,6 +1097,20 @@ export default function PedidoPage() {
             </p>
           )}
 
+          {videoOffer && (
+            <VideoOfferDialog
+              games={notChosenPaid}
+              settings={settings}
+              onClose={() => setVideoOffer(false)}
+              onConfirm={(ids) => {
+                setVideoOffer(false);
+                setOfferDoneFor(offerKey);
+                ids.forEach((id) => cart.setVideo(id, true));
+                void submit(ids);
+              }}
+            />
+          )}
+
           {/* Total e botão sempre à mão (sem conta, o botão leva a entrar/criar) */}
           {
             <div className="sticky bottom-3 z-30 flex items-center gap-3 rounded-2xl border border-primary-gold/30 bg-primary-black/90 backdrop-blur p-3 shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
@@ -1080,7 +1127,7 @@ export default function PedidoPage() {
               </div>
               <button
                 type="button"
-                onClick={submit}
+                onClick={() => void submit()}
                 disabled={blocked}
                 className={`${mainBtn} flex-1`}
               >

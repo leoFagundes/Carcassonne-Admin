@@ -5,6 +5,17 @@ import { useCallback, useEffect, useState } from "react";
 export const RENTAL_CART_KEY = "carcassonne-rental-cart";
 /** Períodos escolhidos por jogo (mais tempo de aluguel): { [gameId]: 2 }. Ausente = 1. */
 export const RENTAL_PERIODS_KEY = "carcassonne-rental-periods";
+/** Jogos com o pacote de vídeos pago marcado no pedido. */
+export const RENTAL_VIDEOS_KEY = "carcassonne-rental-videos";
+
+function readVideos(): string[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(RENTAL_VIDEOS_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 function readCart(): string[] {
   try {
@@ -41,11 +52,14 @@ function write(key: string, value: unknown) {
 export function useRentalCart() {
   const [gameIds, setGameIds] = useState<string[]>([]);
   const [periods, setPeriodsState] = useState<Record<string, number>>({});
+  const [videos, setVideosState] = useState<string[]>([]);
 
   useEffect(() => {
     setGameIds(readCart());
     setPeriodsState(readPeriods());
+    setVideosState(readVideos());
     const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === RENTAL_VIDEOS_KEY) setVideosState(readVideos());
       if (event.key === null || event.key === RENTAL_CART_KEY) setGameIds(readCart());
       if (event.key === null || event.key === RENTAL_PERIODS_KEY) setPeriodsState(readPeriods());
     };
@@ -64,6 +78,13 @@ export function useRentalCart() {
     if (Object.keys(kept).length !== Object.keys(current).length) {
       write(RENTAL_PERIODS_KEY, kept);
       setPeriodsState(kept);
+    }
+    // Vídeos de jogo que saiu do pedido também saem
+    const currentVideos = readVideos();
+    const keptVideos = currentVideos.filter((id) => next.includes(id));
+    if (keptVideos.length !== currentVideos.length) {
+      write(RENTAL_VIDEOS_KEY, keptVideos);
+      setVideosState(keptVideos);
     }
   }, []);
 
@@ -88,5 +109,14 @@ export function useRentalCart() {
     setPeriodsState(next);
   }, []);
 
-  return { gameIds, add, remove, clear, has, periods, periodsOf, setPeriods };
+  /** Marca/desmarca o pacote de vídeos de um jogo. */
+  const setVideo = useCallback((id: string, on: boolean) => {
+    const current = readVideos();
+    const next = on ? [...new Set([...current, id])] : current.filter((item) => item !== id);
+    write(RENTAL_VIDEOS_KEY, next);
+    setVideosState(next);
+  }, []);
+  const hasVideo = useCallback((id: string) => videos.includes(id), [videos]);
+
+  return { gameIds, add, remove, clear, has, periods, periodsOf, setPeriods, videos, hasVideo, setVideo };
 }

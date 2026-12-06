@@ -1,4 +1,5 @@
 import "server-only";
+import { videoCharge } from "@/rental/videoPack";
 import { videoLinksFor } from "./videoService";
 import { newVideoToken } from "@/rental/videos";
 import type { DecodedIdToken } from "firebase-admin/auth";
@@ -46,6 +47,7 @@ export type AdminOrderBody = {
   startDate: string;
   overrides: AdminOverride[];
   periods?: Record<string, number>;
+  videos?: string[];
   payment: AdminPaymentChoice;
   pickupNow: boolean;
 };
@@ -161,7 +163,13 @@ export async function createAdminOrder(token: DecodedIdToken, body: AdminOrderBo
 
     // 2) Planejamento.
     const plan = planAdminOrder(
-      { gameIds, startDate: body.startDate, overrides: body.overrides, ...(body.periods ? { periods: body.periods } : {}) },
+      {
+        gameIds,
+        startDate: body.startDate,
+        overrides: body.overrides,
+        ...(body.periods ? { periods: body.periods } : {}),
+        ...(body.videos ? { videos: body.videos } : {}),
+      },
       { today, settings, customer, activeGamesCount, games },
     );
     if (!plan.ok) {
@@ -219,8 +227,12 @@ export async function createAdminOrder(token: DecodedIdToken, body: AdminOrderBo
     }
 
     // Cortesia: o pedido sai a R$ 0 (o valor cheio fica em counterPayment.waived).
-    const items = choice.kind === "courtesy" ? plan.items.map((i) => ({ ...i, price: 0 })) : plan.items;
-    const fullTotal = plan.items.reduce((sum, i) => sum + i.price, 0);
+    // Cortesia: jogo e vídeos saem a R$ 0 (os vídeos ficam incluídos, sem custo)
+    const items =
+      choice.kind === "courtesy"
+        ? plan.items.map((i) => ({ ...i, price: 0, videoPrice: 0, ...(i.video?.status === "included" ? { video: { ...i.video, price: 0 } } : {}) }))
+        : plan.items;
+    const fullTotal = plan.items.reduce((sum, i) => sum + i.price + i.videoPrice, 0);
     const holdUntil = online ? holdUntilFor(now, counterHoldMinutes(settings.onlinePayment.holdMinutes)) : undefined;
 
     const orderId = rentalsCol.doc().id;
@@ -299,7 +311,7 @@ export async function createAdminOrder(token: DecodedIdToken, body: AdminOrderBo
   if (order.customer.email) {
     try {
       const videoLinks = await videoLinksFor(
-        order.rentals.map((r, i) => ({ rentalId: order.orderDoc.rentalIds[i], gameId: r.gameId, videoToken: r.videoToken })),
+        order.rentals.map((r, i) => ({ rentalId: order.orderDoc.rentalIds[i], gameId: r.gameId, videoToken: r.videoToken, entitled: r.video?.status === "included" })),
       );
       await sendOrderConfirmation(order.customer.email, {
         customerName: order.customer.name,
@@ -309,9 +321,10 @@ export async function createAdminOrder(token: DecodedIdToken, body: AdminOrderBo
           startDate: r.startDate,
           dueDate: r.dueDate,
           price: r.price,
+          ...(videoCharge(r.video) ? { videoPrice: videoCharge(r.video) } : {}),
           ...(videoLinks[i] ? { videoUrl: videoLinks[i] } : {}),
         })),
-        total: order.rentals.reduce((sum, r) => sum + r.price, 0),
+        total: order.orderDoc.total,
         rulesUrl: rentalRulesUrl(),
         ...(choice.kind === "paid" || choice.kind === "courtesy" ? { paymentNote: PAYMENT_NOTE[choice.kind](choice) } : {}),
         ...(body.pickupNow ? { pickedUp: true } : {}),

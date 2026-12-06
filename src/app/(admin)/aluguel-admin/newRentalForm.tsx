@@ -43,6 +43,8 @@ import CounterPaymentPanel from "./counterPaymentPanel";
 import { plural, useToday } from "./rentalShared";
 import { maxPeriodsFor, periodLabel, periodPricing, stretched } from "@/rental/extension";
 import PeriodPicker from "@/app/(client)/aluguel/periodPicker";
+import { VideoAddon } from "@/app/(client)/aluguel/videoAddon";
+import { gameHasVideos, packPrice } from "@/rental/videoPack";
 
 type Customer = RentalCustomerType & { id: string };
 type Game = RentalGameType & { id: string };
@@ -144,6 +146,8 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
   const [picked, setPicked] = useState<string[]>([]);
   // Mais tempo de aluguel: períodos por jogo (ausente = 1)
   const [periods, setPeriods] = useState<Record<string, number>>({});
+  // Vídeos de como jogar marcados (pacote pago); os grátis vêm sempre
+  const [videoChoice, setVideoChoice] = useState<string[]>([]);
 
   // 3) Pagamento
   const [kind, setKind] = useState<PayKind>("paid");
@@ -189,7 +193,10 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
   const pickedGames = games.filter((g) => picked.includes(g.id));
   // Mesmo preço do servidor: a promoção que valer hoje
   const periodsFor = (g: { id: string; allowExtension?: boolean }) => Math.min(periods[g.id] ?? 1, maxPeriodsFor(g, settings));
-  const fullTotal = pickedGames.reduce((sum, g) => sum + periodPricing(g, settings, today, periodsFor(g)).price, 0);
+  const videoPriceOf = (g: (typeof pickedGames)[number]) =>
+    gameHasVideos(g) && videoChoice.includes(g.id) ? packPrice(g, settings) : 0;
+  const fullTotal = pickedGames.reduce((sum, g) => sum + periodPricing(g, settings, today, periodsFor(g)).price + videoPriceOf(g), 0);
+  const chosenVideos = pickedGames.filter((g) => videoPriceOf(g) > 0).map((g) => g.id);
   const chosenPeriods = Object.fromEntries(pickedGames.filter((g) => periodsFor(g) > 1).map((g) => [g.id, periodsFor(g)]));
   const choice: AdminPaymentChoice =
     kind === "paid" ? { kind, method } : kind === "courtesy" ? { kind, reason } : { kind };
@@ -250,6 +257,7 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
       startDate,
       overrides: ack ? warnings : [],
       ...(Object.keys(chosenPeriods).length ? { periods: chosenPeriods } : {}),
+      ...(chosenVideos.length ? { videos: chosenVideos } : {}),
       payment: choice,
       pickupNow: pickupAllowed && pickupNow,
       acceptedRules,
@@ -561,6 +569,25 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
             );
           })}
         </ul>
+        {/* Vídeos de como jogar dos jogos escolhidos */}
+        {pickedGames.some((g) => gameHasVideos(g)) && (
+          <div className="flex flex-col gap-2 rounded-lg border border-primary-gold/15 bg-primary-black/30 p-3">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary-gold/55">Vídeos de como jogar</span>
+            {pickedGames
+              .filter((g) => gameHasVideos(g))
+              .map((g) => (
+                <div key={g.id} className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-primary-gold/85">{g.name}</span>
+                  <VideoAddon
+                    game={g}
+                    settings={settings}
+                    chosen={videoChoice.includes(g.id)}
+                    onToggle={(on) => setVideoChoice((list) => (on ? [...new Set([...list, g.id])] : list.filter((id) => id !== g.id)))}
+                  />
+                </div>
+              ))}
+          </div>
+        )}
         {/* Mais tempo: o seletor de cada jogo escolhido que aceita */}
         {pickedGames.some((g) => maxPeriodsFor(g, settings) > 1) && (
           <div className="flex flex-col gap-3 rounded-lg border border-primary-gold/15 bg-primary-black/30 p-3">

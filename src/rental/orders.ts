@@ -3,6 +3,7 @@ import { sameRulesVersion } from "./rulesVersion";
 import { isValidCpf } from "./cpf";
 import { addDays, weekdayOf } from "./dates";
 import { maxPeriodsFor, periodPricing, periodsOf, stretched } from "./extension";
+import { planVideo, videoCharge } from "./videoPack";
 import type {
   RentalBooking,
   RentalCustomerType,
@@ -18,6 +19,8 @@ export type OrderInput = {
   rulesVersion: number;
   /** Períodos por jogo (mais tempo de aluguel); ausente = 1, o prazo normal. */
   periods?: Record<string, number>;
+  /** Jogos em que o cliente marcou o pacote de vídeos pago (os grátis vêm sempre). */
+  videos?: string[];
   /** Pagamento online: página do Mercado Pago (padrão) ou Pix na tela do site. */
   paymentChannel?: "checkout" | "pix";
 };
@@ -67,6 +70,10 @@ export type PlannedItem = {
   rentalDays: number;
   /** Períodos escolhidos (1 = prazo normal). */
   periods: number;
+  /** Vídeos do jogo neste aluguel (ausente = o jogo não tem vídeo). */
+  video?: import("@/types").RentalVideoEntitlement;
+  /** Quanto os vídeos somam (0 quando grátis, recusados ou sem vídeo). Fora de `price`. */
+  videoPrice: number;
 };
 
 export type PlanResult =
@@ -133,7 +140,7 @@ export function planOrder(input: OrderInput, ctx: OrderContext): PlanResult {
     return fail("active_limit");
   }
 
-  return planItems(gameIds, startDate, ctx, input.periods);
+  return planItems(gameIds, startDate, ctx, input.periods, input.videos);
 }
 
 /** Escolhe a cópia e a devolução de cada jogo (comum ao pedido do cliente e ao do balcão). */
@@ -142,6 +149,10 @@ export function planItems(
   startDate: string,
   ctx: Pick<OrderContext, "today" | "settings" | "games" | "isStaff">,
   periodsByGame?: Record<string, number>,
+  /** Jogos com o pacote de vídeos pago marcado. */
+  videoGameIds?: string[],
+  /** Quem pediu: site ("order") ou balcão ("counter"). */
+  videoSource: "order" | "counter" = "order",
 ): PlanResult {
   const { settings, today } = ctx;
   const items: PlannedItem[] = [];
@@ -176,6 +187,11 @@ export function planItems(
       ...(pricing.listPrice !== undefined ? { listPrice: pricing.listPrice } : {}),
       rentalDays: long.rentalDays,
       periods,
+      ...(() => {
+        // Vídeos: decididos agora (preço do pacote; desconto nunca vale para eles)
+        const video = planVideo(game, settings, !!videoGameIds?.includes(gameId), videoSource);
+        return video ? { video, videoPrice: videoCharge(video) } : { videoPrice: 0 };
+      })(),
     });
   }
   return testIds.length ? { ok: true, items, isTest: true } : { ok: true, items };
@@ -245,6 +261,7 @@ export function buildOrderRecords(items: PlannedItem[], meta: OrderRecordsMeta):
       rulesVersion: meta.rulesVersion,
       ...(meta.isTest ? { isTest: true } : {}),
       ...(meta.videoTokens?.[i] ? { videoToken: meta.videoTokens[i] } : {}),
+      ...(item.video ? { video: item.video } : {}),
     });
     (bookingsByGame[item.gameId] ??= []).push({
       rentalId: meta.rentalIds[i],
@@ -279,12 +296,17 @@ export function buildRentalOrderDoc(
   if (meta.rentalIds.length !== rentals.length) {
     throw new Error("buildRentalOrderDoc: rentalIds e rentals com tamanhos diferentes.");
   }
-  const items = rentals.map((r, i) => ({
-    rentalId: meta.rentalIds[i],
-    gameId: r.gameId,
-    gameName: r.gameName,
-    price: r.price,
-  }));
+  // O que foi cobrado por aluguel: jogo + vídeos comprados no pedido (o reembolso do jogo devolve os dois)
+  const items = rentals.map((r, i) => {
+    const videoPrice = videoCharge(r.video);
+    return {
+      rentalId: meta.rentalIds[i],
+      gameId: r.gameId,
+      gameName: r.gameName,
+      price: r.price + videoPrice,
+      ...(videoPrice ? { videoPrice } : {}),
+    };
+  });
   const base = {
     code: meta.code,
     customerUid: meta.customerUid,

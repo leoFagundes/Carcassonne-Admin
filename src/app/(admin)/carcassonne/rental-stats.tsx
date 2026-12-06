@@ -4,13 +4,16 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   LuBadgeDollarSign,
   LuCalendar,
+  LuCirclePlay,
   LuClock,
   LuPackage,
   LuTrophy,
   LuUsers,
 } from "react-icons/lu";
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import type { RentalCustomerType, RentalGameType, RentalOrderType, RentalType } from "@/types";
+import { collection, onSnapshot } from "firebase/firestore";
+import type { RentalCustomerType, RentalGameType, RentalOrderType, RentalType, VideoPurchase } from "@/types";
+import { db } from "@/services/firebaseConfig";
 import Counter from "@/components/mage-ui/text/counter";
 import RentalRepository from "@/services/repositories/RentalRepository";
 import RentalOrderRepository from "@/services/repositories/RentalOrderRepository";
@@ -27,14 +30,17 @@ import {
   paymentBreakdown,
   paymentFees,
   periodStart,
+  purchasesFrom,
   rentalSummary,
   rentalsFrom,
   spDate,
   statusBreakdown,
   topCustomers,
   topGames,
+  videoStats,
   type RentalStatsPeriod,
 } from "@/rental/stats";
+import { useVideoLibrary } from "../aluguel-admin/videoLibrary";
 import { unitStatus } from "../aluguel-admin/unitsEditor";
 import { useExportSheets } from "./stats-export";
 
@@ -77,6 +83,16 @@ function Kpi({ icon, label, value, sub, red }: { icon: ReactNode; label: string;
       </div>
       <span className={`text-2xl font-bold truncate ${red ? "text-invalid-color" : "text-primary-gold"}`}>{value}</span>
       <span className="text-[11px] text-primary-gold/35">{sub}</span>
+    </div>
+  );
+}
+
+function MiniStat({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="flex flex-col gap-0.5 rounded-lg bg-primary-black/30 px-2.5 py-2">
+      <span className="text-[10px] uppercase tracking-wider text-primary-gold/45">{label}</span>
+      <span className="text-sm font-semibold text-primary-gold">{value}</span>
+      <span className="text-[10px] leading-tight text-primary-gold/40">{sub}</span>
     </div>
   );
 }
@@ -142,6 +158,9 @@ export default function RentalStats() {
   const [orders, setOrders] = useState<(RentalOrderType & { id: string })[]>([]);
   const [games, setGames] = useState<(RentalGameType & { id: string })[]>([]);
   const [customers, setCustomers] = useState<(RentalCustomerType & { id: string })[]>([]);
+  // Vídeos comprados depois (pagos à parte) e visualizações da galeria
+  const [purchases, setPurchases] = useState<VideoPurchase[]>([]);
+  const library = useVideoLibrary();
   const [period, setPeriod] = useState<RentalStatsPeriod>("30d");
   const [year, setYear] = useState(() => Number(todaySP().slice(0, 4)));
 
@@ -152,6 +171,11 @@ export default function RentalStats() {
       RentalOrderRepository.subscribeToAll((list) => setOrders(list.filter((o) => !o.isTest))),
       RentalGameRepository.subscribeToAll((list) => setGames(list.filter((g) => !g.testOnly))),
       RentalCustomerRepository.subscribeToAll(setCustomers),
+      onSnapshot(
+        collection(db, "videoPurchases"),
+        (snap) => setPurchases(snap.docs.map((d) => d.data() as VideoPurchase).filter((p) => !p.isTest)),
+        () => setPurchases([]),
+      ),
     ];
     return () => unsubs.forEach((u) => u());
   }, []);
@@ -166,7 +190,7 @@ export default function RentalStats() {
     const status = statusBreakdown(inPeriod);
     const cancels = cancelBreakdown(inPeriod);
     const payment = paymentBreakdown(ordersInPeriod);
-    const fees = paymentFees(ordersInPeriod);
+    const fees = paymentFees(ordersInPeriod, purchasesFrom(purchases, start));
     const origin = originBreakdown(ordersInPeriod);
     return {
       origin,
@@ -174,7 +198,8 @@ export default function RentalStats() {
         { name: "Pelo site", value: origin.site, fill: GOLD },
         { name: "No balcão (admin)", value: origin.admin, fill: SKY },
       ],
-      summary: rentalSummary(inPeriod, orders, start),
+      summary: rentalSummary(inPeriod, orders, start, purchases),
+      videos: videoStats(inPeriod),
       fees,
       games: topGames(inPeriod, 8),
       customers: topCustomers(inPeriod, 5),
@@ -201,7 +226,13 @@ export default function RentalStats() {
         return ms !== undefined && (!start || spDate(ms) >= start);
       }).length,
     };
-  }, [rentals, orders, customers, start]);
+  }, [rentals, orders, customers, purchases, start]);
+
+  // Visualizações: total acumulado (não depende do período)
+  const views = useMemo(() => {
+    const list = (library ?? []).filter((v) => (v.views ?? 0) > 0).sort((a, b) => (b.views ?? 0) - (a.views ?? 0));
+    return { total: list.reduce((sum, v) => sum + (v.views ?? 0), 0), top: list.slice(0, 5) };
+  }, [library]);
 
   // "Agora": independe do período.
   const now = useMemo(() => {
@@ -240,6 +271,10 @@ export default function RentalStats() {
         ["Aluguéis (sem cancelados)", stats.summary.rentals],
         ["Cancelados", stats.summary.canceled],
         ["Receita (R$)", brl(stats.summary.revenue)],
+        ["Receita dos jogos (R$)", brl(stats.summary.rentalRevenue)],
+        ["Receita dos vídeos (R$)", brl(stats.summary.videoRevenue)],
+        ["Pacotes de vídeo vendidos", stats.videos.paid],
+        ["Adesão aos vídeos pagos (%)", stats.videos.attachRate],
         ["Reembolsado (R$)", brl(stats.summary.refunded)],
         ["Devoluções atrasadas (%)", stats.summary.lateRate],
         ["Clientes", stats.summary.customers],
@@ -247,13 +282,17 @@ export default function RentalStats() {
         ["Pago online (R$)", brl(stats.fees.gross)],
         ["Taxas do Mercado Pago (R$)", brl(stats.fees.fees)],
         ["Líquido recebido (R$)", brl(stats.fees.net)],
-        ["Pedidos sem a taxa guardada", stats.fees.missing],
+        ["Pagamentos sem a taxa guardada", stats.fees.missing],
         ["Cópias fora agora", now.out],
         ["Cópias ativas", now.units],
         ["Atrasados agora", now.overdue],
       ],
     },
     { name: "Jogos mais alugados", rows: [["Jogo", "Aluguéis"], ...stats.games.map((g) => [g.name, g.aluguéis])] },
+    {
+      name: "Vídeos por jogo",
+      rows: [["Jogo", "Vendidos", "Recusados", "Receita (R$)"], ...stats.videos.games.map((g) => [g.name, g.vendas, g.recusas, brl(g.receita)])],
+    },
     { name: "Situação dos aluguéis", rows: [["Situação", "Aluguéis"], ...stats.status.map((d) => [d.name, d.value])] },
     { name: "Como pagaram", rows: [["Forma", "Pedidos"], ...stats.payment.map((d) => [d.name, d.value])] },
     { name: "Quem cancelou", rows: [["Quem", "Aluguéis"], ...stats.cancels.map((d) => [d.name, d.value])] },
@@ -326,7 +365,12 @@ export default function RentalStats() {
             icon={<LuBadgeDollarSign size={16} />}
             label="Receita"
             value={formatBRL(summary.revenue)}
-            sub={summary.refunded ? `${formatBRL(summary.refunded)} reembolsados` : "sem reembolsos"}
+            sub={[
+              summary.videoRevenue ? `${formatBRL(summary.videoRevenue)} em vídeos` : "",
+              summary.refunded ? `${formatBRL(summary.refunded)} reembolsados` : "sem reembolsos",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           />
           <Kpi
             icon={<LuClock size={16} />}
@@ -349,7 +393,7 @@ export default function RentalStats() {
               icon={<LuBadgeDollarSign size={16} />}
               label="Pago online"
               value={formatBRL(stats.fees.gross)}
-              sub={plural(stats.fees.paidOnline, "pedido pago pelo site", "pedidos pagos pelo site")}
+              sub={plural(stats.fees.paidOnline, "pagamento pelo site", "pagamentos pelo site")}
             />
             <Kpi
               icon={<LuBadgeDollarSign size={16} />}
@@ -360,14 +404,14 @@ export default function RentalStats() {
                   ? `${((stats.fees.fees / stats.fees.grossKnown) * 100).toFixed(1).replace(".", ",")}% do valor pago${
                       stats.fees.missing ? ` · ${stats.fees.missing} sem dado` : ""
                     }`
-                  : plural(stats.fees.missing, "pedido sem a taxa guardada", "pedidos sem a taxa guardada")
+                  : plural(stats.fees.missing, "pagamento sem a taxa guardada", "pagamentos sem a taxa guardada")
               }
             />
             <Kpi
               icon={<LuBadgeDollarSign size={16} />}
               label="Líquido recebido"
               value={formatBRL(stats.fees.net)}
-              sub={stats.fees.missing ? "sem contar os pedidos sem taxa guardada" : "o que caiu na conta do pub"}
+              sub={stats.fees.missing ? "sem contar os pagamentos sem taxa guardada" : "o que caiu na conta do pub"}
             />
           </div>
         )}
@@ -422,6 +466,52 @@ export default function RentalStats() {
               </p>
             )}
           </Panel>
+
+          {(stats.videos.paid + stats.videos.free + stats.videos.declined > 0 || views.total > 0) && (
+            <Panel icon={<LuCirclePlay size={14} />} title="Vídeos de como jogar">
+              <div className="grid grid-cols-3 gap-2">
+                <MiniStat label="Vendidos" value={formatBRL(stats.videos.revenue)} sub={plural(stats.videos.paid, "pacote", "pacotes")} />
+                <MiniStat
+                  label="Adesão"
+                  value={`${stats.videos.attachRate}%`}
+                  sub={`dos ${stats.videos.paid + stats.videos.declined} oferecidos pagos`}
+                />
+                <MiniStat label="Grátis" value={String(stats.videos.free)} sub="aluguéis com vídeo grátis" />
+              </div>
+              {stats.videos.paid > 0 && (
+                <p className="text-[11px] text-primary-gold/50">
+                  Vendas: {stats.videos.bySource.order} no pedido · {stats.videos.bySource.counter} no balcão ·{" "}
+                  {stats.videos.bySource.later} compradas depois
+                </p>
+              )}
+              {stats.videos.games.length > 0 && (
+                <ul className="flex flex-col gap-1">
+                  {stats.videos.games.map((g) => (
+                    <li key={g.name} className="flex items-center gap-3 rounded-lg bg-primary-black/30 px-3 py-1.5 text-xs">
+                      <span className="flex-1 min-w-0 truncate text-primary-gold/85">{g.name}</span>
+                      <span className="text-primary-gold/55">
+                        {g.vendas} {g.vendas === 1 ? "venda" : "vendas"} · {g.recusas} {g.recusas === 1 ? "recusa" : "recusas"}
+                      </span>
+                      <span className="w-16 text-right font-semibold text-primary-gold/80">{formatBRL(g.receita)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {views.total > 0 && (
+                <div className="flex flex-col gap-1 border-t border-primary-gold/10 pt-2">
+                  <span className="text-[11px] text-primary-gold/45">
+                    {plural(views.total, "visualização", "visualizações")} no total (desde sempre)
+                  </span>
+                  {views.top.map((v) => (
+                    <span key={v.id} className="flex justify-between gap-3 text-xs text-primary-gold/70">
+                      <span className="min-w-0 truncate">{v.title}</span>
+                      <span className="shrink-0 text-primary-gold/50">{v.views}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </Panel>
+          )}
 
           <Panel icon={<LuUsers size={14} />} title="Clientes que mais alugaram">
             {stats.customers.length === 0 ? (

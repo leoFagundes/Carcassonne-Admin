@@ -101,6 +101,14 @@ export function parsePeriods(raw: unknown, gameIds: string[]): Record<string, nu
   return out;
 }
 
+/** Jogos com o pacote de vídeos marcado: lista de ids do pedido (ausente → undefined; inválido → null). */
+export function parseVideoChoice(raw: unknown, gameIds: string[]): string[] | undefined | null {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.length > gameIds.length) return null;
+  if (!raw.every((id) => typeof id === "string" && gameIds.includes(id))) return null;
+  return [...new Set(raw as string[])];
+}
+
 export function isDocId(value: unknown): value is string {
   return (
     typeof value === "string" &&

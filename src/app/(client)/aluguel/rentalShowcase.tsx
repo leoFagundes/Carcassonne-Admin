@@ -38,6 +38,7 @@ import { passesQuick, quickFiltersOf, sortRentalGames } from "@/rental/catalogSo
 import { QuickIcon } from "@/rental/quickIcons";
 import { useIsRentalAdmin, visibleToViewer } from "./useIsRentalAdmin";
 import { maxPeriodsFor, periodPricing } from "@/rental/extension";
+import { gameHasVideos, packPrice } from "@/rental/videoPack";
 
 function Star() {
   return (
@@ -623,6 +624,7 @@ export default function RentalShowcase() {
             pricing={gamePricing(active.find((game) => game.id === detail.game.id) ?? detail.game, settings, today)}
             inCart={cart.has(detail.game.id)}
             maxPeriods={maxPeriodsFor(active.find((game) => game.id === detail.game.id) ?? detail.game, settings)}
+            videoPrice={packPrice(active.find((game) => game.id === detail.game.id) ?? detail.game, settings)}
             windows={queueWindows(availabilityOptions(settings))}
             onAdd={() => cart.add(detail.game.id)}
             onClosed={() => setDetail(null)}
@@ -635,7 +637,9 @@ export default function RentalShowcase() {
             const game = active.find((g) => g.id === id);
             // Com o tempo escolhido no pedido (mais tempo custa mais)
             const periods = game ? Math.min(cart.periodsOf(id), maxPeriodsFor(game, settings)) : 1;
-            return sum + (game ? periodPricing(game, settings, today, periods).price : 0);
+            // Vídeos de como jogar marcados no pedido (pacote pago)
+            const video = game && cart.hasVideo(id) && gameHasVideos(game) ? packPrice(game, settings) : 0;
+            return sum + (game ? periodPricing(game, settings, today, periods).price + video : 0);
           }, 0)}
         />
 

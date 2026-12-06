@@ -31,6 +31,7 @@ import AvailabilityBadge from "./availabilityBadge";
 import type { GamePricing } from "@/rental/discounts";
 import { PriceTag, PromoBadge } from "./priceTag";
 import { periodLabel } from "@/rental/extension";
+import { formatBRL } from "@/rental/money";
 import { TestBadge, asBoardgame, type RentalGameWithId } from "./rentalGameCard";
 
 /** Descrição longa recolhida em poucas linhas, com "Ler mais". */
@@ -136,7 +137,10 @@ export default function RentalGameDetail({
   onClosed,
   windows = "both",
   maxPeriods = 1,
+  videoPrice = 0,
 }: {
+  /** Preço do pacote de vídeos de como jogar (0 = grátis; só vale se o jogo tem vídeos). */
+  videoPrice?: number;
   /** Mais tempo de aluguel: até quantos períodos dá para escolher no pedido (1 = só o prazo normal). */
   maxPeriods?: number;
   /** Onde dá para encaixar um aluguel em volta de uma reserva já marcada. */
@@ -301,13 +305,49 @@ export default function RentalGameDetail({
       </div>
 
       {/* Vídeo de como jogar: liberado só para quem aluga */}
-      {game.hasVideo && (
-        <div className="flex items-start gap-2.5 rounded-xl border border-primary-gold/20 bg-primary-gold/[0.05] px-3 py-2.5">
-          <LuCirclePlay size={18} className="mt-0.5 shrink-0 text-primary-gold" />
-          <span className="flex flex-col text-xs leading-relaxed text-primary-gold/65">
-            <strong className="text-sm font-semibold text-primary-gold">Inclui vídeo de como jogar</strong>
-            Feito pela equipe do Carcassonne. Ao alugar, o link chega no e-mail e fica em Minha conta até a devolução.
-          </span>
+      {/* Vídeos de como jogar: o que vem no pacote (só miniaturas e títulos; nada toca antes de comprar) */}
+      {((game.videoCount ?? 0) > 0 || game.hasVideo) && (
+        <div className="flex flex-col gap-2.5 rounded-xl border border-primary-gold/20 bg-primary-gold/[0.05] px-3 py-3">
+          <div className="flex items-start gap-2.5">
+            <LuCirclePlay size={18} className="mt-0.5 shrink-0 text-primary-gold" />
+            <span className="flex flex-col text-xs leading-relaxed text-primary-gold/65">
+              <strong className="text-sm font-semibold text-primary-gold">
+                {(() => {
+                  const n = game.videoCount ?? game.videoPreview?.length ?? 1;
+                  const what = n === 1 ? "Vídeo de como jogar" : `${n} vídeos de como jogar`;
+                  return videoPrice ? `${what} · +${formatBRL(videoPrice)}` : `${what} · grátis`;
+                })()}
+              </strong>
+              {videoPrice
+                ? "Opcional: marque no pedido (ou compre depois, em Minha conta). Um pagamento libera todos os vídeos do jogo enquanto ele estiver com você."
+                : "Inclusos no aluguel. O link chega no e-mail e fica em Minha conta até a devolução."}
+            </span>
+          </div>
+          {(game.videoPreview ?? []).length > 0 && (
+            <ul className="flex flex-col gap-1.5">
+              {(game.videoPreview ?? []).map((video, i) => (
+                <li key={i} className="flex items-center gap-2.5">
+                  <span className="relative block h-10 w-16 shrink-0 overflow-hidden rounded-md bg-primary-black">
+                    {video.thumbnailUrl ? (
+                       
+                      <img src={video.thumbnailUrl} alt="" className="h-full w-full object-cover" />
+                    ) : null}
+                    {videoPrice ? (
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-[11px] text-white/85">🔒</span>
+                    ) : null}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-xs text-primary-gold/80">
+                    {i + 1}. {video.title}
+                  </span>
+                  {video.durationSec ? (
+                    <span className="shrink-0 text-[11px] tabular-nums text-primary-gold/45">
+                      {Math.floor(video.durationSec / 60)}:{String(video.durationSec % 60).padStart(2, "0")}
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 

@@ -151,15 +151,29 @@ export const rentalApi = {
   /** Admin: refaz a contagem de "mais pedidos" a partir dos aluguéis devolvidos. */
   recountPopularity: () => call<{ games: number; rentals: number }>("/api/rental/popularity"),
 
-  /** Admin: registra na Galeria o vídeo recém-enviado (e liga ao jogo, se vier). */
-  createVideo: (body: { videoId: string; storagePath: string; fileName: string; title?: string; gameId?: string }) =>
-    call<{ videoId: string }>("/api/rental/videos/create", body),
-  /** Admin: liga um vídeo da Galeria ao jogo (null = jogo sem vídeo). */
-  linkVideo: (videoId: string | null, gameId: string) => call<{ ok: true }>("/api/rental/videos/link", { videoId, gameId }),
-  /** Admin: desliga o vídeo do jogo (fica avulso na Galeria). */
-  unlinkVideo: (videoId: string) => call<{ ok: true }>("/api/rental/videos/unlink", { videoId }),
-  /** Admin: novo título do vídeo. */
-  renameVideo: (videoId: string, title: string) => call<{ ok: true }>("/api/rental/videos/rename", { videoId, title }),
+  /** Admin: registra na Galeria o vídeo recém-enviado (no fim da lista do jogo, se vier). */
+  createVideo: (body: {
+    videoId: string;
+    storagePath: string;
+    fileName: string;
+    title?: string;
+    gameId?: string;
+    durationSec?: number;
+    thumbnailUrl?: string;
+    thumbnailPath?: string;
+    frameUrl?: string;
+    framePath?: string;
+  }) => call<{ videoId: string }>("/api/rental/videos/create", body),
+  /** Admin: põe o vídeo num jogo (null = "Outros vídeos"). */
+  moveVideo: (videoId: string, gameId: string | null) => call<{ ok: true }>("/api/rental/videos/move", { videoId, gameId }),
+  /** Admin: nova ordem dos vídeos do jogo. */
+  reorderVideos: (gameId: string, ids: string[]) => call<{ ok: true }>("/api/rental/videos/reorder", { gameId, ids }),
+  /** Admin: título e/ou miniatura (thumbnailPath null tira a miniatura). */
+  updateVideo: (videoId: string, patch: { title?: string; thumbnailUrl?: string; thumbnailPath?: string | null }) =>
+    call<{ ok: true }>("/api/rental/videos/update", { videoId, ...patch }),
+  /** Admin, ao excluir um jogo: vídeos vão para "Outros vídeos" (keep) ou são apagados. */
+  detachGameVideos: (gameId: string, mode: "keep" | "delete") =>
+    call<{ count: number }>("/api/rental/videos/detach-game", { gameId, mode }),
   /** Admin: apaga o vídeo de vez. */
   deleteVideo: (videoId: string) => call<{ ok: true }>("/api/rental/videos/remove", { videoId }),
   /** Admin: link temporário para conferir o vídeo. */
@@ -175,12 +189,27 @@ export const rentalApi = {
       | { state: "ok"; url: string; expiresAt: number; linkExpiresAt: number; title: string }
       | { state: "expired" | "revoked" | "no_video" }
     >("/api/rental/videos/share/watch", { linkId, refresh }, { auth: false }),
-  /** Vídeo de um aluguel: pelo código do link (sem login) ou pela conta dona. */
+  /** Vídeos de um aluguel: pelo código do link (sem login) ou pela conta dona. */
   watchVideo: (rentalId: string, token: string | undefined, refresh = false) =>
-    call<
-      | { state: "ok"; url: string; expiresAt: number; gameName: string; dueDate: string; status: string }
-      | { state: "not_yet" | "ended" | "no_video"; gameName: string }
-    >("/api/rental/videos/watch", { rentalId, ...(token ? { token } : {}), refresh }, { auth: "optional" }),
+    call<{
+      state: "watch" | "buy" | "locked" | "pending" | "ended" | "no_video";
+      gameName: string;
+      dueDate: string;
+      rentalStatus: string;
+      videos: { id: string; title: string; durationSec?: number; thumbnailUrl?: string; url?: string }[];
+      price?: number;
+      expiresAt?: number;
+      pendingPurchaseId?: string;
+    }>("/api/rental/videos/watch", { rentalId, ...(token ? { token } : {}), refresh }, { auth: "optional" }),
+  /** Cliente: comprar os vídeos do aluguel depois do pedido. */
+  buyVideos: (rentalId: string, channel: "pix" | "checkout") =>
+    call<{ purchaseId: string; pixCode?: string; checkoutUrl?: string; amount: number; expiresAt: number }>("/api/rental/videos/buy", { rentalId, channel }),
+  /** Cliente: situação da compra de vídeos. */
+  videoPurchaseStatus: (purchaseId: string) =>
+    call<{ status: "pending" | "approved" | "rejected" | "expired" | "refunded" }>("/api/rental/videos/buy-status", { purchaseId }),
+  /** Cliente tocou num vídeo da lista (conta a visualização). */
+  countVideoView: (rentalId: string, token: string | undefined, videoId: string) =>
+    call<{ ok: true }>("/api/rental/videos/view", { rentalId, videoId, ...(token ? { token } : {}) }, { auth: "optional" }),
 
   /** Admin: apaga os aluguéis de teste (libera as cópias; dinheiro em aberto no Mercado Pago impede). */
   deleteTestRentals: () =>

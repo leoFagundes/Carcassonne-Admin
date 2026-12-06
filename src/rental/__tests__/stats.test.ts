@@ -83,6 +83,8 @@ describe("rentalSummary", () => {
       rentals: 3,
       canceled: 1,
       revenue: 3500,
+      rentalRevenue: 3500,
+      videoRevenue: 0,
       refunded: 300,
       returned: 2,
       lateReturns: 1,

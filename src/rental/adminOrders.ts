@@ -58,6 +58,8 @@ export type AdminOrderInput = {
   overrides: AdminOverride[];
   /** Períodos por jogo (mais tempo de aluguel); ausente = 1. */
   periods?: Record<string, number>;
+  /** Jogos com o pacote de vídeos pago marcado. */
+  videos?: string[];
 };
 
 export type AdminOrderContext = Pick<OrderContext, "today" | "settings" | "customer" | "activeGamesCount" | "games">;
@@ -106,7 +108,7 @@ export function planAdminOrder(input: AdminOrderInput, ctx: AdminOrderContext): 
   if (warnings.some((w) => !allowed.has(w))) return { ok: false, code: "override_required", overrides: warnings };
 
   // Balcão é sempre admin: pode alugar jogo de teste (sem misturar com jogos de verdade)
-  const plan = planItems(gameIds, startDate, { ...ctx, isStaff: true }, input.periods);
+  const plan = planItems(gameIds, startDate, { ...ctx, isStaff: true }, input.periods, input.videos, "counter");
   if (!plan.ok) return plan;
   return { ok: true, items: plan.items, overridden: warnings, ...(plan.isTest ? { isTest: true as const } : {}) };
 }

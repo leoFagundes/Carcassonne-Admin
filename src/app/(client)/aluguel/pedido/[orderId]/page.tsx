@@ -22,6 +22,8 @@ import HelpWhatsapp from "../../helpWhatsapp";
 import RentalSteps, { type RentalStep } from "../../rentalSteps";
 import { CopyCode, NextSteps } from "../../orderBits";
 import PixPayBox from "../../pixPayBox";
+import { LuCirclePlay } from "react-icons/lu";
+import { videoAccess, videoPagePath } from "@/rental/videos";
 
 type Order = RentalOrderType & { id: string };
 type Rental = RentalType & { id: string };
@@ -384,6 +386,21 @@ function OrderContent() {
                               ? `Com você · devolver até ${formatDateBR(rental.dueDate)}`
                               : `Devolução até ${formatDateBR(rental.dueDate)}`}
                       </span>
+                    )}
+                    {!!item.videoPrice && (
+                      <span className="block text-xs text-primary-gold/55">Inclui os vídeos de como jogar ({formatBRL(item.videoPrice)})</span>
+                    )}
+                    {rental?.video?.status === "included" && rental.videoToken && (
+                      videoAccess(rental) === "active" ? (
+                        <Link
+                          href={videoPagePath(rental.id, rental.videoToken)}
+                          className="mt-1.5 flex w-fit items-center gap-1.5 rounded-lg border border-primary-gold/35 bg-primary-gold/[0.06] px-3 py-1.5 text-xs font-semibold text-primary-gold hover:border-primary-gold/60 hover:bg-primary-gold/10"
+                        >
+                          <LuCirclePlay size={14} /> Assistir: como jogar
+                        </Link>
+                      ) : videoAccess(rental) === "not_yet" ? (
+                        <span className="block text-xs text-primary-gold/55">Os vídeos liberam quando o pagamento confirmar</span>
+                      ) : null
                     )}
                   </span>
                   <span className={`shrink-0 text-sm ${canceled ? "line-through text-primary-gold/40" : ""}`}>

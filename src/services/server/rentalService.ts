@@ -1,4 +1,6 @@
 import "server-only";
+import { refundVideoPurchasesOfCanceled } from "./videoPurchaseService";
+import { videoCharge } from "@/rental/videoPack";
 import { videoLinksFor } from "./videoService";
 import { newVideoToken } from "@/rental/videos";
 import { rentalClosedDays } from "@/utils/closedDays";
@@ -425,7 +427,7 @@ export async function createOrder(
   // Fora da transação: falha no e-mail não desfaz o pedido.
   try {
     const videoLinks = await videoLinksFor(
-      order.rentals.map((r, i) => ({ rentalId: order.orderDoc.rentalIds[i], gameId: r.gameId, videoToken: r.videoToken })),
+      order.rentals.map((r, i) => ({ rentalId: order.orderDoc.rentalIds[i], gameId: r.gameId, videoToken: r.videoToken, entitled: r.video?.status === "included" })),
     );
     await sendOrderConfirmation(
       order.customer.email,
@@ -437,9 +439,10 @@ export async function createOrder(
           startDate: r.startDate,
           dueDate: r.dueDate,
           price: r.price,
+          ...(videoCharge(r.video) ? { videoPrice: videoCharge(r.video) } : {}),
           ...(videoLinks[i] ? { videoUrl: videoLinks[i] } : {}),
         })),
-        total: order.rentals.reduce((sum, r) => sum + r.price, 0),
+        total: order.orderDoc.total,
         rulesUrl: rentalRulesUrl(),
       },
       order.staffEmail,
@@ -506,6 +509,18 @@ type CancelPlan =
  * Reembolso recusado pelo provedor → não cancela (`refund_failed`).
  */
 export async function cancelRental(
+  rentalId: string,
+  actor: CancelActor,
+  reason?: string,
+  refundAmount?: unknown,
+): Promise<CancelOutcome> {
+  const outcome = await cancelRentalCore(rentalId, actor, reason, refundAmount);
+  // Vídeos comprados depois do pedido voltam junto com o jogo cancelado
+  await refundVideoPurchasesOfCanceled({ rentalId });
+  return outcome;
+}
+
+async function cancelRentalCore(
   rentalId: string,
   actor: CancelActor,
   reason?: string,

@@ -453,15 +453,17 @@ export function releaseHeldBookings(
   return liveBookings(bookings, nowMs).filter((b) => !(b.status === "held" && ids.has(b.rentalId)));
 }
 
-/** Itens do checkout (um por jogo), em centavos. */
+/** Itens do checkout (um por jogo, e os vídeos de cada jogo à parte), em centavos. */
 export function checkoutItemsFor(
   items: RentalOrderType["items"],
 ): { id: string; title: string; unitPrice: number }[] {
-  return items.map((item) => ({
-    id: item.rentalId,
-    title: `Aluguel: ${item.gameName}`,
-    unitPrice: item.price,
-  }));
+  return items.flatMap((item) => {
+    const video = item.videoPrice ?? 0;
+    return [
+      { id: item.rentalId, title: `Aluguel: ${item.gameName}`, unitPrice: item.price - video },
+      ...(video > 0 ? [{ id: `${item.rentalId}-videos`, title: `Vídeos de como jogar: ${item.gameName}`, unitPrice: video }] : []),
+    ];
+  });
 }
 
 /**

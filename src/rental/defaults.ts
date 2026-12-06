@@ -2,6 +2,7 @@ import type { RentalRulesType, RentalSettingsType } from "@/types";
 import { clampFeePercent } from "./payments";
 import { sanitizePromotion } from "./discounts";
 import { sanitizeExtension } from "./extension";
+import { sanitizeVideoSettings } from "./videoPack";
 
 export const DEFAULT_RENTAL_SETTINGS: RentalSettingsType = {
   isEnabled: false,
@@ -39,6 +40,8 @@ export function mergeRentalSettings(saved?: Partial<RentalSettingsType>): Rental
     ...(promotion ? { promotion } : {}),
     // Mais tempo de aluguel: sempre limpo (ausente ou editado à mão → desligado/limitado)
     extension: sanitizeExtension(saved?.extension),
+    // Vídeos de como jogar: preço padrão, aviso antes de pagar, comprar depois
+    videos: sanitizeVideoSettings(saved?.videos),
     // Folga entre aluguéis da mesma cópia: 1 a 14 dias (inválida → 1).
     queueGapDays: clampNumber(Math.round(Number(saved?.queueGapDays ?? 1)), 1, 14, 1),
     onlinePayment: {

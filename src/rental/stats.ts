@@ -1,5 +1,5 @@
 import { returnedLate } from "./returns";
-import type { RentalOrderType, RentalType } from "@/types";
+import type { RentalOrderType, RentalType, VideoPurchase } from "@/types";
 
 /**
  * Estatísticas do aluguel (aba Configurações → Estatísticas → Aluguel).
@@ -40,9 +40,13 @@ export interface RentalSummary {
   /** Aluguéis não cancelados. */
   rentals: number;
   canceled: number;
-  /** Soma do preço dos aluguéis não cancelados. */
+  /** Receita total dos não cancelados: jogos + vídeos de como jogar. */
   revenue: number;
-  /** Devolvido aos clientes (reembolsos concluídos no período). */
+  /** Só o aluguel dos jogos (preço do aluguel, já com desconto). */
+  rentalRevenue: number;
+  /** Só os pacotes de vídeo (no pedido, no balcão ou comprados depois). */
+  videoRevenue: number;
+  /** Devolvido aos clientes (reembolsos concluídos no período, inclusive de vídeos comprados depois). */
   refunded: number;
   returned: number;
   /** Devolvidos depois do prazo. */
@@ -53,10 +57,13 @@ export interface RentalSummary {
   customers: number;
 }
 
+type SummaryPurchase = Pick<VideoPurchase, "status" | "amount" | "refundedAt">;
+
 export function rentalSummary(
-  rentals: Pick<RentalType, "status" | "price" | "dueDate" | "returnedAt" | "returnedOn" | "customerUid">[],
+  rentals: Pick<RentalType, "status" | "price" | "dueDate" | "returnedAt" | "returnedOn" | "customerUid" | "video">[],
   orders: Pick<RentalOrderType, "payment">[],
   start: string | null,
+  purchases: SummaryPurchase[] = [],
 ): RentalSummary {
   const active = rentals.filter((r) => !isCanceled(r));
   const returned = rentals.filter((r) => r.status === "returned");
@@ -66,16 +73,73 @@ export function rentalSummary(
     .flatMap((o) => o.payment?.refunds ?? [])
     .filter((f) => !start || spDate(f.at) >= start)
     .reduce((sum, f) => sum + f.amount, 0);
+  const purchaseRefunds = purchases
+    .filter((p) => p.status === "refunded" && p.refundedAt !== undefined && (!start || spDate(p.refundedAt) >= start))
+    .reduce((sum, p) => sum + p.amount, 0);
+  const rentalRevenue = active.reduce((sum, r) => sum + (r.price || 0), 0);
+  const videoRevenue = active.reduce((sum, r) => sum + videoPaid(r), 0);
   return {
     rentals: active.length,
     canceled: rentals.length - active.length,
-    revenue: active.reduce((sum, r) => sum + (r.price || 0), 0),
-    refunded,
+    revenue: rentalRevenue + videoRevenue,
+    rentalRevenue,
+    videoRevenue,
+    refunded: refunded + purchaseRefunds,
     returned: returned.length,
     lateReturns,
     lateRate: returned.length ? Math.round((lateReturns / returned.length) * 100) : 0,
     customers: new Set(active.map((r) => r.customerUid)).size,
   };
+}
+
+/** Valor pago pelos vídeos de um aluguel (0 se grátis, recusado ou sem vídeos). */
+const videoPaid = (r: Pick<RentalType, "video">) => (r.video?.status === "included" ? r.video.price || 0 : 0);
+
+export interface VideoStats {
+  revenue: number;
+  /** Aluguéis com o pacote pago. */
+  paid: number;
+  /** Aluguéis com os vídeos grátis. */
+  free: number;
+  /** Ofereceu o pacote pago e o cliente não quis (e não comprou depois). */
+  declined: number;
+  /** % dos pacotes pagos oferecidos que foram vendidos (0–100, inteiro). */
+  attachRate: number;
+  /** De onde veio a venda: no pedido do site, no balcão ou comprado depois. */
+  bySource: { order: number; counter: number; later: number };
+  /** Por jogo, do que mais vendeu para o que menos. */
+  games: { name: string; vendas: number; recusas: number; receita: number }[];
+}
+
+/** Pacotes de vídeo de como jogar nos aluguéis não cancelados. */
+export function videoStats(rentals: Pick<RentalType, "status" | "video" | "gameId" | "gameName">[], limit = 8): VideoStats {
+  const out: VideoStats = { revenue: 0, paid: 0, free: 0, declined: 0, attachRate: 0, bySource: { order: 0, counter: 0, later: 0 }, games: [] };
+  const byGame = new Map<string, { name: string; vendas: number; recusas: number; receita: number }>();
+  for (const r of rentals) {
+    if (isCanceled(r) || !r.video) continue;
+    const game = byGame.get(r.gameId) ?? { name: r.gameName, vendas: 0, recusas: 0, receita: 0 };
+    if (r.video.status === "declined") {
+      out.declined++;
+      game.recusas++;
+    } else if (videoPaid(r) > 0) {
+      out.paid++;
+      out.revenue += videoPaid(r);
+      game.vendas++;
+      game.receita += videoPaid(r);
+      const source = r.video.source;
+      if (source === "order" || source === "counter" || source === "later") out.bySource[source]++;
+    } else {
+      out.free++;
+      continue;
+    }
+    byGame.set(r.gameId, game);
+  }
+  const offered = out.paid + out.declined;
+  out.attachRate = offered ? Math.round((out.paid / offered) * 100) : 0;
+  out.games = [...byGame.values()]
+    .sort((a, b) => b.vendas - a.vendas || b.receita - a.receita || a.name.localeCompare(b.name))
+    .slice(0, limit);
+  return out;
 }
 
 /** Jogos mais alugados (não cancelados), do mais para o menos. */
@@ -213,7 +277,18 @@ export function ordersFrom<T extends Pick<RentalOrderType, "startDate">>(orders:
  * líquido que caiu na conta. `missing` = pagos sem a tarifa guardada (pedidos
  * antigos; o detalhe do pedido tem "Consultar no Mercado Pago" para completar).
  */
-export function paymentFees(orders: Pick<RentalOrderType, "paymentMode" | "payment" | "total">[]): {
+type FeePurchase = Pick<VideoPurchase, "amount" | "providerPaymentId" | "paidAt" | "fee" | "netAmount">;
+
+/** Compras avulsas de vídeo no período (pela data do pagamento, ou da criação se não pagou). */
+export function purchasesFrom<T extends Pick<VideoPurchase, "paidAt" | "createdAt">>(purchases: T[], start: string | null): T[] {
+  return start ? purchases.filter((p) => spDate(p.paidAt ?? p.createdAt) >= start) : purchases;
+}
+
+export function paymentFees(
+  orders: Pick<RentalOrderType, "paymentMode" | "payment" | "total">[],
+  /** Compras de vídeo feitas depois (pagas à parte, com taxa própria). */
+  purchases: FeePurchase[] = [],
+): {
   paidOnline: number;
   gross: number;
   fees: number;
@@ -235,6 +310,18 @@ export function paymentFees(orders: Pick<RentalOrderType, "paymentMode" | "payme
     out.fees += p.fee;
     out.grossKnown += o.total;
     out.net += p.netAmount ?? o.total - p.fee;
+  }
+  for (const p of purchases) {
+    if (!p.providerPaymentId || !p.paidAt) continue;
+    out.paidOnline++;
+    out.gross += p.amount;
+    if (p.fee === undefined) {
+      out.missing++;
+      continue;
+    }
+    out.fees += p.fee;
+    out.grossKnown += p.amount;
+    out.net += p.netAmount ?? p.amount - p.fee;
   }
   return out;
 }

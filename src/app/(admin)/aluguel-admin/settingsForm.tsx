@@ -10,6 +10,7 @@ import {
   LuCalendarDays,
   LuGauge,
   LuHourglass,
+  LuFilm,
   LuPower,
   LuTriangleAlert,
   LuTrophy,
@@ -38,6 +39,9 @@ import PopularityPanel from "./popularityPanel";
 import { quickFiltersOf, sanitizeCustomQuick } from "@/rental/catalogSort";
 import QuickFiltersEditor from "./quickFiltersEditor";
 import ExtensionSettings from "./extensionSettings";
+import VideoSettings from "./videoSettings";
+import { sanitizeVideoSettings } from "@/rental/videoPack";
+import { formatBRL } from "@/rental/money";
 import { ClosedDaysNoteLive } from "@/app/(admin)/carcassonne/closed-days-settings";
 import { extraRuleText, sanitizeExtension } from "@/rental/extension";
 import OnlinePaymentSection from "./onlinePaymentSettings";
@@ -130,6 +134,14 @@ function Summary({ local }: { local: Draft }) {
       value: (() => {
         const ext = sanitizeExtension(local.extension);
         return ext.enabled ? `Até ${ext.maxPeriods}× o prazo · ${extraRuleText(ext).replace(" por período a mais", "")}` : "Desligado (só o prazo do jogo)";
+      })(),
+    },
+    {
+      href: "#cfg-videos",
+      label: "Vídeos",
+      value: (() => {
+        const v = sanitizeVideoSettings(local.videos);
+        return `${v.defaultPrice ? `${formatBRL(v.defaultPrice)} por jogo` : "Grátis"}${v.allowBuyLater ? " · compra depois" : ""}`;
       })(),
     },
     { href: "#cfg-promocao", label: "Promoção", value: promoSummary(local.promo, todaySP()) },
@@ -283,6 +295,7 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
       quickFilters: quickFiltersOf(local).map((option) => option.id),
       customQuickFilters: sanitizeCustomQuick(local.customQuickFilters),
       extension: sanitizeExtension(local.extension),
+      videos: sanitizeVideoSettings(local.videos),
       ...(promotion ? { promotion } : {}),
       ...(email ? { staffEmail: email } : {}),
     };
@@ -573,6 +586,29 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
         }
       >
         <ExtensionSettings value={local.extension} onChange={(extension) => set("extension", extension)} />
+      </SettingsSection>
+
+      {/* Vídeos de como jogar */}
+      <SettingsSection
+        id="cfg-videos"
+        icon={<LuFilm size={18} />}
+        title="Vídeos de como jogar"
+        summary="Preço padrão do pacote de vídeos de cada jogo, aviso antes de pagar e compra depois."
+        info={
+          <>
+            <p>
+              Cada jogo pode ter vários vídeos (Configurações → Galeria). O cliente recebe todos juntos, num pacote: grátis
+              ou por um preço, e assiste da confirmação do pedido até a devolução. Cada aluguel tem o próprio link; quem
+              alugar o mesmo jogo depois recebe outro.
+            </p>
+            <p>
+              Cancelou o jogo, os vídeos dele são devolvidos junto. O link especial da Galeria é sempre grátis e não tem a
+              ver com isto.
+            </p>
+          </>
+        }
+      >
+        <VideoSettings value={local.videos} onChange={(videos) => set("videos", videos)} />
       </SettingsSection>
 
       {/* Promoção */}

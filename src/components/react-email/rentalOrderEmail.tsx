@@ -26,8 +26,10 @@ export type RentalOrderEmailItem = {
   dueDate: string;
   /** Centavos. */
   price: number;
-  /** Link da página do vídeo de como jogar (só jogos com vídeo). */
+  /** Link da página dos vídeos de como jogar (só quando incluídos). */
   videoUrl?: string;
+  /** Quanto custaram os vídeos deste jogo (centavos; ausente/0 = grátis ou sem vídeo). */
+  videoPrice?: number;
 };
 
 export type RentalOrderEmailProps = {
@@ -273,9 +275,12 @@ export const RentalOrderEmail = ({
                         Retirada: {formatDateBR(item.startDate, true)} ·
                         Devolução: {formatDateBR(item.dueDate, true)}
                       </Text>
+                      {item.videoPrice ? (
+                        <Text style={itemDates}>+ Vídeos de como jogar: {formatBRL(item.videoPrice)}</Text>
+                      ) : null}
                       {item.videoUrl && (
                         <Link href={item.videoUrl} style={videoLink}>
-                          ▶ Assista ao vídeo de como jogar
+                          ▶ Assistir aos vídeos de como jogar (até a devolução)
                         </Link>
                       )}
                     </Column>

@@ -21,6 +21,11 @@ export const POST = withApi(async (req) => {
       fileName: b.fileName,
       ...(typeof b.title === "string" ? { title: b.title } : {}),
       ...(typeof b.gameId === "string" ? { gameId: b.gameId } : {}),
+      durationSec: b.durationSec,
+      ...(typeof b.thumbnailUrl === "string" && typeof b.thumbnailPath === "string"
+        ? { thumbnailUrl: b.thumbnailUrl, thumbnailPath: b.thumbnailPath }
+        : {}),
+      ...(typeof b.frameUrl === "string" && typeof b.framePath === "string" ? { frameUrl: b.frameUrl, framePath: b.framePath } : {}),
     },
     token.uid,
   );

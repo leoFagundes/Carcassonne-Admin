@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { signOut } from "firebase/auth";
 import { auth } from "@/services/firebaseConfig";
-import type { RentalOrderType, RentalSettingsType, RentalType } from "@/types";
+import type { RentalGameType, RentalOrderType, RentalSettingsType, RentalType } from "@/types";
 import RentalOrderRepository from "@/services/repositories/RentalOrderRepository";
 import {
   cancelPreview,
@@ -17,8 +17,9 @@ import {
 } from "@/rental/payments";
 import RentalRepository from "@/services/repositories/RentalRepository";
 import RentalGameRepository from "@/services/repositories/RentalGameRepository";
-import { videoAccess, videoPagePath } from "@/rental/videos";
-import { LuCirclePlay } from "react-icons/lu";
+import { videoPagePath } from "@/rental/videos";
+import { gameHasVideos, laterPrice, packPrice, videoState } from "@/rental/videoPack";
+import { LuCirclePlay, LuClock, LuLock } from "react-icons/lu";
 import RentalConfigRepository from "@/services/repositories/RentalConfigRepository";
 import { accountApi, rentalApi } from "@/services/rentalApi";
 import { diffDays, formatDateBR, todaySP } from "@/rental/dates";
@@ -37,6 +38,49 @@ import { STAGE_ORDER, orderHeadline, type OrderStage } from "@/rental/myAccount"
 
 type Rental = RentalType & { id: string };
 type Order = RentalOrderType & { id: string };
+type VideoGame = RentalGameType & { id: string };
+
+/**
+ * Vídeos de como jogar de um aluguel, sem deixar dúvida: liberados (assistir),
+ * não comprados (comprar, se o admin deixa), aguardando o pagamento do pedido.
+ * Devolvido ou cancelado: não mostra nada (o acesso acabou).
+ */
+function RentalVideos({ rental, game, settings }: { rental: Rental; game?: VideoGame; settings: RentalSettingsType | null }) {
+  if (!game && rental.video?.status !== "included") return null;
+  const current = game ? packPrice(game, settings) : 0;
+  const state = videoState(rental, settings, current);
+  const href = rental.videoToken ? videoPagePath(rental.id, rental.videoToken) : `/aluguel/video/${encodeURIComponent(rental.id)}`;
+  const paidNote = rental.video?.status === "included" ? (rental.video.price > 0 ? "comprados" : "grátis") : "";
+  const btn =
+    "flex w-fit items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors";
+
+  if (state === "watch")
+    return (
+      <Link href={href} className={`${btn} border-primary-gold/35 bg-primary-gold/[0.06] text-primary-gold hover:border-primary-gold/60 hover:bg-primary-gold/10`}>
+        <LuCirclePlay size={14} /> Assistir: como jogar
+        {paidNote && <span className="font-normal text-primary-gold/55">· {paidNote}</span>}
+      </Link>
+    );
+  if (state === "buy")
+    return (
+      <Link href={href} className={`${btn} border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/55 hover:text-primary-gold`}>
+        <LuLock size={13} /> Vídeos de como jogar · comprar por {formatBRL(laterPrice(rental, current))}
+      </Link>
+    );
+  if (state === "pending")
+    return (
+      <span className="flex items-center gap-1.5 text-[11px] text-primary-gold/55">
+        <LuClock size={12} /> Vídeos de como jogar: liberam quando o pagamento confirmar
+      </span>
+    );
+  if (state === "locked")
+    return (
+      <span className="flex items-center gap-1.5 text-[11px] text-primary-gold/45">
+        <LuLock size={12} /> Vídeos de como jogar não incluídos
+      </span>
+    );
+  return null;
+}
 
 const card = "bg-secondary-black/60 border border-primary-gold/15 rounded-xl p-4 flex flex-col gap-3";
 const heading = "text-[11px] font-semibold uppercase tracking-widest text-primary-gold/60";
@@ -151,10 +195,13 @@ function MinhaContaContent() {
   const uid = user?.uid;
 
   useEffect(() => RentalConfigRepository.subscribeSettings(setSettings), []);
-  // Jogos com vídeo de como jogar (o botão aparece nos aluguéis ativos deles)
-  const [videoGames, setVideoGames] = useState<Set<string>>(() => new Set());
+  // Jogos com vídeos de como jogar (situação dos vídeos em cada aluguel)
+  const [videoGames, setVideoGames] = useState<Map<string, VideoGame>>(() => new Map());
   useEffect(
-    () => RentalGameRepository.subscribeToAll((games) => setVideoGames(new Set(games.filter((g) => g.hasVideo).map((g) => g.id)))),
+    () =>
+      RentalGameRepository.subscribeToAll((games) =>
+        setVideoGames(new Map(games.filter((g) => gameHasVideos(g)).map((g) => [g.id, g]))),
+      ),
     [],
   );
   useEffect(() => {
@@ -416,14 +463,7 @@ function MinhaContaContent() {
                           </div>
                           {mixed && <span className={`text-[11px] ${info.tone}`}>{info.label}</span>}
 
-                          {videoGames.has(rental.gameId) && videoAccess(rental) === "active" && (
-                            <Link
-                              href={rental.videoToken ? videoPagePath(rental.id, rental.videoToken) : `/aluguel/video/${encodeURIComponent(rental.id)}`}
-                              className="flex w-fit items-center gap-1.5 rounded-lg border border-primary-gold/35 bg-primary-gold/[0.06] px-3 py-1.5 text-xs font-semibold text-primary-gold transition-colors hover:border-primary-gold/60 hover:bg-primary-gold/10"
-                            >
-                              <LuCirclePlay size={14} /> Assistir: como jogar
-                            </Link>
-                          )}
+                          <RentalVideos rental={rental} game={videoGames.get(rental.gameId)} settings={settings} />
 
                           {rental.status === "reserved" && confirmingId !== rental.id && (
                             <button

@@ -560,8 +560,14 @@ export interface RentalGameType {
   allowExtension?: boolean;
   /** Tem vídeo de como jogar (o catálogo mostra; só o servidor muda). */
   hasVideo?: boolean;
-  /** Vídeo da Galeria ligado a este jogo (rentalVideos/{id}); só o servidor muda. */
+  /** Legado (um vídeo por jogo): não é mais usado; os vídeos do jogo são os de rentalVideos com este gameId. */
   videoId?: string;
+  /** Quantos vídeos o jogo tem (só o servidor muda). */
+  videoCount?: number;
+  /** Resumo público dos vídeos do jogo, em ordem (só o servidor muda; o arquivo nunca vem aqui). */
+  videoPreview?: { title: string; thumbnailUrl?: string; durationSec?: number }[];
+  /** Preço do pacote de vídeos deste jogo (ausente = o padrão de Regras → Vídeos). */
+  videoPack?: RentalVideoPack;
   /** Jogo de teste: só admin vê e aluga; os aluguéis dele ficam marcados como teste. */
   testOnly?: boolean;
   /** Regras próprias do jogo de teste (só valem com testOnly). null/ausente = as regras gerais. */
@@ -601,6 +607,12 @@ export interface RentalType {
   isTest?: boolean;
   /** Código secreto do link do vídeo de como jogar (vale enquanto o aluguel está ativo). */
   videoToken?: string;
+  /**
+   * Vídeos do jogo neste aluguel, decididos no pedido (mudar preço depois não mexe):
+   * "included" (grátis ou pago) ou "declined" (oferecido e não comprado). Ausente =
+   * o jogo não tinha vídeo no pedido (ou aluguel antigo): vale Regras → Vídeos.
+   */
+  video?: RentalVideoEntitlement;
   startDate: string;
   dueDate: string;
   status: RentalStatus;
@@ -671,6 +683,8 @@ export interface RentalSettingsType {
   closedDays?: { date: string; reason?: string }[];
   /** Mais tempo de aluguel (o cliente escolhe 2, 3… períodos pagando mais). Ausente = desligado. */
   extension?: RentalExtension;
+  /** Vídeos de como jogar (preço padrão, aviso antes de pagar, comprar depois). */
+  videos?: RentalVideoSettings;
   pickupWeekdays: number[];
   maxAdvanceDays: number;
   maxGamesPerOrder: number;
@@ -729,6 +743,19 @@ export interface RentalVideo {
   size: number;
   fileName: string;
   uploadedAt: number;
+  /**
+   * Miniatura escolhida à mão pelo admin (pública: aparece para o cliente
+   * antes de comprar). Sem ela, vale o quadro do próprio vídeo (frame*).
+   */
+  thumbnailUrl?: string;
+  thumbnailPath?: string;
+  /** Quadro tirado do próprio vídeo no envio: a imagem padrão quando não há miniatura. */
+  frameUrl?: string;
+  framePath?: string;
+  /** Duração em segundos (lida do arquivo no envio). */
+  durationSec?: number;
+  /** Ordem dentro do jogo (1, 2, 3…). */
+  position?: number;
   uploadedBy: string;
   views?: number;
   lastViewedAt?: number;
@@ -757,6 +784,69 @@ export interface BlockedDate {
   reason?: string;
   /** "all" (padrão): reservas, aluguel e selo "Aberto agora"; "reserves": só reservas de mesa. */
   scope?: "all" | "reserves";
+}
+
+/** Preço do pacote de vídeos de um jogo: o padrão de Regras, grátis ou um valor (centavos). */
+export interface RentalVideoPack {
+  pricing: "default" | "free" | "custom";
+  price?: number;
+}
+
+/** Vídeos de um aluguel (decididos no pedido ou comprados depois). */
+export interface RentalVideoEntitlement {
+  status: "included" | "declined";
+  /** Quanto custou (0 = grátis); em "declined", o preço oferecido. */
+  price: number;
+  /** De onde veio (incluído): grátis, no pedido, no balcão ou comprado depois. */
+  source?: "free" | "order" | "counter" | "later";
+  /** Quando foi comprado depois (ms). */
+  at?: number;
+  /** Compra feita depois (videoPurchases/{id}). */
+  purchaseId?: string;
+}
+
+/** Regras dos vídeos de como jogar (Regras do aluguel → Vídeos). */
+export interface RentalVideoSettings {
+  /** Preço padrão do pacote de cada jogo (centavos; 0 = grátis). */
+  defaultPrice: number;
+  /** Aviso antes de pagar oferecendo os pacotes que o cliente não marcou. */
+  askBeforePayment: boolean;
+  /** Comprar os vídeos depois (Minha conta), enquanto o jogo estiver com o cliente. */
+  allowBuyLater: boolean;
+  /** Aluguéis sem decisão sobre vídeos (antigos, ou o jogo ganhou vídeo depois): liberar grátis ou oferecer. */
+  legacyAccess: "free" | "offer";
+}
+
+/**
+ * Compra dos vídeos de um aluguel depois do pedido (videoPurchases/{id}, id
+ * começa com "vp"). Pagamento próprio, separado do pedido do aluguel.
+ */
+export interface VideoPurchase {
+  id?: string;
+  rentalId: string;
+  orderId: string;
+  code: string;
+  customerUid: string;
+  customer: { name: string; email: string; phone: string };
+  gameId: string;
+  gameName: string;
+  amount: number;
+  status: "pending" | "approved" | "rejected" | "expired" | "refunded";
+  channel: "pix" | "checkout";
+  createdAt: number;
+  expiresAt: number;
+  pixCode?: string;
+  checkoutUrl?: string;
+  providerPaymentId?: string;
+  method?: "pix" | "card" | "other";
+  paidAt?: number;
+  fee?: number;
+  netAmount?: number;
+  refundedAt?: number;
+  refundId?: string;
+  /** Por que foi devolvido (ex.: o aluguel foi cancelado). */
+  refundReason?: string;
+  isTest?: boolean;
 }
 
 /** Mais tempo de aluguel: até quantos períodos e quanto custa cada período a mais. */
@@ -949,7 +1039,10 @@ export interface RentalOrderType {
     rentalId: string;
     gameId: string;
     gameName: string;
+    /** O que foi cobrado por este aluguel (jogo + vídeos, quando comprados no pedido). */
     price: number;
+    /** Parte do preço que é dos vídeos de como jogar (ausente = 0). */
+    videoPrice?: number;
   }[];
   total: number;
   startDate: string;

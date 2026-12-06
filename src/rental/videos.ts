@@ -17,6 +17,10 @@ export const VIDEO_LINK_MINUTES = 60;
 export type VideoAccess = "active" | "not_yet" | "ended";
 
 /** Pode assistir? Da reserva confirmada (ou retirada) até a devolução; pagamento pendente ainda não. */
+/** Imagem do vídeo: a miniatura escolhida à mão ou, sem ela, o quadro do próprio vídeo. */
+export const videoCover = (video: { thumbnailUrl?: string; frameUrl?: string }): string | undefined =>
+  video.thumbnailUrl || video.frameUrl || undefined;
+
 export function videoAccess(rental: Pick<RentalType, "status">): VideoAccess {
   if (rental.status === "reserved" || rental.status === "picked_up") return "active";
   if (rental.status === "awaiting_payment") return "not_yet";

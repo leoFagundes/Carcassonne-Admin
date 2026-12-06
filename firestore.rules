@@ -153,10 +153,10 @@ service cloud.firestore {
     match /rentalGames/{gameId} {
       allow read: if true;
       allow create: if can('aluguel.jogos') && request.resource.data.bookings == []
-        && !request.resource.data.keys().hasAny(['hasVideo', 'videoId']);
-      // O vídeo ligado ("hasVideo", "videoId") só o servidor muda
+        && !request.resource.data.keys().hasAny(['hasVideo', 'videoId', 'videoCount', 'videoPreview']);
+      // Os vídeos do jogo (contagem e resumo) só o servidor muda; o preço do pacote ("videoPack") o admin muda
       allow update: if can('aluguel.jogos')
-        && !changes().hasAny(['bookings', 'hasVideo', 'videoId']);
+        && !changes().hasAny(['bookings', 'hasVideo', 'videoId', 'videoCount', 'videoPreview']);
       allow delete: if can('aluguel.jogos') && resource.data.bookings.size() == 0;
     }
 
@@ -170,6 +170,12 @@ service cloud.firestore {
     // só o servidor grava e gera o link temporário para o cliente.
     match /rentalVideos/{videoId} {
       allow read: if can('aluguel.jogos');
+      allow write: if false;
+    }
+
+    // Compras de vídeos feitas depois do pedido: o dono (ou admin) lê; só o servidor grava.
+    match /videoPurchases/{purchaseId} {
+      allow read: if isAdmin() || (request.auth != null && resource.data.customerUid == request.auth.uid);
       allow write: if false;
     }
 
@@ -225,12 +231,12 @@ service cloud.firestore {
     match /{collection}/{document=**} {
       // 'reserves' fica de fora: a leitura dela é só do admin (regra própria lá em cima)
       // 'rentalVideos': onde estão os vídeos do aluguel; só o admin lê (regra própria lá em cima)
-      allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle', 'rentalVideos', 'videoShareLinks']);
+      allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle', 'rentalVideos', 'videoShareLinks', 'videoPurchases']);
       allow write: if isAdmin()
         && !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'floorPlan', 'musicRecommendations',
                             'quiz-participants', 'bolao-participants', 'voting-votes', 'voting-entries',
                             'rentalGames', 'rental-config', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle',
-                            'rentalVideos', 'videoShareLinks'])
+                            'rentalVideos', 'videoShareLinks', 'videoPurchases'])
         && canWriteCollection(collection);
     }
 

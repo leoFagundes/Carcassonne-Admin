@@ -15,6 +15,8 @@ import {
   LuCalendarDays,
   LuHourglass,
   LuFilm,
+  LuCopy,
+  LuTicket,
 } from "react-icons/lu";
 import type { BoardgameType, RentalGameType, RentalSettingsType } from "@/types";
 import RentalConfigRepository from "@/services/repositories/RentalConfigRepository";
@@ -35,7 +37,8 @@ import { withLiveBookings } from "@/rental/payments";
 import UnitsEditor from "./unitsEditor";
 import DiscountEditor from "./discountEditor";
 import TestGameSection from "./testGameSection";
-import GameVideoSection, { applyPendingVideo, type PendingVideo } from "./gameVideoSection";
+import GameVideoSection, { applyPendingVideos, type PendingVideo, type VideoUploadProgress } from "./gameVideoSection";
+import { sanitizeVideoPack, sanitizeVideoSettings } from "@/rental/videoPack";
 import { rentalApi } from "@/services/rentalApi";
 import { sanitizeExtension as cleanExtension } from "@/rental/extension";
 import { discountFromDraft, draftFromDiscount } from "@/rental/discounts";
@@ -55,6 +58,23 @@ export const emptyRentalGame: RentalGameType = {
   units: [{ id: "new-1", label: "Cópia 1", status: "active" }],
   bookings: [],
 };
+
+type Tab = "jogo" | "aluguel" | "copias" | "videos";
+
+/** O que falta em cada aba para salvar (vazio = pode salvar). */
+function formProblems(local: RentalGameType, priceText: string): Record<"jogo" | "aluguel", string[]> {
+  const price = parseBRL(priceText);
+  const jogo: string[] = [];
+  if (!local.name.trim()) jogo.push("nome");
+  if (!local.description.trim()) jogo.push("descrição");
+  if (!local.difficulty) jogo.push("dificuldade");
+  if (!(local.minPlayers >= 1) || !(local.maxPlayers >= local.minPlayers)) jogo.push("número de jogadores");
+  if (!(local.playTime >= 1)) jogo.push("tempo de jogo");
+  const aluguel: string[] = [];
+  if (price === null || price <= 0) aluguel.push("preço do aluguel");
+  if (!Number.isInteger(local.rentalDays) || local.rentalDays < 1 || local.rentalDays > 60) aluguel.push("prazo (1 a 60 dias)");
+  return { jogo, aluguel };
+}
 
 export default function RentalGameForm({
   game,
@@ -84,6 +104,10 @@ export default function RentalGameForm({
   const [pubGames, setPubGames] = useState<BoardgameType[]>([]);
   const [importId, setImportId] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [tab, setTab] = useState<Tab>("jogo");
+  // Depois de tentar salvar, as abas com algo faltando ficam marcadas
+  const [attempted, setAttempted] = useState(false);
+  const [videoTotal, setVideoTotal] = useState(0);
 
   useEffect(() => {
     BoardgameRepository.getAll()
@@ -141,24 +165,17 @@ export default function RentalGameForm({
       return;
     }
     const price = parseBRL(priceText);
-    if (!local.name.trim() || !local.description.trim() || !local.difficulty) {
-      addAlert("Preencha todos os campos.");
-      return;
-    }
-    if (local.minPlayers < 1 || local.maxPlayers < local.minPlayers || local.playTime < 1) {
-      addAlert("Confira o número de jogadores e o tempo de jogo.");
-      return;
-    }
-    if (price === null || price <= 0) {
-      addAlert("Informe um preço válido, maior que zero.");
-      return;
-    }
-    if (!Number.isInteger(local.rentalDays) || local.rentalDays < 1 || local.rentalDays > 60) {
-      addAlert("O prazo deve ser um número inteiro de 1 a 60 dias.");
+    const problems = formProblems(local, priceText);
+    if (problems.jogo.length || problems.aluguel.length || price === null) {
+      setAttempted(true);
+      const first = problems.jogo.length ? "jogo" : "aluguel";
+      setTab(first);
+      addAlert(`Falta preencher em ${first === "jogo" ? "Jogo" : "Aluguel"}: ${problems[first].join(", ")}.`);
       return;
     }
     const promoResult = discountFromDraft(promo, todaySP(), { price });
     if (!promoResult.ok) {
+      setTab("aluguel");
       addAlert(promoResult.error);
       return;
     }
@@ -182,6 +199,8 @@ export default function RentalGameForm({
       rentalDays: local.rentalDays,
       // Só grava quando o jogo fica de fora do "mais tempo" (ausente = permite)
       ...(local.allowExtension === false ? { allowExtension: false } : isEdit ? { allowExtension: true } : {}),
+      // Preço do pacote de vídeos (o padrão de Regras quando não escolhido)
+      videoPack: sanitizeVideoPack(local.videoPack),
       // Área de testes: jogo só para admin e as regras próprias dele (null apaga)
       ...(local.testOnly ? { testOnly: true } : isEdit ? { testOnly: false } : {}),
       ...(local.testOnly && local.testRules?.extension
@@ -205,12 +224,12 @@ export default function RentalGameForm({
         return;
       }
       // Jogo novo com vídeo escolhido: envia agora (o jogo já existe)
-      if (newId && pendingVideo) {
-        if (pendingVideo.kind === "file") setVideoProgress(0);
-        const error = await applyPendingVideo(newId, pendingVideo, setVideoProgress);
+      if (newId && pendingVideo.length) {
+        setTab("videos");
+        const error = await applyPendingVideos(newId, pendingVideo, setVideoProgress);
         setVideoProgress(null);
         if (error) {
-          addAlert(`Jogo ${data.name} criado, mas o vídeo não foi ligado: ${error} Abra o jogo para tentar de novo.`);
+          addAlert(`Jogo ${data.name} criado, mas nem todos os vídeos entraram (${error}). Abra o jogo para tentar de novo.`);
           closeForms();
           return;
         }
@@ -226,14 +245,15 @@ export default function RentalGameForm({
 
   // Jogo com vídeo: antes de excluir, pergunta o que fazer com o vídeo
   const [deleteAsk, setDeleteAsk] = useState(false);
-  const linkedVideoId = (live ?? game).videoId;
+  // Vídeos do jogo (contagem do servidor; o selo antigo de um vídeo só também conta)
+  const videoCount = (live ?? game).videoCount ?? ((live ?? game).videoId ? 1 : 0);
 
   const handleDelete = async () => {
     if (withLiveBookings(live ?? game, Date.now()).bookings.length > 0) {
       addAlert("Há aluguéis em aberto para este jogo.");
       return;
     }
-    if (linkedVideoId) {
+    if (videoCount > 0) {
       setDeleteAsk(true);
       return;
     }
@@ -245,8 +265,8 @@ export default function RentalGameForm({
     setDeleteAsk(false);
     setLoading(true);
     try {
-      if (linkedVideoId && videoChoice) {
-        const result = videoChoice === "delete" ? await rentalApi.deleteVideo(linkedVideoId) : await rentalApi.unlinkVideo(linkedVideoId);
+      if (videoCount > 0 && videoChoice) {
+        const result = await rentalApi.detachGameVideos(game.id!, videoChoice);
         if (!result.ok) {
           addAlert(`Não foi possível ${videoChoice === "delete" ? "apagar" : "guardar"} o vídeo: ${result.message} O jogo não foi excluído.`);
           return;
@@ -259,7 +279,7 @@ export default function RentalGameForm({
       }
       addAlert(
         videoChoice === "keep"
-          ? `Jogo ${game.name} excluído. O vídeo continua na Galeria.`
+          ? `Jogo ${game.name} excluído. ${videoCount === 1 ? "O vídeo continua" : "Os vídeos continuam"} na Galeria.`
           : `Jogo ${game.name} excluído com sucesso!`,
       );
       closeForms();
@@ -269,8 +289,8 @@ export default function RentalGameForm({
   };
 
   // Vídeo de como jogar escolhido num jogo novo: sobe depois de salvar
-  const [pendingVideo, setPendingVideo] = useState<PendingVideo>(null);
-  const [videoProgress, setVideoProgress] = useState<number | null>(null);
+  const [pendingVideo, setPendingVideo] = useState<PendingVideo[]>([]);
+  const [videoProgress, setVideoProgress] = useState<VideoUploadProgress | null>(null);
 
   // Regras do aluguel: para mostrar as opções de "mais tempo" deste jogo
   const [rentalSettings, setRentalSettings] = useState<RentalSettingsType | null>(null);
@@ -281,6 +301,13 @@ export default function RentalGameForm({
     setLocal((prev) => ({ ...prev, [key]: value }));
 
   const full = "!w-full !max-w-none !min-w-0";
+  const problems = formProblems(local, priceText);
+  const tabs: { id: Tab; label: string; icon: React.ReactNode; badge?: number; error?: boolean }[] = [
+    { id: "jogo", label: "Jogo", icon: <LuDices size={14} />, error: attempted && problems.jogo.length > 0 },
+    { id: "aluguel", label: "Aluguel", icon: <LuTicket size={14} />, error: attempted && problems.aluguel.length > 0 },
+    { id: "copias", label: "Cópias", icon: <LuCopy size={14} />, badge: local.units.length },
+    { id: "videos", label: "Vídeos", icon: <LuFilm size={14} />, badge: videoTotal || undefined },
+  ];
   const pricePreview = parseBRL(priceText);
   const activeCopies = local.units.filter((u) => u.status === "active").length;
 
@@ -315,7 +342,9 @@ export default function RentalGameForm({
                   <LuFilm size={17} />
                 </span>
                 <div className="flex flex-col gap-1">
-                  <span className="text-sm font-semibold text-primary-gold">Este jogo tem um vídeo de como jogar</span>
+                  <span className="text-sm font-semibold text-primary-gold">
+                    {videoCount === 1 ? "Este jogo tem um vídeo de como jogar" : `Este jogo tem ${videoCount} vídeos de como jogar`}
+                  </span>
                   <span className="text-xs leading-relaxed text-primary-gold/60">
                     Ao excluir {game.name}, o que fazer com o vídeo? Mantido, ele fica avulso em Configurações → Galeria e pode
                     ser ligado a outro jogo depois.
@@ -328,14 +357,14 @@ export default function RentalGameForm({
                   onClick={() => void deleteGame("keep")}
                   className="rounded-xl bg-primary-gold px-4 py-2.5 text-sm font-semibold text-primary-black hover:brightness-110 cursor-pointer"
                 >
-                  Excluir o jogo e manter o vídeo na Galeria
+                  Excluir o jogo e manter {videoCount === 1 ? "o vídeo" : "os vídeos"} na Galeria
                 </button>
                 <button
                   type="button"
                   onClick={() => void deleteGame("delete")}
                   className="rounded-xl border border-invalid-color/60 px-4 py-2.5 text-sm font-semibold text-invalid-color hover:bg-invalid-color/10 cursor-pointer"
                 >
-                  Excluir o jogo e apagar o vídeo
+                  Excluir o jogo e apagar {videoCount === 1 ? "o vídeo" : "os vídeos"}
                 </button>
                 <button type="button" onClick={() => setDeleteAsk(false)} className="px-4 py-2 text-xs text-primary-gold/60 hover:text-primary-gold cursor-pointer">
                   Cancelar
@@ -344,241 +373,301 @@ export default function RentalGameForm({
             </div>
           </div>
         )}
-        {!isEdit && (
-          <Section
-            title="Começar pelo acervo"
-            hint="Escolha um jogo da ludoteca para preencher nome, descrição, imagem, jogadores e tipo. Depois é só ajustar o que quiser."
+        {/* Abas: uma parte do cadastro de cada vez */}
+        <div className="sticky -top-6 z-20 -mx-5 -mt-6 border-b border-primary-gold/10 bg-secondary-black/95 px-5 pt-2 backdrop-blur sm:-mx-6 sm:px-6">
+          <div role="tablist" aria-label="Partes do cadastro" className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={`relative flex shrink-0 items-center gap-1.5 rounded-t-lg px-2.5 pb-2.5 sm:px-3 pt-2 text-xs font-semibold transition-colors cursor-pointer ${
+                  tab === t.id ? "text-primary-gold" : "text-primary-gold/45 hover:text-primary-gold/80"
+                }`}
+              >
+                {t.icon}
+                {t.label}
+                {t.badge !== undefined && (
+                  <span className="rounded-full bg-primary-gold/10 px-1.5 text-[10px] tabular-nums text-primary-gold/70">{t.badge}</span>
+                )}
+                {t.error && <span aria-label="falta preencher" className="h-1.5 w-1.5 rounded-full bg-orange-400" />}
+                {tab === t.id && <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary-gold" />}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Aparece no catálogo: sempre à vista */}
+        <button
+          type="button"
+          onClick={() => set("isActive", !local.isActive)}
+          aria-pressed={local.isActive}
+          className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+            local.isActive ? "border-emerald-400/30 bg-emerald-400/[0.06]" : "border-primary-gold/20 bg-primary-black/30"
+          }`}
+        >
+          <span className={local.isActive ? "text-emerald-300" : "text-primary-gold/50"}>
+            {local.isActive ? <LuEye size={17} /> : <LuEyeClosed size={17} />}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className={`text-sm font-semibold ${local.isActive ? "text-emerald-200" : "text-primary-gold/80"}`}>
+              {local.isActive ? "Aparece no catálogo" : "Escondido do catálogo"}
+            </span>
+            <span className="text-[11px] text-primary-gold/50">
+              {local.isActive
+                ? activeCopies === 0
+                  ? "Sem cópia ativa: aparece como indisponível."
+                  : "Clientes veem e podem alugar."
+                : "Ninguém vê nem aluga. Toque para mostrar."}
+            </span>
+          </span>
+          <span
+            aria-hidden="true"
+            className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${local.isActive ? "bg-emerald-400/70" : "bg-primary-gold/20"}`}
           >
-            <div className="pt-5">
+            <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${local.isActive ? "left-[18px]" : "left-0.5"}`} />
+          </span>
+        </button>
+
+        {/* ── Jogo ── */}
+        <div role="tabpanel" hidden={tab !== "jogo"} className="flex flex-col gap-4">
+          {!isEdit && (
+            <div className="flex flex-col gap-1.5 rounded-xl border border-dashed border-primary-gold/25 p-3.5">
+              <span className="text-sm font-semibold text-primary-gold">Começar por um jogo do acervo (opcional)</span>
+              <span className="text-xs text-primary-gold/50">Preenche nome, descrição, imagem, jogadores e categorias. Depois é só ajustar.</span>
               <Dropdown
-                label="Importar do acervo do pub"
                 options={pubLabels}
-                firstLabel="Importar do acervo do pub (opcional)"
+                firstLabel="Escolher do acervo do pub"
                 value={importId}
                 setValue={(e) => importFromPub(e.target.value)}
                 variant
                 width={full}
               />
             </div>
-          </Section>
-        )}
-
-        <Section title="Sobre o jogo">
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_180px] gap-x-4 gap-y-1">
-            <div className="flex flex-col gap-1 min-w-0">
-              <Input
-                labelSpace
-                label="Nome"
-                placeholder="Ex.: Catan"
-                value={local.name}
-                setValue={(e) => set("name", e.target.value)}
-                variant
-                icon={<LuDices size={"20px"} />}
-                width={full}
-              />
-              <Input
-                labelSpace
-                label="Descrição"
-                placeholder="O que o cliente lê no detalhe do jogo"
-                value={local.description}
-                setValue={(e) => set("description", e.target.value)}
-                variant
-                multiline
-                rows={4}
-                icon={<LuBookOpenText size={"20px"} />}
-                width={full}
-              />
-            </div>
-            {/* Capa ao lado do nome: o que o cliente vê no card */}
-            <div className="flex flex-col gap-2 pt-7">
-              {local.image ? (
-                <img
-                  src={local.image}
-                  alt={local.name}
-                  className="w-full aspect-[4/3] object-cover rounded-xl border border-primary-gold/20"
-                />
-              ) : (
-                <div className="flex w-full aspect-[4/3] items-center justify-center rounded-xl border border-dashed border-primary-gold/25 text-primary-gold/35">
-                  <LuImage size={28} />
-                </div>
-              )}
-              <label className="flex items-center justify-center gap-2 text-xs px-3 py-2 rounded-xl border border-primary-gold/25 text-primary-gold/80 hover:text-primary-gold hover:border-primary-gold/60 cursor-pointer">
-                <LuImage size={14} />
-                {uploading ? "Enviando..." : local.image ? "Trocar imagem" : "Enviar imagem"}
-                <input
-                  type="file"
-                  accept="image/*,.heic,.heif"
-                  className="hidden"
-                  disabled={uploading}
-                  onChange={(e) => {
-                    handleImage(e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
-            <div className="pt-5">
-              <Dropdown
-                label="Dificuldade"
-                options={difficultiesOptions}
-                firstLabel="Dificuldade do jogo"
-                value={local.difficulty}
-                setValue={(e) => set("difficulty", e.target.value)}
-                variant
-                width={full}
-              />
-            </div>
-            <Input
-              labelSpace
-              label="Tempo de jogo (min)"
-              type="number"
-              placeholder="Ex.: 60"
-              value={String(local.playTime)}
-              setValue={(e) => set("playTime", Number(e.target.value))}
-              variant
-              icon={<LuClock size={"18px"} />}
-              width={full}
-            />
-            <Input
-              labelSpace
-              label="Mínimo de jogadores"
-              type="number"
-              placeholder="Ex.: 2"
-              value={String(local.minPlayers)}
-              setValue={(e) => set("minPlayers", Number(e.target.value))}
-              variant
-              icon={<LuUserRoundMinus size={"18px"} />}
-              width={full}
-            />
-            <Input
-              labelSpace
-              label="Máximo de jogadores"
-              type="number"
-              placeholder="Ex.: 4"
-              value={String(local.maxPlayers)}
-              setValue={(e) => set("maxPlayers", Number(e.target.value))}
-              variant
-              icon={<LuUserRoundPlus size={"18px"} />}
-              width={full}
-            />
-          </div>
-          <div className="pt-4">
-            <OptionsInput
-              values={local.types}
-              setValues={(values) => set("types", values)}
-              placeholder="Categorias (ex.: Estratégia, Cooperativo...)"
-              label="Categorias"
-              variant
-              width={full}
-              options={typeOptions}
-            />
-          </div>
-        </Section>
-
-        <Section title="Aluguel" hint="Quanto o cliente paga e por quantos dias fica com o jogo.">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
-            <Input
-              labelSpace
-              label="Preço do aluguel"
-              placeholder="Ex.: 45,00"
-              value={priceText}
-              setValue={(e) => setPriceText(e.target.value)}
-              variant
-              icon={<LuDollarSign size={"18px"} />}
-              width={full}
-            />
-            <Input
-              labelSpace
-              label="Prazo (dias com o cliente)"
-              type="number"
-              placeholder="Ex.: 7"
-              value={String(local.rentalDays)}
-              setValue={(e) => set("rentalDays", Number(e.target.value))}
-              variant
-              icon={<LuCalendarDays size={"18px"} />}
-              width={full}
-            />
-          </div>
-          {pricePreview !== null && pricePreview > 0 && local.rentalDays > 0 && (
-            <p className="text-xs text-primary-gold/60">
-              O cliente paga <strong className="text-primary-gold">{formatBRL(pricePreview)}</strong> e fica{" "}
-              <strong className="text-primary-gold">
-                {local.rentalDays} {local.rentalDays === 1 ? "dia" : "dias"}
-              </strong>{" "}
-              com o jogo.
-            </p>
           )}
-          <Checkbox
-            checked={local.allowExtension !== false}
-            setChecked={() => set("allowExtension", local.allowExtension === false)}
-            variant
-            width="!max-w-none"
-            label={local.allowExtension !== false ? "Permitir mais tempo (o cliente escolhe ficar mais)" : "Só o prazo normal (sem mais tempo)"}
-            icon={<LuHourglass size={"16px"} />}
-          />
-          <p className="-mt-1 text-xs text-primary-gold/55">
-            {local.testOnly && local.testRules?.extension
-              ? "Jogo de teste com regras próprias de mais tempo (veja a Área de testes, no fim do cadastro)."
-              : !extension.enabled
-              ? "\"Mais tempo de aluguel\" está desligado em Regras: hoje todos os jogos ficam só o prazo normal."
-              : local.allowExtension === false
-                ? "Este jogo fica só o prazo normal, mesmo com \"Mais tempo de aluguel\" ligado em Regras."
-                : pricePreview !== null && pricePreview > 0 && local.rentalDays > 0
-                  ? `O cliente escolhe: ${Array.from({ length: extension.maxPeriods }, (_, i) => {
-                      const p = periodPricing({ ...local, price: pricePreview, discount: null }, { extension: rentalSettings?.extension }, todaySP(), i + 1);
-                      return `${periodLabel(p.days)} ${formatBRL(p.price)}`;
-                    }).join(" · ")} (sem contar promoções).`
-                  : `O cliente escolhe até ${extension.maxPeriods}× o prazo, pagando mais (Regras → Mais tempo de aluguel).`}
-          </p>
+
+          <Section title="Como o cliente vê o jogo">
+            <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[1fr_180px]">
+              <div className="flex min-w-0 flex-col gap-1">
+                <Input
+                  labelSpace
+                  label="Nome"
+                  placeholder="Ex.: Catan"
+                  value={local.name}
+                  setValue={(e) => set("name", e.target.value)}
+                  variant
+                  icon={<LuDices size={"20px"} />}
+                  width={full}
+                />
+                <Input
+                  labelSpace
+                  label="Descrição"
+                  placeholder="O que o cliente lê no detalhe do jogo"
+                  value={local.description}
+                  setValue={(e) => set("description", e.target.value)}
+                  variant
+                  multiline
+                  rows={4}
+                  icon={<LuBookOpenText size={"20px"} />}
+                  width={full}
+                />
+              </div>
+              {/* Capa: o que o cliente vê no card */}
+              <div className="flex items-center gap-3 pt-5 sm:flex-col sm:items-stretch sm:gap-2 sm:pt-7">
+                {local.image ? (
+                  <img src={local.image} alt={local.name} className="aspect-[4/3] w-28 shrink-0 rounded-xl border border-primary-gold/20 object-cover sm:w-full" />
+                ) : (
+                  <div className="flex aspect-[4/3] w-28 shrink-0 sm:w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-primary-gold/25 text-primary-gold/35">
+                    <LuImage size={26} />
+                    <span className="text-[10px]">Capa do jogo</span>
+                  </div>
+                )}
+                <label className="flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-primary-gold/25 px-3 py-2 text-xs text-primary-gold/80 hover:border-primary-gold/60 hover:text-primary-gold">
+                  <LuImage size={14} />
+                  {uploading ? "Enviando..." : local.image ? "Trocar capa" : "Enviar capa"}
+                  <input
+                    type="file"
+                    accept="image/*,.heic,.heif"
+                    className="hidden"
+                    disabled={uploading}
+                    onChange={(e) => {
+                      handleImage(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+          </Section>
+
+          <Section title="Detalhes" hint="Aparecem no card e servem de filtro no catálogo.">
+            <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+              <div className="relative mt-7">
+                <FieldLabel>Dificuldade</FieldLabel>
+                <Dropdown
+                  options={difficultiesOptions}
+                  firstLabel="Escolha a dificuldade"
+                  value={local.difficulty}
+                  setValue={(e) => set("difficulty", e.target.value)}
+                  variant
+                  width={full}
+                />
+              </div>
+              <Input
+                labelSpace
+                label="Tempo de jogo (min)"
+                type="number"
+                placeholder="Ex.: 60"
+                value={String(local.playTime)}
+                setValue={(e) => set("playTime", Number(e.target.value))}
+                variant
+                icon={<LuClock size={"18px"} />}
+                width={full}
+              />
+              <Input
+                labelSpace
+                label="Mínimo de jogadores"
+                type="number"
+                placeholder="Ex.: 2"
+                value={String(local.minPlayers)}
+                setValue={(e) => set("minPlayers", Number(e.target.value))}
+                variant
+                icon={<LuUserRoundMinus size={"18px"} />}
+                width={full}
+              />
+              <Input
+                labelSpace
+                label="Máximo de jogadores"
+                type="number"
+                placeholder="Ex.: 4"
+                value={String(local.maxPlayers)}
+                setValue={(e) => set("maxPlayers", Number(e.target.value))}
+                variant
+                icon={<LuUserRoundPlus size={"18px"} />}
+                width={full}
+              />
+            </div>
+            <div className="pt-4">
+              <OptionsInput
+                values={local.types}
+                setValues={(values) => set("types", values)}
+                placeholder="Categorias (ex.: Estratégia, Cooperativo...)"
+                label="Categorias"
+                variant
+                width={full}
+                options={typeOptions}
+              />
+            </div>
+          </Section>
+        </div>
+
+        {/* ── Aluguel ── */}
+        <div role="tabpanel" hidden={tab !== "aluguel"} className="flex flex-col gap-4">
+          <Section title="Preço e prazo">
+            <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2">
+              <Input
+                labelSpace
+                label="Preço do aluguel"
+                placeholder="Ex.: 45,00"
+                value={priceText}
+                setValue={(e) => setPriceText(e.target.value)}
+                variant
+                icon={<LuDollarSign size={"18px"} />}
+                width={full}
+              />
+              <Input
+                labelSpace
+                label="Prazo (dias com o cliente)"
+                type="number"
+                placeholder="Ex.: 7"
+                value={String(local.rentalDays)}
+                setValue={(e) => set("rentalDays", Number(e.target.value))}
+                variant
+                icon={<LuCalendarDays size={"18px"} />}
+                width={full}
+              />
+            </div>
+            {pricePreview !== null && pricePreview > 0 && local.rentalDays > 0 && (
+              <p className="rounded-lg bg-primary-gold/[0.05] px-3 py-2 text-xs text-primary-gold/70">
+                O cliente paga <strong className="text-primary-gold">{formatBRL(pricePreview)}</strong> e fica{" "}
+                <strong className="text-primary-gold">
+                  {local.rentalDays} {local.rentalDays === 1 ? "dia" : "dias"}
+                </strong>{" "}
+                com o jogo.
+              </p>
+            )}
+          </Section>
+
+          <Section title="Mais tempo de aluguel">
+            <Checkbox
+              checked={local.allowExtension !== false}
+              setChecked={() => set("allowExtension", local.allowExtension === false)}
+              variant
+              width="!max-w-none"
+              label="O cliente pode escolher ficar mais tempo (pagando mais)"
+              icon={<LuHourglass size={"16px"} />}
+            />
+            <p className="text-xs text-primary-gold/55">
+              {local.testOnly && local.testRules?.extension
+                ? "Jogo de teste com regras próprias de mais tempo (veja Área de testes, abaixo)."
+                : !extension.enabled
+                  ? "Desligado em Regras → Mais tempo de aluguel: por enquanto todos os jogos ficam só o prazo normal."
+                  : local.allowExtension === false
+                    ? "Este jogo fica só o prazo normal."
+                    : pricePreview !== null && pricePreview > 0 && local.rentalDays > 0
+                      ? `Opções do cliente: ${Array.from({ length: extension.maxPeriods }, (_, i) => {
+                          const p = periodPricing({ ...local, price: pricePreview, discount: null }, { extension: rentalSettings?.extension }, todaySP(), i + 1);
+                          return `${periodLabel(p.days)} ${formatBRL(p.price)}`;
+                        }).join(" · ")} (sem promoções).`
+                      : `O cliente escolhe até ${extension.maxPeriods}× o prazo, pagando mais.`}
+            </p>
+          </Section>
+
           <DiscountEditor
             draft={promo}
             onChange={setPromo}
             today={todaySP()}
             price={pricePreview}
             title="Em promoção"
-            description="O cliente vê o preço cheio riscado e o novo preço, com o selo de promoção. Se houver promoção em todos os jogos (Regras), vale a que deixar o jogo mais barato."
+            description="O cliente vê o preço cheio riscado e o novo preço. Se houver promoção em todos os jogos (Regras), vale a que deixar o jogo mais barato."
           />
-          <Checkbox
-            checked={local.isActive}
-            setChecked={() => set("isActive", !local.isActive)}
-            variant
-            width="!max-w-none"
-            label={local.isActive ? "Aparece no catálogo de aluguel" : "Escondido do catálogo (inativo)"}
-            icon={local.isActive ? <LuEye size={"16px"} /> : <LuEyeClosed size={"16px"} />}
+
+          <TestGameSection
+            testOnly={local.testOnly === true}
+            testRules={local.testRules}
+            onChange={(patch) => setLocal((prev) => ({ ...prev, ...patch }))}
+            game={{ name: local.name || "Este jogo", price: pricePreview ?? 0, rentalDays: local.rentalDays || 1 }}
           />
-          {local.isActive && activeCopies === 0 && (
-            <p className="text-xs text-orange-300">
-              Sem nenhuma cópia ativa, o jogo aparece como indisponível para o cliente.
-            </p>
-          )}
-        </Section>
+        </div>
 
-        <Section>
-          <UnitsEditor
-            units={local.units}
-            setUnits={(units) => set("units", units)}
-            bookings={live?.bookings ?? local.bookings}
-            today={todaySP()}
-            pendingCheck={pendingCheck}
+        {/* ── Cópias ── */}
+        <div role="tabpanel" hidden={tab !== "copias"} className="flex flex-col gap-4">
+          <Section>
+            <UnitsEditor
+              units={local.units}
+              setUnits={(units) => set("units", units)}
+              bookings={live?.bookings ?? local.bookings}
+              today={todaySP()}
+              pendingCheck={pendingCheck}
+            />
+          </Section>
+        </div>
+
+        {/* ── Vídeos ── */}
+        <div role="tabpanel" hidden={tab !== "videos"} className="flex flex-col gap-4">
+          <GameVideoSection
+            gameId={game.id}
+            pack={local.videoPack}
+            onPack={(videoPack) => set("videoPack", videoPack)}
+            defaultPrice={sanitizeVideoSettings(rentalSettings?.videos).defaultPrice}
+            pending={pendingVideo}
+            onPending={setPendingVideo}
+            savingProgress={videoProgress}
+            onCount={setVideoTotal}
           />
-        </Section>
-
-        <GameVideoSection
-          gameId={game.id}
-          videoId={linkedVideoId}
-          pending={pendingVideo}
-          onPending={setPendingVideo}
-          savingProgress={videoProgress}
-        />
-
-        <TestGameSection
-          testOnly={local.testOnly === true}
-          testRules={local.testRules}
-          onChange={(patch) => setLocal((prev) => ({ ...prev, ...patch }))}
-          game={{ name: local.name || "Este jogo", price: pricePreview ?? 0, rentalDays: local.rentalDays || 1 }}
-        />
+        </div>
       </div>
     </FormCard>
   );
@@ -590,11 +679,20 @@ function Section({ title, hint, children }: { title?: string; hint?: string; chi
     <section className="flex flex-col gap-2 rounded-xl border border-primary-gold/15 bg-primary-black/25 p-3.5">
       {title && (
         <div className="flex flex-col gap-0.5">
-          <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-primary-gold/75">{title}</h3>
-          {hint && <p className="text-[11px] text-primary-gold/45 leading-relaxed">{hint}</p>}
+          <span className="text-sm font-semibold text-primary-gold">{title}</span>
+          {hint && <p className="text-xs text-primary-gold/50 leading-relaxed">{hint}</p>}
         </div>
       )}
       {children}
     </section>
+  );
+}
+
+/** Rótulo fixo acima de um campo (mesmo estilo do Input). */
+function FieldLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="pointer-events-none absolute bottom-[calc(100%+5px)] left-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/70">
+      {children}
+    </span>
   );
 }
