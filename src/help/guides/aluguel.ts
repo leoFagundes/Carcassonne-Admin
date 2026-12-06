@@ -535,6 +535,31 @@ export const aluguelGuides: Guide[] = [
     related: ["tempo-para-pagar", "politica-cancelamento", "cliente-pagamento-online"],
   },
   {
+    id: "taxas-mercado-pago",
+    area: "aluguel",
+    section: "Pagamento online",
+    title: "Entender as taxas do Mercado Pago (e tirar a antecipação)",
+    summary: "O que é a tarifa de venda, o que é a antecipação e como parar de pagar a antecipação.",
+    points: [
+      "**Tarifa de venda**: o custo de receber pelo Mercado Pago, cobrado em toda venda. No Pix fica perto de 1%; no cartão de crédito é maior e depende do prazo para receber.",
+      "**Antecipação**: só no cartão de crédito. Com a conta configurada para receber **na hora**, o Mercado Pago adianta o dinheiro e cobra por isso. Ex.: num aluguel de R$ 40 no cartão foram R$ 1 de tarifa + R$ 1 de antecipação, e caíram R$ 38.",
+      "A tabela pública do Mercado Pago (cartão de crédito, link de pagamento, dez/2026) era cerca de **4,98% na hora**, **4,48% em 14 dias** e **3,99% em 30 dias**; Pix 0,99%. A taxa da sua conta pode ser outra: confira no painel.",
+      "Onde ver: **Estatísticas → Aluguel** (painel Pagamentos online) e no detalhe de cada pedido pago.",
+    ],
+    steps: [
+      "Entre no painel do Mercado Pago (mercadopago.com.br) com a conta que recebe os aluguéis, pelo computador.",
+      "Vá em **Seu negócio → Custos**.",
+      "Em **Pagamento on-line**, abra as opções e, em **Checkouts**, toque em **Configurar**.",
+      "Em **Crédito**, escolha **30 dias** (ou 14) em vez de **Na hora** e toque em **Salvar**.",
+      "Pronto: as vendas novas no cartão param de ter antecipação. O dinheiro do cartão passa a cair no prazo escolhido; o Pix continua caindo na hora.",
+    ],
+    warning:
+      "Vale só para as vendas novas, e o site não muda nada. Os nomes dos menus podem mudar no Mercado Pago; se não achar, procure por \"prazo de recebimento\" na ajuda do Mercado Pago.",
+    keywords: ["taxa", "tarifa", "antecipação", "prazo de recebimento", "mercado pago", "cartão", "líquido", "custo"],
+    link: { href: "https://www.mercadopago.com.br", label: "Abrir o Mercado Pago" },
+    related: ["ligar-pagamento-online", "estatisticas-aluguel"],
+  },
+  {
     id: "tempo-para-pagar",
     area: "aluguel",
     section: "Pagamento online",

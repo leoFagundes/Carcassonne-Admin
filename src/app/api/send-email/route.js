@@ -8,7 +8,7 @@ import { loadGeneralConfigs } from "@/services/generalConfigsServer";
 import { mergePubInfo, reserveStaffEmails } from "@/utils/generalSettings";
 import { Resend } from "resend";
 import { staffReservationValues } from "@/components/react-email/clientResponseTemplate";
-import { loadEmailTemplate } from "@/services/server/emailTemplatesServer";
+import { isEmailEnabled, loadEmailTemplate } from "@/services/server/emailTemplatesServer";
 import { siteUrl } from "@/services/server/accountEmails";
 import { fillTemplate } from "@/utils/emailTemplates";
 
@@ -21,6 +21,11 @@ export async function POST(req) {
     const body = await req.json();
     const { subject, props, template } = body;
     let to = body.to;
+
+    // Pausado no admin (Configurações → E-mails): não envia, sem erro para quem reservou.
+    if (!(await isEmailEnabled(template === "staff" ? "reserve-staff" : "reserve-client"))) {
+      return Response.json({ success: true, skipped: true });
+    }
 
     let finalSubject = subject;
     let component;

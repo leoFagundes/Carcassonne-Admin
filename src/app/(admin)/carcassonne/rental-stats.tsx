@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import {
   LuBadgeDollarSign,
   LuCalendar,
@@ -83,6 +84,109 @@ function Kpi({ icon, label, value, sub, red }: { icon: ReactNode; label: string;
       </div>
       <span className={`text-2xl font-bold truncate ${red ? "text-invalid-color" : "text-primary-gold"}`}>{value}</span>
       <span className="text-[11px] text-primary-gold/35">{sub}</span>
+    </div>
+  );
+}
+
+const percent = (part: number, whole: number) =>
+  whole > 0 ? `${((part / whole) * 100).toFixed(1).replace(".", ",")}%` : "—";
+
+/** Pago online − tarifa de venda − antecipação = líquido, com a explicação de cada taxa. */
+function MercadoPagoFees({ fees }: { fees: ReturnType<typeof paymentFees> }) {
+  const known = fees.grossKnown;
+  const noData = fees.missing > 0 && known === 0;
+  return (
+    <Panel
+      icon={<LuBadgeDollarSign size={14} />}
+      title="Pagamentos online (Mercado Pago)"
+      aside={
+        <Link href="/ajuda?guia=taxas-mercado-pago" className="whitespace-nowrap text-[11px] text-primary-gold/50 underline hover:text-primary-gold">
+          Entenda as taxas
+        </Link>
+      }
+    >
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        <FeeStep label="Pago online" value={formatBRL(fees.gross)} sub={plural(fees.paidOnline, "pagamento pelo site", "pagamentos pelo site")} />
+        <FeeStep
+          sign="−"
+          label="Tarifa de venda"
+          value={noData ? "—" : formatBRL(fees.saleFees)}
+          sub={noData ? "sem dado" : `${percent(fees.saleFees, known)} · cobrada em toda venda`}
+        />
+        <FeeStep
+          sign="−"
+          label="Antecipação"
+          value={noData ? "—" : formatBRL(fees.advanceFees)}
+          sub={
+            noData
+              ? "sem dado"
+              : fees.advanceFees > 0
+                ? `${percent(fees.advanceFees, known)} · ${plural(fees.advanced, "cartão recebido na hora", "cartões recebidos na hora")}`
+                : "nenhuma: nada recebido na hora"
+          }
+          warn={fees.advanceFees > 0}
+        />
+        <FeeStep
+          sign="="
+          label="Líquido recebido"
+          value={noData ? "—" : formatBRL(fees.net)}
+          sub={`total descontado: ${noData ? "—" : `${formatBRL(fees.fees)} (${percent(fees.fees, known)})`}`}
+          strong
+        />
+      </div>
+
+      <ul className="flex flex-col gap-1.5 text-[11px] leading-relaxed text-primary-gold/55">
+        <li>
+          <strong className="text-primary-gold/80">Tarifa de venda</strong>: o custo de receber pelo Mercado Pago, cobrado
+          em toda venda. No Pix é bem menor que no cartão.
+        </li>
+        <li>
+          <strong className="text-primary-gold/80">Antecipação</strong>: só no cartão de crédito. Com a conta configurada
+          para receber <em>na hora</em>, o Mercado Pago adianta o dinheiro e cobra por isso. Escolhendo receber em 30 dias
+          no painel do Mercado Pago, essa taxa deixa de existir nas vendas novas (o dinheiro do cartão demora mais para
+          cair).{" "}
+          <Link href="/ajuda?guia=taxas-mercado-pago" className="underline hover:text-primary-gold">
+            Como mudar
+          </Link>
+        </li>
+        {fees.missing > 0 && (
+          <li>
+            {plural(fees.missing, "pagamento antigo está", "pagamentos antigos estão")} sem a taxa guardada e
+            {fees.missing === 1 ? " fica" : " ficam"} fora da conta: abra o pedido e use “Consultar no Mercado Pago”.
+          </li>
+        )}
+      </ul>
+    </Panel>
+  );
+}
+
+function FeeStep({
+  sign,
+  label,
+  value,
+  sub,
+  warn,
+  strong,
+}: {
+  sign?: string;
+  label: string;
+  value: string;
+  sub: string;
+  warn?: boolean;
+  strong?: boolean;
+}) {
+  return (
+    <div
+      className={`relative flex flex-col gap-0.5 rounded-lg px-3 py-2.5 min-w-0 ${
+        warn ? "bg-orange-300/[0.06] border border-orange-300/25" : strong ? "bg-primary-gold/[0.07] border border-primary-gold/25" : "bg-primary-black/30 border border-transparent"
+      }`}
+    >
+      <span className={`text-[10px] uppercase tracking-wider ${warn ? "text-orange-200/80" : "text-primary-gold/45"}`}>
+        {sign && <span className="mr-1 font-bold">{sign}</span>}
+        {label}
+      </span>
+      <span className={`truncate font-bold ${strong ? "text-xl text-primary-gold" : "text-lg text-primary-gold/90"}`}>{value}</span>
+      <span className="text-[10px] leading-tight text-primary-gold/40">{sub}</span>
     </div>
   );
 }
@@ -281,6 +385,8 @@ export default function RentalStats() {
         ["Contas novas", stats.newCustomers],
         ["Pago online (R$)", brl(stats.fees.gross)],
         ["Taxas do Mercado Pago (R$)", brl(stats.fees.fees)],
+        ["Tarifa de venda (R$)", brl(stats.fees.saleFees)],
+        ["Antecipação do cartão (R$)", brl(stats.fees.advanceFees)],
         ["Líquido recebido (R$)", brl(stats.fees.net)],
         ["Pagamentos sem a taxa guardada", stats.fees.missing],
         ["Cópias fora agora", now.out],
@@ -387,40 +493,7 @@ export default function RentalStats() {
           />
         </div>
 
-        {stats.fees.paidOnline > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Kpi
-              icon={<LuBadgeDollarSign size={16} />}
-              label="Pago online"
-              value={formatBRL(stats.fees.gross)}
-              sub={plural(stats.fees.paidOnline, "pagamento pelo site", "pagamentos pelo site")}
-            />
-            <Kpi
-              icon={<LuBadgeDollarSign size={16} />}
-              label="Taxas do Mercado Pago"
-              value={formatBRL(stats.fees.fees)}
-              sub={
-                stats.fees.grossKnown > 0
-                  ? `${((stats.fees.fees / stats.fees.grossKnown) * 100).toFixed(1).replace(".", ",")}% do valor pago${
-                      stats.fees.missing ? ` · ${stats.fees.missing} sem dado` : ""
-                    }`
-                  : plural(stats.fees.missing, "pagamento sem a taxa guardada", "pagamentos sem a taxa guardada")
-              }
-            />
-            <Kpi
-              icon={<LuBadgeDollarSign size={16} />}
-              label="Líquido recebido"
-              value={formatBRL(stats.fees.net)}
-              sub={stats.fees.missing ? "sem contar os pagamentos sem taxa guardada" : "o que caiu na conta do pub"}
-            />
-          </div>
-        )}
-        {stats.fees.missing > 0 && (
-          <p className="text-[11px] text-primary-gold/40 -mt-1">
-            Pedidos pagos antes desta versão não têm a taxa guardada: abra o pedido e use “Consultar no Mercado Pago” para
-            completar.
-          </p>
-        )}
+        {stats.fees.paidOnline > 0 && <MercadoPagoFees fees={stats.fees} />}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <Panel icon={<LuTrophy size={14} />} title="Jogos mais alugados">

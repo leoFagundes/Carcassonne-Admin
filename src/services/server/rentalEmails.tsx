@@ -11,7 +11,7 @@ import {
   type RentalRefundEmailProps,
 } from "@/components/react-email/rentalRefundEmail";
 import { fillTemplate } from "@/utils/emailTemplates";
-import { loadEmailTemplate } from "./emailTemplatesServer";
+import { isEmailEnabled, loadEmailTemplate } from "./emailTemplatesServer";
 import { siteUrl } from "./accountEmails";
 import { loadGeneralConfigs } from "@/services/generalConfigsServer";
 import { mergePubInfo } from "@/utils/generalSettings";
@@ -32,6 +32,7 @@ export async function sendOrderConfirmation(
   const customer = to.trim();
   // Cliente sem e-mail (cadastrado no balcão): só a equipe recebe, se configurada.
   if (!customer && !staff) return;
+  if (!(await isEmailEnabled("rental-order"))) return; // pausado no admin
   const resend = new Resend(process.env.RESEND_API_KEY);
   // Endereço salvo em Configurações → Geral (falha na leitura → o padrão).
   const address = mergePubInfo((await loadGeneralConfigs())?.pubInfo).address;
@@ -58,6 +59,7 @@ export async function sendOrderConfirmation(
 /** E-mail de reembolso do pedido (valor, motivo e prazo típico). */
 export async function sendRefundEmail(to: string, props: RentalRefundEmailProps): Promise<void> {
   if (!to.trim()) return; // cliente sem e-mail (cadastrado no balcão)
+  if (!(await isEmailEnabled("rental-refund"))) return; // pausado no admin
   const resend = new Resend(process.env.RESEND_API_KEY);
   const copy = await loadEmailTemplate("rental-refund");
   const result = await resend.emails.send({

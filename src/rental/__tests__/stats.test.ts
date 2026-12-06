@@ -5,6 +5,7 @@ import {
   monthlyRentals,
   originBreakdown,
   paymentBreakdown,
+  feeSplit,
   paymentFees,
   periodStart,
   rentalSummary,
@@ -185,7 +186,49 @@ describe("paymentFees", () => {
   it("soma bruto, tarifa e líquido; conta os sem tarifa", () => {
     expect(
       paymentFees([paid(1000, 50, 950), paid(2000, 100), paid(500), { paymentMode: "counter", total: 9999 }]),
-    ).toEqual({ paidOnline: 3, gross: 3500, fees: 150, net: 2850, missing: 1, grossKnown: 3000 });
+    ).toEqual({
+      paidOnline: 3,
+      gross: 3500,
+      fees: 150,
+      saleFees: 150,
+      advanceFees: 0,
+      advanced: 0,
+      net: 2850,
+      missing: 1,
+      grossKnown: 3000,
+    });
+  });
+
+  it("pedido antigo: a antecipação é o que faltou depois da tarifa de venda", () => {
+    // R$ 40 no cartão: tarifa de venda R$ 1 guardada, mas caíram R$ 38 (mais R$ 1 de antecipação)
+    expect(paymentFees([paid(4000, 100, 3800)])).toMatchObject({
+      gross: 4000,
+      fees: 200,
+      saleFees: 100,
+      advanceFees: 100,
+      advanced: 1,
+      net: 3800,
+    });
+  });
+});
+
+describe("feeSplit", () => {
+  it("usa a antecipação guardada e fecha a conta com o líquido", () => {
+    expect(feeSplit({ amount: 4000, fee: 100, advanceFee: 100, netAmount: 3800 })).toEqual({
+      sale: 100,
+      advance: 100,
+      total: 200,
+      net: 3800,
+    });
+  });
+
+  it("sem antecipação (Pix ou prazo de 30 dias)", () => {
+    expect(feeSplit({ amount: 100, fee: 1, netAmount: 99 })).toEqual({ sale: 1, advance: 0, total: 1, net: 99 });
+  });
+
+  it("sem o líquido: calcula pelas taxas guardadas", () => {
+    expect(feeSplit({ amount: 4000, fee: 100, advanceFee: 100 })).toEqual({ sale: 100, advance: 100, total: 200, net: 3800 });
+    expect(feeSplit({ amount: 1000, fee: 50 })).toEqual({ sale: 50, advance: 0, total: 50, net: 950 });
   });
 });
 

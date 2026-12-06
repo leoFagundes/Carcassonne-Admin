@@ -6,6 +6,8 @@ import { AccountActionEmail } from "@/components/react-email/accountActionEmail"
 import { RentalOrderEmail, rentalOrderValues } from "@/components/react-email/rentalOrderEmail";
 import { RentalRefundEmail, rentalRefundValues } from "@/components/react-email/rentalRefundEmail";
 import { StaffReservationEmail, staffReservationValues } from "@/components/react-email/clientResponseTemplate";
+import { RentalStaffEmail, rentalStaffValues, type RentalStaffEmailProps } from "@/components/react-email/rentalStaffEmail";
+import { formatDateBR } from "@/rental/dates";
 import { loadReservationEmailConfig } from "@/services/reservationEmailServer";
 import { todaySP, addDays } from "@/rental/dates";
 import {
@@ -15,6 +17,7 @@ import {
   type EmailTemplateId,
   type TemplateValues,
 } from "@/utils/emailTemplates";
+import { EMAIL_SWITCHES, isEmailPaused, type EmailKind, type EmailSwitches } from "@/utils/emailCatalog";
 import { siteUrl } from "./accountEmails";
 import { getAdminDb } from "./firebaseAdmin";
 
@@ -38,6 +41,31 @@ export async function loadEmailTemplate(id: EmailTemplateId): Promise<TemplateVa
   }
   cache.set(id, { at: Date.now(), value });
   return value;
+}
+
+// E-mails pausados no admin (o olho em Configurações → E-mails). Cache curto:
+// pausar ou ligar vale em até 20 segundos.
+const SWITCH_CACHE_MS = 20_000;
+let switchCache: { at: number; value: EmailSwitches } | null = null;
+
+/**
+ * O e-mail pode sair? Pausado no admin → não. Se a leitura falhar, sai (um
+ * problema no banco nunca deixa o cliente sem e-mail). O teste do editor não
+ * passa por aqui: sempre sai.
+ */
+export async function isEmailEnabled(kind: EmailKind): Promise<boolean> {
+  if (!switchCache || Date.now() - switchCache.at >= SWITCH_CACHE_MS) {
+    try {
+      const snap = await getAdminDb().collection(EMAIL_SWITCHES.collection).doc(EMAIL_SWITCHES.doc).get();
+      switchCache = { at: Date.now(), value: (snap.exists ? snap.data() : {}) as EmailSwitches };
+    } catch (error) {
+      console.error("Erro ao ler os e-mails pausados; enviando normalmente:", error);
+      return true;
+    }
+  }
+  if (!isEmailPaused(switchCache.value, kind)) return true;
+  console.info(`E-mail "${kind}" pausado no admin: não foi enviado.`);
+  return false;
 }
 
 /** E-mail de exemplo (prévia e teste) com os textos informados. */
@@ -92,6 +120,48 @@ async function sampleEmail(id: EmailTemplateId, copy: TemplateValues): Promise<{
       return {
         subject: fillTemplate(copy.subject, rentalRefundValues(props)),
         element: <RentalRefundEmail {...props} copy={copy} />,
+      };
+    }
+    case "rental-staff-paid":
+    case "rental-staff-refund": {
+      const kind = id === "rental-staff-paid" ? "paid" : "refund";
+      const props: RentalStaffEmailProps = {
+        kind,
+        code: "K7P2QX",
+        customer: { name: "Maria Souza", email: "maria@exemplo.com", phone: "(61) 99999-0000", cpf: "123.456.789-09" },
+        origin: "Site (o próprio cliente)",
+        createdAt: `${formatDateBR(today, true)} 14:32`,
+        items: [
+          {
+            gameName: "Catan",
+            unitLabel: "Cópia 1",
+            startDate: formatDateBR(addDays(today, 1), true),
+            dueDate: formatDateBR(addDays(today, 8), true),
+            days: 7,
+            price: 5000,
+            videoPrice: 500,
+            ...(kind === "refund" ? { status: "cancelado" } : {}),
+          },
+          {
+            gameName: "Ticket to Ride",
+            unitLabel: "Cópia 2",
+            startDate: formatDateBR(addDays(today, 1), true),
+            dueDate: formatDateBR(addDays(today, 8), true),
+            days: 7,
+            price: 4000,
+            ...(kind === "refund" ? { status: "reservado" } : {}),
+          },
+        ],
+        total: 9000,
+        payment: { method: "Pix", channel: "Página do Mercado Pago", paymentId: "123456789", paidAt: `${formatDateBR(today, true)} 14:35`, fee: 89, net: 8911 },
+        ...(kind === "refund"
+          ? { refund: { amount: 5000, reason: "Você cancelou o aluguel de Catan e devolvemos o valor integral.", refundedTotal: 5000, remaining: 4000 } }
+          : {}),
+        adminUrl: `${siteUrl()}/aluguel-admin?tab=alugueis`,
+      };
+      return {
+        subject: fillTemplate(copy.subject, rentalStaffValues(props)),
+        element: <RentalStaffEmail {...props} copy={copy} />,
       };
     }
     case "account-verify":

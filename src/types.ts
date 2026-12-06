@@ -854,6 +854,8 @@ export interface VideoPurchase {
   method?: "pix" | "card" | "other";
   paidAt?: number;
   fee?: number;
+  /** Taxa de antecipação do cartão (centavos); antigas não têm (ver feeSplit). */
+  advanceFee?: number;
   netAmount?: number;
   refundedAt?: number;
   refundId?: string;
@@ -989,8 +991,13 @@ export interface RentalOrderPayment {
   /** "other": saldo da conta Mercado Pago. */
   method?: "pix" | "card" | "other";
   paidAt?: number;
-  /** Tarifa do Mercado Pago sobre o pagamento (centavos), quando informada. */
+  /** Tarifa de venda do Mercado Pago sobre o pagamento (centavos), quando informada. */
   fee?: number;
+  /**
+   * Taxa de antecipação do cartão (receber na hora), em centavos. Pedidos
+   * antigos não têm: sai de valor − líquido − tarifa (ver feeSplit).
+   */
+  advanceFee?: number;
   /** Líquido recebido pelo pub (centavos), quando informado. */
   netAmount?: number;
   holdUntil: number;

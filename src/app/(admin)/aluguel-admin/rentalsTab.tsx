@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { rentalApi } from "@/services/rentalApi";
 import { FaWhatsapp } from "react-icons/fa";
 import { LuPackage } from "react-icons/lu";
@@ -605,7 +606,19 @@ export default function RentalsTab() {
   const today = useToday();
   const [orders, setOrders] = useState<Order[]>([]);
   const [payment, setPayment] = useState<PaymentFilter>("all");
-  const [orderOpen, setOrderOpen] = useState<string | null>(null);
+  // ?pedido=ID (link dos e-mails da equipe) já abre o pedido
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [orderOpen, setOrderOpen] = useState<string | null>(() => params.get("pedido"));
+  const closeOrder = () => {
+    setOrderOpen(null);
+    if (params.get("pedido")) {
+      const next = new URLSearchParams(params.toString());
+      next.delete("pedido");
+      router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+    }
+  };
   const now = useNow();
   const [onlineEnabled, setOnlineEnabled] = useState(false);
   const [checkMode, setCheckMode] = useState<PendingCheckPickup>("block");
@@ -889,7 +902,7 @@ export default function RentalsTab() {
 
       <Modal
         isOpen={!!openedOrder}
-        onClose={() => setOrderOpen(null)}
+        onClose={closeOrder}
         noPadding
         isFixed
         patternCloseButton={false}
@@ -899,7 +912,7 @@ export default function RentalsTab() {
             order={openedOrder}
             rentals={rentals.filter((r) => r.orderId === openedOrder.id)}
             now={now}
-            onClose={() => setOrderOpen(null)}
+            onClose={closeOrder}
           />
         )}
       </Modal>

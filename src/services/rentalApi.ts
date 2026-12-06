@@ -245,6 +245,10 @@ export const adminApi = {
     call<null>("/api/email-templates/test", { id, to }),
 
   /** Números dos e-mails enviados (Resend). */
+  /** Detalhe de um e-mail enviado (Resend), com o HTML para a prévia. */
+  emailDetail: (id: string) =>
+    call<import("@/services/server/resendStats").EmailDetail>(`/api/admin/email-stats/${encodeURIComponent(id)}`, undefined, { method: "GET" }),
+
   emailStats: (refresh = false) =>
     call<import("@/services/server/resendStats").EmailStatsResult>(
       `/api/admin/email-stats${refresh ? "?refresh=1" : ""}`,

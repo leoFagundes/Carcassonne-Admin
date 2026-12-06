@@ -14,6 +14,7 @@ import {
 import { adminApi } from "@/services/rentalApi";
 import type { EmailStatsResult } from "@/services/server/resendStats";
 import { useExportSheets } from "./stats-export";
+import EmailHistory from "./email-history";
 
 const GOLD = "#e6c56b";
 const GOLD_DIM = "#d4af37";
@@ -38,6 +39,7 @@ const STATUS: Record<string, { label: string; tone: string }> = {
 const SENDER_LABEL: Record<string, string> = {
   "reservas@carcassonnepub.com.br": "Reservas",
   "aluguel@carcassonnepub.com.br": "Aluguel",
+  "conta@carcassonnepub.com.br": "Contas",
 };
 
 function Meter({
@@ -143,6 +145,20 @@ export default function EmailStats() {
               ...Object.entries(data.status).map(([k, v]) => [
                 STATUS[k]?.label ?? k,
                 v,
+              ]),
+            ],
+          },
+          {
+            name: "Histórico (30 dias)",
+            rows: [
+              ["Data", "Remetente", "Para", "Cópia oculta", "Assunto", "Situação"],
+              ...data.history.map((e) => [
+                new Date(e.at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+                SENDER_LABEL[e.from] ?? e.from,
+                e.to,
+                e.bcc ?? "",
+                e.subject,
+                STATUS[e.status]?.label ?? e.status,
               ]),
             ],
           },
@@ -350,54 +366,8 @@ export default function EmailStats() {
         </Panel>
       </div>
 
-      <Panel title="Últimos e-mails">
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="text-left text-[10px] uppercase tracking-wider text-primary-gold/40">
-                <th className="py-1.5 pr-3 font-semibold">Quando</th>
-                <th className="py-1.5 pr-3 font-semibold">Para</th>
-                <th className="py-1.5 pr-3 font-semibold">Assunto</th>
-                <th className="py-1.5 font-semibold">Situação</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.recent.map((e) => {
-                const s = STATUS[e.status] ?? {
-                  label: e.status,
-                  tone: "text-primary-gold/70",
-                };
-                return (
-                  <tr
-                    key={e.id}
-                    className="border-t border-primary-gold/10 align-top"
-                  >
-                    <td className="py-1.5 pr-3 whitespace-nowrap text-primary-gold/60">
-                      {e.at
-                        ? new Date(e.at).toLocaleString("pt-BR", {
-                            timeZone: "America/Sao_Paulo",
-                            day: "2-digit",
-                            month: "2-digit",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })
-                        : "—"}
-                    </td>
-                    <td className="py-1.5 pr-3 text-primary-gold/80 break-all">
-                      {e.to}
-                    </td>
-                    <td className="py-1.5 pr-3 text-primary-gold/80">
-                      {e.subject}
-                    </td>
-                    <td className={`py-1.5 whitespace-nowrap ${s.tone}`}>
-                      {s.label}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+      <Panel title="Histórico de e-mails">
+        <EmailHistory history={data.history} oldestDay={data.oldestDay} generatedAt={data.generatedAt} />
       </Panel>
 
       {/* <p className="flex items-start gap-1.5 text-[11px] text-primary-gold/40 leading-relaxed">

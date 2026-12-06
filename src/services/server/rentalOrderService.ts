@@ -50,6 +50,8 @@ import { getPaymentProvider } from "./payments";
 import { ProviderError } from "./payments/mercadoPago";
 import type { ProviderPayment } from "./payments/provider";
 import { rentalRulesUrl, sendOrderConfirmation, sendRefundEmail } from "./rentalEmails";
+import { sendStaffOrderEmail } from "./rentalStaffEmails";
+import { isEmailEnabled } from "./emailTemplatesServer";
 
 const EXPIRED_REASON = "Pagamento não concluído";
 const CUSTOMER_CANCEL_REASON = "Cancelado pelo cliente antes do pagamento";
@@ -603,6 +605,7 @@ async function applyApproved(orderId: string, payment: ProviderPayment): Promise
       "payment.method": payment.method,
       "payment.paidAt": payment.approvedAt ?? now,
       ...(payment.fee !== undefined ? { "payment.fee": payment.fee } : {}),
+      ...(payment.advanceFee !== undefined ? { "payment.advanceFee": payment.advanceFee } : {}),
       ...(payment.net !== undefined ? { "payment.netAmount": payment.net } : {}),
     };
 
@@ -615,6 +618,7 @@ async function applyApproved(orderId: string, payment: ProviderPayment): Promise
         if (order.payment?.fee === undefined && payment.fee !== undefined) {
           tx.update(orderRef, {
             "payment.fee": payment.fee,
+            ...(payment.advanceFee !== undefined ? { "payment.advanceFee": payment.advanceFee } : {}),
             ...(payment.net !== undefined ? { "payment.netAmount": payment.net } : {}),
           });
         }
@@ -715,7 +719,11 @@ async function applyApproved(orderId: string, payment: ProviderPayment): Promise
   }
 }
 
-/** Confirmação do aluguel pago online (falha só vai para o log). */
+/**
+ * Confirmação do aluguel pago online para o cliente e o aviso "Aluguel pago"
+ * para a equipe (falhas só vão para o log). Com o aviso da equipe pausado, a
+ * equipe volta a receber a cópia oculta da confirmação, como antes.
+ */
 async function sendPaidConfirmation(
   orderId: string,
   summary: OrderSummary,
@@ -728,6 +736,7 @@ async function sendPaidConfirmation(
       settingsSnap.exists ? (settingsSnap.data() as Partial<RentalSettingsType>) : undefined,
     );
     const videoLinks = await videoLinksFor(items);
+    const staffHasOwnEmail = await isEmailEnabled("rental-staff-paid");
     await sendOrderConfirmation(
       summary.customer.email,
       {
@@ -745,11 +754,12 @@ async function sendPaidConfirmation(
         rulesUrl: rentalRulesUrl(),
         paidOnline: method,
       },
-      settings.staffEmail,
+      staffHasOwnEmail ? undefined : settings.staffEmail,
     );
   } catch (error) {
     console.error(`Erro ao enviar a confirmação do pedido ${orderId}:`, error);
   }
+  await sendStaffOrderEmail("paid", orderId);
 }
 
 /** E-mail de reembolso (falha só vai para o log). */
@@ -769,6 +779,8 @@ export async function sendRefundNotice(
   } catch (error) {
     console.error(`Erro ao enviar o e-mail de reembolso do pedido ${orderId}:`, error);
   }
+  // Aviso "Reembolso feito" para a equipe (falha só vai para o log)
+  await sendStaffOrderEmail("refund", orderId, { amount, reason });
 }
 
 /**
@@ -949,6 +961,7 @@ export async function verifyOrderPayment(
       if (paid?.fee !== undefined) {
         await orderRef.update({
           "payment.fee": paid.fee,
+          ...(paid.advanceFee !== undefined ? { "payment.advanceFee": paid.advanceFee } : {}),
           ...(paid.net !== undefined ? { "payment.netAmount": paid.net } : {}),
         });
       }

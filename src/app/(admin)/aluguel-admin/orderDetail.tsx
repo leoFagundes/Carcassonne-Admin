@@ -11,6 +11,7 @@ import FormCard from "@/components/formCard";
 import PaymentBadge from "@/app/(client)/aluguel/paymentBadge";
 import { formatBRL } from "@/rental/money";
 import { extraTimeLabel } from "@/rental/customTime";
+import { feeSplit } from "@/rental/stats";
 import {
   isPaidOnline,
   orderPaymentView,
@@ -461,12 +462,19 @@ export default function OrderDetail({
                 {p.paidAt && <Row label="Pago em" value={dateTime(p.paidAt)} />}
 
                 <Row label="Valor" value={formatBRL(order.total)} />
-                {p.fee !== undefined && (
-                  <>
-                    <Row label="Taxa do Mercado Pago" value={`− ${formatBRL(p.fee)}`} />
-                    <Row label="Líquido recebido" value={<strong>{formatBRL(p.netAmount ?? order.total - p.fee)}</strong>} />
-                  </>
-                )}
+                {p.fee !== undefined &&
+                  (() => {
+                    const split = feeSplit({ amount: order.total, fee: p.fee, advanceFee: p.advanceFee, netAmount: p.netAmount });
+                    return (
+                      <>
+                        <Row label="Tarifa de venda (Mercado Pago)" value={`− ${formatBRL(split.sale)}`} />
+                        {split.advance > 0 && (
+                          <Row label="Antecipação (cartão recebido na hora)" value={`− ${formatBRL(split.advance)}`} />
+                        )}
+                        <Row label="Líquido recebido" value={<strong>{formatBRL(split.net)}</strong>} />
+                      </>
+                    );
+                  })()}
 
                 {p.providerPaymentId && (
                   <Row label="Nº no Mercado Pago" value={p.providerPaymentId} />

@@ -42,8 +42,10 @@ export interface ProviderPayment {
   externalReference: string | null;
   method: "pix" | "card" | "other";
   approvedAt?: number;
-  /** Tarifa cobrada do pub pelo Mercado Pago (centavos), quando informada. */
+  /** Tarifa de venda cobrada do pub pelo Mercado Pago (centavos), quando informada. */
   fee?: number;
+  /** Taxa de antecipação: receber o cartão na hora em vez de esperar (centavos). */
+  advanceFee?: number;
   /** Valor líquido que cai na conta do pub (centavos), quando informado. */
   net?: number;
 }

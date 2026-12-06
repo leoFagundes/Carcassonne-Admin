@@ -5,7 +5,7 @@ import { Resend } from "resend";
 import { AccountActionEmail } from "@/components/react-email/accountActionEmail";
 import { getAdminAuth, getAdminDb } from "./firebaseAdmin";
 import { ApiError } from "./apiHelpers";
-import { loadEmailTemplate } from "./emailTemplatesServer";
+import { isEmailEnabled, loadEmailTemplate } from "./emailTemplatesServer";
 
 export type AccountFrom = "admin" | "aluguel";
 type ActionMode = "verifyEmail" | "resetPassword";
@@ -33,6 +33,8 @@ export function buildActionLink(
 }
 
 async function sendMail(to: string, kind: "verify" | "reset", link: string) {
+  // Pausado no admin (Configurações → E-mails): não sai
+  if (!(await isEmailEnabled(kind === "verify" ? "account-verify" : "account-reset"))) return;
   const resend = new Resend(process.env.RESEND_API_KEY);
   // Assunto e textos editados em Configurações → E-mails (falha → o padrão).
   const copy = await loadEmailTemplate(kind === "verify" ? "account-verify" : "account-reset");

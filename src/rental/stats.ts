@@ -277,7 +277,33 @@ export function ordersFrom<T extends Pick<RentalOrderType, "startDate">>(orders:
  * líquido que caiu na conta. `missing` = pagos sem a tarifa guardada (pedidos
  * antigos; o detalhe do pedido tem "Consultar no Mercado Pago" para completar).
  */
-type FeePurchase = Pick<VideoPurchase, "amount" | "providerPaymentId" | "paidAt" | "fee" | "netAmount">;
+type FeePurchase = Pick<VideoPurchase, "amount" | "providerPaymentId" | "paidAt" | "fee" | "advanceFee" | "netAmount">;
+
+/** Taxas de um pagamento, separadas (centavos). */
+export interface FeeSplit {
+  /** Tarifa de venda (o custo de vender no cartão/Pix). */
+  sale: number;
+  /** Antecipação: receber o cartão na hora em vez de esperar o prazo. */
+  advance: number;
+  /** Tudo o que o Mercado Pago descontou (venda + antecipação). */
+  total: number;
+  /** O que caiu na conta do pub. */
+  net: number;
+}
+
+/**
+ * Separa as taxas de um pagamento. Com o líquido do Mercado Pago, o total é o
+ * que faltou (valor − líquido), então os números sempre fecham a conta. A
+ * antecipação vem guardada nos pagamentos novos; nos antigos é o que sobra
+ * depois da tarifa de venda.
+ */
+export function feeSplit(payment: { amount: number; fee: number; advanceFee?: number; netAmount?: number }): FeeSplit {
+  const { amount, fee } = payment;
+  const net = payment.netAmount ?? amount - fee - (payment.advanceFee ?? 0);
+  const total = amount - net;
+  const advance = Math.min(total, payment.advanceFee ?? Math.max(0, total - fee));
+  return { sale: total - advance, advance, total, net };
+}
 
 /** Compras avulsas de vídeo no período (pela data do pagamento, ou da criação se não pagou). */
 export function purchasesFrom<T extends Pick<VideoPurchase, "paidAt" | "createdAt">>(purchases: T[], start: string | null): T[] {
@@ -291,13 +317,29 @@ export function paymentFees(
 ): {
   paidOnline: number;
   gross: number;
+  /** Tudo o que o Mercado Pago descontou (saleFees + advanceFees). */
   fees: number;
+  /** Tarifas de venda. */
+  saleFees: number;
+  /** Antecipações do cartão (receber na hora). */
+  advanceFees: number;
+  /** Quantos pagamentos tiveram antecipação. */
+  advanced: number;
   net: number;
   missing: number;
   /** Bruto só dos pedidos com a tarifa guardada (base da porcentagem). */
   grossKnown: number;
 } {
-  const out = { paidOnline: 0, gross: 0, fees: 0, net: 0, missing: 0, grossKnown: 0 };
+  const out = { paidOnline: 0, gross: 0, fees: 0, saleFees: 0, advanceFees: 0, advanced: 0, net: 0, missing: 0, grossKnown: 0 };
+  const add = (payment: Parameters<typeof feeSplit>[0]) => {
+    const split = feeSplit(payment);
+    out.fees += split.total;
+    out.saleFees += split.sale;
+    out.advanceFees += split.advance;
+    if (split.advance > 0) out.advanced++;
+    out.net += split.net;
+    out.grossKnown += payment.amount;
+  };
   for (const o of orders) {
     const p = o.payment;
     if (o.paymentMode !== "online" || !p?.providerPaymentId || !p.paidAt) continue;
@@ -307,9 +349,7 @@ export function paymentFees(
       out.missing++;
       continue;
     }
-    out.fees += p.fee;
-    out.grossKnown += o.total;
-    out.net += p.netAmount ?? o.total - p.fee;
+    add({ amount: o.total, fee: p.fee, advanceFee: p.advanceFee, netAmount: p.netAmount });
   }
   for (const p of purchases) {
     if (!p.providerPaymentId || !p.paidAt) continue;
@@ -319,9 +359,7 @@ export function paymentFees(
       out.missing++;
       continue;
     }
-    out.fees += p.fee;
-    out.grossKnown += p.amount;
-    out.net += p.netAmount ?? p.amount - p.fee;
+    add({ amount: p.amount, fee: p.fee, advanceFee: p.advanceFee, netAmount: p.netAmount });
   }
   return out;
 }

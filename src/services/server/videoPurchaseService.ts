@@ -189,6 +189,7 @@ export async function applyVideoPurchasePayment(purchaseId: string, payment: Pro
       method: payment.method,
       paidAt: payment.approvedAt ?? Date.now(),
       ...(payment.fee !== undefined ? { fee: payment.fee } : {}),
+      ...(payment.advanceFee !== undefined ? { advanceFee: payment.advanceFee } : {}),
       ...(payment.net !== undefined ? { netAmount: payment.net } : {}),
     };
     const active = rental && (rental.status === "reserved" || rental.status === "picked_up");

@@ -48,8 +48,34 @@ type MpPayment = {
   payment_method_id?: string;
   date_approved?: string | null;
   fee_details?: { type?: string; amount?: number; fee_payer?: string }[];
+  /** Todas as cobranças; traz taxas que o fee_details não lista (ex.: antecipação do cartão). */
+  charges_details?: { name?: string; type?: string; accounts?: { from?: string }; amounts?: { original?: number } }[];
   transaction_details?: { net_received_amount?: number };
 };
+
+/** Nome da taxa de antecipação (receber o cartão na hora) no charges_details. */
+const ADVANCE_FEE = "financed_advance_fee";
+
+/**
+ * Tarifas pagas pelo pub, separadas: a de venda e a de antecipação. O
+ * charges_details tem todas; o fee_details só a de venda, então fica de reserva.
+ */
+function collectorFees(p: MpPayment): { fee?: number; advanceFee?: number } {
+  const charges = (p.charges_details ?? []).filter(
+    (c) => c.type === "fee" && c.accounts?.from === "collector" && typeof c.amounts?.original === "number",
+  );
+  const sum = (list: typeof charges) => toCents(list.reduce((total, c) => total + (c.amounts?.original ?? 0), 0));
+  if (charges.length) {
+    const advance = charges.filter((c) => c.name === ADVANCE_FEE);
+    return {
+      fee: sum(charges.filter((c) => c.name !== ADVANCE_FEE)),
+      ...(advance.length ? { advanceFee: sum(advance) } : {}),
+    };
+  }
+  // O que o comprador paga (fee_payer "payer") não conta.
+  const fees = (p.fee_details ?? []).filter((f) => f.fee_payer !== "payer" && typeof f.amount === "number");
+  return fees.length ? { fee: toCents(fees.reduce((total, f) => total + (f.amount ?? 0), 0)) } : {};
+}
 
 function mapPayment(p: MpPayment): ProviderPayment {
   const status = STATUSES.includes(p.status as ProviderPayment["status"])
@@ -65,9 +91,7 @@ function mapPayment(p: MpPayment): ProviderPayment {
     method = "card";
   }
   const approvedMs = p.date_approved ? Date.parse(p.date_approved) : NaN;
-  // Tarifas pagas pelo pub (fee_payer "collector"); o que o comprador paga não conta.
-  const fees = (p.fee_details ?? []).filter((f) => f.fee_payer !== "payer" && typeof f.amount === "number");
-  const fee = fees.length ? toCents(fees.reduce((sum, f) => sum + (f.amount ?? 0), 0)) : undefined;
+  const { fee, advanceFee } = collectorFees(p);
   const netRaw = p.transaction_details?.net_received_amount;
   const net = typeof netRaw === "number" && netRaw > 0 ? toCents(netRaw) : undefined;
   return {
@@ -79,6 +103,7 @@ function mapPayment(p: MpPayment): ProviderPayment {
     method,
     ...(Number.isFinite(approvedMs) ? { approvedAt: approvedMs } : {}),
     ...(fee !== undefined ? { fee } : {}),
+    ...(advanceFee !== undefined ? { advanceFee } : {}),
     ...(net !== undefined ? { net } : {}),
   };
 }

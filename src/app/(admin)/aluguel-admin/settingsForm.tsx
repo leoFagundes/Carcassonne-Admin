@@ -705,7 +705,10 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
           variant
           width="!w-full sm:!w-[360px] !min-w-0"
         />
-        <FieldNote>Preenchido, cada confirmação de aluguel também chega nele (cópia oculta).</FieldNote>
+        <FieldNote>
+          Recebe os avisos de aluguel pago e de reembolso (Configurações → E-mails) e uma cópia oculta das confirmações
+          dos pedidos pagos na retirada. Vazio: os avisos vão para os e-mails da equipe de Configurações → Geral.
+        </FieldNote>
       </SettingsSection>
 
       {/* 6. Pagamento online */}
