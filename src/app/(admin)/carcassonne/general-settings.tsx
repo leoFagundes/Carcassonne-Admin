@@ -2,8 +2,10 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { LuImagePlus } from "react-icons/lu";
+import { LuChevronDown, LuChevronUp, LuConstruction, LuEye, LuEyeOff, LuImagePlus, LuLock } from "react-icons/lu";
+import { LOCKED_PAGE, cleanAdminMenu, orderedAdminPages } from "@/utils/adminMenu";
 import Checkbox from "@/components/checkbox";
+import ConstructionGate from "@/components/constructionGate";
 import { NoticeBarView } from "@/components/siteNoticeBar";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePubInfo } from "@/contexts/siteConfigProvider";
@@ -87,6 +89,22 @@ function Pills<T extends string | number>({
 }
 
 const INFO = {
+  menu: (
+    <>
+      <p>
+        <strong>O que é:</strong> escolhe a ordem dos itens do menu lateral do admin, quais aparecem e quais páginas ficam
+        em manutenção.
+      </p>
+      <p>
+        <strong>Oculto:</strong> o item sai do menu de todos, mas a página continua abrindo pelo endereço e pelos atalhos.
+        As permissões de cada perfil continuam valendo.
+      </p>
+      <p>
+        <strong>Em manutenção:</strong> a página abre só com a senha de testes, para qualquer admin. Liberada uma vez,
+        vale até fechar a aba. Configurações fica sempre visível e fora da manutenção, para dar para desfazer.
+      </p>
+    </>
+  ),
   pub: (
     <>
       <p>
@@ -491,6 +509,109 @@ function AreasSettings() {
   );
 }
 
+// ---------- Menu do admin ----------
+
+const MENU_FIELDS = ["adminMenu"] as const satisfies readonly (keyof GeneralConfigsType)[];
+
+function AdminMenuSettings() {
+  const s = useGeneralConfigSection(MENU_FIELDS);
+  // Pôr ou tirar da manutenção pede a senha de testes (toda vez)
+  const [asking, setAsking] = useState<string | null>(null);
+  if (!s.loaded) return <Loading />;
+  const menu = cleanAdminMenu(s.configs.adminMenu);
+  const pages = orderedAdminPages(menu);
+  const save = (patch: Partial<typeof menu>) => s.set({ adminMenu: { ...menu, order: pages.map((p) => p.path), ...patch } });
+  const toggle = (list: string[], path: string) => (list.includes(path) ? list.filter((p) => p !== path) : [...list, path]);
+  const move = (index: number, delta: number) => {
+    const order = pages.map((p) => p.path);
+    const [item] = order.splice(index, 1);
+    order.splice(index + delta, 0, item);
+    save({ order });
+  };
+  const arrow = "flex h-[18px] w-7 items-center justify-center rounded text-primary-gold/45 hover:bg-primary-gold/10 hover:text-primary-gold disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer";
+
+  return (
+    <SettingsPanel title="Menu do admin" info={INFO.menu} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+      <ul className="flex flex-col gap-1">
+        {pages.map((page, index) => {
+          const locked = page.path === LOCKED_PAGE;
+          const hidden = menu.hidden.includes(page.path);
+          const maintenance = menu.maintenance.includes(page.path);
+          return (
+            <li key={page.path} className={`flex items-center gap-1.5 rounded-lg bg-primary-black/30 py-0.5 pl-1 pr-1.5 ${hidden ? "opacity-60" : ""}`}>
+              <span className="flex flex-col">
+                <button type="button" onClick={() => move(index, -1)} disabled={index === 0} aria-label={`Subir ${page.label}`} className={arrow}>
+                  <LuChevronUp size={14} />
+                </button>
+                <button type="button" onClick={() => move(index, 1)} disabled={index === pages.length - 1} aria-label={`Descer ${page.label}`} className={arrow}>
+                  <LuChevronDown size={14} />
+                </button>
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className={`truncate text-sm ${hidden ? "text-primary-gold/50 line-through" : "text-primary-gold/85"}`}>{page.label}</span>
+                {maintenance && <span className="text-[10.5px] text-[#ff9a3c]/80">Em manutenção: abre só com a senha de testes</span>}
+              </span>
+              {locked ? (
+                <span title="Sempre visível e fora da manutenção" className="flex items-center gap-1 text-[10.5px] text-primary-gold/40">
+                  <LuLock size={12} /> fixo
+                </span>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setAsking(page.path)}
+                    aria-pressed={maintenance}
+                    title={maintenance ? "Tirar da manutenção" : "Pôr em manutenção"}
+                    className={`flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] transition-colors cursor-pointer ${
+                      maintenance ? "border-[#ff9a3c]/50 bg-[#ff9a3c]/10 text-[#ff9a3c]" : "border-primary-gold/15 text-primary-gold/45 hover:text-primary-gold/80"
+                    }`}
+                  >
+                    <LuConstruction size={13} /> <span className="hidden sm:inline">Manutenção</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => save({ hidden: toggle(menu.hidden, page.path) })}
+                    aria-pressed={!hidden}
+                    title={hidden ? "Mostrar no menu" : "Ocultar do menu"}
+                    className={`flex h-8 w-[86px] items-center justify-center gap-1 rounded-lg border text-[11px] transition-colors cursor-pointer ${
+                      hidden ? "border-primary-gold/15 text-primary-gold/45 hover:text-primary-gold/80" : "border-primary-gold/35 text-primary-gold/85"
+                    }`}
+                  >
+                    {hidden ? <LuEyeOff size={13} /> : <LuEye size={13} />} {hidden ? "Oculto" : "Visível"}
+                  </button>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {asking && (() => {
+        const page = pages.find((p) => p.path === asking);
+        const on = menu.maintenance.includes(asking);
+        return (
+          <ConstructionGate
+            title={on ? `Tirar ${page?.label} da manutenção` : `Pôr ${page?.label} em manutenção`}
+            description={
+              on
+                ? "A página volta a abrir normalmente para todos (depois de salvar)."
+                : "A página passa a pedir a senha de testes para qualquer admin (depois de salvar)."
+            }
+            storageKey="maintenance-toggle"
+            onCancel={() => setAsking(null)}
+            onUnlock={() => {
+              save({ maintenance: toggle(menu.maintenance, asking) });
+              setAsking(null);
+            }}
+          />
+        );
+      })()}
+      <p className="text-[11px] leading-relaxed text-primary-gold/45">
+        Ajuda e Sair ficam sempre no rodapé do menu. Quem não tem permissão para uma página continua sem vê-la, mesmo visível aqui.
+      </p>
+    </SettingsPanel>
+  );
+}
+
 // ---------- Prévia ao compartilhar ----------
 
 const SHARE_FIELDS = ["shareMeta"] as const satisfies readonly (keyof GeneralConfigsType)[];
@@ -760,6 +881,7 @@ export default function GeneralSettings() {
         <LogoSettings />
         <SiteNoticeSettings />
         <AreasSettings />
+        <AdminMenuSettings />
         <StaffEmailsSettings />
         <SessionSettings />
         <EffectsSettings />

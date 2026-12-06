@@ -89,10 +89,10 @@ const iconBtn =
   "flex h-7 w-7 items-center justify-center rounded-lg text-primary-gold/55 hover:bg-primary-gold/10 hover:text-primary-gold disabled:opacity-25 disabled:pointer-events-none cursor-pointer";
 const linkBtn =
   "flex items-center gap-1 text-[11px] text-primary-gold/60 underline-offset-2 hover:text-primary-gold hover:underline disabled:opacity-40 cursor-pointer";
-const VIDEO_ACCEPT = "video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm";
+export const VIDEO_ACCEPT = "video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm";
 
 /** Prévia local (imagem do vídeo e duração) de um arquivo ainda não enviado. */
-function useLocalPreviews(files: File[]) {
+export function useLocalPreviews(files: File[]) {
   const [map, setMap] = useState<Map<File, { url?: string; durationSec?: number }>>(() => new Map());
   useEffect(() => {
     let alive = true;
@@ -149,7 +149,7 @@ function CoverControls({
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-primary-gold/10 pt-1.5 pl-6">
       <span className={`text-[11px] ${custom ? "text-primary-gold/75" : "text-primary-gold/45"}`}>
-        Miniatura: {custom ? "escolhida por você" : "imagem do próprio vídeo"}
+        Miniatura: {custom ? "imagem escolhida" : "imagem do próprio vídeo"}
       </span>
       <button type="button" className={linkBtn} disabled={disabled} onClick={() => input.current?.click()}>
         <LuImage size={11} /> {custom ? "Trocar" : "Escolher imagem"}

@@ -14,6 +14,15 @@ export const VIDEO_TYPES = ["video/mp4", "video/webm", "video/quicktime"];
 /** Quanto vale o link temporário do arquivo (a página renova sozinha). */
 export const VIDEO_LINK_MINUTES = 60;
 
+export const MAX_CATEGORY = 40;
+
+/** Categoria digitada: espaços limpos, até MAX_CATEGORY; vazia = null (sem categoria). */
+export function cleanCategory(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const name = raw.trim().replace(/\s+/g, " ").slice(0, MAX_CATEGORY);
+  return name || null;
+}
+
 export type VideoAccess = "active" | "not_yet" | "ended";
 
 /** Pode assistir? Da reserva confirmada (ou retirada) até a devolução; pagamento pendente ainda não. */

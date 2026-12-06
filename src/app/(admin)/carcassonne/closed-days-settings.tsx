@@ -58,8 +58,8 @@ const INFO = (
       aluguel funciona normal.
     </p>
     <p>
-      Aluguéis já marcados não mudam sozinhos: se a retirada ou a devolução cair num dia que você fechar depois, a aba
-      Aluguéis mostra um aviso para a equipe combinar com o cliente.
+      Aluguéis já marcados não mudam automaticamente: se a retirada ou a devolução cair num dia fechado depois, a aba
+      Aluguéis mostra um aviso para combinar com o cliente.
     </p>
   </>
 );
@@ -92,8 +92,8 @@ export default function ClosedDaysSettings() {
     <div id="dias-fechados">
       <SettingsPanel title="Dias fechados (feriados e eventos)" info={INFO} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
         <p className="-mt-3 text-xs leading-relaxed text-primary-gold/50">
-          Datas em que o Carcassonne não abre ou não atende como sempre. Vale para o site inteiro, conforme o que você
-          escolher em cada data.
+          Datas em que o Carcassonne não abre ou não atende como sempre. Vale para o site inteiro, conforme a opção de
+          cada data.
         </p>
 
         {/* Nova data */}

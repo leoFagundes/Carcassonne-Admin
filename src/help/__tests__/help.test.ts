@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AREAS, GUIDES, POPULAR, guideById, guidesByArea } from "../index";
 import { concepts, normalize, searchGuides } from "../search";
+import { MAX_HELP_GUIDES, cleanHelpGuides } from "../videos";
 
 describe("conteúdo da Ajuda", () => {
   it("ids únicos e no formato de endereço", () => {
@@ -73,5 +74,17 @@ describe("busca da Ajuda", () => {
 
   it("sem guia com todas as palavras, mostra os que têm mais", () => {
     expect(searchGuides(GUIDES, "cancelar xyzqw").length).toBeGreaterThan(0);
+  });
+});
+
+describe("vídeos ligados a guias", () => {
+  it("guarda só guias que existem, sem repetir", () => {
+    const [a, b] = GUIDES.map((g) => g.id);
+    expect(cleanHelpGuides([a, "nao-existe", a, b, 7])).toEqual([a, b]);
+    expect(cleanHelpGuides([])).toEqual([]);
+  });
+  it("respeita o limite e recusa o que não é lista", () => {
+    expect(cleanHelpGuides(GUIDES.map((g) => g.id))).toHaveLength(Math.min(MAX_HELP_GUIDES, GUIDES.length));
+    expect(cleanHelpGuides("fechar-o-dia")).toBeNull();
   });
 });

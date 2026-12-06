@@ -17,6 +17,7 @@ import {
   LuSettings,
   LuTrophy,
   LuUsers,
+  LuWallet,
   LuX,
 } from "react-icons/lu";
 import {
@@ -38,6 +39,7 @@ export const SECTION_ICONS: Record<SectionId, IconType> = {
   reservas: LuCalendar,
   mapa: LuMap,
   aluguel: LuPackage,
+  caixa: LuWallet,
   cardapio: LuPizza,
   colecao: LuDices,
   eventos: LuTrophy,

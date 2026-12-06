@@ -1,16 +1,49 @@
-// Regras de segurança do Firestore (fonte da verdade versionada).
-// Publicar colando no console do Firebase (Firestore → Regras).
+// ═══════════════════════════════════════════════════════════════════════════
+// Regras de segurança do Firestore (banco de dados) do Carcassonne.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Este arquivo é a fonte da verdade, versionada junto com o código.
+// Publicar: copiar tudo e colar no console do Firebase (Firestore → Regras),
+// depois de subir o código do site que depende da mudança.
+//
+// Como ler:
+// - Cada "match" é um caminho do banco (coleção/documento).
+// - "allow read" cobre get (abrir um documento) e list (consultas).
+//   "allow write" cobre create, update e delete.
+// - Se QUALQUER regra que casa com o caminho liberar, a operação passa: as
+//   regras somam, nunca se anulam. Por isso o "match" genérico no fim do
+//   arquivo tem listas de exclusão: sem elas, ele liberaria coleções que têm
+//   regra própria mais restrita.
+// - request.auth = quem está logado (null = visitante).
+//   request.resource.data = como o documento vai ficar depois da escrita.
+//   resource.data = como o documento está hoje no banco.
+// - O servidor do site (rotas /api, com o firebase-admin) NÃO passa por estas
+//   regras. "allow write: if false" quer dizer "só o servidor grava".
+// - Cada get()/exists() conta como uma leitura extra, com limite por operação
+//   (10; 20 em lotes e transações). As funções abaixo leem /admins e
+//   /permissionProfiles, e o Caixa lê também o mês (trava).
+//
+// Permissões ('reservas.gerenciar', 'caixa.lancar'…) são as mesmas da tela
+// Usuários → Perfis de permissão; a lista completa está em
+// src/permissions/catalog.ts.
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ───────────────────────────────────────────────────────────────────────
+    // Funções de apoio: quem é a pessoa logada e o que ela pode fazer
+    // ───────────────────────────────────────────────────────────────────────
+
     // Admin = conta logada que tem documento em /admins/{uid}.
+    // (Clientes do aluguel também têm conta, mas não estão em /admins.)
     function isAdmin() {
       return request.auth != null
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
+    // Dados do admin logado: role ('master' ou 'admin') e profileId (perfil de permissão).
+    // Só chamar depois de isAdmin(), senão o documento não existe.
     function adminData() {
       return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
     }
@@ -21,6 +54,7 @@ service cloud.firestore {
       return isAdmin() && adminData().get('role', 'admin') == 'master';
     }
 
+    // A pessoa logada é a dona do documento (o id do documento é o uid dela).
     function isSelf(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
@@ -33,28 +67,39 @@ service cloud.firestore {
         && (adminData().get('role', 'admin') == 'master' || adminData().get('profileId', null) == null);
     }
 
+    // Lista de permissões do perfil do admin logado (ex.: ['caixa.ver', 'caixa.lancar']).
     function profilePermissions() {
       return get(/databases/$(database)/documents/permissionProfiles/$(adminData().profileId)).data.get('permissions', []);
     }
 
+    // O admin logado tem a permissão p? (acesso total sempre tem)
     function can(p) {
       return fullAccess() || (isAdmin() && profilePermissions().hasAny([p]));
     }
 
+    // O admin logado tem pelo menos uma das permissões da lista?
     function canAny(ps) {
       return fullAccess() || (isAdmin() && profilePermissions().hasAny(ps));
     }
 
+    // Campos que a escrita está mudando (comparando o antes e o depois).
+    // Usado para liberar só alguns campos, ex.: changes().hasOnly(['status']).
     function changes() {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
+
+    // ───────────────────────────────────────────────────────────────────────
+    // Reservas de mesa
+    // ───────────────────────────────────────────────────────────────────────
 
     match /reserves/{docId} {
       // O site cria a reserva direto; ler, buscar pelo código, ver a lotação
       // e cancelar passam pelo servidor (/api/reserves/*), que só devolve os
       // campos seguros. Assim ninguém baixa nome, e-mail e telefone dos outros.
       allow create: if true;
+      // Qualquer admin lê (o Caixa também usa: soma das pessoas do dia em Clientes).
       allow read: if isAdmin();
+      // Editar tudo: "Gerenciar reservas".
       allow update: if can('reservas.gerenciar')
         // Cancelar: só a situação e quem/quando/por quê
         || (can('reservas.cancelar')
@@ -64,30 +109,40 @@ service cloud.firestore {
       allow delete: if can('reservas.cancelar');
     }
 
+    // ───────────────────────────────────────────────────────────────────────
+    // Coisas que o cliente envia pelo site (sem login)
+    // Qualquer um cria e lê; só o admin com a permissão altera ou apaga.
+    // ───────────────────────────────────────────────────────────────────────
+
+    // Sugestões de música (botão de nota musical no cardápio e na ludoteca).
     match /musicRecommendations/{docId} {
       allow create: if true;
       allow read: if true;
       allow update, delete: if can('musicas.gerenciar');
     }
 
+    // Eventos → Quiz: quem participa e as respostas.
     match /quiz-participants/{docId} {
       allow create: if true;
       allow read: if true;
       allow update, delete: if can('eventos.gerenciar');
     }
 
+    // Eventos → Bolão: palpites dos participantes.
     match /bolao-participants/{docId} {
       allow create: if true;
       allow read: if true;
       allow update, delete: if can('eventos.gerenciar');
     }
 
+    // Eventos → Votação: os votos.
     match /voting-votes/{docId} {
       allow create: if true;
       allow read: if true;
       allow update, delete: if can('eventos.gerenciar');
     }
 
+    // Eventos → Votação: as fantasias/candidatos (do admin ou enviados por clientes).
     match /voting-entries/{docId} {
       allow create: if true;
       allow read: if true;
@@ -97,6 +152,10 @@ service cloud.firestore {
             && changes().hasOnly(['name', 'images']));
       allow delete: if can('eventos.gerenciar');
     }
+
+    // ───────────────────────────────────────────────────────────────────────
+    // Acesso ao admin: contas, pedidos de acesso e perfis de permissão
+    // ───────────────────────────────────────────────────────────────────────
 
     // Cada um lê o próprio documento; só admin lista. Master é protegido: só
     // outro master mexe nele ou cria master. Ninguém troca o próprio perfil.
@@ -111,23 +170,29 @@ service cloud.firestore {
         // O próprio admin completa o e-mail (AuthStateRequired)
         (isSelf(uid) && changes().hasOnly(['email']))
         || (isAdmin()
+          // Master só é alterado por outro master
           && (resource.data.get('role', 'admin') != 'master' || isMaster())
+          // Mudar o papel (admin ↔ master) só um master
           && (!changes().hasAny(['role']) || isMaster())
+          // Nenhum outro campo pode ser mexido por aqui
           && changes().hasOnly(['email', 'profileId', 'role', 'profileUpdatedAt', 'profileUpdatedBy'])
           // Trocar o perfil: com a permissão e nunca o próprio. O resto: quem aprova acessos.
           && ((changes().hasAny(['profileId']) && can('usuarios.perfis') && !isSelf(uid))
               || (!changes().hasAny(['profileId']) && can('usuarios.aprovar'))));
+      // Remover o acesso de alguém (master só por outro master).
       allow delete: if can('usuarios.aprovar')
         && (resource.data.get('role', 'admin') != 'master' || isMaster());
     }
 
     // Pedido criado no /signup pela própria conta, com o e-mail dela.
+    // Só pode ter e-mail e data (a do servidor, não dá para inventar outra).
     match /adminRequests/{uid} {
       allow read: if isSelf(uid) || isAdmin();
       allow create: if isSelf(uid)
         && request.resource.data.keys().hasOnly(['email', 'createdAt'])
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.createdAt == request.time;
+      // Aprovar ou recusar o pedido.
       allow update, delete: if can('usuarios.aprovar');
     }
 
@@ -139,7 +204,14 @@ service cloud.firestore {
         && (fullAccess() || adminData().profileId != profileId);
     }
 
-    // Mapa: a planta, as configurações e as categorias dos armários
+    // ───────────────────────────────────────────────────────────────────────
+    // Mapa do salão
+    // ───────────────────────────────────────────────────────────────────────
+
+    // Mapa: a planta, as configurações e as categorias dos armários.
+    // Leitura pública (o site mostra o mapa); cada documento tem a sua permissão.
+    // (O mapa de cada dia e os modelos ficam em floorPlanDays/floorPlanTemplates,
+    // na regra geral do fim do arquivo.)
     match /floorPlan/{docId} {
       allow read: if true;
       allow write: if (docId == 'main' && can('mapa.planta'))
@@ -149,23 +221,31 @@ service cloud.firestore {
         || (docId == 'customFurniture' && can('mapa.planta'));
     }
 
-    // Aluguel de jogos: catálogo público; "bookings" só o servidor altera.
+    // ───────────────────────────────────────────────────────────────────────
+    // Aluguel de jogos
+    // Muita coisa aqui só o servidor grava (pagamento, reservas de datas,
+    // vídeos): o admin e o cliente só leem.
+    // ───────────────────────────────────────────────────────────────────────
+
+    // Catálogo do aluguel: público; "bookings" (datas ocupadas) só o servidor altera.
     match /rentalGames/{gameId} {
       allow read: if true;
+      // Jogo novo nasce sem datas ocupadas e sem vídeo (o vídeo é ligado pelo servidor).
       allow create: if can('aluguel.jogos') && request.resource.data.bookings == []
         && !request.resource.data.keys().hasAny(['hasVideo', 'videoId', 'videoCount', 'videoPreview']);
       // Os vídeos do jogo (contagem e resumo) só o servidor muda; o preço do pacote ("videoPack") o admin muda
       allow update: if can('aluguel.jogos')
         && !changes().hasAny(['bookings', 'hasVideo', 'videoId', 'videoCount', 'videoPreview']);
+      // Só exclui jogo sem nenhuma data ocupada.
       allow delete: if can('aluguel.jogos') && resource.data.bookings.size() == 0;
     }
 
+    // Regras do aluguel (prazos, preços, horários): o site lê; quem tem "Regras do aluguel" muda.
     match /rental-config/{docId} {
       allow read: if true;
       allow write: if can('aluguel.regras');
     }
 
-    // Pedidos: o dono (ou admin) lê; escrita só pelo servidor.
     // Galeria de vídeos do aluguel (avulsos ou ligados a um jogo): o admin lê;
     // só o servidor grava e gera o link temporário para o cliente.
     match /rentalVideos/{videoId} {
@@ -185,6 +265,7 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Pedidos de aluguel: o dono (ou admin) lê; escrita só pelo servidor.
     match /rentals/{rentalId} {
       allow read: if isAdmin() || (request.auth != null && resource.data.customerUid == request.auth.uid);
       allow write: if false;
@@ -196,26 +277,103 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Cadastro do cliente do aluguel (nome, CPF, WhatsApp): ele mesmo ou admin lê;
+    // só o servidor grava (confere CPF e WhatsApp antes).
     match /rentalCustomers/{uid} {
       allow read: if isSelf(uid) || isAdmin();
       allow write: if false;
     }
 
+    // Só do servidor, ninguém lê nem grava pelo site:
+    // - rentalCpfIndex: CPF → conta (impede o mesmo CPF em duas contas).
+    // - authEmailThrottle: limite de e-mails de login/código por endereço.
     match /rentalCpfIndex/{cpf} { allow read, write: if false; }
     match /authEmailThrottle/{id} { allow read, write: if false; }
+
+    // ───────────────────────────────────────────────────────────────────────
+    // Caixa (fechamento do dia): dados financeiros, só com permissão.
+    // 'caixa.ver' = só olhar · 'caixa.lancar' = fechar/corrigir/resetar/importar dias
+    // 'caixa.config' = formas, taxas, equipe, metas e travar o mês.
+    // ───────────────────────────────────────────────────────────────────────
+
+    // Mês travado (cash-months/AAAA-MM com locked) não aceita lançar, corrigir nem excluir dias.
+    // dayId "2026-11-04" → olha cash-months/2026-11.
+    function cashMonthLocked(dayId) {
+      let parts = dayId.split('-');
+      let monthPath = /databases/$(database)/documents/cash-months/$(parts[0] + '-' + parts[1]);
+      return exists(monthPath) && get(monthPath).data.get('locked', false) == true;
+    }
+
+    // Formato mínimo de um dia salvo: a data bate com o id, valores em centavos
+    // inteiros e sem número negativo (o app confere o resto: src/caixa/defaults.ts).
+    function validCashDay(dayId) {
+      let d = request.resource.data;
+      return d.date == dayId
+        && d.amounts is map
+        && d.methods is list
+        && d.staff is list
+        && d.repique is int && d.repique >= 0
+        && d.customers is int && d.customers >= 0;
+    }
+
+    // Configurações do Caixa: formas de pagamento, taxas, equipe do repique, metas.
+    match /cash-config/{docId} {
+      allow read: if can('caixa.ver');
+      allow write: if can('caixa.config');
+    }
+
+    // Um documento por mês (AAAA-MM): meta do mês e trava (quem travou e quando).
+    match /cash-months/{monthId} {
+      allow read: if can('caixa.ver');
+      allow write: if can('caixa.config') && monthId.matches('^[0-9]{4}-[0-9]{2}$');
+    }
+
+    // Um documento por dia fechado (AAAA-MM-DD): valores, repique, clientes, equipe.
+    match /cash-days/{dayId} {
+      allow read: if can('caixa.ver');
+      allow create, update: if can('caixa.lancar')
+        && dayId.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && !cashMonthLocked(dayId)
+        && validCashDay(dayId);
+      // Resetar o dia (ou o mês inteiro, que apaga dia a dia num lote só).
+      allow delete: if can('caixa.lancar') && !cashMonthLocked(dayId);
+
+      // Cada lançamento, correção ou exclusão deixa a versão anterior aqui: só cria, nunca muda.
+      match /history/{entryId} {
+        allow read: if can('caixa.ver');
+        allow create: if can('caixa.lancar');
+        allow update, delete: if false;
+      }
+    }
+
+    // ───────────────────────────────────────────────────────────────────────
+    // Regra geral: todas as outras coleções
+    // ───────────────────────────────────────────────────────────────────────
 
     // Qual permissão grava em cada coleção sem regra própria acima.
     // Coleção fora da lista: só master e admin sem perfil.
     function canWriteCollection(c) {
+      // Reservas: anotações do dia e público do dia (gráfico "Clientes por mês")
       return (c in ['dayNotes', 'dayAttendance'] && can('reservas.gerenciar'))
+        // Público do dia = Clientes do Caixa: fechar o dia no Caixa grava aqui também
+        || (c == 'dayAttendance' && can('caixa.lancar'))
+        // Freelancers e as diárias marcadas
         || (c in ['freelancers', 'freelancerBookings'] && can('reservas.freelancers'))
+        // Mapa de cada dia, modelos de mapa e mesas
         || (c in ['floorPlanDays', 'floorPlanTemplates', 'tables'] && can('mapa.dia'))
+        // Onde está cada jogo nos armários
         || (c == 'gameShelves' && can('mapa.jogos'))
+        // Coleção (ludoteca)
         || (c == 'boardgames' && can('colecao.editar'))
+        // Cardápio: itens, combos, informações, descrições, ordem dos tipos e pop-ups
         || (c in ['menuItems', 'combos', 'infos', 'descriptions', 'typesOrder', 'popups'] && can('cardapio.editar'))
+        // Eventos: eventos, perguntas do quiz, times e jogos do bolão
         || (c in ['events', 'quiz-questions', 'bolao-teams', 'bolao-matches'] && can('eventos.gerenciar'))
+        // Página de links (linktree)
         || (c == 'links' && can('links.editar'))
+        // Mural de fotos
         || (c == 'carcaImages' && can('config.mural'))
+        // Modelos dos e-mails enviados
         || (c == 'email-templates' && can('config.emails'))
         // Um documento só com várias configurações (geral, reservas, temas, músicas)
         || (c == 'general-configs' && canAny(['config.geral', 'config.temas', 'reservas.config']))
@@ -228,15 +386,28 @@ service cloud.firestore {
 
     // Leitura pública em tudo, menos nas coleções com dados pessoais.
     // Escrita: só admin, pela permissão da coleção (as de regra própria ficam de fora).
+    // {document=**} pega também as subcoleções (ex.: cash-days/…/history):
+    // a variável "collection" é sempre a coleção do topo.
     match /{collection}/{document=**} {
-      // 'reserves' fica de fora: a leitura dela é só do admin (regra própria lá em cima)
-      // 'rentalVideos': onde estão os vídeos do aluguel; só o admin lê (regra própria lá em cima)
-      allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle', 'rentalVideos', 'videoShareLinks', 'videoPurchases']);
+      // Leitura bloqueada aqui (cada uma tem a sua regra lá em cima, ou é só do servidor):
+      // - contas e permissões: admins, adminRequests, permissionProfiles
+      // - 'reserves' fica de fora: a leitura dela é só do admin (regra própria lá em cima)
+      // - dados do aluguel com dados pessoais ou pagamento: rentals, rentalOrders,
+      //   rentalCustomers, rentalCpfIndex, authEmailThrottle, videoPurchases
+      // - 'rentalVideos': onde estão os vídeos do aluguel; só o admin lê (regra própria lá em cima)
+      // - videoShareLinks: o id é o segredo do link
+      // - Caixa: cash-config, cash-days, cash-months (financeiro)
+      allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle', 'rentalVideos', 'videoShareLinks', 'videoPurchases',
+                                       'cash-config', 'cash-days', 'cash-months']);
+      // Escrita bloqueada aqui para TODAS as coleções que têm regra própria acima
+      // (senão esta regra, mais solta, somaria e liberaria o que lá é proibido).
+      // Ao criar uma regra própria para uma coleção nova, incluir o nome nesta lista.
       allow write: if isAdmin()
         && !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'floorPlan', 'musicRecommendations',
                             'quiz-participants', 'bolao-participants', 'voting-votes', 'voting-entries',
                             'rentalGames', 'rental-config', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle',
-                            'rentalVideos', 'videoShareLinks', 'videoPurchases'])
+                            'rentalVideos', 'videoShareLinks', 'videoPurchases',
+                            'cash-config', 'cash-days', 'cash-months'])
         && canWriteCollection(collection);
     }
 

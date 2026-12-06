@@ -28,17 +28,20 @@ import {
   LuSparkles,
   LuTriangleAlert,
   LuUsers,
+  LuWallet,
   LuUtensils,
   LuWandSparkles,
   LuX,
 } from "react-icons/lu";
 import { AREAS, GUIDES, POPULAR, areaOf, countByArea, guideById, guidesByArea, type AreaId, type Guide } from "@/help";
 import { searchGuides } from "@/help/search";
+import { GuideVideoBadge, GuideVideos, HelpVideosProvider } from "./guideVideos";
 
 const AREA_ICONS: Record<AreaId, IconType> = {
   reservas: LuCalendarDays,
   mapa: LuMap,
   aluguel: LuPackage,
+  caixa: LuWallet,
   cardapio: LuUtensils,
   colecao: LuLibrary,
   eventos: LuSparkles,
@@ -101,6 +104,7 @@ function GuideRow({ guide, onOpen, showArea = true }: { guide: Guide; onOpen: (i
           {guide.summary.replace(/\*\*/g, "")}
         </span>
       </span>
+      <GuideVideoBadge guideId={guide.id} />
       <LuChevronRight size={16} className="shrink-0 text-primary-gold/30 transition-transform group-hover:translate-x-0.5 group-hover:text-primary-gold/70" />
     </button>
   );
@@ -287,6 +291,8 @@ function GuideView({ guide, onOpen, onArea, onHome }: { guide: Guide; onOpen: (i
         </p>
       </header>
 
+      <GuideVideos key={guide.id} guideId={guide.id} />
+
       {guide.steps?.length ? (
         <ol className="flex flex-col gap-3">
           {guide.steps.map((s, i) => (
@@ -448,7 +454,9 @@ function AjudaContent() {
 export default function AjudaPage() {
   return (
     <Suspense fallback={null}>
-      <AjudaContent />
+      <HelpVideosProvider>
+        <AjudaContent />
+      </HelpVideosProvider>
     </Suspense>
   );
 }

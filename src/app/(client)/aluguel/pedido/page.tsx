@@ -108,7 +108,7 @@ export default function PedidoPage() {
   const [rules, setRules] = useState<RentalRulesType | null>(null);
   const [today, setToday] = useState(() => todaySP());
   const [chosenDate, setChosenDate] = useState<string | null>(null);
-  // Calendário completo (com o período "com você"): recolhido, abre por um toque
+  // Calendário completo (com o período do aluguel): recolhido, abre por um toque
   const [accepted, setAccepted] = useState(false);
   // Tentou seguir sem aceitar as regras: aviso + destaque na caixa
   const { addAlert } = useAlert();
@@ -624,7 +624,7 @@ export default function PedidoPage() {
                       ) : (
                         startDate && (
                           <span className="text-xs text-primary-gold/55">
-                            Fica com você {periodLabel(days)} · devolva até{" "}
+                            Aluguel de {periodLabel(days)} · devolução até{" "}
                             <strong className="font-semibold text-primary-gold/80">
                               {formatDateBR(
                                 dueDateFor(startDate, days, avOpts),
@@ -744,7 +744,7 @@ export default function PedidoPage() {
                                 ? holiday.slice(0, 12)
                                 : "fechado"
                               : withYou
-                                ? "com você"
+                                ? "alugado"
                                 : null;
                         return (
                           <button
@@ -756,13 +756,13 @@ export default function PedidoPage() {
                             onClick={() => changeDate(date)}
                             title={
                               extra
-                                ? "Fora do período de retirada: só mostra até quando o jogo fica com você"
+                                ? "Fora do período de retirada: mostra até onde vai o aluguel"
                                 : holiday !== undefined
-                                  ? `Pub fechado${holiday ? ` (${holiday})` : ""}: ${withYou ? "o jogo continua com você" : "não dá para retirar"}`
+                                  ? `Pub fechado${holiday ? ` (${holiday})` : ""}: ${withYou ? "jogo ainda alugado" : "sem retirada"}`
                                   : !enabled
                                   ? withYou
-                                    ? "A loja não abre neste dia (o jogo continua com você)"
-                                    : "A loja não abre neste dia: não dá para retirar"
+                                    ? "A loja não abre neste dia (jogo ainda alugado)"
+                                    : "A loja não abre neste dia: sem retirada"
                                   : busy
                                     ? "Algum jogo do pedido já está reservado nesse período"
                                     : undefined
@@ -845,7 +845,7 @@ export default function PedidoPage() {
                     nesse dia.
                   </p>
                 )}
-                {/* Resumo: retirada → devolução, com os dias com você */}
+                {/* Resumo: retirada → devolução, com os dias de aluguel */}
                 <div className="flex flex-col gap-2 rounded-xl border border-primary-gold/20 bg-primary-black/30 p-3">
                   <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                     <div className="flex min-w-0 flex-col">
@@ -867,7 +867,7 @@ export default function PedidoPage() {
                         <span className="h-px flex-1 bg-primary-gold/30" />
                         <span className="-ml-1 text-xs leading-none">▸</span>
                       </span>
-                      <span className="text-[10px] text-primary-gold/40">com você</span>
+                      <span className="text-[10px] text-primary-gold/40">aluguel</span>
                     </div>
                     {firstReturn ? (
                       <div className="flex min-w-0 flex-col items-end text-right">

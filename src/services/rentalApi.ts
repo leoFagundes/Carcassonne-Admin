@@ -1,3 +1,4 @@
+import type { HelpVideo } from "@/help/videos";
 import { auth } from "@/services/firebaseConfig";
 import type { OrderPaymentStatus, RentalReturnCondition } from "@/types";
 import type { OrderInput } from "@/rental/orders";
@@ -165,14 +166,23 @@ export const rentalApi = {
     thumbnailPath?: string;
     frameUrl?: string;
     framePath?: string;
+    category?: string;
   }) => call<{ videoId: string }>("/api/rental/videos/create", body),
   /** Admin: põe o vídeo num jogo (null = "Outros vídeos"). */
   moveVideo: (videoId: string, gameId: string | null) => call<{ ok: true }>("/api/rental/videos/move", { videoId, gameId }),
   /** Admin: nova ordem dos vídeos do jogo. */
   reorderVideos: (gameId: string, ids: string[]) => call<{ ok: true }>("/api/rental/videos/reorder", { gameId, ids }),
-  /** Admin: título e/ou miniatura (thumbnailPath null tira a miniatura). */
-  updateVideo: (videoId: string, patch: { title?: string; thumbnailUrl?: string; thumbnailPath?: string | null }) =>
-    call<{ ok: true }>("/api/rental/videos/update", { videoId, ...patch }),
+  /** Admin: título, miniatura (thumbnailPath null tira), categoria (null tira) e guias da Ajuda. */
+  updateVideo: (
+    videoId: string,
+    patch: { title?: string; thumbnailUrl?: string; thumbnailPath?: string | null; category?: string | null; helpGuides?: string[] },
+  ) => call<{ ok: true }>("/api/rental/videos/update", { videoId, ...patch }),
+  /** Admin: renomeia uma categoria dos vídeos sem jogo (to vazio = tira a categoria). */
+  renameVideoCategory: (from: string, to: string) => call<{ count: number }>("/api/rental/videos/category", { from, to }),
+  /** Qualquer admin: vídeos ligados a guias da Ajuda. */
+  helpVideos: () => call<{ videos: HelpVideo[] }>("/api/help/videos"),
+  /** Qualquer admin: link temporário de um vídeo da Ajuda. */
+  watchHelpVideo: (videoId: string) => call<{ url: string; expiresAt: number }>("/api/help/videos/watch", { videoId }),
   /** Admin, ao excluir um jogo: vídeos vão para "Outros vídeos" (keep) ou são apagados. */
   detachGameVideos: (gameId: string, mode: "keep" | "delete") =>
     call<{ count: number }>("/api/rental/videos/detach-game", { gameId, mode }),

@@ -47,6 +47,16 @@ export const PERMISSION_SECTIONS = [
     ],
   },
   {
+    id: "caixa",
+    title: "Caixa",
+    description: "Fechamento do dia, números do mês e repique da equipe.",
+    permissions: [
+      { key: "caixa.ver", label: "Ver o caixa", description: "Abre o Caixa: números do mês, estatísticas e repique de cada funcionário." },
+      { key: "caixa.lancar", label: "Fechar o dia", description: "Lançar, corrigir e excluir o fechamento de um dia.", requires: "caixa.ver" },
+      { key: "caixa.config", label: "Configurar o caixa", description: "Formas de pagamento e taxas, equipe, metas, participações e travar o mês.", requires: "caixa.ver" },
+    ],
+  },
+  {
     id: "cardapio",
     title: "Cardápio",
     description: "Itens, combos, avisos, categorias, popups e o PDF.",
@@ -228,6 +238,7 @@ export const ROUTE_ACCESS: { prefix: string; anyOf: Permission[]; title: string 
   { prefix: "/myreserves", anyOf: ["reservas.ver"], title: "Reservas" },
   { prefix: "/mapa", anyOf: ["mapa.ver"], title: "Mapa" },
   { prefix: "/aluguel-admin", anyOf: ["aluguel.ver"], title: "Aluguel" },
+  { prefix: "/caixa", anyOf: ["caixa.ver"], title: "Caixa" },
   { prefix: "/menu/pdf", anyOf: ["cardapio.pdf"], title: "PDF do cardápio" },
   { prefix: "/menu", anyOf: ["cardapio.ver"], title: "Cardápio" },
   { prefix: "/collection", anyOf: ["colecao.ver"], title: "Coleção" },
@@ -259,6 +270,7 @@ export const ROUTE_EDIT: { prefix: string; anyOf: Permission[] }[] = [
   { prefix: "/myreserves", anyOf: ["reservas.gerenciar", "reservas.cancelar"] },
   { prefix: "/mapa", anyOf: ["mapa.dia", "mapa.planta", "mapa.jogos", "mapa.config"] },
   { prefix: "/aluguel-admin", anyOf: ["aluguel.operar", "aluguel.reembolsos", "aluguel.jogos", "aluguel.clientes", "aluguel.regras"] },
+  { prefix: "/caixa", anyOf: ["caixa.lancar", "caixa.config"] },
   { prefix: "/menu/pdf", anyOf: ["cardapio.pdf"] },
   { prefix: "/menu", anyOf: ["cardapio.editar"] },
   { prefix: "/collection", anyOf: ["colecao.editar"] },
@@ -334,6 +346,12 @@ export const PROFILE_TEMPLATES: { name: string; description: string; color: stri
     description: "Atende os aluguéis de jogos no balcão.",
     color: "#60a5fa",
     permissions: normalizePermissions(["aluguel.operar", "aluguel.clientes", "colecao.ver", "mapa.ver"]),
+  },
+  {
+    name: "Caixa",
+    description: "Fecha o caixa do dia e acompanha o mês e o repique.",
+    color: "#fbbf24",
+    permissions: normalizePermissions(["caixa.lancar"]),
   },
   {
     name: "Cardápio e eventos",

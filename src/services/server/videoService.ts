@@ -5,6 +5,7 @@ import {
   VIDEO_LINK_MINUTES,
   VIDEO_MAX_BYTES,
   VIDEO_TYPES,
+  cleanCategory,
   fileLinkExpiry,
   isVideoPathOf,
   newVideoToken,
@@ -16,6 +17,7 @@ import {
 } from "@/rental/videos";
 import { laterPrice, packPrice, videoState, type VideoState } from "@/rental/videoPack";
 import { mergeRentalSettings } from "@/rental/defaults";
+import { cleanHelpGuides, type HelpVideo } from "@/help/videos";
 import { siteUrl } from "./accountEmails";
 import { ApiError, isAdminUid, isDocId } from "./apiHelpers";
 import { getAdminBucket, getAdminDb } from "./firebaseAdmin";
@@ -121,6 +123,7 @@ export async function createVideo(
     thumbnailPath?: string;
     frameUrl?: string;
     framePath?: string;
+    category?: unknown;
   },
   adminUid: string,
 ) {
@@ -144,6 +147,7 @@ export async function createVideo(
   }
   const fileName = input.fileName.slice(0, 120) || "video";
   const durationSec = cleanDuration(input.durationSec);
+  const category = input.gameId ? null : cleanCategory(input.category);
   await db().runTransaction(async (tx) => {
     const existing = await tx.get(videosCol().doc(videoId));
     if (existing.exists) throw new ApiError(409, "video_exists", "Este vídeo já foi registrado.");
@@ -167,6 +171,7 @@ export async function createVideo(
       views: 0,
       ...(durationSec ? { durationSec } : {}),
       ...(position ? { position } : {}),
+      ...(category ? { category } : {}),
       ...(input.thumbnailUrl && input.thumbnailPath ? { thumbnailUrl: input.thumbnailUrl, thumbnailPath: input.thumbnailPath } : {}),
       ...(input.frameUrl && input.framePath ? { frameUrl: input.frameUrl, framePath: input.framePath } : {}),
     };
@@ -221,7 +226,10 @@ export async function reorderVideos(gameId: string, ids: unknown) {
 }
 
 /** Admin: título e/ou miniatura do vídeo. */
-export async function updateVideo(videoId: string, patch: { title?: unknown; thumbnailUrl?: unknown; thumbnailPath?: unknown }) {
+export async function updateVideo(
+  videoId: string,
+  patch: { title?: unknown; thumbnailUrl?: unknown; thumbnailPath?: unknown; category?: unknown; helpGuides?: unknown },
+) {
   if (!isDocId(videoId)) throw badBody();
   const ref = videosCol().doc(videoId);
   const snap = await ref.get();
@@ -232,6 +240,15 @@ export async function updateVideo(videoId: string, patch: { title?: unknown; thu
     const name = cleanTitle(patch.title, "");
     if (!name) throw new ApiError(400, "invalid_title", "Escreva um título para o vídeo.");
     update.title = name;
+  }
+  if (patch.category !== undefined) {
+    const category = cleanCategory(patch.category);
+    update.category = category ?? FieldValue.delete();
+  }
+  if (patch.helpGuides !== undefined) {
+    const guides = cleanHelpGuides(patch.helpGuides);
+    if (!guides) throw badBody();
+    update.helpGuides = guides.length ? guides : FieldValue.delete();
   }
   if (patch.thumbnailPath !== undefined) {
     if (patch.thumbnailPath === null) {
@@ -495,4 +512,48 @@ export async function watchShared(linkId: string, refresh = false): Promise<Shar
   const [url] = await getAdminBucket().file(video.storagePath).getSignedUrl({ version: "v4", action: "read", expires: expiresAt });
   if (!refresh) await snap.ref.update({ views: FieldValue.increment(1), lastViewedAt: now }).catch(() => undefined);
   return { state: "ok", url, expiresAt, linkExpiresAt: link.expiresAt, title: video.title };
+}
+
+/** Admin: renomeia uma categoria dos vídeos sem jogo (todos os vídeos dela). Vazio = tira a categoria. */
+export async function renameVideoCategory(from: unknown, to: unknown) {
+  const source = cleanCategory(from);
+  if (!source) throw badBody();
+  const target = cleanCategory(to);
+  const snap = await videosCol().where("category", "==", source).get();
+  const batch = db().batch();
+  for (const doc of snap.docs) batch.update(doc.ref, { category: target ?? FieldValue.delete() });
+  if (!snap.empty) await batch.commit();
+  return { count: snap.size };
+}
+
+/** Vídeos ligados a guias da Ajuda (para qualquer admin ver na Ajuda). */
+export async function listHelpVideos(): Promise<{ videos: HelpVideo[] }> {
+  // A Galeria é pequena: lê tudo e filtra aqui (sem depender de índice)
+  const snap = await videosCol().get();
+  const videos = snap.docs
+    .map((doc) => {
+      const video = doc.data() as RentalVideo;
+      const guides = cleanHelpGuides(video.helpGuides) ?? [];
+      const cover = videoCover(video);
+      return {
+        id: doc.id,
+        title: video.title,
+        guides,
+        ...(video.durationSec ? { durationSec: video.durationSec } : {}),
+        ...(cover ? { cover } : {}),
+      };
+    })
+    .filter((video) => video.guides.length > 0)
+    .sort((a, b) => a.title.localeCompare(b.title, "pt-BR"));
+  return { videos };
+}
+
+/** Link temporário de um vídeo da Ajuda: só de vídeo ligado a algum guia. */
+export async function watchHelpVideo(videoId: string) {
+  if (!isDocId(videoId)) throw badBody();
+  const snap = await videosCol().doc(videoId).get();
+  if (!snap.exists) throw notFound();
+  const video = snap.data() as RentalVideo;
+  if (!(cleanHelpGuides(video.helpGuides) ?? []).length) throw notFound();
+  return signedUrl(video.storagePath);
 }

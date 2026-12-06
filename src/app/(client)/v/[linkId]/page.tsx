@@ -121,7 +121,7 @@ function SharedVideo({ linkId }: { linkId: string }) {
           </h2>
           <p className="max-w-sm text-sm leading-relaxed text-primary-gold/60">
             {data.state === "expired" || data.state === "revoked"
-              ? "O link que você recebeu tinha prazo e não vale mais. Se ainda precisar do vídeo, peça um novo para a equipe do Carcassonne."
+              ? "Este link tinha prazo e expirou. Para assistir de novo, é preciso um novo link da equipe do Carcassonne."
               : data.state === "no_video"
                 ? "O vídeo foi retirado. Fale com a equipe do Carcassonne se precisar dele."
                 : data.state === "error"

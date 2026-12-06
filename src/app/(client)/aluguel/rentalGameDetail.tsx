@@ -319,7 +319,7 @@ export default function RentalGameDetail({
                 })()}
               </strong>
               {videoPrice
-                ? "Opcional: marque no pedido (ou compre depois, em Minha conta). Um pagamento libera todos os vídeos do jogo enquanto ele estiver com você."
+                ? "Opcional: marque no pedido (ou compre depois, em Minha conta). Um pagamento libera todos os vídeos do jogo durante o aluguel."
                 : "Inclusos no aluguel. O link chega no e-mail e fica em Minha conta até a devolução."}
             </span>
           </div>

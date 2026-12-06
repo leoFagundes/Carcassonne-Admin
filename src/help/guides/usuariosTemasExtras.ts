@@ -152,7 +152,7 @@ export const usuariosGuides: Guide[] = [
     steps: [
       "Em **Usuários**, abra a aba **Perfis de permissão** e toque em **Novo perfil** (ou em **Editar** num perfil).",
       "Dê um **nome**, escolha a **cor** e, se quiser, escreva uma descrição.",
-      "Para começar mais rápido, use um **modelo** (Atendimento, Aluguel, Cardápio e eventos) ou **copie** as permissões de outro perfil.",
+      "Para começar mais rápido, use um **modelo** (Atendimento, Aluguel, Caixa, Cardápio e eventos) ou **copie** as permissões de outro perfil.",
       "Marque as permissões. A caixinha no título da área marca ou desmarca **a área inteira**; o número (ex.: 3/5) mostra quantas estão marcadas.",
       "Toque em **Criar perfil** (ou **Salvar perfil**).",
     ],

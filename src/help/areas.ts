@@ -5,6 +5,7 @@ export const AREAS: { id: AreaId; label: string; description: string; href?: str
   { id: "reservas", label: "Reservas", description: "Reservas do dia, freelancers e impressão", href: "/myreserves" },
   { id: "mapa", label: "Mapa de mesas", description: "Mesas do dia, planta do pub e armários de jogos", href: "/mapa" },
   { id: "aluguel", label: "Aluguel", description: "Pedidos, retiradas, devoluções e pagamentos", href: "/aluguel-admin" },
+  { id: "caixa", label: "Caixa", description: "Fechamento do dia, mês, repique e taxas", href: "/caixa" },
   { id: "cardapio", label: "Cardápio", description: "Itens, categorias, popups e o PDF", href: "/menu" },
   { id: "colecao", label: "Coleção", description: "Os jogos do pub mostrados no site", href: "/collection" },
   { id: "eventos", label: "Eventos", description: "Quiz, bolão e votação de fantasias", href: "/eventos" },

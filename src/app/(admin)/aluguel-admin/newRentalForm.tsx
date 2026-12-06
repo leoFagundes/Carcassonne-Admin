@@ -637,7 +637,7 @@ export default function NewRentalForm({ onClose, onAgain }: { onClose: () => voi
             <div className="flex flex-col gap-0.5">
               <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-primary-gold/55">Tempo com o cliente</span>
               <span className="text-[11px] leading-snug text-primary-gold/40">
-                Em &ldquo;Combinar aqui&rdquo; você decide os dias a mais e quanto cobra, mesmo se o jogo não tiver mais tempo nas Regras.
+                Em &ldquo;Combinar aqui&rdquo;, os dias a mais e o valor são definidos no balcão, mesmo sem tempo extra nas Regras.
               </span>
             </div>
             {pickedGames.map((g) => {

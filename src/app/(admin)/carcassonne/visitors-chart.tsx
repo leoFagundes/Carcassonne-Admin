@@ -12,8 +12,8 @@ const GOLD = "#e6c56b";
 const GOLD_DIM = "#d4af37";
 
 /**
- * Clientes por mês: soma o público anotado em cada dia (Reservas → "Quantas
- * pessoas vieram?") e, nos dias sem anotação, as pessoas das reservas.
+ * Clientes por mês: soma o público de cada dia (Clientes do fechamento do
+ * Caixa) e, nos dias sem ele, as pessoas das reservas confirmadas.
  */
 export default function VisitorsChart({ reserves }: { reserves: ReserveType[] }) {
   const [attendance, setAttendance] = useState<DayAttendanceType[]>([]);
@@ -93,8 +93,8 @@ export default function VisitorsChart({ reserves }: { reserves: ReserveType[] })
         </BarChart>
       </ResponsiveContainer>
       <p className="text-[10px] text-primary-gold/35">
-        Dias com o público anotado em Reservas (“Quantas pessoas vieram?”) usam esse número, que inclui quem veio sem
-        reserva. Os outros dias contam as pessoas das reservas confirmadas.
+        Dias fechados no Caixa usam o número de Clientes do fechamento, que inclui quem veio sem reserva. Os outros dias
+        contam as pessoas das reservas confirmadas.
       </p>
     </div>
   );

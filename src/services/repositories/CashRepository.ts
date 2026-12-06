@@ -1,0 +1,143 @@
+import {
+  collection,
+  doc,
+  documentId,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+  writeBatch,
+} from "firebase/firestore";
+import { auth, db } from "@/services/firebaseConfig";
+import { ATTENDANCE_COLLECTION } from "./DayAttendanceRepository";
+import { CASH_COLLECTIONS, sanitizeCashDay, sanitizeCashMonth, sanitizeCashSettings } from "@/caixa/defaults";
+import type { CashActor, CashDay, CashMonth, CashSettings } from "@/caixa/types";
+
+// Caixa no Firestore: configuração, dias fechados (com histórico) e meses.
+// As regras (firestore.rules) conferem as permissões caixa.* e o mês travado.
+
+/** Sem campos `undefined` (o Firestore recusa). */
+const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+/** Quem está mexendo agora (vai no dia e no histórico). */
+export function currentActor(): CashActor {
+  const user = auth.currentUser;
+  return { uid: user?.uid ?? "desconhecido", name: user?.displayName || user?.email || "Admin" };
+}
+
+const settingsRef = () => doc(db, CASH_COLLECTIONS.config, CASH_COLLECTIONS.settingsDoc);
+const dayRef = (date: string) => doc(db, CASH_COLLECTIONS.days, date);
+const monthRef = (ym: string) => doc(db, CASH_COLLECTIONS.months, ym);
+
+/** Sem os campos de controle (para guardar no histórico). */
+function dayData(day: CashDay) {
+  const { createdAt, updatedAt, ...rest } = day;
+  void createdAt;
+  void updatedAt;
+  return plain(rest);
+}
+
+const CashRepository = {
+  subscribeSettings(onData: (s: CashSettings) => void, onError?: (e: Error) => void) {
+    return onSnapshot(
+      settingsRef(),
+      (snap) => onData(sanitizeCashSettings(snap.exists() ? snap.data() : undefined)),
+      (e) => onError?.(e),
+    );
+  },
+
+  async saveSettings(settings: CashSettings) {
+    await setDoc(settingsRef(), { ...plain(settings), updatedAt: serverTimestamp(), updatedBy: currentActor() });
+  },
+
+  /** Dias fechados do mês ("AAAA-MM"), ao vivo. */
+  subscribeMonthDays(ym: string, onData: (days: CashDay[]) => void, onError?: (e: Error) => void) {
+    const q = query(
+      collection(db, CASH_COLLECTIONS.days),
+      where(documentId(), ">=", `${ym}-01`),
+      where(documentId(), "<=", `${ym}-31`),
+    );
+    return onSnapshot(
+      q,
+      (snap) => onData(snap.docs.map((d) => sanitizeCashDay(d.id, d.data())).filter((d): d is CashDay => d !== null)),
+      (e) => onError?.(e),
+    );
+  },
+
+  subscribeMonth(ym: string, onData: (m: CashMonth) => void, onError?: (e: Error) => void) {
+    return onSnapshot(
+      monthRef(ym),
+      (snap) => onData(sanitizeCashMonth(snap.exists() ? snap.data() : undefined)),
+      (e) => onError?.(e),
+    );
+  },
+
+  async saveMonth(ym: string, patch: { goal?: number; locked?: boolean }) {
+    const extra =
+      patch.locked === undefined
+        ? {}
+        : patch.locked
+          ? { lockedBy: currentActor(), lockedAt: serverTimestamp() }
+          : { lockedBy: null, lockedAt: null };
+    await setDoc(monthRef(ym), { ...patch, ...extra, updatedAt: serverTimestamp() }, { merge: true });
+  },
+
+  /** Lança ou corrige um dia; a versão anterior vai para o histórico, no mesmo lote. */
+  async saveDay(day: Omit<CashDay, "createdBy" | "updatedBy" | "createdAt" | "updatedAt">, previous: CashDay | null) {
+    const actor = currentActor();
+    const batch = writeBatch(db);
+    const ref = dayRef(day.date);
+    batch.set(ref, {
+      ...plain(day),
+      createdBy: previous?.createdBy ?? actor,
+      createdAt: previous?.createdAt ?? serverTimestamp(),
+      updatedBy: actor,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(collection(ref, CASH_COLLECTIONS.history)), {
+      action: previous ? "update" : "create",
+      at: serverTimestamp(),
+      by: actor,
+      before: previous ? dayData(previous) : null,
+      after: plain(day),
+    });
+    // Clientes também vai para o público do dia (dayAttendance), que o gráfico de Estatísticas usa.
+    // Sem clientes, apaga: o gráfico volta a contar pelas reservas.
+    const attendance = doc(db, ATTENDANCE_COLLECTION, day.date);
+    if (day.customers > 0) batch.set(attendance, { date: day.date, people: day.customers, updatedAt: serverTimestamp() });
+    else batch.delete(attendance);
+    await batch.commit();
+  },
+
+  /**
+   * Reseta dias (um ou o mês inteiro) num lote só: some tudo ou nada. Cada dia
+   * deixa uma cópia no histórico. O público do dia (Clientes, nas Estatísticas)
+   * sai junto: o gráfico volta a contar pelas reservas.
+   */
+  async deleteDays(days: CashDay[]) {
+    if (!days.length) return;
+    const batch = writeBatch(db);
+    const actor = currentActor();
+    for (const day of days) {
+      const ref = dayRef(day.date);
+      batch.delete(ref);
+      batch.set(doc(collection(ref, CASH_COLLECTIONS.history)), {
+        action: "delete",
+        at: serverTimestamp(),
+        by: actor,
+        before: dayData(day),
+        after: null,
+      });
+      batch.delete(doc(db, ATTENDANCE_COLLECTION, day.date));
+    }
+    await batch.commit();
+  },
+
+  /** Reseta um dia. */
+  async deleteDay(day: CashDay) {
+    await CashRepository.deleteDays([day]);
+  },
+};
+
+export default CashRepository;

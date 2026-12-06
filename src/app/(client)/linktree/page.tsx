@@ -10,6 +10,7 @@ import { SITE_LOGOS } from "@/utils/siteLogo";
 import LinksRepository from "@/services/repositories/LinksRepository";
 import { LinkType } from "@/types";
 import { getLucideIcon } from "@/utils/utilFunctions";
+import { linktreeOrder } from "@/utils/linktree";
 import { useEffect, useMemo, useState } from "react";
 
 // const LINKS: LinkItem[] = [
@@ -176,13 +177,17 @@ function LinkCard({ link, index }: { link: LinkType & { id: string }; index: num
       style={{
         animationDelay: `${index * 80}ms`,
       }}
-      className="group relative flex items-center gap-4 w-full px-5 py-4 rounded-xl border border-primary-gold/20 bg-secondary-black/60 backdrop-blur-sm transition-all duration-300 hover:border-primary-gold/70 hover:bg-secondary-black hover:shadow-[0_0_24px_rgba(230,197,107,0.12)] animate-fade-in-up"
+      className={`group relative flex items-center gap-4 w-full px-5 py-4 rounded-xl border backdrop-blur-sm transition-all duration-300 hover:border-primary-gold/70 hover:bg-secondary-black hover:shadow-[0_0_24px_rgba(230,197,107,0.12)] animate-fade-in-up ${
+        link.isFeatured
+          ? "border-primary-gold/55 bg-gradient-to-r from-primary-gold/[0.10] via-secondary-black/70 to-secondary-black/60 shadow-[0_0_18px_rgba(230,197,107,0.10)]"
+          : "border-primary-gold/20 bg-secondary-black/60"
+      }`}
     >
       {/* Left glow line */}
       <span
         className="absolute left-0 top-1/2 -translate-y-1/2 h-8 w-[2px] rounded-full transition-all duration-300"
         style={{
-          background: hovered
+          background: hovered || link.isFeatured
             ? "linear-gradient(to bottom, #e6c56b, #d4af37)"
             : "transparent",
         }}
@@ -197,7 +202,12 @@ function LinkCard({ link, index }: { link: LinkType & { id: string }; index: num
 
       {/* Text */}
       <span className="flex flex-col gap-0.5 flex-1 min-w-0">
-        <span className="text-primary-white text-sm font-medium tracking-wide group-hover:text-primary-gold transition-colors duration-200">
+        <span className={`flex items-center gap-1.5 text-sm font-medium tracking-wide group-hover:text-primary-gold transition-colors duration-200 ${link.isFeatured ? "text-primary-gold" : "text-primary-white"}`}>
+          {link.isFeatured && (
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="shrink-0 text-primary-gold">
+              <path d="M12 2l2.9 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14l-5-4.87 7.1-1.01L12 2z" />
+            </svg>
+          )}
           {link.name}
         </span>
         {link.description && (
@@ -246,11 +256,8 @@ export default function LinktreePage() {
     fetchLinks();
   }, []);
 
-  const sortedLinks = useMemo(() => {
-    return [...links]
-      .filter((l) => l.isVisible !== false)
-      .sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999));
-  }, [links]);
+  // Destacados primeiro; entre eles e no resto, a ordem normal
+  const sortedLinks = useMemo(() => linktreeOrder(links), [links]);
 
   return (
     <>

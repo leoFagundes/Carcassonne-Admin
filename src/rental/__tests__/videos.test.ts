@@ -13,6 +13,7 @@ import {
   titleFromFile,
   sameToken,
   videoAccess,
+  cleanCategory,
   videoFileProblem,
   videoPagePath,
   videoPath,
@@ -100,5 +101,17 @@ describe("link especial de vídeo", () => {
     expect(fileLinkExpiry(now, now + 10 * 60_000)).toBe(now + 10 * 60_000);
     expect(fileLinkExpiry(now, now + 86_400_000)).toBe(now + 60 * 60_000);
     expect(fileLinkExpiry(now)).toBe(now + 60 * 60_000);
+  });
+});
+
+describe("cleanCategory", () => {
+  it("limpa espaços e corta no limite", () => {
+    expect(cleanCategory("  Explicação   do  sistema ")).toBe("Explicação do sistema");
+    expect(cleanCategory("x".repeat(60))).toHaveLength(40);
+  });
+  it("vazio ou não texto = sem categoria", () => {
+    expect(cleanCategory("   ")).toBeNull();
+    expect(cleanCategory(null)).toBeNull();
+    expect(cleanCategory(42)).toBeNull();
   });
 });

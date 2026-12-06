@@ -1,20 +1,46 @@
-// Regras de segurança do Storage (fonte da verdade versionada).
-// Publicar colando no console do Firebase (Storage → Regras).
+// ═══════════════════════════════════════════════════════════════════════════
+// Regras de segurança do Storage (arquivos: fotos e vídeos) do Carcassonne.
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Este arquivo é a fonte da verdade, versionada junto com o código.
+// Publicar: copiar tudo e colar no console do Firebase (Storage → Regras).
+//
+// Como ler:
+// - Cada "match" é uma pasta (ou arquivo) do Storage.
+// - "read" = get (baixar um arquivo) + list (listar os nomes de uma pasta).
+//   "write" = create (enviar), update (substituir/mudar metadados) e delete.
+// - Se QUALQUER regra que casa com o caminho liberar, a operação passa: as
+//   regras somam. Por isso a regra geral do fim exclui a pasta dos vídeos.
+// - request.resource = o arquivo que está sendo enviado (tamanho, tipo).
+//   resource = o arquivo que já está lá.
+// - O servidor do site (firebase-admin) não passa por estas regras.
+//
+// Pastas usadas pelo site (fora as com regra própria, caem na regra geral):
+// fotos do cardápio, da coleção, dos eventos, do mural (carca-images), da
+// planta do mapa (floor-plan), dos armários (shelf-photos), imagem de
+// compartilhamento (share) e capas dos vídeos (rental-video-thumbs).
 rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
 
+    // Admin = conta logada com documento em /admins/{uid} no Firestore.
+    // (Cada chamada lê o Firestore uma vez.)
+    // Diferente do Firestore, aqui não há perfis de permissão: qualquer admin
+    // pode enviar e apagar arquivos (exceto o que as regras abaixo travam).
     function isAdmin() {
       return request.auth != null
         && firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
     }
 
+    // Fotos da Votação (fantasias). Clientes enviam pelo site, sem login.
     match /voting-entries/{fileName} {
       allow read: if true;
+      // Só imagem e até 10 MB.
       allow create: if request.resource.size < 10 * 1024 * 1024
                     && request.resource.contentType.matches('image/.*');
       allow delete: if true; // a edição da fantasia apaga as fotos removidas
+      // Substituir um arquivo que já existe: só o admin.
       allow update: if isAdmin();
     }
 
@@ -22,12 +48,14 @@ service firebase.storage {
     // link que expira só para quem está com o jogo); o admin envia.
     match /rental-videos/{videoId}/{fileName} {
       allow read: if false;
+      // Só vídeo (mp4, webm ou mov) e até 500 MB.
       allow create, update: if isAdmin()
                    && request.resource.size < 500 * 1024 * 1024
                    && request.resource.contentType.matches('video/(mp4|webm|quicktime)');
       allow delete: if isAdmin();
     }
 
+    // Fotos dos jogos do aluguel: públicas (catálogo); o admin envia e troca.
     match /rental-games/{fileName} {
       allow read: if true;
       allow write: if isAdmin();
@@ -39,6 +67,7 @@ service firebase.storage {
       // "list" continua como antes (só nomes); baixar um vídeo daqui, nunca
       allow get: if !resource.name.matches('rental-videos/.*');
       allow list: if true;
+      // Enviar ou apagar: só admin, e nunca dentro de rental-videos/ (lá vale a regra própria).
       allow create, update: if isAdmin() && !request.resource.name.matches('rental-videos/.*');
       allow delete: if isAdmin() && !resource.name.matches('rental-videos/.*');
     }

@@ -22,6 +22,7 @@ export const POST = withApi(async (req) => {
       ...(typeof b.title === "string" ? { title: b.title } : {}),
       ...(typeof b.gameId === "string" ? { gameId: b.gameId } : {}),
       durationSec: b.durationSec,
+      category: b.category,
       ...(typeof b.thumbnailUrl === "string" && typeof b.thumbnailPath === "string"
         ? { thumbnailUrl: b.thumbnailUrl, thumbnailPath: b.thumbnailPath }
         : {}),

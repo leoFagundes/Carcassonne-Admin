@@ -6,9 +6,12 @@ import { useEffect, type ReactNode } from "react";
 import { LuArrowRight, LuEye, LuHourglass, LuShieldOff } from "react-icons/lu";
 import { canEditRoute, canOpenRoute, firstAllowedRoute, routeRule, ROUTE_ACCESS } from "./catalog";
 import { usePermissions } from "./PermissionsProvider";
+import ConstructionGate from "@/components/constructionGate";
+import { useSiteConfig } from "@/contexts/siteConfigProvider";
+import { maintenancePage, visibleAdminPages } from "@/utils/adminMenu";
 
 /** Ordem do menu: para onde mandar quem não pode abrir a página. */
-export const ADMIN_ROUTE_ORDER = ["/myreserves", "/mapa", "/aluguel-admin", "/collection", "/menu", "/musicRecommendation", "/links", "/eventos", "/add", "/carcassonne", "/usuarios", "/ajuda"];
+export const ADMIN_ROUTE_ORDER = ["/myreserves", "/mapa", "/aluguel-admin", "/caixa", "/collection", "/menu", "/musicRecommendation", "/links", "/eventos", "/add", "/carcassonne", "/usuarios", "/ajuda"];
 
 const titleOf = (path: string) => ROUTE_ACCESS.find((r) => r.prefix === path)?.title ?? (path === "/ajuda" ? "Ajuda" : path);
 
@@ -21,7 +24,10 @@ export default function PermissionGate({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { ready, access, can } = usePermissions();
   const allowed = canOpenRoute(pathname, can);
-  const next = firstAllowedRoute(can, ADMIN_ROUTE_ORDER);
+  const configs = useSiteConfig();
+  // Primeiro as páginas do menu (na ordem escolhida), depois as ocultas
+  const next = firstAllowedRoute(can, [...visibleAdminPages(configs?.adminMenu).map((p) => p.path), ...ADMIN_ROUTE_ORDER]);
+  const maintenance = maintenancePage(pathname, configs?.adminMenu);
 
   // Depois do login cai em Reservas: quem não vê reservas vai direto para a primeira página liberada
   useEffect(() => {
@@ -29,7 +35,8 @@ export default function PermissionGate({ children }: { children: ReactNode }) {
     if (ready && !allowed && access.kind !== "none" && pathname === "/myreserves" && next !== pathname) router.replace(next);
   }, [ready, allowed, access.kind, pathname, next, router]);
 
-  if (!ready) return null;
+  // Espera também as configurações: página em manutenção não aparece nem por um instante
+  if (!ready || !configs) return null;
 
   if (!allowed) {
     const rule = routeRule(pathname);
@@ -93,7 +100,18 @@ export default function PermissionGate({ children }: { children: ReactNode }) {
           </span>
         </div>
       )}
-      {children}
+      {maintenance ? (
+        <ConstructionGate
+          key={maintenance.path}
+          title={`${maintenance.label} em manutenção`}
+          description="Esta página está em manutenção. Para abrir mesmo assim, é preciso a senha de testes."
+          storageKey={`maintenance:${maintenance.path}`}
+        >
+          {children}
+        </ConstructionGate>
+      ) : (
+        children
+      )}
     </>
   );
 }

@@ -218,9 +218,9 @@ export default function VideoShareLinks({
         </button>
       </div>
       <p className="-mt-1 text-[11px] leading-relaxed text-primary-gold/50">
-        Para mandar este vídeo para alguém, sem precisar de aluguel. Quem tiver
-        o link assiste até o prazo acabar (ou até você revogar). Depois, a
-        página mostra que o link expirou.
+        Envio deste vídeo sem aluguel. Quem tiver o link assiste até o prazo
+        acabar ou até o link ser revogado. Depois disso, a página mostra que o
+        link expirou.
       </p>
 
       <div className="flex flex-col gap-2">
@@ -228,7 +228,7 @@ export default function VideoShareLinks({
           value={label}
           maxLength={60}
           onChange={(event) => setLabel(event.target.value)}
-          placeholder="Descrição (opcional, só você vê)"
+          placeholder="Descrição interna (opcional)"
           aria-label="Descrição"
           className={field}
         />

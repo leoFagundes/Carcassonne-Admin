@@ -509,7 +509,7 @@ function RentalRow({
                 {closedClash.kind === "pickup" ? "Retirada" : "Devolução"} marcada num dia fechado
               </span>{" "}
               ({formatDateBR(closedClash.date)}{closedClash.reason ? ` · ${closedClash.reason}` : ""}). Combine outra data com o
-              cliente{closedClash.kind === "return" ? " (dá para mudar em Alterar devolução)" : ""}.
+              cliente{closedClash.kind === "return" ? " (ajuste em Alterar devolução)" : ""}.
             </p>
           )}
 

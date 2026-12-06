@@ -1,8 +1,8 @@
 import type { ReserveType } from "@/types";
 
 /**
- * Clientes por dia/mês: o número anotado pela equipe no dia (quem veio, com e
- * sem reserva) vale mais que a soma das reservas; sem anotação, conta as
+ * Clientes por dia/mês: o número de Clientes do fechamento do Caixa (quem veio,
+ * com e sem reserva) vale mais que a soma das reservas; sem ele, conta as
  * pessoas das reservas confirmadas.
  */
 

@@ -359,8 +359,8 @@ export default function RentalGameForm({
                     {videoCount === 1 ? "Este jogo tem um vídeo de como jogar" : `Este jogo tem ${videoCount} vídeos de como jogar`}
                   </span>
                   <span className="text-xs leading-relaxed text-primary-gold/60">
-                    Ao excluir {game.name}, o que fazer com o vídeo? Mantido, ele fica avulso em Configurações → Galeria e pode
-                    ser ligado a outro jogo depois.
+                    Ao excluir {game.name}, o vídeo pode ser apagado ou mantido. Mantido, fica avulso em Configurações → Galeria e
+                    pode ser ligado a outro jogo depois.
                   </span>
                 </div>
               </div>

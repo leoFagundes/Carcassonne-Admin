@@ -1,0 +1,589 @@
+"use client";
+
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { LuCheck, LuChevronLeft, LuChevronRight, LuLock, LuRefreshCw, LuSave, LuRotateCcw, LuZap } from "react-icons/lu";
+import { useAlert } from "@/contexts/alertProvider";
+import { usePermissions } from "@/permissions/PermissionsProvider";
+import CashRepository from "@/services/repositories/CashRepository";
+import { amountToInput, formatPercent, parseAmountExpr } from "@/caixa/amounts";
+import { dayTotals, dayTurn, splitByShares, staffForDate } from "@/caixa/calc";
+import { businessDate, monthDates, monthLabel, monthOf, shiftMonth, WEEKDAY_LONG, WEEKDAY_SHORT } from "@/caixa/dates";
+import { CASH_KINDS, type CashDay, type CashMethodSnap, type CashSettings, type CashStaffSnap } from "@/caixa/types";
+import { weekdayOf } from "@/rental/dates";
+import { Btn } from "../mapa/ui";
+import CashResetDialog from "./cashReset";
+import { CASH_TIPS } from "./cashTips";
+import {
+  brl,
+  dayLabel,
+  InfoTip,
+  Notice,
+  stampLabel,
+  useCashMonth,
+  useCashSettings,
+  useMonthAttendance,
+  useMonthDays,
+  useMonthReservedPeople,
+} from "./cashShared";
+
+const fieldCls =
+  "w-full min-w-0 rounded-lg border bg-primary-black/70 px-2.5 py-2 text-sm tabular-nums text-primary-gold outline-none transition-colors placeholder:text-primary-gold/25 focus:border-primary-gold/60 disabled:opacity-60";
+
+/** Enter vai para o próximo campo do formulário (como na planilha). */
+function nextOnEnter(e: KeyboardEvent<HTMLInputElement>) {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const all = [...document.querySelectorAll<HTMLInputElement>("[data-cash-field]")].filter((el) => !el.disabled);
+  const i = all.indexOf(e.currentTarget);
+  all[i + 1]?.focus();
+  all[i + 1]?.select();
+}
+
+export default function CloseDayTab({ date: asked, onDate }: { date: string | null; onDate: (date: string) => void }) {
+  const { can } = usePermissions();
+  const settings = useCashSettings();
+  const today = businessDate(new Date(), settings.data.dayTurnHour);
+  const date = asked && asked <= today ? asked : today;
+  const ym = monthOf(date);
+  const days = useMonthDays(ym);
+  const month = useCashMonth(ym);
+  const attendance = useMonthAttendance(ym);
+  const reserved = useMonthReservedPeople(ym);
+  const existing = days.data.find((d) => d.date === date) ?? null;
+  const locked = month.data.locked === true;
+  const canWrite = can("caixa.lancar");
+  const loading = settings.loading || days.loading || month.loading || attendance.loading || reserved.loading;
+
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start">
+      <MonthCalendar ym={ym} date={date} today={today} days={days.data} settings={settings.data} onDate={onDate} />
+      <div className="flex min-w-0 flex-col gap-4">
+        {settings.error || days.error ? (
+          <Notice tone="error">Não foi possível carregar o caixa.</Notice>
+        ) : loading ? (
+          <p className="py-10 text-center text-sm text-primary-gold/50">Carregando…</p>
+        ) : (
+          <DayForm
+            // Recomeça ao trocar de dia ou quando o dia salvo muda no banco
+            key={`${date}:${existing ? (existing.updatedAt ?? "salvando") : "novo"}`}
+            date={date}
+            existing={existing}
+            attendance={attendance.data.get(date) ?? null}
+            reserved={reserved.data.get(date) ?? 0}
+            settings={settings.data}
+            locked={locked}
+            canWrite={canWrite}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Calendário do mês: ✓ nos dias fechados, laranja nos dias de escala sem fechamento. */
+function MonthCalendar({
+  ym,
+  date,
+  today,
+  days,
+  settings,
+  onDate,
+}: {
+  ym: string;
+  date: string;
+  today: string;
+  days: CashDay[];
+  settings: CashSettings;
+  onDate: (d: string) => void;
+}) {
+  const closed = new Set(days.map((d) => d.date));
+  // Dias da semana em que alguém da equipe trabalha (ex.: quarta a domingo)
+  const workWeekdays = new Set(settings.staff.filter((s) => s.active).flatMap((s) => s.weekdays));
+  const dates = monthDates(ym);
+  const start = settings.weekStartsOn;
+  const lead = (weekdayOf(dates[0]) - start + 7) % 7;
+  const header = Array.from({ length: 7 }, (_, i) => WEEKDAY_SHORT[(start + i) % 7]);
+  const missing = dates.filter((d) => d < today && !closed.has(d) && workWeekdays.has(weekdayOf(d)));
+  const goMonth = (delta: number) => {
+    const next = shiftMonth(ym, delta);
+    const last = monthDates(next).at(-1)!;
+    onDate(last < today ? last : today);
+  };
+  const arrow =
+    "flex h-7 w-7 items-center justify-center rounded-lg border border-primary-gold/20 text-primary-gold/60 hover:border-primary-gold/50 hover:text-primary-gold disabled:pointer-events-none disabled:opacity-30 cursor-pointer";
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" className={arrow} onClick={() => goMonth(-1)} aria-label="Mês anterior">
+          <LuChevronLeft size={14} />
+        </button>
+        <span className="text-sm font-semibold text-primary-gold first-letter:uppercase">
+          {monthLabel(ym)}
+        </span>
+        <button type="button" className={arrow} onClick={() => goMonth(1)} disabled={ym >= monthOf(today)} aria-label="Próximo mês">
+          <LuChevronRight size={14} />
+        </button>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center">
+        {header.map((h) => (
+          <span key={h} className="pb-1 text-[10px] font-semibold uppercase tracking-wider text-primary-gold/40">
+            {h}
+          </span>
+        ))}
+        {Array.from({ length: lead }, (_, i) => (
+          <span key={`v${i}`} />
+        ))}
+        {dates.map((d) => {
+          const future = d > today;
+          const isClosed = closed.has(d);
+          const isMissing = missing.includes(d);
+          const selected = d === date;
+          return (
+            <button
+              key={d}
+              type="button"
+              disabled={future}
+              onClick={() => onDate(d)}
+              aria-label={`${dayLabel(d)}${isClosed ? " (fechado)" : isMissing ? " (sem fechamento)" : ""}`}
+              aria-pressed={selected}
+              className={`relative flex h-9 flex-col items-center justify-center rounded-lg border text-xs tabular-nums transition-colors cursor-pointer disabled:cursor-default disabled:opacity-25 ${
+                selected
+                  ? "border-primary-gold bg-primary-gold text-primary-black font-bold"
+                  : isClosed
+                    ? "border-primary-gold/30 bg-primary-gold/[0.08] text-primary-gold"
+                    : isMissing
+                      ? "border-[#ff9a3c]/45 text-[#ffbd80] hover:border-[#ff9a3c]"
+                      : "border-transparent text-primary-gold/55 hover:border-primary-gold/30"
+              }`}
+            >
+              {Number(d.slice(8))}
+              {isClosed && (
+                <LuCheck size={9} className={`absolute right-0.5 top-0.5 ${selected ? "text-primary-black" : "text-[#7bd88f]"}`} />
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex flex-col gap-1 text-[11px] leading-snug text-primary-gold/50">
+        <span>
+          <LuCheck size={10} className="inline text-[#7bd88f]" /> fechado · {closed.size} {closed.size === 1 ? "dia" : "dias"} no mês
+        </span>
+        {missing.length > 0 && (
+          <span className="text-[#ffbd80]">
+            {missing.length} {missing.length === 1 ? "dia com equipe e sem fechamento" : "dias com equipe e sem fechamento"}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type Row = CashMethodSnap & { active: boolean; current?: CashMethodSnap; snap?: CashMethodSnap };
+
+function DayForm({
+  date,
+  existing,
+  attendance,
+  reserved,
+  settings,
+  locked,
+  canWrite,
+}: {
+  date: string;
+  existing: CashDay | null;
+  /** Público já gravado para o dia (de um fechamento ou anotado antes em Reservas). */
+  attendance: number | null;
+  /** Pessoas das reservas confirmadas do dia: o ponto de partida de Clientes. */
+  reserved: number;
+  settings: CashSettings;
+  locked: boolean;
+  canWrite: boolean;
+}) {
+  const { addAlert } = useAlert();
+  const readOnly = locked || !canWrite;
+  const [amounts, setAmounts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(Object.entries(existing?.amounts ?? {}).map(([id, c]) => [id, amountToInput(c)])),
+  );
+  const [repique, setRepique] = useState(amountToInput(existing?.repique ?? 0));
+  // Clientes começa pelo que já existe; num dia novo, pelas pessoas das reservas confirmadas
+  const customersFrom: "salvo" | "anotado" | "reservas" | null = existing?.customers
+    ? "salvo"
+    : attendance
+      ? "anotado"
+      : reserved
+        ? "reservas"
+        : null;
+  const [customers, setCustomers] = useState(() => {
+    const start = existing?.customers || attendance || reserved;
+    return start ? String(start) : "";
+  });
+  const [staff, setStaff] = useState<CashStaffSnap[]>(() => existing?.staff ?? staffForDate(settings.staff, date));
+  const [useCurrentFees, setUseCurrentFees] = useState(!existing);
+  const [quick, setQuick] = useState("");
+  const [quickMsg, setQuickMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Formas na ordem da configuração: as ativas e as que já têm valor neste dia;
+  // no fim, formas que só existem no instantâneo (removidas da configuração).
+  const rows: Row[] = useMemo(() => {
+    const snaps = new Map((existing?.methods ?? []).map((m) => [m.id, m]));
+    const out: Row[] = [];
+    for (const m of settings.methods) {
+      const snap = snaps.get(m.id);
+      if (!m.active && !snap && !existing?.amounts[m.id]) continue;
+      const current: CashMethodSnap = { id: m.id, name: m.name, ...(m.code !== undefined ? { code: m.code } : {}), kind: m.kind, feeBps: m.feeBps };
+      const use = snap && !useCurrentFees ? snap : current;
+      out.push({ ...use, active: m.active, current, snap });
+      snaps.delete(m.id);
+    }
+    for (const snap of snaps.values()) out.push({ ...snap, active: false, snap });
+    return out;
+  }, [settings.methods, existing, useCurrentFees]);
+
+  const parsed = rows.map((r) => ({ row: r, cents: parseAmountExpr(amounts[r.id] ?? "") }));
+  const repiqueCents = parseAmountExpr(repique);
+  const customersN = customers.trim() === "" ? 0 : /^\d+$/.test(customers.trim()) ? Number(customers.trim()) : null;
+  const invalid = parsed.some((p) => p.cents === null) || repiqueCents === null || customersN === null;
+
+  const draft: Omit<CashDay, "createdBy" | "updatedBy" | "createdAt" | "updatedAt"> = {
+    date,
+    amounts: Object.fromEntries(parsed.filter((p) => p.cents).map((p) => [p.row.id, p.cents!])),
+    methods: parsed
+      .filter((p) => p.cents)
+      .map(({ row }) => ({ id: row.id, name: row.name, ...(row.code !== undefined ? { code: row.code } : {}), kind: row.kind, feeBps: row.feeBps })),
+    repique: repiqueCents ?? 0,
+    customers: customersN ?? 0,
+    staff,
+  };
+  const totals = dayTotals(draft);
+  const signature = JSON.stringify(draft);
+  // Como o formulário abriu (o primeiro desenho); diferente disso = alteração não salva
+  const [initialSignature] = useState(signature);
+  const dirty = signature !== initialSignature;
+  const repiqueTooBig = draft.repique > totals.total;
+  const feesDiffer = !!existing && rows.some((r) => r.snap && r.current && r.snap.feeBps !== r.current.feeBps && amounts[r.id]);
+  const canSave = !readOnly && !busy && !invalid && !repiqueTooBig && totals.total > 0 && (dirty || !existing);
+
+  const scheduled = staffForDate(settings.staff, date);
+  const chips: CashStaffSnap[] = [
+    ...settings.staff.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name, shares: s.shares })),
+    ...staff.filter((s) => !settings.staff.some((p) => p.id === s.id && p.active)),
+  ];
+  const onIds = new Set(staff.map((s) => s.id));
+  const toggleStaff = (p: CashStaffSnap) =>
+    setStaff((cur) => (cur.some((s) => s.id === p.id) ? cur.filter((s) => s.id !== p.id) : [...cur, p]));
+  const shareSplit = splitByShares(draft.repique, staff.map((s) => s.shares), dayTurn(date));
+  const evenShares = staff.every((s) => s.shares === staff[0]?.shares);
+
+  const quickAdd = () => {
+    const m = quick.trim().match(/^(\d+)\s*[=:\s]\s*(.+)$/);
+    if (!m) return setQuickMsg({ ok: false, text: 'Formato: código e valor, como 3 1012,51' });
+    const row = rows.find((r) => r.code === Number(m[1]));
+    if (!row) return setQuickMsg({ ok: false, text: `Nenhuma forma com o código ${m[1]}.` });
+    const cents = parseAmountExpr(m[2]);
+    if (!cents) return setQuickMsg({ ok: false, text: `Valor inválido: ${m[2]}` });
+    setAmounts((a) => ({ ...a, [row.id]: a[row.id]?.trim() ? `${a[row.id].trim()}+${amountToInput(cents)}` : amountToInput(cents) }));
+    setQuickMsg({ ok: true, text: `${brl(cents)} em ${row.name}` });
+    setQuick("");
+  };
+
+  const save = async () => {
+    if (!canSave) return;
+    setBusy(true);
+    try {
+      await CashRepository.saveDay(draft, existing);
+      addAlert(existing ? "Fechamento atualizado." : "Dia fechado.", { tone: "success" });
+    } catch (error) {
+      console.error(error);
+      addAlert("Não foi possível salvar o fechamento.", { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!existing) return;
+    setBusy(true);
+    try {
+      await CashRepository.deleteDay(existing);
+      setConfirmDelete(false);
+      addAlert("Dia resetado.", { tone: "success" });
+    } catch (error) {
+      console.error(error);
+      addAlert("Não foi possível resetar o dia.", { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-2">
+        <div className="flex flex-col">
+          <h2 className="text-lg font-semibold text-primary-gold">
+            {existing ? "Fechamento de" : "Fechar"} {WEEKDAY_LONG[weekdayOf(date)]}, {date.slice(8)}/{date.slice(5, 7)}/{date.slice(0, 4)}
+          </h2>
+          {existing?.createdBy && (
+            <span className="text-[11px] text-primary-gold/45">
+              Fechado por {existing.createdBy.name}
+              {existing.createdAt ? ` em ${stampLabel(existing.createdAt)}` : ""}
+              {existing.updatedBy && existing.updatedAt && existing.updatedAt !== existing.createdAt
+                ? ` · alterado por ${existing.updatedBy.name} em ${stampLabel(existing.updatedAt)}`
+                : ""}
+            </span>
+          )}
+        </div>
+        {existing && !readOnly && (
+          <Btn tone="danger" onClick={() => setConfirmDelete(true)} disabled={busy}>
+            <LuRotateCcw size={13} /> Resetar o dia
+          </Btn>
+        )}
+      </header>
+
+      {locked && (
+        <Notice tone="warn">
+          <LuLock size={12} className="mr-1 inline" />
+          Mês travado: os dias não podem ser alterados. Para destravar, use a aba Mês.
+        </Notice>
+      )}
+      {!canWrite && !locked && <Notice>Somente leitura: o perfil não tem a permissão &quot;Fechar o dia&quot;.</Notice>}
+
+      {!readOnly && (
+        <div className="flex flex-col gap-1.5 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-3">
+          <label className="flex items-center gap-2">
+            <LuZap size={14} className="shrink-0 text-primary-gold/60" />
+            <input
+              value={quick}
+              onChange={(e) => setQuick(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  quickAdd();
+                }
+              }}
+              placeholder="Lançar por código: 3 1012,51 e Enter"
+              aria-label="Lançar por código"
+              className={`${fieldCls} border-primary-gold/20`}
+            />
+          </label>
+          {quickMsg && (
+            <span className={`pl-6 text-[11px] ${quickMsg.ok ? "text-[#7bd88f]" : "text-invalid-color"}`}>
+              {quickMsg.ok ? "Adicionado: " : ""}
+              {quickMsg.text}
+            </span>
+          )}
+        </div>
+      )}
+
+      <section className="flex flex-col gap-2 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/60">Formas de pagamento</span>
+          <span className="text-[11px] text-primary-gold/40">Aceita soma: 100+52,30</span>
+        </div>
+        {feesDiffer && !useCurrentFees && (
+          <Notice>
+            Este dia usa as taxas da data do fechamento.{" "}
+            {!readOnly && (
+              <button type="button" onClick={() => setUseCurrentFees(true)} className="font-semibold underline underline-offset-2 cursor-pointer">
+                <LuRefreshCw size={11} className="mr-0.5 inline" />
+                Usar as taxas atuais
+              </button>
+            )}
+          </Notice>
+        )}
+        <div className="flex flex-col divide-y divide-primary-gold/[0.07]">
+          {parsed.map(({ row, cents }) => (
+            <label key={row.id} className="grid grid-cols-[2.5rem_minmax(0,1fr)_minmax(7rem,10rem)] items-center gap-2 py-1.5">
+              <span className="text-right text-xs font-semibold tabular-nums text-primary-gold/45">{row.code ?? "—"}</span>
+              <span className="flex min-w-0 flex-col">
+                <span className={`truncate text-sm ${row.active ? "text-primary-gold/90" : "text-primary-gold/50"}`}>
+                  {row.name}
+                  {!row.active && <span className="ml-1 text-[10px] text-primary-gold/40">(desativada)</span>}
+                </span>
+                <span className="text-[10px] text-primary-gold/35">
+                  {CASH_KINDS.find((k) => k.id === row.kind)?.label}
+                  {row.feeBps > 0 ? ` · taxa ${formatPercent(row.feeBps)}` : ""}
+                  {cents ? ` · ${brl(cents)}` : ""}
+                </span>
+              </span>
+              <span className="flex flex-col">
+                <input
+                  data-cash-field
+                  value={amounts[row.id] ?? ""}
+                  onChange={(e) => setAmounts((a) => ({ ...a, [row.id]: e.target.value }))}
+                  onKeyDown={nextOnEnter}
+                  disabled={readOnly}
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  aria-invalid={cents === null}
+                  className={`${fieldCls} text-right ${cents === null ? "border-invalid-color/70" : "border-primary-gold/20"}`}
+                />
+                {cents === null && <span className="text-right text-[10px] text-invalid-color">Valor inválido</span>}
+              </span>
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <section className="grid grid-cols-1 gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-3.5 sm:grid-cols-2">
+        <label className="flex flex-col gap-1">
+          <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/60">
+            Repique <InfoTip text={CASH_TIPS.repique} />
+          </span>
+          <input
+            data-cash-field
+            value={repique}
+            onChange={(e) => setRepique(e.target.value)}
+            onKeyDown={nextOnEnter}
+            disabled={readOnly}
+            inputMode="decimal"
+            placeholder="0,00"
+            className={`${fieldCls} ${repiqueCents === null || repiqueTooBig ? "border-invalid-color/70" : "border-primary-gold/20"}`}
+          />
+          <span className={`text-[11px] ${repiqueCents === null || repiqueTooBig ? "text-invalid-color" : "text-primary-gold/40"}`}>
+            {repiqueCents === null
+              ? "Valor inválido"
+              : repiqueTooBig
+                ? "O repique não pode ser maior que o total do dia."
+                : "Incluído nos valores das formas de pagamento."}
+          </span>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/60">
+            Clientes <InfoTip text={CASH_TIPS.clientes} />
+          </span>
+          <input
+            data-cash-field
+            value={customers}
+            onChange={(e) => setCustomers(e.target.value)}
+            onKeyDown={nextOnEnter}
+            disabled={readOnly}
+            inputMode="numeric"
+            placeholder="0"
+            className={`${fieldCls} ${customersN === null ? "border-invalid-color/70" : "border-primary-gold/20"}`}
+          />
+          <span className={`text-[11px] ${customersN === null ? "text-invalid-color" : "text-primary-gold/40"}`}>
+            {customersN === null
+              ? "Só números inteiros."
+              : customersFrom === "reservas" && !existing && customersN === reserved
+                ? `Veio das reservas confirmadas (${reserved} pessoas). No fim do dia, ajuste para quem veio de fato, com e sem reserva.`
+                : customersFrom === "anotado" && !existing && customersN === attendance
+                  ? `Número já anotado para este dia. Reservas confirmadas: ${reserved} pessoas.`
+                  : `Quem veio no dia, com e sem reserva. Reservas confirmadas: ${reserved} ${reserved === 1 ? "pessoa" : "pessoas"}.`}
+          </span>
+        </label>
+      </section>
+
+      <section className="flex flex-col gap-2.5 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/60">
+            Equipe do dia <InfoTip text={CASH_TIPS.equipe} />
+          </span>
+          {!readOnly && JSON.stringify(staff) !== JSON.stringify(scheduled) && (
+            <button type="button" onClick={() => setStaff(scheduled)} className="text-[11px] text-primary-gold/55 underline underline-offset-2 hover:text-primary-gold cursor-pointer">
+              Restaurar a escala
+            </button>
+          )}
+        </div>
+        {chips.length === 0 && (
+          <p className="text-xs text-primary-gold/45">
+            Nenhuma pessoa cadastrada. A equipe é cadastrada em Configurações.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-1.5">
+          {chips.map((p) => {
+            const on = onIds.has(p.id);
+            const shares = staff.find((s) => s.id === p.id)?.shares ?? p.shares;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                role="checkbox"
+                aria-checked={on}
+                disabled={readOnly}
+                onClick={() => toggleStaff(p)}
+                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer disabled:cursor-default ${
+                  on
+                    ? "border-primary-gold bg-primary-gold text-primary-black"
+                    : "border-primary-gold/20 text-primary-gold/50 hover:border-primary-gold/50 hover:text-primary-gold"
+                }`}
+              >
+                {p.name}
+                {shares !== 1 && <span className="ml-1 opacity-70">×{String(shares).replace(".", ",")}</span>}
+              </button>
+            );
+          })}
+        </div>
+        {draft.repique > 0 && staff.length > 0 && (
+          <p className="text-[11px] leading-relaxed text-primary-gold/55">
+            {evenShares
+              ? `${brl(draft.repique)} ÷ ${staff.length} = ${brl(Math.min(...shareSplit))} cada${new Set(shareSplit).size > 1 ? " (diferença de centavos distribuída entre a equipe)" : ""}.`
+              : staff.map((s, i) => `${s.name} ${brl(shareSplit[i])}`).join(" · ")}
+          </p>
+        )}
+        {draft.repique > 0 && staff.length === 0 && (
+          <Notice tone="warn">Sem equipe marcada, o repique deste dia fica sem divisão.</Notice>
+        )}
+      </section>
+
+      <section className="sticky bottom-0 z-10 flex flex-col gap-3 rounded-2xl border border-primary-gold/30 bg-primary-black/95 p-3.5 backdrop-blur">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-3">
+          <Sum label="Total" value={brl(totals.total)} info={CASH_TIPS.total} strong />
+          <Sum label="Taxas das maquininhas" value={brl(totals.fees)} info={CASH_TIPS.taxas} />
+          <Sum label="Líquido depois das taxas" value={brl(totals.net)} info={CASH_TIPS.liquido} />
+          <Sum label="Venda (sem repique)" value={brl(totals.sales)} info={CASH_TIPS.venda} />
+          <Sum label="Repique" value={brl(totals.repique)} info={CASH_TIPS.repique} />
+          <Sum label="Ticket médio" value={totals.ticket === null ? "—" : brl(totals.ticket)} info={CASH_TIPS.ticket} />
+          <Sum label="Ticket real" value={totals.ticketReal === null ? "—" : brl(totals.ticketReal)} info={CASH_TIPS.ticketReal} />
+        </div>
+        {!readOnly && (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <span className="mr-auto text-[11px] text-primary-gold/45">
+              {invalid
+                ? "Corrija os campos em vermelho."
+                : totals.total === 0
+                  ? "Nenhum valor lançado."
+                  : existing && !dirty
+                    ? "Nenhuma alteração."
+                    : existing
+                      ? "Alterações não salvas."
+                      : ""}
+            </span>
+            <Btn tone="primary" onClick={save} disabled={!canSave} className="px-4 py-2 text-sm">
+              <LuSave size={14} /> {busy ? "Salvando…" : existing ? "Salvar correção" : "Salvar o dia"}
+            </Btn>
+          </div>
+        )}
+      </section>
+
+      <CashResetDialog
+        open={confirmDelete}
+        title="Resetar este dia?"
+        confirmLabel="Resetar o dia"
+        busy={busy}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={() => void remove()}
+      >
+        <p>
+          O fechamento de {dayLabel(date, true)} ({brl(existing ? dayTotals(existing).total : 0)}) é apagado: valores, repique, clientes e equipe
+          saem do mês e da divisão do repique. O dia fica em branco para lançar de novo.
+        </p>
+        <p className="text-xs text-primary-gold/50">Nas Estatísticas, o dia volta a contar as pessoas das reservas.</p>
+        <p className="text-xs text-primary-gold/50">Uma cópia fica registrada no histórico.</p>
+      </CashResetDialog>
+    </div>
+  );
+}
+
+function Sum({ label, value, info, strong }: { label: string; value: string; info?: ReactNode; strong?: boolean }) {
+  return (
+    <div className="flex min-w-0 flex-col">
+      <span className="flex min-w-0 items-center gap-1 text-[10px] uppercase tracking-[0.1em] text-primary-gold/45">
+        <span className="truncate">{label}</span>
+        {info && <InfoTip text={info} label={"O que é " + label + "?"} />}
+      </span>
+      <span className={`tabular-nums ${strong ? "text-lg font-bold text-primary-gold" : "text-sm font-semibold text-primary-gold/85"}`}>{value}</span>
+    </div>
+  );
+}

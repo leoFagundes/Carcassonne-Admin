@@ -55,7 +55,7 @@ export const configuracoesGuides: Guide[] = [
       "**Reservas de mesa** (as duas opções): o cliente vê a data, lê o motivo e não consegue reservar.",
       "**Aluguel** (só \"Fecha tudo\"): ninguém retira nesse dia, e a devolução que cair nele passa para o próximo dia aberto.",
       "**Selo \"Aberto agora / Fechado\"** (só \"Fecha tudo\"): no dia mostra \"Fechado hoje · motivo\".",
-      "Aluguel já marcado num dia que você fechar depois não muda sozinho: a aba Aluguéis mostra um aviso para combinar com o cliente.",
+      "Aluguel já marcado num dia fechado depois não muda automaticamente: a aba Aluguéis mostra um aviso para combinar com o cliente.",
     ],
     tips: [
       "**Só reservas de mesa** serve para evento fechado ou casa cheia em que o balcão do aluguel funciona.",
@@ -228,6 +228,28 @@ export const configuracoesGuides: Guide[] = [
     link: CONF_GERAL,
   },
   {
+    id: "menu-do-admin",
+    area: "configuracoes",
+    section: "Geral",
+    title: "Ordem do menu, itens ocultos e página em manutenção",
+    summary: "Escolhe a ordem do menu lateral do admin, o que aparece e o que pede a senha de testes.",
+    steps: [
+      "Em Configurações → **Configurações → Geral → Menu do admin**.",
+      "Use as setas ↑↓ para mudar a ordem.",
+      "**Visível / Oculto** tira ou põe o item no menu.",
+      "**Manutenção** faz a página pedir a senha de testes para abrir. Pôr e tirar da manutenção também pedem a senha.",
+      "Toque em **Salvar**. Vale na hora para todos os admins.",
+    ],
+    points: [
+      "Item oculto continua abrindo pelo endereço e pelos atalhos; só sai do menu.",
+      "Página em manutenção mostra um ícone laranja no menu. A senha vale até fechar a aba.",
+      "Configurações fica sempre visível e fora da manutenção, para dar para desfazer.",
+      "As permissões de cada perfil continuam valendo: quem não pode abrir uma página não a vê, mesmo visível aqui.",
+    ],
+    keywords: ["menu", "menu lateral", "ordem do menu", "esconder página", "ocultar", "manutenção", "senha de testes", "em construção"],
+    link: CONF_GERAL,
+  },
+  {
     id: "previa-compartilhar",
     area: "configuracoes",
     section: "Geral",
@@ -348,7 +370,7 @@ export const configuracoesGuides: Guide[] = [
     area: "configuracoes",
     section: "E-mails",
     title: "Pausar um e-mail automático",
-    summary: "O olho para de enviar um e-mail até você ligar de novo.",
+    summary: "O olho interrompe o envio de um e-mail até ele ser ligado de novo.",
     steps: [
       "Em Configurações → **E-mails**, toque em **Pausar** (o olho) no e-mail.",
       "Ele fica marcado como **Pausado: não está sendo enviado**.",
@@ -371,7 +393,7 @@ export const configuracoesGuides: Guide[] = [
     summary: "A equipe recebe todos os detalhes de cada pagamento online aprovado e de cada valor devolvido.",
     points: [
       "**Aluguel pago**: sai quando o Mercado Pago aprova o pagamento (pedido do site ou link/Pix do balcão). Traz cliente (e-mail, WhatsApp, CPF), jogos com cópia e datas, vídeos, dias combinados, total, forma de pagamento, tarifa, líquido e o ID no Mercado Pago.",
-      "**Reembolso feito**: sai a cada valor devolvido (cancelamento, análise aprovada, devolução pelo admin, pagamento em dobro ou fora do prazo), com o motivo, o total já devolvido e quanto ainda dá para devolver.",
+      "**Reembolso feito**: sai a cada valor devolvido (cancelamento, análise aprovada, devolução pelo admin, pagamento em dobro ou fora do prazo), com o motivo, o total já devolvido e o valor que ainda pode ser devolvido.",
       "Vão para o **E-mail da equipe** do aluguel (Aluguel → Regras → Configurações) ou, se ele estiver vazio, para os e-mails da equipe de Configurações → Geral.",
       "O botão do e-mail abre o pedido direto no admin.",
       "Pedidos com jogo de teste chegam com \"[Teste]\" no assunto.",
@@ -391,11 +413,11 @@ export const configuracoesGuides: Guide[] = [
     points: [
       "No topo: total de reservas (confirmadas/canceladas), pessoas confirmadas (média por reserva), taxa de cancelamento (vermelha acima de 20%) e o horário e o dia mais populares.",
       "Gráfico de reservas por dia da semana (últimos 30 dias ou total) e pizza de confirmadas × canceladas.",
-      "**Clientes por mês** usa o público anotado em cada dia (\"Quantas pessoas vieram?\") ou as reservas confirmadas.",
+      "**Clientes por mês** usa o número de Clientes de cada dia fechado no Caixa (quem veio, com e sem reserva). Nos dias sem fechamento, conta as pessoas das reservas confirmadas.",
     ],
     keywords: ["estatística", "relatório", "números", "gráfico"],
     link: STATS,
-    related: ["publico-do-dia", "exportar-estatisticas"],
+    related: ["clientes-do-dia", "exportar-estatisticas"],
   },
   {
     id: "estatisticas-aluguel",

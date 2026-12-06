@@ -3,6 +3,7 @@ import { AREAS } from "./areas";
 import { reservasGuides } from "./guides/reservas";
 import { mapaGuides } from "./guides/mapa";
 import { aluguelGuides } from "./guides/aluguel";
+import { caixaGuides } from "./guides/caixa";
 import { cardapioGuides } from "./guides/cardapio";
 import { colecaoGuides } from "./guides/colecao";
 import { eventosGuides } from "./guides/eventos";
@@ -17,6 +18,7 @@ export const GUIDES: Guide[] = [
   ...reservasGuides,
   ...mapaGuides,
   ...aluguelGuides,
+  ...caixaGuides,
   ...cardapioGuides,
   ...colecaoGuides,
   ...eventosGuides,
@@ -41,6 +43,7 @@ export const POPULAR: string[] = [
   "registrar-devolucao",
   "criar-reserva",
   "aluguel-balcao",
+  "fechar-o-dia",
   "criar-perfil-permissao",
 ];
 

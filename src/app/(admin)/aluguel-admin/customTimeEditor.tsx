@@ -165,7 +165,7 @@ export default function CustomTimeEditor({
         <p className="flex items-start gap-1.5 rounded-lg border border-orange-300/30 bg-orange-300/[0.06] px-2.5 py-2 text-[11px] leading-snug text-orange-200/85">
           <LuCircleAlert size={13} className="mt-px shrink-0 text-orange-300" />
           {maxFree === 0
-            ? "A cópia já tem reserva logo depois do prazo normal: não dá para ficar nenhum dia a mais nesta data."
+            ? "A cópia já tem reserva logo depois do prazo normal: sem dias a mais disponíveis nesta data."
             : `A cópia tem outra reserva depois: dá no máximo +${maxFree} ${maxFree === 1 ? "dia" : "dias"} a partir desta data.`}
           {maxFree > 0 && (
             <button type="button" onClick={() => setDays(maxFree)} className="ml-auto shrink-0 underline underline-offset-2 hover:text-orange-100 cursor-pointer">

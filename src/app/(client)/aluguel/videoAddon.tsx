@@ -126,7 +126,7 @@ export function VideoOfferDialog({
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-base font-semibold text-primary-gold">Quer aprender a jogar com vídeo?</span>
             <span className="text-xs leading-relaxed text-primary-gold/60">
-              Vídeos feitos pela equipe do Carcassonne explicando o jogo. Ficam liberados da confirmação até você devolver.
+              Vídeos feitos pela equipe do Carcassonne explicando o jogo. Ficam liberados da confirmação até a devolução.
             </span>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-primary-gold/50 hover:text-primary-gold cursor-pointer">

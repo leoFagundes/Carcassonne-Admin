@@ -8,6 +8,7 @@ export type AreaId =
   | "mapa"
   | "colecao"
   | "aluguel"
+  | "caixa"
   | "cardapio"
   | "eventos"
   | "musicas"

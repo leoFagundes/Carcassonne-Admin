@@ -5,7 +5,7 @@ import {
   setPersistence,
 } from "firebase/auth";
 
-import { initializeFirestore, persistentLocalCache } from "firebase/firestore";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
@@ -21,8 +21,11 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 setPersistence(auth, browserLocalPersistence);
+// Cache compartilhado entre abas: no modo de uma aba só, abrir o site em outra
+// aba tomava o cache da aba antiga, que passava a dar erro ("refresh the browser
+// tab") e a página parecia recarregar sozinha.
 const db = initializeFirestore(app, {
-  localCache: persistentLocalCache(),
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
 });
 const storage = getStorage(app);
 

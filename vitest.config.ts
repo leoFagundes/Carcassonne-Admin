@@ -6,6 +6,6 @@ export default defineConfig({
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   test: {
-    include: ["src/rental/**/*.test.ts", "src/utils/**/*.test.ts", "src/floorplan/**/*.test.ts", "src/menuPdf/**/*.test.ts", "src/help/**/*.test.ts", "src/reserves/**/*.test.ts", "src/permissions/**/*.test.ts"],
+    include: ["src/rental/**/*.test.ts", "src/utils/**/*.test.ts", "src/floorplan/**/*.test.ts", "src/menuPdf/**/*.test.ts", "src/help/**/*.test.ts", "src/reserves/**/*.test.ts", "src/permissions/**/*.test.ts", "src/caixa/**/*.test.ts"],
   },
 });

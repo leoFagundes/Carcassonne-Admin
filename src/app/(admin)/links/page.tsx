@@ -18,6 +18,7 @@ import {
   LuGitBranchPlus,
   LuLink,
   LuPencil,
+  LuStar,
   LuUnlink,
 } from "react-icons/lu";
 
@@ -32,6 +33,18 @@ export default function LinksPage() {
     const next = link.isVisible === false ? true : false;
     setLinks((prev) => prev.map((l) => (l.id === link.id ? { ...l, isVisible: next } : l)));
     await LinksRepository.update(link.id!, { isVisible: next });
+  };
+
+  // Destaque: no /linktree, os destacados vêm antes de todos (entre eles, a ordem normal)
+  const handleToggleFeatured = async (link: LinkType) => {
+    const next = !link.isFeatured;
+    setLinks((prev) => prev.map((l) => (l.id === link.id ? { ...l, isFeatured: next } : l)));
+    try {
+      await LinksRepository.update(link.id!, { isFeatured: next });
+    } catch (error) {
+      console.error(error);
+      setLinks((prev) => prev.map((l) => (l.id === link.id ? { ...l, isFeatured: !next } : l)));
+    }
   };
 
   const fetchLinks = async () => {
@@ -159,6 +172,13 @@ export default function LinksPage() {
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>
 
+      {links.some((l) => l.isFeatured) && (
+        <p className="mx-auto flex max-w-[400px] items-center gap-1.5 text-center text-[11px] text-primary-gold/50">
+          <LuStar size={12} className="shrink-0 fill-primary-gold text-primary-gold" />
+          Os destacados aparecem primeiro no linktree, nesta ordem entre eles; os outros vêm depois, também nesta ordem.
+        </p>
+      )}
+
       {savingOrder && (
         <p className="text-center text-xs text-primary-gold/35 animate-pulse">
           Salvando nova ordem...
@@ -179,7 +199,9 @@ export default function LinksPage() {
                 className={`w-full max-w-[400px] group relative flex items-center gap-4 p-4 rounded-xl bg-secondary-black border transition-all duration-200 shadow-card ${
                   link.isVisible === false
                     ? "border-white/5 opacity-50 hover:opacity-80"
-                    : "border-white/10 hover:border-primary-gold"
+                    : link.isFeatured
+                      ? "border-primary-gold/60 hover:border-primary-gold"
+                      : "border-white/10 hover:border-primary-gold"
                 }`}
               >
                 {/* Up / Down arrows */}
@@ -215,8 +237,13 @@ export default function LinksPage() {
 
                 {/* Content */}
                 <div className="flex flex-col flex-1 overflow-hidden">
-                  <span className="text-sm font-semibold truncate">
-                    {link.name}
+                  <span className="flex items-center gap-1.5 text-sm font-semibold">
+                    <span className="truncate">{link.name}</span>
+                    {link.isFeatured && (
+                      <span className="shrink-0 rounded-full border border-primary-gold/40 bg-primary-gold/10 px-1.5 py-px text-[10px] font-medium text-primary-gold">
+                        Destaque
+                      </span>
+                    )}
                   </span>
                   <a
                     href={link.url}
@@ -226,6 +253,18 @@ export default function LinksPage() {
                     {link.url}
                   </a>
                 </div>
+
+                {/* Destaque */}
+                <Tooltip content={link.isFeatured ? "Tirar o destaque" : "Destacar (aparece primeiro no linktree)"}>
+                  <button
+                    onClick={() => handleToggleFeatured(link)}
+                    aria-pressed={!!link.isFeatured}
+                    aria-label={link.isFeatured ? `Tirar o destaque de ${link.name}` : `Destacar ${link.name}`}
+                    className="transition-opacity p-2 rounded-md hover:bg-white/10 cursor-pointer"
+                  >
+                    <LuStar size={16} className={link.isFeatured ? "fill-primary-gold text-primary-gold" : "text-primary-gold/40"} />
+                  </button>
+                </Tooltip>
 
                 {/* Visibility toggle */}
                 <Tooltip content={link.isVisible === false ? "Mostrar no linktree" : "Ocultar do linktree"}>

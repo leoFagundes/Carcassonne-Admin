@@ -106,5 +106,22 @@ export const linksGuides: Guide[] = [
     steps: ["Use as **setas** (cima e baixo) à esquerda de cada link."],
     keywords: ["ordem", "reordenar", "subir", "descer"],
     link: LINKS,
+    related: ["destacar-link"],
+  },
+  {
+    id: "destacar-link",
+    area: "links",
+    section: "Página de links",
+    title: "Destacar um link",
+    summary: "O link destacado aparece primeiro no linktree, com borda dourada e estrela.",
+    steps: ["Toque na **estrela** do link. Toque de novo para tirar o destaque. Salva na hora."],
+    points: [
+      "Destacados vêm antes de todos os outros, ignorando a ordem normal.",
+      "Com mais de um destaque, eles seguem a ordem normal entre si (a das setas). Os demais vêm depois, também na ordem normal.",
+      "Link oculto (olho fechado) não aparece, mesmo destacado.",
+    ],
+    keywords: ["destaque", "destacar", "estrela", "primeiro", "fixar", "topo"],
+    link: LINKS,
+    related: ["ordenar-links"],
   },
 ];

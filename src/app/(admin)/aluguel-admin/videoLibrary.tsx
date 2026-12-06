@@ -106,7 +106,7 @@ export async function clearVideoThumbnail(videoId: string): Promise<{ ok: true }
 export async function uploadVideo(
   file: File,
   onProgress: (percent: number) => void,
-  options: { title?: string; gameId?: string; thumbnail?: File } = {},
+  options: { title?: string; gameId?: string; thumbnail?: File; category?: string } = {},
 ): Promise<{ ok: true; videoId: string } | { ok: false; message: string }> {
   const problem = videoFileProblem(file);
   if (problem) return { ok: false, message: problem };
@@ -132,6 +132,7 @@ export async function uploadVideo(
     fileName: file.name,
     title: options.title?.trim() || titleFromFile(file.name),
     ...(options.gameId ? { gameId: options.gameId } : {}),
+    ...(!options.gameId && options.category?.trim() ? { category: options.category.trim() } : {}),
     ...(info.durationSec ? { durationSec: info.durationSec } : {}),
     ...(frame ? { frameUrl: frame.url, framePath: frame.path } : {}),
     ...(thumb ?? {}),
@@ -236,11 +237,14 @@ export function VideoPicker({
   gameNames,
   onPick,
   onClose,
+  describe,
 }: {
   exclude: Set<string>;
   gameNames: Map<string, string>;
   onPick: (video: LibraryVideo) => void;
   onClose: () => void;
+  /** Linha abaixo do título (padrão: tamanho e jogo). */
+  describe?: (video: LibraryVideo) => string;
 }) {
   const videos = useVideoLibrary();
   const [query, setQuery] = useState("");
@@ -283,7 +287,9 @@ export function VideoPicker({
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm text-primary-gold/90">{video.title}</span>
                   <span className="truncate text-[11px] text-primary-gold/45">
-                    {formatBytes(video.size)} · {video.gameId ? `em ${gameNames.get(video.gameId) ?? "outro jogo"} (muda de jogo)` : "Outros vídeos"}
+                    {describe
+                      ? describe(video)
+                      : `${formatBytes(video.size)} · ${video.gameId ? `em ${gameNames.get(video.gameId) ?? "outro jogo"} (muda de jogo)` : "Outros vídeos"}`}
                   </span>
                 </span>
                 <LuCheck size={14} className="shrink-0 text-primary-gold/30" />

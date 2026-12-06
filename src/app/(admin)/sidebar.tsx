@@ -18,6 +18,8 @@ import {
   LuUsers,
   LuPackage,
   LuMap,
+  LuWallet,
+  LuConstruction,
 } from "react-icons/lu";
 import { signOut } from "firebase/auth";
 import { auth } from "@/services/firebaseConfig";
@@ -27,7 +29,8 @@ import MusicRecommendationRepository from "@/services/repositories/MusicRecommen
 import EventRepository from "@/services/repositories/EventRepository";
 import AdminRepository from "@/services/repositories/AdminRepository";
 import { useAlert } from "@/contexts/alertProvider";
-import { useSiteLogo } from "@/contexts/siteConfigProvider";
+import { useSiteConfig, useSiteLogo } from "@/contexts/siteConfigProvider";
+import { cleanAdminMenu, visibleAdminPages } from "@/utils/adminMenu";
 import { SITE_LOGOS } from "@/utils/siteLogo";
 import { useLogoEasterEgg } from "@/hooks/useLogoEasterEgg";
 import ThemeLogoAccessory from "@/components/siteTheme/ThemeLogoAccessory";
@@ -57,6 +60,8 @@ interface ItemProps {
   pendingRequests?: number;
   /** Aluguéis que pedem atenção hoje (Aluguel). */
   rentalCounts?: { pickups: number; returns: number; overdue: number; toCheck: number; refunds: number };
+  /** Página em manutenção (abre com a senha de testes). */
+  maintenance?: boolean;
 }
 
 function Item({
@@ -70,6 +75,7 @@ function Item({
   themeReminders,
   pendingRequests,
   rentalCounts,
+  maintenance,
 }: ItemProps) {
   const pathname = usePathname();
   const isActive = pathname === path;
@@ -94,6 +100,11 @@ function Item({
       )}
       <span className="shrink-0">{icon}</span>
       <span className="text-lg font-light">{message}</span>
+      {maintenance && (
+        <span title="Em manutenção" className="shrink-0 text-[#ff9a3c]/80">
+          <LuConstruction size={14} />
+        </span>
+      )}
       {notify &&
         notify.length > 0 &&
         path === "/musicRecommendation" &&
@@ -153,6 +164,21 @@ function Item({
     </div>
   );
 }
+
+const MENU_ICONS: Record<string, ReactNode> = {
+  "/myreserves": <LuCalendar size={18} />,
+  "/aluguel-admin": <LuPackage size={18} />,
+  "/caixa": <LuWallet size={18} />,
+  "/collection": <LuDices size={18} />,
+  "/menu": <LuPizza size={18} />,
+  "/mapa": <LuMap size={18} />,
+  "/musicRecommendation": <LuMusic size={18} />,
+  "/links": <LuExternalLink size={18} />,
+  "/eventos": <LuTrophy size={18} />,
+  "/add": <LuListPlus size={18} />,
+  "/usuarios": <LuUsers size={18} />,
+  "/carcassonne": <LuSettings size={18} />,
+};
 
 export default function Sidebar() {
   const [isOpen, setIsOpen] = useState(false);
@@ -296,35 +322,14 @@ export default function Sidebar() {
 
   const { ready: permissionsReady, can } = usePermissions();
 
-  const menuItems = [
-    {
-      path: "/myreserves",
-      message: "Reservas",
-      icon: <LuCalendar size={18} />,
-    },
-    {
-      path: "/aluguel-admin",
-      message: "Aluguel",
-      icon: <LuPackage size={18} />,
-    },
-    { path: "/collection", message: "Coleção", icon: <LuDices size={18} /> },
-    { path: "/menu", message: "Cardápio", icon: <LuPizza size={18} /> },
-    { path: "/mapa", message: "Mapa", icon: <LuMap size={18} /> },
-    {
-      path: "/musicRecommendation",
-      message: "Músicas",
-      icon: <LuMusic size={18} />,
-    },
-    { path: "/links", message: "Links", icon: <LuExternalLink size={18} /> },
-    { path: "/eventos", message: "Eventos", icon: <LuTrophy size={18} /> },
-    { path: "/add", message: "Adicionar", icon: <LuListPlus size={18} /> },
-    { path: "/usuarios", message: "Usuários", icon: <LuUsers size={18} /> },
-    {
-      path: "/carcassonne",
-      message: "Configurações",
-      icon: <LuSettings size={18} />,
-    },
-  ];
+  // Ordem e itens visíveis: Configurações → Geral → Menu do admin
+  const menuConfig = useSiteConfig()?.adminMenu;
+  const inMaintenance = new Set(cleanAdminMenu(menuConfig).maintenance);
+  const menuItems = visibleAdminPages(menuConfig).map((page) => ({
+    path: page.path,
+    message: page.label,
+    icon: MENU_ICONS[page.path],
+  }));
 
   async function handleLogout() {
     try {
@@ -423,6 +428,7 @@ export default function Sidebar() {
                 message={item.message}
                 icon={item.icon}
                 path={item.path}
+                maintenance={inMaintenance.has(item.path)}
                 notify={songsToNotify}
                 setSongsToNotify={setSongsToNotify}
                 activeCount={

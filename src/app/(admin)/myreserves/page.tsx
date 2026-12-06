@@ -55,7 +55,6 @@ import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import Modal from "@/components/modal";
 import ReserveSettings from "../carcassonne/reserve-settings";
-import DayAttendanceCard from "./dayAttendance";
 import ptBrLocale from "@fullcalendar/core/locales/pt-br";
 import ReserveAdminForms from "@/components/reserveAdminForms";
 import interactionPlugin from "@fullcalendar/interaction";
@@ -1114,17 +1113,6 @@ export default function Rerserve() {
               </>
             )}
           </div>
-
-          {/* Público real do dia (com e sem reserva) — usado nas estatísticas */}
-          <DayAttendanceCard
-            date={date}
-            reservedPeople={reserves
-              .filter((r) => r.status === "confirmed")
-              .reduce(
-                (total, r) => total + (r.adults ?? 0) + (r.childs ?? 0),
-                0,
-              )}
-          />
 
           {/* Freelancers */}
           {freelancers.length > 0 && (

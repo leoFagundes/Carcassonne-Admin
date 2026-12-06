@@ -181,7 +181,7 @@ export const EMAIL_TEMPLATES: Record<EmailTemplateId, EmailTemplateDef> = {
       nome: "Maria",
       codigo: "K7P2QX",
       valor: "R$ 45,00",
-      motivo: "Você cancelou o aluguel de Catan e devolvemos o valor integral.",
+      motivo: "Cancelamento do aluguel de Catan pelo cliente, com reembolso integral.",
     },
   },
   "rental-staff-paid": {
@@ -244,7 +244,7 @@ export const EMAIL_TEMPLATES: Record<EmailTemplateId, EmailTemplateDef> = {
       codigo: "K7P2QX",
       valor: "R$ 45,00",
       devolvido: "R$ 45,00",
-      motivo: "Você cancelou o aluguel de Catan e devolvemos o valor integral.",
+      motivo: "Cancelamento do aluguel de Catan pelo cliente, com reembolso integral.",
     },
   },
   "account-verify": {

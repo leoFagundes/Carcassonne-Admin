@@ -4,9 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LuChevronDown,
   LuChevronUp,
+  LuCircleHelp,
   LuEllipsisVertical,
   LuEye,
   LuFilm,
+  LuFolder,
   LuImage,
   LuImageOff,
   LuLink,
@@ -17,7 +19,6 @@ import {
   LuShuffle,
   LuTag,
   LuTrash2,
-  LuUpload,
   LuX,
 } from "react-icons/lu";
 import RentalGameRepository from "@/services/repositories/RentalGameRepository";
@@ -25,44 +26,26 @@ import RentalConfigRepository from "@/services/repositories/RentalConfigReposito
 import { rentalApi } from "@/services/rentalApi";
 import { useAlert } from "@/contexts/alertProvider";
 import type { RentalVideoPack } from "@/types";
-import { formatBytes, titleFromFile, videoFileProblem } from "@/rental/videos";
+import { formatBytes } from "@/rental/videos";
 import { sanitizeVideoPack, sanitizeVideoSettings } from "@/rental/videoPack";
 import {
-  UploadProgress,
   VideoThumb,
   formatDuration,
   formatVideoDay,
   setVideoThumbnail,
   clearVideoThumbnail,
-  uploadVideo,
   useVideoLibrary,
   videosOfGame,
   type LibraryVideo,
 } from "@/app/(admin)/aluguel-admin/videoLibrary";
 import VideoPackPrice, { packBadgeText } from "@/app/(admin)/aluguel-admin/videoPackPrice";
 import VideoShareLinks from "./video-share-links";
+import VideoHelpGuides from "./video-help-guides";
+import GalleryVideoUpload from "./gallery-video-upload";
+import { CategoryInput, GameSelect, field, type GalleryGame as Game } from "./gallery-video-parts";
 
-type Game = { id: string; name: string; image?: string; videoPack?: RentalVideoPack };
 type Filter = "all" | "games" | "loose";
-
-const field =
-  "h-9 rounded-lg border border-primary-gold/20 bg-primary-black px-2.5 text-sm text-primary-gold outline-none placeholder:text-primary-gold/30 focus:border-primary-gold/50";
 const menuItem = "flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-primary-gold/85 hover:bg-primary-gold/10 cursor-pointer disabled:opacity-40";
-
-function GameSelect({ games, value, onChange, label }: { games: Game[]; value: string; onChange: (gameId: string) => void; label: string }) {
-  return (
-    <select value={value} onChange={(event) => onChange(event.target.value)} aria-label={label} className={`${field} min-w-0 cursor-pointer`}>
-      <option value="" className="bg-primary-black">
-        Sem jogo (Outros vídeos)
-      </option>
-      {games.map((game) => (
-        <option key={game.id} value={game.id} className="bg-primary-black">
-          {game.name}
-        </option>
-      ))}
-    </select>
-  );
-}
 
 /** Um vídeo: miniatura que toca ao clicar, dados e o menu de ações. */
 function VideoCard({
@@ -70,6 +53,7 @@ function VideoCard({
   index,
   total,
   games,
+  categories,
   onMove,
 }: {
   video: LibraryVideo;
@@ -77,13 +61,25 @@ function VideoCard({
   index?: number;
   total: number;
   games: Game[];
+  /** Categorias existentes (sugestões). */
+  categories: string[];
   onMove?: (delta: number) => void;
 }) {
   const { addAlert } = useAlert();
   const [playing, setPlaying] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
-  const [mode, setMode] = useState<"rename" | "move" | "share" | "delete" | null>(null);
+  const [mode, setMode] = useState<"rename" | "move" | "category" | "help" | "share" | "delete" | null>(null);
+  // Sem espaço embaixo (card no fim da tela), o menu abre para cima
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const [menuUp, setMenuUp] = useState(false);
+  const toggleMenu = () => {
+    const rect = menuButton.current?.getBoundingClientRect();
+    setMenuUp(!!rect && window.innerHeight - rect.bottom < 330);
+    setMenu((v) => !v);
+  };
   const [title, setTitle] = useState(video.title);
+  const [category, setCategory] = useState(video.category ?? "");
+  const helpCount = video.helpGuides?.length ?? 0;
   const [target, setTarget] = useState(video.gameId ?? "");
   const [busy, setBusy] = useState(false);
   const thumbInput = useRef<HTMLInputElement>(null);
@@ -163,6 +159,11 @@ function VideoCard({
               <LuEye size={11} /> {video.views ?? 0}
             </span>
             <span>{formatVideoDay(video.uploadedAt)}</span>
+            {helpCount > 0 && (
+              <button type="button" onClick={() => setMode("help")} title="Guias da Ajuda com este vídeo" className="flex items-center gap-0.5 text-primary-gold/70 hover:text-primary-gold cursor-pointer">
+                <LuCircleHelp size={11} /> Ajuda{helpCount > 1 ? ` · ${helpCount}` : ""}
+              </button>
+            )}
           </span>
         </span>
         {onMove && (
@@ -176,13 +177,16 @@ function VideoCard({
           </span>
         )}
         <span className="relative shrink-0">
-          <button type="button" onClick={() => setMenu((v) => !v)} aria-label="Mais ações" aria-expanded={menu} className="flex h-7 w-7 items-center justify-center rounded-lg text-primary-gold/60 hover:bg-primary-gold/10 hover:text-primary-gold cursor-pointer">
+          <button ref={menuButton} type="button" onClick={toggleMenu} aria-label="Mais ações" aria-expanded={menu} className="flex h-7 w-7 items-center justify-center rounded-lg text-primary-gold/60 hover:bg-primary-gold/10 hover:text-primary-gold cursor-pointer">
             <LuEllipsisVertical size={15} />
           </button>
           {menu && (
             <>
               <button type="button" aria-label="Fechar o menu" className="fixed inset-0 z-10 cursor-default" onClick={() => setMenu(false)} />
-              <div role="menu" className="absolute right-0 top-8 z-20 w-52 overflow-hidden rounded-xl border border-primary-gold/20 bg-[#1b1916] py-1 shadow-[0_12px_30px_rgba(0,0,0,0.6)]">
+              <div
+                role="menu"
+                className={`absolute right-0 ${menuUp ? "bottom-8" : "top-8"} z-20 w-52 overflow-hidden rounded-xl border border-primary-gold/20 bg-[#1b1916] py-1 shadow-[0_12px_30px_rgba(0,0,0,0.6)]`}
+              >
                 <button type="button" role="menuitem" className={menuItem} onClick={() => pick("rename")}>
                   <LuPencil size={13} /> Renomear
                 </button>
@@ -202,6 +206,14 @@ function VideoCard({
                     <LuLink2Off size={13} /> Tirar do jogo
                   </button>
                 )}
+                {!video.gameId && (
+                  <button type="button" role="menuitem" className={menuItem} onClick={() => (setCategory(video.category ?? ""), pick("category"))}>
+                    <LuFolder size={13} /> {video.category ? "Mudar categoria" : "Pôr numa categoria"}
+                  </button>
+                )}
+                <button type="button" role="menuitem" className={menuItem} onClick={() => pick("help")}>
+                  <LuCircleHelp size={13} /> Mostrar na Ajuda
+                </button>
                 <button type="button" role="menuitem" className={menuItem} onClick={() => pick("share")}>
                   <LuLink size={13} /> Link especial (grátis)
                 </button>
@@ -260,6 +272,25 @@ function VideoCard({
           </button>
         </div>
       )}
+      {mode === "category" && (
+        <form
+          className="flex items-center gap-1.5"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const next = category.trim();
+            if (await run(() => rentalApi.updateVideo(video.id, { category: next || null }), next ? `Vídeo em “${next}”.` : "Vídeo ficou sem categoria.")) setMode(null);
+          }}
+        >
+          <CategoryInput id={`cat-${video.id}`} value={category} onChange={setCategory} categories={categories} autoFocus />
+          <button type="submit" disabled={busy} className="h-9 shrink-0 rounded-lg bg-primary-gold px-3 text-xs font-semibold text-primary-black disabled:opacity-50 cursor-pointer">
+            Salvar
+          </button>
+          <button type="button" onClick={() => setMode(null)} aria-label="Cancelar" className="flex h-9 w-9 shrink-0 items-center justify-center text-primary-gold/55 hover:text-primary-gold cursor-pointer">
+            <LuX size={15} />
+          </button>
+        </form>
+      )}
+      {mode === "help" && <VideoHelpGuides video={video} onClose={() => setMode(null)} />}
       {mode === "share" && <VideoShareLinks videoId={video.id} title={video.title} onClose={() => setMode(null)} />}
       {mode === "delete" && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-invalid-color/10 p-2 text-xs text-primary-gold/80">
@@ -278,6 +309,7 @@ function VideoCard({
 
 /** Bloco de um jogo: nome, preço do pacote (com ajuste) e os vídeos em ordem. */
 function GameGroup({ game, videos, games, defaultPrice }: { game: Game; videos: LibraryVideo[]; games: Game[]; defaultPrice: number }) {
+  const noCategories: string[] = [];
   const { addAlert } = useAlert();
   const [editingPrice, setEditingPrice] = useState(false);
   const [pack, setPack] = useState<RentalVideoPack>(() => sanitizeVideoPack(game.videoPack));
@@ -339,7 +371,88 @@ function GameGroup({ game, videos, games, defaultPrice }: { game: Game; videos: 
 
       <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
         {videos.map((video, index) => (
-          <VideoCard key={video.id} video={video} index={index} total={videos.length} games={games} onMove={(delta) => void move(index, delta)} />
+          <VideoCard key={video.id} video={video} index={index} total={videos.length} games={games} categories={noCategories} onMove={(delta) => void move(index, delta)} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Um bloco de "Outros vídeos": uma categoria (renomeável) ou os sem categoria. */
+function LooseGroup({
+  category,
+  videos,
+  games,
+  categories,
+  single,
+}: {
+  category: string;
+  videos: LibraryVideo[];
+  games: Game[];
+  categories: string[];
+  /** Único bloco de Outros vídeos (sem categoria nenhuma em uso). */
+  single: boolean;
+}) {
+  const { addAlert } = useAlert();
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(category);
+  const [busy, setBusy] = useState(false);
+
+  const rename = async () => {
+    const next = name.trim();
+    if (next === category) return setRenaming(false);
+    setBusy(true);
+    const result = await rentalApi.renameVideoCategory(category, next);
+    setBusy(false);
+    addAlert(result.ok ? (next ? `Categoria agora se chama “${next}”.` : "Vídeos ficaram sem categoria.") : result.message);
+    if (result.ok) setRenaming(false);
+  };
+
+  const title = category || (single ? "Outros vídeos (sem jogo)" : "Sem categoria");
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border border-dashed border-primary-gold/20 bg-secondary-black/30 p-3.5">
+      <header className="flex items-start gap-2.5">
+        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-gold/10 text-primary-gold/70">
+          <LuFolder size={15} />
+        </span>
+        {renaming ? (
+          <form
+            className="flex min-w-0 flex-1 items-center gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void rename();
+            }}
+          >
+            <CategoryInput id={`rename-${category}`} value={name} onChange={setName} categories={categories.filter((c) => c !== category)} autoFocus />
+            <button type="submit" disabled={busy} className="h-9 shrink-0 rounded-lg bg-primary-gold px-3 text-xs font-semibold text-primary-black disabled:opacity-50 cursor-pointer">
+              Salvar
+            </button>
+            <button type="button" onClick={() => (setName(category), setRenaming(false))} aria-label="Cancelar" className="flex h-9 w-9 shrink-0 items-center justify-center text-primary-gold/55 hover:text-primary-gold cursor-pointer">
+              <LuX size={15} />
+            </button>
+          </form>
+        ) : (
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="flex items-center gap-1.5 text-sm font-semibold text-primary-gold">
+              <span className="truncate">{title}</span>
+              <span className="shrink-0 text-xs font-normal text-primary-gold/45">{videos.length}</span>
+              {category && (
+                <button type="button" onClick={() => setRenaming(true)} title="Renomear categoria" aria-label={`Renomear ${category}`} className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-primary-gold/40 hover:text-primary-gold cursor-pointer">
+                  <LuPencil size={12} />
+                </button>
+              )}
+            </span>
+            <span className="text-[11px] text-primary-gold/50">
+              {category
+                ? "Vídeos sem jogo desta categoria. Não aparecem para quem aluga."
+                : "Não aparecem para quem aluga. Pelo menu ⋮ dá para pôr numa categoria, num jogo ou num guia da Ajuda."}
+            </span>
+          </span>
+        )}
+      </header>
+      <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+        {videos.map((video) => (
+          <VideoCard key={video.id} video={video} total={videos.length} games={games} categories={categories} />
         ))}
       </ul>
     </section>
@@ -351,7 +464,6 @@ function GameGroup({ game, videos, games, defaultPrice }: { game: Game; videos: 
  * (com o preço do pacote) e "Outros vídeos", sem jogo (ex.: explicação do sistema).
  */
 export default function GalleryVideos() {
-  const { addAlert } = useAlert();
   const videos = useVideoLibrary();
   const [games, setGames] = useState<Game[]>([]);
   const [defaultPrice, setDefaultPrice] = useState(0);
@@ -364,16 +476,11 @@ export default function GalleryVideos() {
   );
   useEffect(() => RentalConfigRepository.subscribeSettings((s) => setDefaultPrice(sanitizeVideoSettings(s.videos).defaultPrice)), []);
 
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [title, setTitle] = useState("");
-  const [gameId, setGameId] = useState("");
-  const [progress, setProgress] = useState<number | null>(null);
-
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const words = query.toLowerCase().trim();
-  const matches = (video: LibraryVideo, gameName = "") => !words || `${video.title} ${gameName}`.toLowerCase().includes(words);
+  const matches = (video: LibraryVideo, gameName = "") =>
+    !words || `${video.title} ${gameName} ${video.category ?? ""}`.toLowerCase().includes(words);
 
   const groups = useMemo(() => {
     const all = videos ?? [];
@@ -385,22 +492,29 @@ export default function GalleryVideos() {
      
   }, [videos, games, words]);
   const knownGames = new Set(games.map((g) => g.id));
-  const loose = (videos ?? [])
-    .filter((video) => !video.gameId || !knownGames.has(video.gameId))
-    .filter((video) => matches(video))
-    .sort((a, b) => b.uploadedAt - a.uploadedAt);
+  const loose = useMemo(
+    () =>
+      (videos ?? [])
+        .filter((video) => !video.gameId || !games.some((g) => g.id === video.gameId))
+        .filter((video) => matches(video))
+        .sort((a, b) => b.uploadedAt - a.uploadedAt),
+    [videos, games, words],
+  );
 
-  const send = async () => {
-    if (!file) return;
-    setProgress(0);
-    const result = await uploadVideo(file, setProgress, { title, ...(gameId ? { gameId } : {}) });
-    setProgress(null);
-    if (!result.ok) return addAlert(result.message);
-    addAlert(gameId ? `Vídeo enviado para ${games.find((g) => g.id === gameId)?.name ?? "o jogo"}.` : "Vídeo enviado para Outros vídeos.");
-    setFile(null);
-    setTitle("");
-    setGameId("");
-  };
+  // Categorias em uso (sugestões no envio e no menu do vídeo)
+  const categories = useMemo(
+    () => [...new Set((videos ?? []).filter((v) => !v.gameId && v.category).map((v) => v.category!))].sort((a, b) => a.localeCompare(b, "pt-BR")),
+    [videos],
+  );
+  // Outros vídeos por categoria (A–Z), os sem categoria por último
+  const looseGroups = useMemo(() => {
+    const map = new Map<string, LibraryVideo[]>();
+    for (const video of loose) {
+      const key = (!video.gameId && video.category) || "";
+      map.set(key, [...(map.get(key) ?? []), video]);
+    }
+    return [...map.entries()].sort(([a], [b]) => (!a ? 1 : !b ? -1 : a.localeCompare(b, "pt-BR")));
+  }, [loose]);
 
   const total = videos?.length ?? 0;
   const inGames = (videos ?? []).filter((v) => v.gameId && knownGames.has(v.gameId)).length;
@@ -410,65 +524,11 @@ export default function GalleryVideos() {
       <p className="text-xs leading-relaxed text-primary-gold/55">
         Vídeos de como jogar, agrupados por jogo. O cliente recebe todos os vídeos de um jogo juntos (grátis ou pelo preço do
         pacote, no selo ao lado do nome) e assiste enquanto o jogo estiver com ele. Em <strong>Outros vídeos</strong> ficam
-        os que não são de um jogo (ex.: explicação do sistema), para mandar por link especial.
+        os que não são de um jogo (ex.: explicação do sistema), separados por categoria, para mandar por link especial ou
+        mostrar num guia da Ajuda.
       </p>
 
-      {/* Enviar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-primary-gold/20 bg-secondary-black/40 p-3.5">
-        <input
-          ref={inputRef}
-          type="file"
-          accept="video/mp4,video/webm,video/quicktime,.mp4,.mov,.webm"
-          className="hidden"
-          onChange={(event) => {
-            const chosen = event.target.files?.[0];
-            event.target.value = "";
-            if (!chosen) return;
-            const problem = videoFileProblem(chosen);
-            if (problem) return addAlert(problem);
-            setFile(chosen);
-            setTitle(titleFromFile(chosen.name));
-          }}
-        />
-        {progress !== null ? (
-          <UploadProgress percent={progress} />
-        ) : file ? (
-          <div className="flex flex-col gap-2.5">
-            <span className="text-xs text-primary-gold/60">
-              <span className="font-medium text-primary-gold/90">{file.name}</span> · {formatBytes(file.size)} · a miniatura sai de um quadro do vídeo (dá para trocar depois)
-            </span>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label className="flex flex-col gap-1">
-                <span className="text-[10.5px] uppercase tracking-wider text-primary-gold/45">Título</span>
-                <input value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} className={field} />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="text-[10.5px] uppercase tracking-wider text-primary-gold/45">Jogo</span>
-                <GameSelect games={games} value={gameId} onChange={setGameId} label="Jogo do vídeo" />
-              </label>
-            </div>
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <button type="button" onClick={() => setFile(null)} className="px-3 py-2 text-xs text-primary-gold/60 hover:text-primary-gold cursor-pointer">
-                Cancelar
-              </button>
-              <button type="button" onClick={() => void send()} className="flex items-center gap-1.5 rounded-lg bg-primary-gold px-4 py-2 text-xs font-semibold text-primary-black hover:brightness-110 cursor-pointer">
-                <LuUpload size={14} /> Enviar vídeo
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="flex h-16 flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-primary-gold/30 text-primary-gold/75 transition-colors hover:border-primary-gold/60 hover:bg-primary-gold/[0.04] hover:text-primary-gold cursor-pointer"
-          >
-            <span className="flex items-center gap-1.5 text-sm font-semibold">
-              <LuUpload size={15} /> Enviar vídeo
-            </span>
-            <span className="text-[10.5px] text-primary-gold/45">MP4 (ou MOV/WebM), até 500 MB. Dica: 720p deixa leve no celular.</span>
-          </button>
-        )}
-      </div>
+      <GalleryVideoUpload games={games} categories={categories} />
 
       {/* Filtros */}
       <div className="flex flex-wrap items-center gap-2">
@@ -496,7 +556,7 @@ export default function GalleryVideos() {
         </div>
         <div className="relative min-w-[160px] flex-1">
           <LuSearch size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-primary-gold/40" />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por título ou jogo" aria-label="Buscar vídeo" className={`${field} w-full pl-8`} />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar por título, jogo ou categoria" aria-label="Buscar vídeo" className={`${field} w-full pl-8`} />
         </div>
       </div>
 
@@ -512,19 +572,10 @@ export default function GalleryVideos() {
             groups.map(({ game, videos: list, shown }) => (
               <GameGroup key={game.id} game={game} videos={words ? shown : list} games={games} defaultPrice={defaultPrice} />
             ))}
-          {filter !== "games" && loose.length > 0 && (
-            <section className="flex flex-col gap-3 rounded-2xl border border-dashed border-primary-gold/20 bg-secondary-black/30 p-3.5">
-              <header className="flex flex-col">
-                <span className="text-sm font-semibold text-primary-gold">Outros vídeos (sem jogo)</span>
-                <span className="text-[11px] text-primary-gold/50">Não aparecem para quem aluga. Mande por link especial ou ponha num jogo pelo menu ⋮.</span>
-              </header>
-              <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-                {loose.map((video) => (
-                  <VideoCard key={video.id} video={video} total={loose.length} games={games} />
-                ))}
-              </ul>
-            </section>
-          )}
+          {filter !== "games" &&
+            looseGroups.map(([category, list]) => (
+              <LooseGroup key={category || "-"} category={category} videos={list} games={games} categories={categories} single={looseGroups.length === 1} />
+            ))}
           {((filter === "games" && groups.length === 0) || (filter === "loose" && loose.length === 0) || (filter === "all" && groups.length === 0 && loose.length === 0)) && (
             <p className="text-center text-xs text-primary-gold/45">Nenhum vídeo com esse filtro.</p>
           )}

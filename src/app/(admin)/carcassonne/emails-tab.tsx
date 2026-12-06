@@ -172,12 +172,12 @@ export default function EmailsTab({
       );
       addAlert(
         pause
-          ? `“${entry.title}” pausado: não será enviado até você ligar de novo.`
+          ? `“${entry.title}” pausado: não será enviado até ser ligado de novo.`
           : `“${entry.title}” ligado: volta a ser enviado.`,
       );
     } catch (error) {
       console.error("Erro ao pausar/ligar o e-mail:", error);
-      addAlert("Não foi possível salvar. Confira a conexão e se você tem permissão para editar os e-mails.");
+      addAlert("Não foi possível salvar a alteração do e-mail.");
     } finally {
       setBusy(null);
     }
@@ -189,9 +189,9 @@ export default function EmailsTab({
     <div className="flex flex-col gap-4 w-full max-w-3xl mx-auto">
       <div className="flex flex-col gap-1.5 px-1">
         <p className="text-xs leading-relaxed text-primary-gold/55">
-          Todos os e-mails que o site manda sozinho. Em <strong className="text-primary-gold/75">Editar</strong> você muda
-          assunto e textos, vê a prévia e envia um teste. Em <strong className="text-primary-gold/75">Pausar</strong>, o
-          e-mail para de sair até você ligar de novo (o teste do editor continua funcionando).
+          Todos os e-mails que o site manda sozinho. Em <strong className="text-primary-gold/75">Editar</strong> ficam o
+          assunto, os textos, a prévia e o envio de teste. Em <strong className="text-primary-gold/75">Pausar</strong>, o
+          e-mail deixa de ser enviado até ser ligado de novo; o envio de teste continua funcionando.
         </p>
         <p className="text-[11px] text-primary-gold/40">
           {switches === null

@@ -9,7 +9,7 @@ type GamePick = Pick<RentalGameType, "price" | "discount" | "rentalDays" | "allo
 type Settings = Pick<RentalSettingsType, "extension" | "promotion"> | null | undefined;
 
 /**
- * "Quanto tempo fica com você?": um botão por período (1 semana, 2 semanas…),
+ * "Tempo de aluguel": um botão por período (1 semana, 2 semanas…),
  * cada um com o preço total. Período em que a cópia não está livre fica
  * marcado como ocupado. Sem "mais tempo" para este jogo, não aparece.
  */
@@ -20,7 +20,7 @@ export default function PeriodPicker({
   value,
   onChange,
   isFree,
-  label = "Quanto tempo fica com você?",
+  label = "Tempo de aluguel",
 }: {
   game: GamePick;
   settings: Settings;

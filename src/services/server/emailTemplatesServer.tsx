@@ -115,7 +115,7 @@ async function sampleEmail(id: EmailTemplateId, copy: TemplateValues): Promise<{
         customerName: "Maria",
         code: "K7P2QX",
         amount: 4500,
-        reason: "Você cancelou o aluguel de Catan e devolvemos o valor integral.",
+        reason: "Cancelamento do aluguel de Catan pelo cliente, com reembolso integral.",
       };
       return {
         subject: fillTemplate(copy.subject, rentalRefundValues(props)),
@@ -155,7 +155,7 @@ async function sampleEmail(id: EmailTemplateId, copy: TemplateValues): Promise<{
         total: 9000,
         payment: { method: "Pix", channel: "Página do Mercado Pago", paymentId: "123456789", paidAt: `${formatDateBR(today, true)} 14:35`, fee: 89, net: 8911 },
         ...(kind === "refund"
-          ? { refund: { amount: 5000, reason: "Você cancelou o aluguel de Catan e devolvemos o valor integral.", refundedTotal: 5000, remaining: 4000 } }
+          ? { refund: { amount: 5000, reason: "Cancelamento do aluguel de Catan pelo cliente, com reembolso integral.", refundedTotal: 5000, remaining: 4000 } }
           : {}),
         adminUrl: `${siteUrl()}/aluguel-admin?tab=alugueis`,
       };

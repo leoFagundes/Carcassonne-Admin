@@ -132,6 +132,8 @@ export interface GeneralConfigsType {
   staffReserveEmails?: string[];
   /** Logo padrão: "current" (atual) ou "original". Ausente = atual. */
   siteLogo?: "current" | "original";
+  /** Menu lateral do admin: ordem, itens ocultos e páginas em manutenção. */
+  adminMenu?: import("@/utils/adminMenu").AdminMenuConfig;
 }
 
 /** Horário de um dia ("HH:MM"); `close` menor ou igual a `open` = fecha depois da meia-noite. */
@@ -396,6 +398,8 @@ export interface LinkType {
   clicks?: number;
   clicksByDay?: Record<string, number>;
   isVisible?: boolean;
+  /** Destaque: aparece antes dos outros no /linktree (entre destacados, vale a ordem normal). */
+  isFeatured?: boolean;
 }
 
 export interface EventItemType {
@@ -769,6 +773,10 @@ export interface RentalVideo {
   durationSec?: number;
   /** Ordem dentro do jogo (1, 2, 3…). */
   position?: number;
+  /** Categoria dos vídeos sem jogo (ex.: "Sistema", "Treinamento"). */
+  category?: string;
+  /** Guias da Ajuda em que o vídeo aparece (ids). */
+  helpGuides?: string[];
   uploadedBy: string;
   views?: number;
   lastViewedAt?: number;

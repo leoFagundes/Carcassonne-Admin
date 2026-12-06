@@ -307,7 +307,7 @@ function VideoPage({ rentalId }: { rentalId: string }) {
                 Liberar {data.videos.length === 1 ? "o vídeo" : `os ${data.videos.length} vídeos`} por {formatBRL(data.price)}
               </span>
               <span className="-mt-1 text-xs leading-relaxed text-primary-gold/60">
-                Um pagamento libera todos os vídeos deste jogo, que ficam disponíveis até você devolver o jogo. Se o aluguel for
+                Um pagamento libera todos os vídeos deste jogo, disponíveis até a devolução do jogo. Se o aluguel for
                 cancelado, o valor volta junto.
               </span>
               {buying?.pixCode ? (

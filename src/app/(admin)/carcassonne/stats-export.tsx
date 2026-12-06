@@ -63,6 +63,29 @@ function download(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Gera um Excel (uma aba por tabela, cabeçalho em negrito e fixo) e baixa. */
+export async function downloadXlsx(sheets: ExportSheet[], filename: string) {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Carcassonne Admin";
+  const used = new Set<string>();
+  for (const sheet of sheets) {
+    const ws = wb.addWorksheet(safeSheetName(sheet.name, used));
+    sheet.rows.forEach((row) => ws.addRow(row));
+    ws.getRow(1).font = { bold: true };
+    ws.views = [{ state: "frozen", ySplit: 1 }];
+    ws.columns.forEach((col) => {
+      let width = 10;
+      col.eachCell?.({ includeEmpty: false }, (cell) => {
+        width = Math.max(width, String(cell.value ?? "").length + 2);
+      });
+      col.width = Math.min(width, 60);
+    });
+  }
+  const buffer = await wb.xlsx.writeBuffer();
+  download(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), filename);
+}
+
 export function ExportButtons({ targetRef, label }: { targetRef: RefObject<HTMLElement | null>; label: string }) {
   const ctx = useContext(ExportContext);
   const { addAlert } = useAlert();
@@ -75,28 +98,7 @@ export function ExportButtons({ targetRef, label }: { targetRef: RefObject<HTMLE
     if (!sheets.length) return addAlert("Nada para exportar nesta aba ainda.");
     setBusy("xlsx");
     try {
-      const ExcelJS = (await import("exceljs")).default;
-      const wb = new ExcelJS.Workbook();
-      wb.creator = "Carcassonne Admin";
-      const used = new Set<string>();
-      for (const sheet of sheets) {
-        const ws = wb.addWorksheet(safeSheetName(sheet.name, used));
-        sheet.rows.forEach((row) => ws.addRow(row));
-        ws.getRow(1).font = { bold: true };
-        ws.views = [{ state: "frozen", ySplit: 1 }];
-        ws.columns.forEach((col) => {
-          let width = 10;
-          col.eachCell?.({ includeEmpty: false }, (cell) => {
-            width = Math.max(width, String(cell.value ?? "").length + 2);
-          });
-          col.width = Math.min(width, 60);
-        });
-      }
-      const buffer = await wb.xlsx.writeBuffer();
-      download(
-        new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-        `estatisticas-${slug}-${stamp}.xlsx`,
-      );
+      await downloadXlsx(sheets, `estatisticas-${slug}-${stamp}.xlsx`);
     } catch (error) {
       console.error(error);
       addAlert("Não foi possível gerar o Excel. Tente novamente.");

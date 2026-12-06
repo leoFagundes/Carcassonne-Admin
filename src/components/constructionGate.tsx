@@ -9,6 +9,9 @@ const PASSWORD = "1235";
  * Tela "Em desenvolvimento" com senha fixa de testes. Liberada uma vez, vale
  * até fechar a aba (por área: cada `storageKey` libera a sua). Para liberar a
  * funcionalidade de vez, é só tirar o `<ConstructionGate>` em volta dela.
+ *
+ * Com `onUnlock` vira só uma confirmação por senha (pedida toda vez, sem
+ * lembrar): a senha certa chama `onUnlock` em vez de mostrar `children`.
  */
 export default function ConstructionGate({
   children,
@@ -16,13 +19,16 @@ export default function ConstructionGate({
   description = "Esta funcionalidade está em desenvolvimento e ainda não está disponível.",
   storageKey,
   onCancel,
+  onUnlock,
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   title: string;
   description?: string;
   storageKey: string;
   /** Mostra a senha numa janela por cima da página (com botão de fechar). */
   onCancel?: () => void;
+  /** Confirmação por senha: chamado com a senha certa (nada fica liberado). */
+  onUnlock?: () => void;
 }) {
   const [unlocked, setUnlocked] = useState<boolean | null>(null);
   const [value, setValue] = useState("");
@@ -30,6 +36,7 @@ export default function ConstructionGate({
 
   useEffect(() => {
     let saved = false;
+    if (onUnlock) return setUnlocked(false);
     try {
       saved = sessionStorage.getItem(storageKey) === "1";
     } catch {
@@ -51,6 +58,7 @@ export default function ConstructionGate({
       setError(true);
       return;
     }
+    if (onUnlock) return onUnlock();
     try {
       sessionStorage.setItem(storageKey, "1");
     } catch {
