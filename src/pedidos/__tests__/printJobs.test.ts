@@ -150,11 +150,18 @@ describe("computadores e setores", () => {
     expect(printerForSector(printers, "Caixa")?.name).toBe("Geral");
     expect(printerForSector(printers.slice(0, 2), "Caixa")).toBeNull();
   });
-  it("ligado = sinal nos últimos 3 minutos", async () => {
+  it("ligado = sinal nos últimos 95 segundos (o programa avisa a cada 30 s; o antigo, a cada 60 s)", async () => {
     const { isAgentOnline, sanitizePrintAgent } = await import("../printJobs");
     const agent = sanitizePrintAgent("a", { lastSeen: 1000, printers: [{ name: "X", sectors: ["Bar", 3] }] });
     expect(agent.printers[0].sectors).toEqual(["Bar"]);
-    expect(isAgentOnline(agent, 1000 + 60_000)).toBe(true);
-    expect(isAgentOnline(agent, 1000 + 4 * 60_000)).toBe(false);
+    expect(isAgentOnline(agent, 1000 + 90_000)).toBe(true);
+    expect(isAgentOnline(agent, 1000 + 100_000)).toBe(false);
+  });
+  it("programa fechado avisa: desligado na hora", async () => {
+    const { isAgentOnline, sanitizePrintAgent } = await import("../printJobs");
+    const agent = sanitizePrintAgent("a", { lastSeen: 1000, offline: true });
+    expect(agent.offline).toBe(true);
+    expect(isAgentOnline(agent, 1000)).toBe(false);
+    expect(sanitizePrintAgent("b", { lastSeen: 1000 }).offline).toBe(false);
   });
 });

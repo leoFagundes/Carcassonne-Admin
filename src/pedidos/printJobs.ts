@@ -321,10 +321,10 @@ export function ticketText(lines: TicketLine[], cols: number): string {
 export const PRINT_AGENTS_COLLECTION = "printAgents";
 /** O .exe do programa no Storage (Pedidos → Impressão envia; o programa lê a versão para avisar de versão nova). */
 export const PRINT_AGENT_FILE = "downloads/carcassonne-impressao.exe";
-/** O programa avisa que está ligado a cada minuto. */
-export const HEARTBEAT_MS = 60_000;
-/** Sem sinal por mais que isso: considerado desligado. */
-export const AGENT_OFFLINE_MS = 3 * 60_000;
+/** O programa avisa que está ligado a cada 30 s (até a 0.4.0: a cada minuto). */
+export const HEARTBEAT_MS = 30_000;
+/** Sem sinal por mais que isso: considerado desligado (folga para o programa antigo, de 60 s). */
+export const AGENT_OFFLINE_MS = 95_000;
 
 export type PrintAgentPrinter = { name: string; sectors: string[]; ok: boolean; error?: string };
 
@@ -334,6 +334,8 @@ export type PrintAgentInfo = {
   computer: string;
   version: string;
   lastSeen: number | null;
+  /** O programa avisou que foi fechado (desde a 0.4.1). */
+  offline: boolean;
   paused: boolean;
   printers: PrintAgentPrinter[];
 };
@@ -357,13 +359,14 @@ export function sanitizePrintAgent(id: string, raw: unknown): PrintAgentInfo {
     computer: text(r.computer, 80) || "Computador",
     version: text(r.version, 20),
     lastSeen: ms(r.lastSeen),
+    offline: r.offline === true,
     paused: r.paused === true,
     printers,
   };
 }
 
 /** O programa desse computador está ligado agora? */
-export const isAgentOnline = (agent: PrintAgentInfo, now: number) => agent.lastSeen !== null && now - agent.lastSeen <= AGENT_OFFLINE_MS;
+export const isAgentOnline = (agent: PrintAgentInfo, now: number) => !agent.offline && agent.lastSeen !== null && now - agent.lastSeen <= AGENT_OFFLINE_MS;
 
 /** Qual impressora atende o setor ("*" = atende qualquer setor sem impressora própria). */
 export function printerForSector<T extends { sectors: string[] }>(printers: T[], sector: string): T | null {

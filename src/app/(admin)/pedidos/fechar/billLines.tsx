@@ -4,10 +4,28 @@
  * A conta na tela: cada linha com o preço cheio riscado quando teve desconto,
  * combos automáticos (com o que foi pedido) e entradas; depois subtotal,
  * desconto na conta, serviço (liga/desliga) e total. Tocar numa linha abre o
- * ajuste (quem tem "Dar desconto e cortesia").
+ * ajuste (quem tem "Dar desconto e cortesia"). Combo dá para desfazer um a um;
+ * o desconto por consumo mostra a regra, quanto falta e pode ser tirado.
  */
-import { LuPackage, LuPercent, LuTicket, LuX } from "react-icons/lu";
-import type { Adjustment, BillResult, BillRow } from "@/pedidos/bill";
+import {
+  LuPackage,
+  LuPackagePlus,
+  LuPercent,
+  LuPlus,
+  LuTicket,
+  LuUndo2,
+  LuX,
+} from "react-icons/lu";
+import {
+  addedLineId,
+  type Adjustment,
+  type BillResult,
+  type BillRow,
+} from "@/pedidos/bill";
+import {
+  templateScope,
+  type DiscountTemplate,
+} from "@/pedidos/discountTemplates";
 import { formatBRL } from "@/rental/money";
 import { useShortcutLabel } from "../shortcuts";
 
@@ -20,7 +38,19 @@ export function adjustText(a: Adjustment): string {
   return `−${formatBRL(a.amount)}`;
 }
 
-function Switch({ on, label, hint, onToggle, kbd }: { on: boolean; label: string; hint?: string; onToggle: () => void; kbd?: string }) {
+function Switch({
+  on,
+  label,
+  hint,
+  onToggle,
+  kbd,
+}: {
+  on: boolean;
+  label: string;
+  hint?: string;
+  onToggle: () => void;
+  kbd?: string;
+}) {
   return (
     <button
       type="button"
@@ -29,58 +59,148 @@ function Switch({ on, label, hint, onToggle, kbd }: { on: boolean; label: string
       onClick={onToggle}
       className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 text-left text-sm text-primary-gold/80 hover:text-primary-gold"
     >
-      <span className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${on ? "bg-primary-gold" : "bg-primary-gold/20"}`}>
-        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-primary-black transition-all ${on ? "left-[18px]" : "left-0.5"}`} />
+      <span
+        className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${on ? "bg-primary-gold" : "bg-primary-gold/20"}`}
+      >
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-primary-black transition-all ${on ? "left-[18px]" : "left-0.5"}`}
+        />
       </span>
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
         <span>{label}</span>
-        {hint && <span className="text-[11px] text-primary-gold/45">{hint}</span>}
+        {hint && (
+          <span className="text-[11px] text-primary-gold/45">{hint}</span>
+        )}
       </span>
-      {kbd && <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">{kbd}</kbd>}
+      {kbd && (
+        <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">
+          {kbd}
+        </kbd>
+      )}
     </button>
   );
 }
 
-function Row({ row, number, canAdjust, onAdjust }: { row: BillRow; number: number | null; canAdjust: boolean; onAdjust: (row: BillRow) => void }) {
+function Row({
+  row,
+  number,
+  canAdjust,
+  onAdjust,
+  onUndoCombo,
+  onRemoveAdded,
+}: {
+  row: BillRow;
+  number: number | null;
+  canAdjust: boolean;
+  onAdjust: (row: BillRow) => void;
+  onUndoCombo: (row: BillRow) => void;
+  onRemoveAdded?: (row: BillRow) => void;
+}) {
+  const added = addedLineId(row.lineId) !== null;
   const canceled = row.adjustment?.mode === "cancelar";
   const clickable = canAdjust && row.type !== "combo";
   const body = (
     <>
-      <span className={`mt-px w-8 shrink-0 text-right text-sm font-bold tabular-nums ${canceled ? "text-primary-gold/35" : "text-primary-gold"}`}>{row.qty}x</span>
+      <span
+        className={`mt-px w-8 shrink-0 text-right text-sm font-bold tabular-nums ${canceled ? "text-primary-gold/35" : "text-primary-gold"}`}
+      >
+        {row.qty}x
+      </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-snug">
-        <span className={`flex flex-wrap items-center gap-x-1.5 text-sm font-medium ${canceled ? "text-primary-gold/40 line-through" : "text-primary-gold/95"}`}>
-          {row.type === "combo" && <LuPackage size={14} className="text-emerald-300/80" aria-hidden />}
-          {row.type === "entrada" && <LuTicket size={14} className="text-primary-gold/50" aria-hidden />}
+        <span
+          className={`flex flex-wrap items-center gap-x-1.5 text-sm font-medium ${canceled ? "text-primary-gold/40 line-through" : "text-primary-gold/95"}`}
+        >
+          {row.type === "combo" && (
+            <LuPackage size={14} className="text-emerald-300/80" aria-hidden />
+          )}
+          {row.type === "entrada" && (
+            <LuTicket size={14} className="text-primary-gold/50" aria-hidden />
+          )}
           {row.label}
-          {number !== null && <span className="rounded bg-primary-gold/10 px-1 font-mono text-[10px] font-normal text-primary-gold/55">{number}</span>}
+          {number !== null && (
+            <span className="rounded bg-primary-gold/10 px-1 font-mono text-[10px] font-normal text-primary-gold/55">
+              {number}
+            </span>
+          )}
         </span>
-        {row.detail && <span className="text-xs text-primary-gold/50">{row.detail}</span>}
-        {row.type === "combo" && <span className="text-xs text-emerald-300/85">Combo automático · economia de {formatBRL(row.discountCents)}</span>}
-        {row.auto === "consumo" && <span className="text-xs text-emerald-300/85">Desconto por consumo · −{formatBRL(row.discountCents)}</span>}
+        {row.detail && (
+          <span className="text-xs text-primary-gold/50">{row.detail}</span>
+        )}
+        {row.type === "combo" && (
+          <span className="flex flex-wrap items-center gap-x-2 text-xs text-emerald-300/85">
+            {row.manual ? "Combo montado no fechamento" : "Combo automático"} ·
+            economia de {formatBRL(row.discountCents)}
+            {row.comboId && (
+              <button
+                type="button"
+                onClick={() => onUndoCombo(row)}
+                aria-label={`Desfazer o combo ${row.label}: cobrar os itens separados`}
+                className="flex cursor-pointer items-center gap-1 rounded-md border border-primary-gold/20 px-1.5 py-0.5 text-[11px] text-primary-gold/65 hover:border-primary-gold/50 hover:text-primary-gold"
+              >
+                <LuUndo2 size={11} /> desfazer
+              </button>
+            )}
+          </span>
+        )}
+        {row.auto === "consumo" && (
+          <span className="text-xs text-emerald-300/85">
+            Desconto por consumo · −{formatBRL(row.discountCents)}
+          </span>
+        )}
         {row.adjustment && (
-          <span className={`text-xs ${canceled ? "text-invalid-color/80" : "text-sky-200/85"}`}>
+          <span
+            className={`text-xs ${canceled ? "text-invalid-color/80" : "text-sky-200/85"}`}
+          >
             {adjustText(row.adjustment)} · {row.adjustment.reason}
             {row.adjustment.byName ? ` · ${row.adjustment.byName}` : ""}
           </span>
         )}
       </span>
       <span className="flex shrink-0 flex-col items-end leading-tight tabular-nums">
-        {row.discountCents > 0 && <span className="text-[11px] text-primary-gold/40 line-through">{formatBRL(row.grossCents)}</span>}
-        <span className={`text-sm font-semibold ${canceled ? "text-primary-gold/40" : "text-primary-gold"}`}>{formatBRL(row.netCents)}</span>
+        {row.discountCents > 0 && (
+          <span className="text-[11px] text-primary-gold/40 line-through">
+            {formatBRL(row.grossCents)}
+          </span>
+        )}
+        <span
+          className={`text-sm font-semibold ${canceled ? "text-primary-gold/40" : "text-primary-gold"}`}
+        >
+          {formatBRL(row.netCents)}
+        </span>
       </span>
     </>
   );
   const cls = `flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left ${
-    row.type === "combo" ? "border-emerald-400/20 bg-emerald-400/[0.04]" : row.adjustment ? "border-sky-300/25 bg-sky-300/[0.04]" : "border-primary-gold/12 bg-secondary-black/50"
+    row.type === "combo"
+      ? "border-emerald-400/20 bg-emerald-400/[0.04]"
+      : row.adjustment
+        ? "border-sky-300/25 bg-sky-300/[0.04]"
+        : "border-primary-gold/12 bg-secondary-black/50"
   }`;
   return (
-    <li>
+    <li className="flex items-stretch gap-1">
       {clickable ? (
-        <button type="button" onClick={() => onAdjust(row)} className={`${cls} cursor-pointer transition-colors hover:border-primary-gold/40`} aria-label={`${row.qty}x ${row.label}: ajustar`}>
+        <button
+          type="button"
+          onClick={() => onAdjust(row)}
+          className={`${cls} cursor-pointer transition-colors hover:border-primary-gold/40`}
+          aria-label={`${row.qty}x ${row.label}: ajustar`}
+        >
           {body}
         </button>
       ) : (
         <div className={cls}>{body}</div>
+      )}
+      {added && onRemoveAdded && (
+        <button
+          type="button"
+          onClick={() => onRemoveAdded(row)}
+          aria-label={`Tirar da conta: ${row.label}`}
+          title="Tirar da conta"
+          className="flex w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-primary-gold/12 text-primary-gold/45 hover:border-invalid-color/50 hover:text-invalid-color"
+        >
+          <LuX size={15} />
+        </button>
       )}
     </li>
   );
@@ -96,28 +216,112 @@ type Props = {
   combosOn: boolean;
   hasCombos: boolean;
   onToggleCombos: () => void;
+  /** Combos desfeitos nesta conta (voltam com "Voltar"). */
+  skippedCombos: { id: string; name: string }[];
+  /** Desfaz o combo da linha (automático: não monta mais esse; na mão: tira). */
+  onUndoCombo: (row: BillRow) => void;
+  onRestoreCombo: (id: string) => void;
+  /** Abre "Montar combo" (sem: não há combo cadastrado). */
+  onBuildCombo?: () => void;
+  consumoOn: boolean;
+  onToggleConsumo: () => void;
   onContaDiscount: () => void;
   onRemoveContaAdjustment: (id: string) => void;
+  /** Abre "Pôr na conta" (item do cardápio ou avulso, só na conta). */
+  onAddToBill?: () => void;
+  onRemoveAdded?: (row: BillRow) => void;
+  /** Modelos de desconto ativos e quantos ajustes cada um pôs nesta conta. */
+  templates?: { t: DiscountTemplate; applied: number }[];
+  onToggleTemplate?: (t: DiscountTemplate) => void;
 };
 
-export default function BillLines({ bill, numberOf, canAdjust, onAdjust, serviceOn, onToggleService, combosOn, hasCombos, onToggleCombos, onContaDiscount, onRemoveContaAdjustment }: Props) {
+export default function BillLines({
+  bill,
+  numberOf,
+  canAdjust,
+  onAdjust,
+  serviceOn,
+  onToggleService,
+  combosOn,
+  hasCombos,
+  onToggleCombos,
+  skippedCombos,
+  onUndoCombo,
+  onRestoreCombo,
+  onBuildCombo,
+  consumoOn,
+  onToggleConsumo,
+  onContaDiscount,
+  onRemoveContaAdjustment,
+  onAddToBill,
+  onRemoveAdded,
+  templates = [],
+  onToggleTemplate,
+}: Props) {
+  const addKey = useShortcutLabel("fechar.adicionar");
   const serviceKey = useShortcutLabel("fechar.servico");
   const combosKey = useShortcutLabel("fechar.combos");
+  const consumoKey = useShortcutLabel("fechar.consumo");
+  const buildKey = useShortcutLabel("fechar.montar");
+  const c = bill.consumo;
+  const consumoHint = !consumoOn
+    ? "Tirado nesta conta"
+    : [
+        `A cada ${formatBRL(c.everyCents)} · consumo ${formatBRL(c.baseCents)}`,
+        c.applied
+          ? c.applied === 1
+            ? "1 entrada com desconto"
+            : `${c.applied} entradas com desconto`
+          : "",
+        c.missingCents !== null
+          ? `faltam ${formatBRL(c.missingCents)} para mais um`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
   const discountKey = useShortcutLabel("fechar.desconto");
   return (
     <div className="flex flex-col gap-3">
       {bill.rows.length ? (
         <ul className="flex flex-col gap-1.5" aria-label="Linhas da conta">
           {bill.rows.map((r) => (
-            <Row key={r.key} row={r} number={r.type === "combo" ? null : numberOf(r.comandaId)} canAdjust={canAdjust} onAdjust={onAdjust} />
+            <Row
+              key={r.key}
+              row={r}
+              number={r.type === "combo" ? null : numberOf(r.comandaId)}
+              canAdjust={canAdjust}
+              onAdjust={onAdjust}
+              onUndoCombo={onUndoCombo}
+              onRemoveAdded={onRemoveAdded}
+            />
           ))}
         </ul>
       ) : (
-        <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/50">Nada lançado nesta conta.</p>
+        <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/50">
+          Nada lançado nesta conta.
+        </p>
+      )}
+      {onAddToBill && (
+        <button
+          type="button"
+          onClick={onAddToBill}
+          className="flex h-10 w-fit cursor-pointer items-center gap-2 rounded-lg border border-dashed border-primary-gold/25 px-3 text-sm text-primary-gold/70 hover:border-primary-gold/50 hover:text-primary-gold"
+        >
+          <LuPlus size={14} /> Pôr na conta
+          <span className="text-[11px] text-primary-gold/40">
+            item esquecido ou avulso
+          </span>
+          <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">
+            {addKey}
+          </kbd>
+        </button>
       )}
 
       {bill.warnings.map((w) => (
-        <p key={w} className="rounded-lg border border-orange-300/30 px-3 py-2 text-xs text-orange-200">
+        <p
+          key={w}
+          className="rounded-lg border border-orange-300/30 px-3 py-2 text-xs text-orange-200"
+        >
           {w}
         </p>
       ))}
@@ -128,7 +332,10 @@ export default function BillLines({ bill, numberOf, canAdjust, onAdjust, service
           <span className="tabular-nums">{formatBRL(bill.subtotalCents)}</span>
         </div>
         {bill.contaAdjustments.map(({ adjustment, cents }) => (
-          <div key={adjustment.id} className="flex items-center justify-between gap-2 text-sm text-sky-200/90">
+          <div
+            key={adjustment.id}
+            className="flex items-center justify-between gap-2 text-sm text-sky-200/90"
+          >
             <span className="min-w-0 truncate">
               Desconto na conta ({adjustText(adjustment)}) · {adjustment.reason}
             </span>
@@ -150,20 +357,97 @@ export default function BillLines({ bill, numberOf, canAdjust, onAdjust, service
         <div className="flex justify-between text-sm text-primary-gold/75">
           <span>
             Serviço {pct(bill.serviceBps)}
-            {!serviceOn && <span className="text-orange-200/80"> (retirado)</span>}
+            {!serviceOn && (
+              <span className="text-orange-200/80"> (retirado)</span>
+            )}
           </span>
           <span className="tabular-nums">{formatBRL(bill.serviceCents)}</span>
         </div>
         <div className="mt-1 flex items-baseline justify-between border-t border-primary-gold/10 pt-2">
-          <span className="text-base font-semibold text-primary-gold">Total</span>
-          <span className="text-2xl font-bold text-primary-gold tabular-nums">{formatBRL(bill.totalCents)}</span>
+          <span className="text-base font-semibold text-primary-gold">
+            Total
+          </span>
+          <span className="text-2xl font-bold text-primary-gold tabular-nums">
+            {formatBRL(bill.totalCents)}
+          </span>
         </div>
-        {bill.savingsCents > 0 && <span className="text-right text-xs text-emerald-300/85">Descontos e combos: −{formatBRL(bill.savingsCents)}</span>}
+        {bill.savingsCents > 0 && (
+          <span className="text-right text-xs text-emerald-300/85">
+            Descontos e combos: −{formatBRL(bill.savingsCents)}
+          </span>
+        )}
       </div>
 
       <div className="flex flex-col gap-0.5 rounded-2xl border border-primary-gold/10 px-2 py-1.5">
-        <Switch on={serviceOn} label={`Taxa de serviço (${pct(bill.serviceBps)})`} hint="O cliente pode recusar" onToggle={onToggleService} kbd={serviceKey} />
-        {hasCombos && <Switch on={combosOn} label="Combos automáticos" hint="Junta sozinho quando sai mais barato" onToggle={onToggleCombos} kbd={combosKey} />}
+        <Switch
+          on={serviceOn}
+          label={`Taxa de serviço (${pct(bill.serviceBps)})`}
+          hint="O cliente pode recusar"
+          onToggle={onToggleService}
+          kbd={serviceKey}
+        />
+        {hasCombos && (
+          <Switch
+            on={combosOn}
+            label="Combos automáticos"
+            hint="Junta sozinho quando sai mais barato"
+            onToggle={onToggleCombos}
+            kbd={combosKey}
+          />
+        )}
+        {hasCombos && combosOn && skippedCombos.length > 0 && (
+          <ul
+            className="flex flex-col gap-1 pb-1 pl-[3.25rem]"
+            aria-label="Combos desfeitos"
+          >
+            {skippedCombos.map((s) => (
+              <li
+                key={s.id}
+                className="flex items-center justify-between gap-2 text-xs text-orange-200/85"
+              >
+                <span className="min-w-0 truncate">Desfeito: {s.name}</span>
+                <button
+                  type="button"
+                  onClick={() => onRestoreCombo(s.id)}
+                  aria-label={`Voltar o combo ${s.name}`}
+                  className="shrink-0 cursor-pointer rounded-md border border-primary-gold/20 px-2 py-0.5 text-primary-gold/70 hover:border-primary-gold/50 hover:text-primary-gold"
+                >
+                  voltar
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {c.ruleOn && (
+          <Switch
+            on={consumoOn}
+            label="Desconto por consumo (na entrada)"
+            hint={consumoHint}
+            onToggle={onToggleConsumo}
+            kbd={consumoKey}
+          />
+        )}
+        {onBuildCombo && (
+          <button
+            type="button"
+            onClick={onBuildCombo}
+            className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 text-left text-sm text-primary-gold/80 hover:text-primary-gold"
+          >
+            <span className="flex h-6 w-10 shrink-0 items-center justify-center rounded-full border border-emerald-400/35 text-emerald-300/85">
+              <LuPackagePlus size={13} />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col leading-tight">
+              <span>Montar combo</span>
+              <span className="text-[11px] text-primary-gold/45">
+                Itens lançados separados que formam um combo
+              </span>
+            </span>
+            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">
+              {buildKey}
+            </kbd>
+          </button>
+        )}
+
         {canAdjust && (
           <button
             type="button"
@@ -174,8 +458,47 @@ export default function BillLines({ bill, numberOf, canAdjust, onAdjust, service
               <LuPercent size={13} />
             </span>
             <span className="flex-1">Desconto na conta toda</span>
-            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">{discountKey}</kbd>
+            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">
+              {discountKey}
+            </kbd>
           </button>
+        )}
+        {canAdjust && onToggleTemplate && templates.length > 0 && (
+          <div
+            className="flex flex-col gap-1 border-t border-primary-gold/10 pt-2"
+            role="group"
+            aria-label="Modelos de desconto"
+          >
+            <span className="px-1 text-[11px] uppercase tracking-widest text-primary-gold/45">
+              Modelos de desconto
+            </span>
+            {templates.map(({ t, applied }) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={applied > 0}
+                onClick={() => onToggleTemplate(t)}
+                className={`flex cursor-pointer items-center gap-3 rounded-lg border px-2 py-1.5 text-left text-sm ${applied ? "border-sky-300/40 bg-sky-300/[0.06] text-sky-100" : "border-transparent text-primary-gold/80 hover:text-primary-gold"}`}
+              >
+                <span className="flex h-6 w-12 shrink-0 items-center justify-center rounded-full border border-sky-300/35 text-[11px] font-semibold tabular-nums text-sky-200/90">
+                  {pct(t.bps)}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                  <span>{t.name}</span>
+                  <span className="text-[11px] text-primary-gold/45">
+                    {templateScope(t)}
+                  </span>
+                </span>
+                <span className="shrink-0 text-[11px] text-primary-gold/55">
+                  {applied
+                    ? t.categories.length || t.codes.length
+                      ? `${applied} ${applied === 1 ? "item" : "itens"} · tirar`
+                      : "na conta · tirar"
+                    : "aplicar"}
+                </span>
+              </button>
+            ))}
+          </div>
         )}
       </div>
     </div>

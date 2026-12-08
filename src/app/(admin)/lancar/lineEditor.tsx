@@ -3,12 +3,13 @@
 /**
  * Detalhes de um item da comanda (abre ao tocar no item, ou sozinho quando ele
  * tem acompanhamento ou extras): quantidade, acompanhamento, extras e
- * observação. Tudo muda na hora; "Pronto" só fecha.
+ * observação. Com extra marcado, abre um campo para o detalhe (ex.: qual molho).
+ * Tudo muda na hora; "Pronto" só fecha.
  * Item que acabou de entrar e só pede o acompanhamento: um toque (ou o número
  * no teclado) escolhe e fecha.
  */
 import { LuCheck, LuMinus, LuPlus, LuTrash2 } from "react-icons/lu";
-import { lineProblem, lineTotalCents, type LaunchEntry, type OrderLine } from "@/pedidos/orders";
+import { EXTRA_PREFIX, lineProblem, lineTotalCents, MAX_ADDON_NOTE, type LaunchEntry, type OrderLine } from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
 import BottomSheet from "./bottomSheet";
 
@@ -52,6 +53,19 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
     set({ side: s });
     if (quickPick) onClose();
   };
+  const toggleAddon = (a: (typeof addons)[number]) => {
+    const on = line.addons.some((x) => x.id === a.id);
+    const next = on ? line.addons.filter((x) => x.id !== a.id) : [...line.addons, a];
+    // Sem extra marcado, o detalhe some junto
+    if (next.length) set({ addons: next });
+    else set({ addons: next, addonNote: "" });
+  };
+  const closeOnEnter = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      onClose();
+    }
+  };
   const addNote = (note: string) => set({ notes: line.notes ? (line.notes.toLowerCase().includes(note) ? line.notes : `${line.notes}, ${note}`) : note });
 
   return (
@@ -87,7 +101,7 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
     >
       <div className="flex flex-col gap-5 pb-1">
         {sides.length > 0 && (
-          <Section title="Acompanhamento" hint={!line.side && <span className="text-[11px] font-semibold text-orange-300">escolha um</span>}>
+          <Section title={line.refId.startsWith(EXTRA_PREFIX) ? "Qual?" : "Acompanhamento"} hint={!line.side && <span className="text-[11px] font-semibold text-orange-300">escolha um</span>}>
             <div
               role="radiogroup"
               aria-label="Acompanhamento"
@@ -170,7 +184,7 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
                     type="button"
                     role="checkbox"
                     aria-checked={on}
-                    onClick={() => set({ addons: on ? line.addons.filter((x) => x.id !== a.id) : [...line.addons, a] })}
+                    onClick={() => toggleAddon(a)}
                     className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 text-left text-sm transition-colors ${
                       on ? "border-primary-gold/70 bg-primary-gold/10 text-primary-gold" : "border-primary-gold/20 text-primary-gold/75 hover:border-primary-gold/50"
                     }`}
@@ -183,6 +197,18 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
                   </button>
                 );
               })}
+              {line.addons.length > 0 && (
+                <input
+                  value={line.addonNote ?? ""}
+                  onChange={(e) => set({ addonNote: e.target.value.slice(0, MAX_ADDON_NOTE) })}
+                  onKeyDown={closeOnEnter}
+                  enterKeyHint="done"
+                  maxLength={MAX_ADDON_NOTE}
+                  placeholder="Detalhe do extra (ex.: molho barbecue)"
+                  aria-label="Detalhe do extra"
+                  className="h-12 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/30 focus:border-primary-gold sm:text-sm"
+                />
+              )}
             </div>
           </Section>
         )}
@@ -191,12 +217,7 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
           <textarea
             value={line.notes}
             onChange={(e) => set({ notes: e.target.value.slice(0, 120) })}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
-                e.preventDefault();
-                onClose();
-              }
-            }}
+            onKeyDown={closeOnEnter}
             rows={2}
             enterKeyHint="done"
             placeholder="Ex.: sem cebola, molho à parte"

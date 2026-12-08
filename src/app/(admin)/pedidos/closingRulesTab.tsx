@@ -3,16 +3,17 @@
 /**
  * Aba "Regras" (Pedidos): o que o fechamento da conta aplica sozinho.
  * Entrada por dia da semana, taxa de serviço, desconto na entrada por consumo,
- * combos automáticos (ex.: CarcaPromo) e a impressora da conta.
+ * aviso dos combos (agora no cadastro; os antigos daqui seguem valendo), modelos de desconto e a impressora da conta.
  * Quem edita: "Editar o cardápio de vendas". Os outros só veem.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuPackage, LuPlus, LuTicket, LuTrash2, LuX } from "react-icons/lu";
+import { LuPackage, LuPercent, LuPlus, LuTicket, LuTrash2, LuX } from "react-icons/lu";
+import { MAX_DISCOUNT_TEMPLATES, templateScope, type DiscountTemplate } from "@/pedidos/discountTemplates";
 import { useAlert } from "@/contexts/alertProvider";
 import { amountToInput, bpsToPercentInput, parsePercent } from "@/caixa/amounts";
 import { WEEKDAY_LONG, WEEKDAY_SHORT } from "@/caixa/dates";
 import { saleItemName } from "@/pedidos/catalog";
-import { DEFAULT_CLOSING_RULES, MAX_AUTO_COMBOS, type AutoCombo, type AutoComboSlot, type ClosingRules, type ConsumoRule } from "@/pedidos/closingRules";
+import { DEFAULT_CLOSING_RULES, type AutoCombo, type AutoComboSlot, type ClosingRules, type ConsumoRule } from "@/pedidos/closingRules";
 import { parseBRL } from "@/rental/money";
 import type { Catalog } from "./saleCatalog";
 
@@ -263,8 +264,127 @@ function ComboEditor({ combo, names, disabled, onChange, onRemove }: { combo: Au
   );
 }
 
+function DiscountEditor({
+  t,
+  names,
+  categories,
+  disabled,
+  onChange,
+  onRemove,
+}: {
+  t: DiscountTemplate;
+  names: Map<number, string>;
+  categories: string[];
+  disabled: boolean;
+  onChange: (t: DiscountTemplate) => void;
+  onRemove: () => void;
+}) {
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const add = () => {
+    const n = Number(code.trim());
+    if (!Number.isInteger(n) || n < 1) return setError("Digite o código do item.");
+    if (!names.has(n)) return setError(`O código ${n} não existe no cardápio de vendas.`);
+    if (t.codes.includes(n)) return setError("Esse código já está no modelo.");
+    onChange({ ...t, codes: [...t.codes, n] });
+    setCode("");
+    setError("");
+  };
+  const toggleCat = (c: string) => onChange({ ...t, categories: t.categories.includes(c) ? t.categories.filter((x) => x !== c) : [...t.categories, c] });
+  // Categoria que saiu do cardápio continua aparecendo (para poder tirar)
+  const shownCats = [...categories, ...t.categories.filter((c) => !categories.includes(c))];
+  return (
+    <li className="flex flex-col gap-3 rounded-2xl border border-sky-300/15 bg-sky-300/[0.03] p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <input value={t.name} disabled={disabled} maxLength={40} placeholder="Nome (ex.: Funcionário)" aria-label="Nome do modelo de desconto" onChange={(e) => onChange({ ...t, name: e.target.value })} className={`${inputCls} min-w-0 flex-1 border-primary-gold/25 font-semibold`} />
+        <PercentField bps={t.bps} onChange={(bps) => onChange({ ...t, bps })} label={`Desconto do modelo ${t.name}`} disabled={disabled} />
+        <Toggle on={t.active} onChange={(active) => onChange({ ...t, active })} label="Ativo" disabled={disabled} />
+        {!disabled && (
+          <button type="button" onClick={onRemove} aria-label={`Apagar o modelo ${t.name}`} className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-primary-gold/45 hover:bg-invalid-color/10 hover:text-invalid-color">
+            <LuTrash2 size={15} />
+          </button>
+        )}
+      </div>
+      {shownCats.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-primary-gold/55">Categorias</span>
+          <div className="flex flex-wrap gap-1.5">
+            {shownCats.map((c) => {
+              const on = t.categories.includes(c);
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={on}
+                  onClick={() => toggleCat(c)}
+                  className={`h-8 cursor-pointer rounded-full border px-3 text-xs transition-colors disabled:cursor-default ${on ? "border-sky-300/60 bg-sky-300/15 text-sky-100" : "border-primary-gold/20 text-primary-gold/60 hover:border-primary-gold/45"}`}
+                >
+                  {c}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <div className="flex flex-col gap-1.5">
+        <span className="text-xs text-primary-gold/55">Itens específicos (código)</span>
+        {t.codes.length > 0 && (
+          <ul className="flex flex-wrap gap-1.5" aria-label="Itens do modelo">
+            {t.codes.map((c) => (
+              <li key={c} className="flex h-8 items-center gap-1 rounded-full border border-primary-gold/25 pl-2.5 pr-1 text-xs text-primary-gold/85">
+                <span className="font-mono text-primary-gold/50">{c}</span> {names.get(c) ?? "(código sem item)"}
+                {!disabled && (
+                  <button type="button" onClick={() => onChange({ ...t, codes: t.codes.filter((x) => x !== c) })} aria-label={`Tirar ${names.get(c) ?? c}`} className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-primary-gold/45 hover:text-invalid-color">
+                    <LuX size={12} />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {!disabled && (
+          <div className="flex items-center gap-2">
+            <input
+              value={code}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Código do item"
+              aria-label={`Código do item para o modelo ${t.name}`}
+              onChange={(e) => {
+                setCode(e.target.value.replace(/\D/g, ""));
+                setError("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  add();
+                }
+              }}
+              className={`${inputCls} w-36 border-primary-gold/25`}
+            />
+            <button type="button" onClick={add} className="h-10 cursor-pointer rounded-lg border border-primary-gold/30 px-3 text-xs font-semibold text-primary-gold/85 hover:border-primary-gold">
+              Adicionar
+            </button>
+            {code && names.has(Number(code)) && <span className="truncate text-xs text-primary-gold/55">{names.get(Number(code))}</span>}
+          </div>
+        )}
+        {error && <span className="text-xs text-orange-300">{error}</span>}
+      </div>
+      <p className="text-xs text-sky-100/70">
+        Vale para: <strong className="font-semibold">{templateScope(t)}</strong>
+        {!t.categories.length && !t.codes.length && " (sem categoria e sem item, o desconto vai na conta toda)"}
+      </p>
+    </li>
+  );
+}
+
 /** O que impede salvar (null = pode). */
 function problem(r: ClosingRules): string | null {
+  for (const t of r.discounts) {
+    if (!t.name.trim()) return "Dê um nome a cada modelo de desconto.";
+    if (t.bps <= 0) return `Informe a porcentagem do modelo ${t.name}.`;
+  }
   for (const c of r.combos) {
     if (!c.name.trim()) return "Dê um nome a cada combo automático.";
     if (c.priceCents <= 0) return `Informe o preço do combo ${c.name}.`;
@@ -310,6 +430,12 @@ export default function ClosingRulesTab({ rules, failed, canEdit, sectors, catal
     for (const it of catalog?.items ?? []) for (const o of it.sale?.options ?? []) if (o.code !== null) m.set(o.code, saleItemName(it.name, o));
     return m;
   }, [catalog]);
+  // Categorias do cardápio de vendas, na ordem do cardápio
+  const categories = useMemo(() => {
+    const types = new Set((catalog?.items ?? []).filter((it) => it.sale).map((it) => it.type));
+    const ordered = (catalog?.categories ?? []).map((c) => c.name).filter((n) => types.has(n));
+    return [...ordered, ...[...types].filter((t) => !ordered.includes(t)).sort((a, b) => a.localeCompare(b, "pt-BR"))];
+  }, [catalog]);
 
   const set = (patch: Partial<ClosingRules>) => setDraft((d) => ({ ...d, ...patch }));
   const save = async () => {
@@ -336,18 +462,6 @@ export default function ClosingRulesTab({ rules, failed, canEdit, sectors, catal
       const days = untouched ? d.consumo.days.map(() => ({ enabled: true, everyCents, mode, amount })) : d.consumo.days;
       return { ...d, consumo: { ...d.consumo, byWeekday: true, days } };
     });
-
-  const carcaPromo = (): AutoCombo => ({
-    id: newId(),
-    name: "CarcaPromo",
-    priceCents: 7200,
-    active: true,
-    slots: [
-      { id: newId(), label: "Bebida", codes: [], entrada: false },
-      { id: newId(), label: "Pizza broto", codes: [], entrada: false },
-      { id: newId(), label: "Passaporte", codes: [], entrada: true },
-    ],
-  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -430,8 +544,13 @@ export default function ClosingRulesTab({ rules, failed, canEdit, sectors, catal
       <Card
         title="Combos automáticos"
         icon={<LuPackage size={17} className="text-emerald-300/70" />}
-        hint="No fechamento, quando a conta tem um item de cada parte, junta sozinho no preço do combo (só se sair mais barato). O que foi pedido continua aparecendo. Item com desconto ou cortesia não entra."
+        hint="Os combos ficam no cadastro: em Vendas, no fim da lista, cada combo tem “Juntar sozinho no fechamento”. Marcado, quando a conta tem um item de cada parte, junta no preço do combo (só se sair mais barato). Sem marcar, dá para montar na mão no fechamento. Item com desconto ou cortesia não entra."
       >
+        {draft.combos.length > 0 && (
+          <p className="text-xs leading-relaxed text-amber-200/80">
+            Combos antigos, de antes do cadastro: continuam valendo. O ideal é marcar o combo do cadastro e remover daqui.
+          </p>
+        )}
         <ul className="flex flex-col gap-3">
           {draft.combos.map((c, i) => (
             <ComboEditor
@@ -444,27 +563,40 @@ export default function ClosingRulesTab({ rules, failed, canEdit, sectors, catal
             />
           ))}
         </ul>
-        {!draft.combos.length && <p className="text-sm text-primary-gold/50">Nenhum combo automático.</p>}
-        {canEdit && draft.combos.length < MAX_AUTO_COMBOS && (
-          <div className="flex flex-wrap gap-2">
-            {!draft.combos.some((c) => c.name.toLowerCase() === "carcapromo") && (
-              <button type="button" disabled={disabled} onClick={() => set({ combos: [...draft.combos, carcaPromo()] })} className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-400/30 px-3 py-2 text-xs font-semibold text-emerald-200/90 hover:border-emerald-300">
-                <LuPlus size={13} /> Modelo CarcaPromo (R$ 72)
-              </button>
-            )}
-            <button
-              type="button"
+      </Card>
+
+      <Card
+        title="Modelos de desconto"
+        icon={<LuPercent size={16} className="text-sky-200/70" />}
+        hint="Ex.: Funcionário 20% em Bebidas. No fechamento, quem pode dar desconto aplica com um toque: o desconto entra em cada item que se encaixa (item que já tem ajuste fica como está) e dá para tirar do mesmo jeito."
+      >
+        <ul className="flex flex-col gap-3">
+          {draft.discounts.map((t, i) => (
+            <DiscountEditor
+              key={t.id}
+              t={t}
+              names={names}
+              categories={categories}
               disabled={disabled}
-              onClick={() => set({ combos: [...draft.combos, { id: newId(), name: "", priceCents: 0, active: true, slots: [{ id: newId(), label: "Parte 1", codes: [], entrada: false }] }] })}
-              className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-primary-gold/30 px-3 py-2 text-xs text-primary-gold/75 hover:border-primary-gold/60 hover:text-primary-gold"
-            >
-              <LuPlus size={13} /> Novo combo automático
-            </button>
-          </div>
+              onChange={(next) => set({ discounts: draft.discounts.map((x, j) => (j === i ? next : x)) })}
+              onRemove={() => set({ discounts: draft.discounts.filter((_, j) => j !== i) })}
+            />
+          ))}
+        </ul>
+        {!draft.discounts.length && <p className="text-sm text-primary-gold/50">Nenhum modelo de desconto.</p>}
+        {canEdit && draft.discounts.length < MAX_DISCOUNT_TEMPLATES && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => set({ discounts: [...draft.discounts, { id: newId(), name: "", bps: 1000, categories: [], codes: [], active: true }] })}
+            className="flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-primary-gold/30 px-3 py-2 text-xs text-primary-gold/75 hover:border-primary-gold/60 hover:text-primary-gold"
+          >
+            <LuPlus size={13} /> Novo modelo de desconto
+          </button>
         )}
       </Card>
 
-      <Card title="Impressão da conta" hint="Impressora (setor) que imprime a conta para o cliente.">
+      <Card title="Impressão da conta" hint="Impressora (setor) que imprime a conta para o cliente. A conta pode ser impressa antes de fechar (botão Imprimir conta), para o cliente conferir.">
         <select value={draft.billSector || sectors[0] || ""} disabled={disabled} onChange={(e) => set({ billSector: e.target.value })} aria-label="Setor da conta" className={`${inputCls} w-fit border-primary-gold/25`}>
           {sectors.map((s) => (
             <option key={s} value={s}>
@@ -472,6 +604,7 @@ export default function ClosingRulesTab({ rules, failed, canEdit, sectors, catal
             </option>
           ))}
         </select>
+        <Toggle on={draft.printOnClose} onChange={(printOnClose) => set({ printOnClose })} label="Imprimir a conta de novo ao fechar (já com os pagamentos)" disabled={disabled} />
       </Card>
 
       {canEdit && (

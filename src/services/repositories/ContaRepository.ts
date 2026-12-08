@@ -1,10 +1,11 @@
-import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, query, runTransaction, serverTimestamp, setDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { auth, db } from "@/services/firebaseConfig";
 import { CLOSING_RULES_DOC, sanitizeClosingRules, type ClosingRules } from "@/pedidos/closingRules";
 import { PEDIDOS_CONFIG_COLLECTION } from "@/pedidos/config";
-import { billFallbackItems, CONTAS, MAX_COMANDAS_PER_CONTA, sanitizeConta, type Conta, type ContaDoc } from "@/pedidos/contas";
+import { billFallbackItems, CONTAS, MAX_COMANDAS_PER_CONTA, reopenProblem, sanitizeConta, type Conta, type ContaDoc } from "@/pedidos/contas";
 import { sanitizeComanda, type Comanda } from "@/pedidos/orders";
 import { PRINT_JOBS_COLLECTION, type BillPrintRow } from "@/pedidos/printJobs";
+import { CONTAS_PENDENTES, sanitizePendingConta, type PendingConta, type PendingDoc } from "@/pedidos/pendingConta";
 import type { CashMethod } from "@/caixa/types";
 import CashRepository from "./CashRepository";
 import { COMANDAS, COMANDAS_ABERTAS, TREINO } from "./ComandaRepository";
@@ -37,7 +38,7 @@ export async function saveClosingRules(rules: ClosingRules): Promise<void> {
  * os ponteiros de "comanda aberta" (cada um numa escrita; se falhar, o ponteiro
  * para comanda fechada já é ignorado).
  */
-export async function closeConta(input: { comandas: Comanda[]; doc: Omit<ContaDoc, "closedBy" | "closedByName"> }): Promise<string> {
+export async function closeConta(input: { comandas: Comanda[]; doc: Omit<ContaDoc, "closedBy" | "closedByName">; pendingId?: string | null }): Promise<string> {
   const user = me();
   if (!input.comandas.length) throw new Error("Nenhuma comanda para fechar.");
   if (input.comandas.length > MAX_COMANDAS_PER_CONTA) throw new Error(`No máximo ${MAX_COMANDAS_PER_CONTA} comandas numa conta.`);
@@ -54,6 +55,8 @@ export async function closeConta(input: { comandas: Comanda[]; doc: Omit<ContaDo
     for (const c of input.comandas) {
       tx.update(doc(db, COMANDAS, c.id), { status: "fechada", closedAt: serverTimestamp(), closedBy: user.uid, closedByName: user.name, contaId: ref.id });
     }
+    // A conta impressa (aguardando pagamento) acaba junto
+    if (input.pendingId) tx.delete(doc(db, CONTAS_PENDENTES, input.pendingId));
     return ref.id;
   });
 
@@ -61,11 +64,104 @@ export async function closeConta(input: { comandas: Comanda[]; doc: Omit<ContaDo
   return contaId;
 }
 
-/** Manda a conta para a impressora do setor escolhido (treino sai como TESTE). */
+/**
+ * Reabre uma conta fechada por engano (gerente, no mesmo dia de trabalho): a conta
+ * fica marcada como reaberta (não soma no dia) e as comandas voltam a ficar
+ * abertas, com os pedidos de antes. Fechar de novo cria outra conta.
+ * Recusa se outra comanda com o mesmo número já abriu nesse meio-tempo.
+ */
+export async function reopenConta(contaId: string): Promise<void> {
+  const user = me();
+  await runTransaction(db, async (tx) => {
+    const contaRef = doc(db, CONTAS, contaId);
+    const snap = await tx.get(contaRef);
+    if (!snap.exists()) throw new Error("Conta não encontrada.");
+    const conta = sanitizeConta(snap.id, snap.data());
+    const problem = reopenProblem(conta, Date.now());
+    if (problem) throw new Error(problem);
+
+    const comandas: Comanda[] = [];
+    for (const id of conta.comandaIds) {
+      const s = await tx.get(doc(db, COMANDAS, id));
+      const c = s.exists() ? sanitizeComanda(s.id, s.data()) : null;
+      if (!c) throw new Error("Uma comanda desta conta não existe mais.");
+      if (c.status !== "fechada" || c.contaId !== contaId) throw new Error(`A comanda ${c.number} não está mais fechada nesta conta.`);
+      comandas.push(c);
+    }
+    // O número não pode estar em uso por outra comanda aberta
+    const pointers: { key: string; exists: boolean }[] = [];
+    for (const c of comandas) {
+      const p = await tx.get(doc(db, COMANDAS_ABERTAS, c.key));
+      const otherId = p.exists() ? (p.data().comandaId as string | undefined) : undefined;
+      if (otherId && otherId !== c.id) {
+        const o = await tx.get(doc(db, COMANDAS, otherId));
+        if (o.exists() && sanitizeComanda(o.id, o.data()).status === "aberta") throw new Error(`A comanda ${c.number} já foi aberta de novo com pedidos novos. Feche essa primeiro.`);
+      }
+      pointers.push({ key: c.key, exists: p.exists() });
+    }
+
+    tx.update(contaRef, { reopenedAt: serverTimestamp(), reopenedBy: user.uid, reopenedByName: user.name });
+    for (const c of comandas) {
+      tx.update(doc(db, COMANDAS, c.id), { status: "aberta", closedAt: null, closedBy: "", closedByName: "", contaId: "" });
+    }
+    for (const [i, p] of pointers.entries()) {
+      if (p.exists) tx.update(doc(db, COMANDAS_ABERTAS, p.key), { comandaId: comandas[i].id });
+      else tx.set(doc(db, COMANDAS_ABERTAS, p.key), { comandaId: comandas[i].id });
+    }
+  });
+}
+
+// ── Conta impressa, aguardando pagamento (src/pedidos/pendingConta.ts) ──
+
+/** Todas as contas impressas ainda não fechadas, ao vivo. */
+export function subscribePendingContas(onData: (list: PendingConta[]) => void, onError: (e: Error) => void): () => void {
+  return onSnapshot(
+    collection(db, CONTAS_PENDENTES),
+    (snap) => onData(snap.docs.map((d) => sanitizePendingConta(d.id, d.data({ serverTimestamps: "estimate" })))),
+    onError,
+  );
+}
+
+/** A conta impressa de uma comanda (tela do garçom), ao vivo; null se não houver. */
+export function subscribePendingForComanda(comandaId: string, onData: (p: PendingConta | null) => void, onError: (e: Error) => void): () => void {
+  return onSnapshot(
+    query(collection(db, CONTAS_PENDENTES), where("comandaIds", "array-contains", comandaId), limit(1)),
+    (snap) => onData(snap.docs[0] ? sanitizePendingConta(snap.docs[0].id, snap.docs[0].data({ serverTimestamps: "estimate" })) : null),
+    onError,
+  );
+}
+
+/** Imprimiu: cria (id null) ou regrava a conta impressa inteira, com a foto nova. Devolve o id. */
+export async function savePrintedConta(id: string | null, data: PendingDoc): Promise<string> {
+  const body = { ...plain(data), treino: TREINO, printedAt: serverTimestamp() };
+  if (!id) return (await addDoc(collection(db, CONTAS_PENDENTES), body)).id;
+  await setDoc(doc(db, CONTAS_PENDENTES, id), body);
+  return id;
+}
+
+/** Juntou comandas no fechamento (ainda sem imprimir): guarda a conta "em montagem" (printedAt null). Devolve o id. */
+export async function saveDraftConta(data: PendingDoc): Promise<string> {
+  return (await addDoc(collection(db, CONTAS_PENDENTES), { ...plain(data), treino: TREINO, printedAt: null })).id;
+}
+
+/**
+ * Mexeu na conta (pagamentos, divisão, ajustes, comandas): grava sem mudar a foto
+ * da impressão. Em montagem, a foto vai junto (é a prévia que o garçom vê).
+ */
+export async function updatePendingConta(id: string, data: Omit<PendingDoc, "printed" | "treino"> & { printed?: PendingDoc["printed"] }): Promise<void> {
+  await updateDoc(doc(db, CONTAS_PENDENTES, id), plain(data));
+}
+
+/** Desfaz a conta impressa (sem fechar nada). */
+export async function deletePendingConta(id: string): Promise<void> {
+  await deleteDoc(doc(db, CONTAS_PENDENTES, id));
+}
+
+/** Manda a conta para a impressora do setor escolhido. */
 export async function printConta(input: { sector: string; numbers: number[]; tables: number[]; rows: BillPrintRow[]; contaId?: string }): Promise<string> {
   const user = me();
   const ref = await addDoc(collection(db, PRINT_JOBS_COLLECTION), {
-    kind: "teste",
+    kind: "comanda",
     sector: input.sector,
     comanda: input.numbers.join(", "),
     table: [...new Set(input.tables)].join(", "),
@@ -79,6 +175,12 @@ export async function printConta(input: { sector: string; numbers: number[]; tab
     createdByName: user.name,
   });
   return ref.id;
+}
+
+/** Contas com esta comanda, em qualquer dia (as 20 mais novas). Um campo só: sem índice composto. */
+export async function findContasByNumber(number: number, max = 20): Promise<Conta[]> {
+  const snap = await getDocs(query(collection(db, CONTAS), where("numbers", "array-contains", number), limit(max)));
+  return snap.docs.map((d) => sanitizeConta(d.id, d.data())).sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
 }
 
 /** Contas de um dia de trabalho ("AAAA-MM-DD"), ao vivo (mais nova primeiro).

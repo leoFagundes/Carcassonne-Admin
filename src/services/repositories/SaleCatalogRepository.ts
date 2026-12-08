@@ -1,7 +1,7 @@
-import { collection, deleteField, doc, getDocs, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import { collection, deleteField, doc, FieldPath, getDoc, getDocs, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "@/services/firebaseConfig";
-import { sanitizeComboSale, sanitizeMenuSale, type ComboSale, type MenuSale } from "@/pedidos/catalog";
-import { PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC, sanitizePedidosConfig, type PedidosConfig } from "@/pedidos/config";
+import { sanitizeComboSale, sanitizeMenuSale, type ComboSale, type MenuSale, type SaleAddon } from "@/pedidos/catalog";
+import { PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC, sanitizePedidosConfig, type CodeRange, type PedidosConfig } from "@/pedidos/config";
 import { EXTRAS_DOC, sanitizeExtras, type InternalItem } from "@/pedidos/extras";
 
 // Cardápio de vendas (Pedidos): lê os itens e combos do cardápio e grava SÓ o
@@ -72,6 +72,11 @@ export async function saveItemSale(itemId: string, sale: MenuSale | null): Promi
   await updateDoc(doc(db, "menuItems", itemId), { sale: sale ?? deleteField() });
 }
 
+/** Só os extras do item (formulário do cardápio): o resto dos dados de venda fica como está. */
+export async function saveItemAddons(itemId: string, addons: SaleAddon[]): Promise<void> {
+  await updateDoc(doc(db, "menuItems", itemId), { "sale.addons": addons });
+}
+
 export async function saveComboSale(comboId: string, sale: ComboSale | null): Promise<void> {
   await updateDoc(doc(db, "combos", comboId), { sale: sale ?? deleteField() });
 }
@@ -85,8 +90,29 @@ export function subscribePedidosConfig(onData: (config: PedidosConfig) => void, 
   );
 }
 
+/** Grava só os setores (as faixas de código são de outra tela e ficam como estão). */
 export async function savePedidosConfig(config: PedidosConfig): Promise<void> {
-  await setDoc(doc(db, PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC), sanitizePedidosConfig(config));
+  const { sectors, categorySectors } = sanitizePedidosConfig(config);
+  await setDoc(doc(db, PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC), { sectors, categorySectors }, { mergeFields: ["sectors", "categorySectors"] });
+}
+
+/** Lê a configuração uma vez (formulário do Cardápio: faixa de códigos da categoria). */
+export async function loadPedidosConfig(): Promise<PedidosConfig> {
+  const snap = await getDoc(doc(db, PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC));
+  return sanitizePedidosConfig(snap.exists() ? snap.data() : {});
+}
+
+/** Reserva (ou tira, com null) a faixa de códigos de uma categoria. Só esse campo muda. */
+export async function saveCodeRange(category: string, range: CodeRange | null): Promise<void> {
+  const ref = doc(db, PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC);
+  const path = new FieldPath("codeRanges", category);
+  try {
+    await updateDoc(ref, path, range ?? deleteField());
+  } catch (e) {
+    // Documento ainda não existe: cria só com a faixa
+    if ((e as { code?: string })?.code !== "not-found" || !range) throw e;
+    await setDoc(ref, { codeRanges: { [category]: range } }, { merge: true });
+  }
 }
 
 /** Itens internos (fora do cardápio: embalagem, dose extra…), ao vivo. */

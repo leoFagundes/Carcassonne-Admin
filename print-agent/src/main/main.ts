@@ -313,7 +313,22 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.setAppUserModelId(APP_ID);
   app.on("second-instance", showWindow);
-  app.on("before-quit", () => {
+  // Antes de fechar, o site fica sabendo que este computador desligou (até 2,5 s)
+  let saidGoodbye = false;
+  app.on("before-quit", (e) => {
+    if (!saidGoodbye && win && !win.webContents.isDestroyed()) {
+      e.preventDefault();
+      quitting = true;
+      const finish = () => {
+        if (saidGoodbye) return;
+        saidGoodbye = true;
+        app.quit();
+      };
+      ipcMain.once(IPC.goodbyeDone, finish);
+      setTimeout(finish, 2500);
+      win.webContents.send(IPC.goodbye);
+      return;
+    }
     if (!quitting || monitor) log("Programa fechado.");
     quitting = true;
     monitor?.stop();

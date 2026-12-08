@@ -135,6 +135,13 @@ export default function SaleComboRow({ combo, sale, dirty, saving, problems, sta
   }
 
   const update = (patch: Partial<ComboSale>) => onChange({ ...sale, ...patch });
+  // Marcas opcionais: some do registro quando desligadas (o banco não aceita "undefined")
+  const setFlag = (key: "auto" | "offByRange", on: boolean, patch: Partial<ComboSale> = {}) => {
+    const next: ComboSale = { ...sale, ...patch };
+    if (on) next[key] = true;
+    else delete next[key];
+    onChange(next);
+  };
   const setSlot = (i: number, patch: Partial<ComboSlot>) => update({ slots: sale.slots.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const moveSlot = (i: number, dir: -1 | 1) => {
     const slots = [...sale.slots];
@@ -179,8 +186,15 @@ export default function SaleComboRow({ combo, sale, dirty, saving, problems, sta
               <MoneyInput value={sale.priceCents} onChange={(priceCents) => update({ priceCents })} aria-label="Preço do combo" />
             </label>
             <label className="flex cursor-pointer items-center gap-2 text-[11px] text-primary-gold/60">
-              <input type="checkbox" checked={sale.active} onChange={(e) => update({ active: e.target.checked })} className="h-3.5 w-3.5 accent-[#e6c56b]" />
+              <input type="checkbox" checked={sale.active} onChange={(e) => setFlag("offByRange", false, { active: e.target.checked })} className="h-3.5 w-3.5 accent-[#e6c56b]" />
               Lançar nos pedidos
+            </label>
+            <label
+              className="flex cursor-pointer items-center gap-2 text-[11px] text-primary-gold/60"
+              title="Na conta, quando os itens do combo foram lançados separados, junta no preço do combo sem precisar montar"
+            >
+              <input type="checkbox" checked={sale.auto === true} onChange={(e) => setFlag("auto", e.target.checked)} className="h-3.5 w-3.5 accent-[#e6c56b]" />
+              Juntar sozinho no fechamento
             </label>
           </div>
 

@@ -3,6 +3,7 @@
 import { useAlert } from "@/contexts/alertProvider";
 import React, { useState } from "react";
 import { LuCheck, LuSendHorizontal, LuX } from "react-icons/lu";
+import { filterOptions, matchOption } from "@/utils/optionPick";
 
 interface OptionsInputType {
   values: string[] | undefined;
@@ -14,6 +15,10 @@ interface OptionsInputType {
   limit?: number;
   options?: string[];
   withIndex?: boolean;
+  /** Só aceita o que está em `options` (sem digitar livre). */
+  onlyFromOptions?: boolean;
+  /** Link embaixo do campo (ex.: gerenciar o cadastro das opções). */
+  manage?: { label: string; onClick: () => void };
 }
 
 export default function OptionsInput({
@@ -26,7 +31,10 @@ export default function OptionsInput({
   limit = 9999999999999,
   options,
   withIndex = true,
+  onlyFromOptions = false,
+  manage,
 }: OptionsInputType) {
+  const [hi, setHi] = useState(0);
   const [inFocus, setInFocus] = useState(false);
   const [useCommaSeparator, setUseCommaSeparator] = useState(true);
 
@@ -34,8 +42,27 @@ export default function OptionsInput({
 
   const [value, setValue] = useState("");
 
+  function addPicked(option: string) {
+    if (!values) return;
+    if (values.length + 1 > limit) {
+      addAlert(`O limite é de ${limit} itens!`);
+      return;
+    }
+    setValues([...values, option]);
+    setValue("");
+    setHi(0);
+  }
+
   function sendValueToList() {
-    if (!values || value.trim() === "") return;
+    if (!values) return;
+    if (onlyFromOptions) {
+      const exact = matchOption(options ?? [], value);
+      const pick = picks[hi] ?? (exact && !values.some((v) => matchOption([v], exact)) ? exact : picks.length === 1 ? picks[0] : null);
+      if (pick) return addPicked(pick);
+      if (value.trim()) addAlert(exact ? `"${exact}" já está na lista.` : "Escolha uma opção da lista.");
+      return;
+    }
+    if (value.trim() === "") return;
 
     const newItems = useCommaSeparator
       ? value
@@ -60,10 +87,12 @@ export default function OptionsInput({
     setValues(newValues);
   }
 
-  const filteredOptions =
-    options?.filter((option) =>
-      option.toLowerCase().includes(value.toLowerCase())
-    ) || [];
+  const filteredOptions = onlyFromOptions
+    ? filterOptions(options ?? [], value, values ?? [])
+    : options?.filter((option) =>
+        option.toLowerCase().includes(value.toLowerCase())
+      ) || [];
+  const picks = onlyFromOptions && inFocus ? filteredOptions : [];
 
   function highlightMatch(text: string, search: string = "") {
     if (!search) return <>{text}</>;
@@ -98,6 +127,7 @@ export default function OptionsInput({
               {label}
             </span>
             {/* Separar por vírgula: liga/desliga */}
+            {!onlyFromOptions && (
             <button
               type="button"
               onClick={() => setUseCommaSeparator(!useCommaSeparator)}
@@ -115,18 +145,30 @@ export default function OptionsInput({
               {useCommaSeparator ? <LuCheck size={10} /> : <LuX size={10} />}
               {useCommaSeparator ? "vírgula habilitada" : "vírgula desabilitada"}
             </button>
+            )}
           </div>
         )}
         <input
           value={value}
-          onChange={(e) => setValue(e.target.value)}
-          // Enter também adiciona o que foi digitado
+          onChange={(e) => {
+            setValue(e.target.value);
+            setHi(0);
+          }}
+          // Enter também adiciona o que foi digitado (na lista fechada: a opção marcada)
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
               sendValueToList();
+            } else if (onlyFromOptions && (e.key === "ArrowDown" || e.key === "ArrowUp") && filteredOptions.length) {
+              e.preventDefault();
+              const n = filteredOptions.length;
+              setHi((h) => (e.key === "ArrowDown" ? (h + 1) % n : (h - 1 + n) % n));
             }
           }}
+          role={onlyFromOptions ? "combobox" : undefined}
+          aria-expanded={onlyFromOptions ? picks.length > 0 : undefined}
+          aria-autocomplete={onlyFromOptions ? "list" : undefined}
+          aria-label={label ?? placeholder}
           type="text"
           placeholder={placeholder}
           onFocus={() => setInFocus(true)}
@@ -152,14 +194,21 @@ export default function OptionsInput({
         </button>
         {filteredOptions.length > 0 &&
           inFocus &&
-          (!value.includes(",") || useCommaSeparator) && (
-            <div className="absolute top-[calc(100%+6px)] left-0 z-50 flex flex-col gap-0.5 w-full max-h-[180px] overflow-y-auto p-1 rounded-xl border border-primary-gold/25 bg-secondary-black/95 backdrop-blur-md shadow-[0_14px_36px_rgba(0,0,0,0.55)]">
+          (onlyFromOptions || !value.includes(",") || useCommaSeparator) && (
+            <div role={onlyFromOptions ? "listbox" : undefined} className="absolute top-[calc(100%+6px)] left-0 z-50 flex flex-col gap-0.5 w-full max-h-[180px] overflow-y-auto p-1 rounded-xl border border-primary-gold/25 bg-secondary-black/95 backdrop-blur-md shadow-[0_14px_36px_rgba(0,0,0,0.55)]">
               {filteredOptions.map((option, index) => (
                 <div
-                  className="px-3 py-2 rounded-lg text-sm text-primary-gold/75 cursor-pointer hover:bg-primary-gold/10 hover:text-primary-gold transition-colors"
+                  className={`px-3 py-2 rounded-lg text-sm cursor-pointer hover:bg-primary-gold/10 hover:text-primary-gold transition-colors ${
+                    onlyFromOptions && index === hi ? "bg-primary-gold/15 text-primary-gold" : "text-primary-gold/75"
+                  }`}
                   key={index}
+                  role={onlyFromOptions ? "option" : undefined}
+                  aria-selected={onlyFromOptions ? index === hi : undefined}
+                  // Lista fechada: o clique já adiciona (mousedown: antes do campo perder o foco)
+                  onMouseDown={onlyFromOptions ? (e) => e.preventDefault() : undefined}
                   onClick={() => {
-                    setValue(option);
+                    if (onlyFromOptions) addPicked(option);
+                    else setValue(option);
                   }}
                 >
                   <span>{highlightMatch(option, value)}</span>
@@ -168,6 +217,18 @@ export default function OptionsInput({
             </div>
           )}
       </div>
+      {onlyFromOptions && inFocus && value.trim() && !filteredOptions.length && (
+        <p className="mt-1.5 text-xs text-orange-200/80">Nada com esse nome no cadastro.</p>
+      )}
+      {manage && (
+        <button
+          type="button"
+          onClick={manage.onClick}
+          className="mt-1.5 cursor-pointer text-xs text-primary-gold/55 underline-offset-2 hover:text-primary-gold hover:underline"
+        >
+          {manage.label}
+        </button>
+      )}
       {values && values.length > 0 && (
         <div
           className={`flex gap-1.5 flex-wrap mt-2 w-full max-h-[120px] overflow-y-auto ${width}`}

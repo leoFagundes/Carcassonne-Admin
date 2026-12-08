@@ -839,6 +839,9 @@ function showLogin() {
 async function boot() {
   [info, settings] = await Promise.all([api.info(), api.getSettings()]);
   api.onTogglePause(() => void togglePause());
+  api.onGoodbye(async () => {
+    await runner?.goodbye();
+  });
   api.onLiveHealth((live) => runner?.setLive(live));
   api.onRecentPrints((list) => {
     recentList = list;

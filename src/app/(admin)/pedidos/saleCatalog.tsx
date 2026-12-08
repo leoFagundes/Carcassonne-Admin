@@ -9,10 +9,15 @@
  * ("/" e Ctrl+S dá para trocar: ajuda "?").
  */
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { LuSearch, LuSparkles } from "react-icons/lu";
+import { LuEye, LuEyeOff, LuSearch, LuSparkles } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import {
+  bulkActive,
   codeUsage,
+  fillFromRange,
+  numberRange,
+  rangeConflict,
+  optionCount,
   comboSaleProblems,
   comboSaleStatus,
   menuSaleProblems,
@@ -23,9 +28,10 @@ import {
   type MenuSale,
   type SaleStatus,
 } from "@/pedidos/catalog";
-import { resolveSector, sectorLabel, type PedidosConfig } from "@/pedidos/config";
-import { saveComboSale, saveItemSale, type CategoryOrder, type SaleCombo, type SaleItem } from "@/services/repositories/SaleCatalogRepository";
+import { resolveSector, sectorLabel, type CodeRange, type PedidosConfig } from "@/pedidos/config";
+import { saveCodeRange, saveComboSale, saveItemSale, type CategoryOrder, type SaleCombo, type SaleItem } from "@/services/repositories/SaleCatalogRepository";
 import InternalItems, { type ExtrasServices } from "./internalItems";
+import NumberCodes from "./numberCodes";
 import SaleComboRow, { type PickableOption } from "./saleComboRow";
 import { inputClass } from "./saleInputs";
 import SaleItemRow, { STATUS_LOOK } from "./saleItemRow";
@@ -63,6 +69,8 @@ export default function SaleCatalog({
   const { addAlert } = useAlert();
   const [drafts, setDrafts] = useState<Record<string, MenuSale>>({});
   const [comboDrafts, setComboDrafts] = useState<Record<string, ComboSale>>({});
+  // Faixas de código reservadas ainda não salvas (categoria → faixa)
+  const [rangeDrafts, setRangeDrafts] = useState<Record<string, CodeRange>>({});
   const [saving, setSaving] = useState<Set<string>>(new Set());
   const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
   const [q, setQ] = useState("");
@@ -70,7 +78,8 @@ export default function SaleCatalog({
   const [filter, setFilter] = useState<Filter>("todos");
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const dirtyCount = Object.keys(drafts).length + Object.keys(comboDrafts).length;
+  const dirtyCount = Object.keys(drafts).length + Object.keys(comboDrafts).length + Object.keys(rangeDrafts).length;
+  const ranges = useMemo(() => ({ ...config.codeRanges, ...rangeDrafts }), [config.codeRanges, rangeDrafts]);
 
   // ── Situação de cada item e combo (com o que ainda não foi salvo) ──
   const usage = useMemo(
@@ -144,19 +153,57 @@ export default function SaleCatalog({
     return m;
   }, [rows]);
 
+  const byListOrder = (cat: string) => (a: (typeof rows)[number], b: (typeof rows)[number]) =>
+    (subOrder.get(`${cat}›${a.item.subtype}`) ?? 999) - (subOrder.get(`${cat}›${b.item.subtype}`) ?? 999) ||
+    a.item.subtype.localeCompare(b.item.subtype, "pt-BR") ||
+    a.item.name.localeCompare(b.item.name, "pt-BR");
   const groups = categoryList
-    .map((cat) => ({
-      cat,
-      rows: visible
-        .filter((r) => r.item.type === cat)
-        .sort(
-          (a, b) =>
-            (subOrder.get(`${cat}›${a.item.subtype}`) ?? 999) - (subOrder.get(`${cat}›${b.item.subtype}`) ?? 999) ||
-            a.item.subtype.localeCompare(b.item.subtype, "pt-BR") ||
-            a.item.name.localeCompare(b.item.name, "pt-BR"),
-        ),
-    }))
+    .map((cat) => ({ cat, rows: visible.filter((r) => r.item.type === cat).sort(byListOrder(cat)) }))
     .filter((g) => g.rows.length);
+
+  // Numerar a categoria inteira (sem olhar busca/filtro), na ordem da lista
+  const catItems = (cat: string) => rows.filter((r) => r.item.type === cat && r.sale).sort(byListOrder(cat));
+  const rangeFor = (cat: string, start: number, end: number) =>
+    numberRange(
+      catItems(cat).map((r) => ({ id: r.item.id, sale: r.sale })),
+      start,
+      end,
+      rows.filter((r) => r.item.type !== cat).map((r) => ({ id: r.item.id, name: r.item.name, sale: r.sale })),
+      catalog.combos.map((c) => ({ id: c.id, name: c.name, sale: comboDrafts[c.id] ?? c.sale })),
+    );
+  const numberCategory = (cat: string, start: number, end: number) => {
+    const r = rangeFor(cat, start, end);
+    setDrafts((prev) => ({ ...prev, ...r.items }));
+    if (Object.keys(r.combos).length) setComboDrafts((prev) => ({ ...prev, ...r.combos }));
+    const saved = config.codeRanges[cat];
+    if (!saved || saved.start !== start || saved.end !== end) setRangeDrafts((prev) => ({ ...prev, [cat]: { start, end } }));
+    const lost = r.cleared.length ? ` Sem código e indisponível: ${r.cleared.join(", ")}.` : "";
+    addAlert(`${cat}: faixa ${start} a ${end}.${lost} Confira e use Salvar tudo.`);
+  };
+
+  /**
+   * Item entrando numa categoria com faixa ("Configurar", preencher pelo
+   * cardápio) ou ganhando um tamanho novo: as variações novas pegam o próximo
+   * código livre da faixa. Variação que já existia não muda (pode estar sendo editada).
+   */
+  const withRangeCodes = (itemId: string, cat: string, prev: MenuSale | null, next: MenuSale, pending: Record<string, MenuSale> = {}): MenuSale => {
+    const range = ranges[cat];
+    if (!range) return next;
+    const oldIds = new Set(prev?.options.map((o) => o.id) ?? []);
+    if (prev && next.options.every((o) => oldIds.has(o.id))) return next;
+    const used = new Set<number>();
+    for (const r of rows) if (r.item.id !== itemId) for (const o of (pending[r.item.id] ?? r.sale)?.options ?? []) if (o.code !== null) used.add(o.code);
+    for (const c of catalog.combos) {
+      const code = (comboDrafts[c.id] ?? c.sale)?.code;
+      if (code != null) used.add(code);
+    }
+    for (const o of next.options) if (oldIds.has(o.id) && o.code !== null) used.add(o.code);
+    const fresh = { ...next, options: next.options.filter((o) => !oldIds.has(o.id)) };
+    const filled = fillFromRange(fresh, range, used);
+    if (filled.missing) addAlert(`A faixa de ${cat} (${range.start} a ${range.end}) está cheia: ${filled.missing === 1 ? "um tamanho ficou" : `${filled.missing} tamanhos ficaram`} sem código.`);
+    const byId = new Map(filled.sale.options.map((o) => [o.id, o]));
+    return { ...next, options: next.options.map((o) => byId.get(o.id) ?? o) };
+  };
 
   // ── Gravar ──
 
@@ -216,7 +263,7 @@ export default function SaleCatalog({
   const saveAll = async () => {
     const itemIds = Object.keys(drafts);
     const comboIds = Object.keys(comboDrafts);
-    const total = itemIds.length + comboIds.length;
+    const total = itemIds.length + comboIds.length + Object.keys(rangeDrafts).length;
     if (!total || bulk) return;
     let done = 0;
     let failed = 0;
@@ -229,6 +276,20 @@ export default function SaleCatalog({
       if (!(await saveCombo(id, comboDrafts[id]))) failed++;
       setBulk({ done: ++done, total });
     }
+    for (const [cat, range] of Object.entries(rangeDrafts)) {
+      try {
+        await saveCodeRange(cat, range);
+        setRangeDrafts((prev) => {
+          const { [cat]: _drop, ...rest } = prev;
+          void _drop;
+          return rest;
+        });
+      } catch (error) {
+        console.error("Erro ao salvar a faixa de códigos:", error);
+        failed++;
+      }
+      setBulk({ done: ++done, total });
+    }
     setBulk(null);
     addAlert(failed ? `${total - failed} salvos; ${failed} não foram (tente de novo).` : `${total} ${total === 1 ? "item salvo" : "itens salvos"}.`);
   };
@@ -236,13 +297,35 @@ export default function SaleCatalog({
   const suggestAll = () => {
     const targets = visible.filter((r) => !r.sale);
     if (!targets.length) return;
-    setDrafts((prev) => {
-      const next = { ...prev };
-      for (const { item } of targets) next[item.id] = suggestMenuSale(item);
-      return next;
-    });
+    // Um de cada vez: cada item novo já conta os códigos dados aos anteriores
+    const added: Record<string, MenuSale> = {};
+    for (const { item } of targets) {
+      added[item.id] = withRangeCodes(item.id, item.type, null, suggestMenuSale(item), added);
+    }
+    setDrafts((prev) => ({ ...prev, ...added }));
     setFilter("nao-salvo");
     addAlert(`${targets.length} ${targets.length === 1 ? "item preenchido" : "itens preenchidos"} com os preços do cardápio. Falta o código; confira e salve.`);
+  };
+
+  // Pôr/tirar dos pedidos tudo o que a lista mostra (filtro, busca e categoria): vira mudança a salvar
+  const offShown = visible.filter((r) => r.sale && !r.sale.active);
+  const onShown = visible.filter((r) => r.sale?.active);
+  const [confirmOff, setConfirmOff] = useState(false);
+  useEffect(() => setConfirmOff(false), [filter, q, category]);
+  const setShownActive = (on: boolean) => {
+    const changed = bulkActive((on ? offShown : onShown).map((r) => ({ id: r.item.id, sale: r.sale })), on);
+    const n = Object.keys(changed).length;
+    if (!n) return;
+    setDrafts((prev) => ({ ...prev, ...changed }));
+    setConfirmOff(false);
+    setFilter("nao-salvo");
+    const noCode = on ? Object.values(changed).filter((s) => s.options.some((o) => o.code === null)).length : 0;
+    const what = n === 1 ? "1 item" : `${n} itens`;
+    addAlert(
+      on
+        ? `${what} para aparecer ao lançar${noCode ? ` (${noCode} ainda sem código: só aparece com código)` : ""}. Falta salvar.`
+        : `${what} fora dos pedidos. Falta salvar.`,
+    );
   };
 
   // Ctrl+S salva tudo; "/" vai para a busca; aviso ao sair com coisa não salva
@@ -308,6 +391,27 @@ export default function SaleCatalog({
             >
               <LuSparkles size={13} /> Preencher pelo cardápio ({unconfiguredShown} {unconfiguredShown === 1 ? "não configurado" : "não configurados"} na lista)
             </button>
+            <button
+              type="button"
+              onClick={() => setShownActive(true)}
+              disabled={!offShown.length}
+              className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-400/30 px-3 py-1.5 text-xs text-emerald-200/90 transition-colors hover:bg-emerald-400/10 disabled:cursor-default disabled:opacity-40"
+              title="Marca “Aparece na hora de lançar” em todos os itens fora dos pedidos que a lista mostra (sem salvar)"
+            >
+              <LuEye size={13} /> Pôr nos pedidos ({offShown.length} da lista)
+            </button>
+            <button
+              type="button"
+              onClick={() => (confirmOff ? setShownActive(false) : setConfirmOff(true))}
+              onBlur={() => setConfirmOff(false)}
+              disabled={!onShown.length}
+              className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors disabled:cursor-default disabled:opacity-40 ${
+                confirmOff ? "border-red-400/60 bg-red-400/10 text-red-200" : "border-primary-gold/20 text-primary-gold/60 hover:bg-primary-gold/10"
+              }`}
+              title="Desmarca “Aparece na hora de lançar” em todos os itens da lista (sem salvar)"
+            >
+              <LuEyeOff size={13} /> {confirmOff ? `Confirmar: tirar ${onShown.length} dos pedidos` : `Tirar dos pedidos (${onShown.length} da lista)`}
+            </button>
             {dirtyCount > 0 && (
               <>
                 <button
@@ -323,6 +427,7 @@ export default function SaleCatalog({
                   onClick={() => {
                     setDrafts({});
                     setComboDrafts({});
+                    setRangeDrafts({});
                   }}
                   disabled={!!bulk}
                   className="cursor-pointer rounded-lg px-2 py-1.5 text-xs text-primary-gold/55 hover:text-primary-gold disabled:opacity-40"
@@ -364,7 +469,29 @@ export default function SaleCatalog({
         return (
           <section key={cat} className="flex flex-col gap-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
-              <h3 className="text-sm font-semibold text-primary-gold/85">{cat}</h3>
+              <span className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-primary-gold/85">{cat}</h3>
+                {canEdit &&
+                  (() => {
+                    const items = catItems(cat);
+                    const codes = items.flatMap((r) => r.sale?.options ?? []).flatMap((o) => (o.code === null ? [] : [o.code]));
+                    const firstCode = codes.length ? Math.min(...codes) : undefined;
+                    return (
+                      <NumberCodes
+                        key={cat}
+                        category={cat}
+                        total={optionCount(items)}
+                        itemCount={items.length}
+                        unconfigured={rows.filter((x) => x.item.type === cat && !x.sale).length}
+                        suggest={firstCode ?? codeStart.get(cat) ?? 1}
+                        range={ranges[cat] ?? null}
+                        conflict={(start, end) => rangeConflict(ranges, cat, start, end)}
+                        preview={(start, end) => rangeFor(cat, start, end).cleared}
+                        onApply={(start, end) => numberCategory(cat, start, end)}
+                      />
+                    );
+                  })()}
+              </span>
               <button type="button" onClick={onGoToSectors} className="cursor-pointer text-[11px] text-primary-gold/45 hover:text-primary-gold hover:underline">
                 {catSector ? `Setor da categoria: ${sectorLabel(catSector)}` : "Categoria sem setor (definir em Setores)"}
               </button>
@@ -382,9 +509,12 @@ export default function SaleCatalog({
                   categorySector={catSector}
                   sectors={config.sectors}
                   usage={usage}
-                  suggestFrom={codeStart.get(cat)}
+                  suggestFrom={ranges[cat]?.start ?? codeStart.get(cat)}
                   canEdit={canEdit}
-                  onChange={(sale) => setDrafts((prev) => ({ ...prev, [r.item.id]: sale }))}
+                  onChange={(sale) => {
+                    const next = withRangeCodes(r.item.id, cat, r.sale, sale);
+                    setDrafts((prev) => ({ ...prev, [r.item.id]: next }));
+                  }}
                   onSave={() => r.sale && void saveItem(r.item.id, r.sale)}
                   onDiscard={() => dropDraft(r.item.id)}
                   onRemove={() => void saveItem(r.item.id, null)}

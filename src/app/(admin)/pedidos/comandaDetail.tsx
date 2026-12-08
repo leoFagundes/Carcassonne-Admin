@@ -6,9 +6,9 @@
  * "Fechar conta" abre o fechamento (quem tem pedidos.fechar).
  */
 import { useEffect, useMemo, useState } from "react";
-import { LuCheck, LuClock, LuPrinter, LuReceiptText, LuRotateCcw, LuTriangleAlert, LuX } from "react-icons/lu";
+import { LuCheck, LuClock, LuPrinter, LuReceiptText, LuRotateCcw, LuTriangleAlert, LuX, LuBan } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
-import { lineTotalCents, unprintedItems, type Comanda, type ComandaOrder } from "@/pedidos/orders";
+import { addonLabels, lineTotalCents, unprintedItems, type Comanda, type ComandaOrder } from "@/pedidos/orders";
 import { canCancelJob, type PrintJob, type PrintJobStatus } from "@/pedidos/printJobs";
 import { formatBRL } from "@/rental/money";
 import LineTagChip from "../lancar/lineTag";
@@ -68,15 +68,18 @@ function JobChip({ job, services }: { job: PrintJob; services: LiveServices }) {
   );
 }
 
-type Props = { comanda: Comanda; services: LiveServices; canClose: boolean; onClosed: () => void; onCloseBill?: () => void };
+type Props = {
+  comanda: Comanda;
+  services: LiveServices;
+  onCloseBill?: () => void;
+  /** Cancelar a comanda inteira (quem pode dar desconto). */
+  onCancel?: (orders: ComandaOrder[]) => void;
+};
 
-export default function ComandaDetail({ comanda, services, canClose, onClosed, onCloseBill }: Props) {
-  const { addAlert } = useAlert();
+export default function ComandaDetail({ comanda, services, onCloseBill, onCancel }: Props) {
   const [orders, setOrders] = useState<ComandaOrder[] | null>(null);
   const [jobs, setJobs] = useState<PrintJob[]>([]);
   const [failed, setFailed] = useState(false);
-  const [confirmClose, setConfirmClose] = useState(false);
-  const [closing, setClosing] = useState(false);
 
   useEffect(
     () =>
@@ -96,29 +99,9 @@ export default function ComandaDetail({ comanda, services, canClose, onClosed, o
     // Só quando a lista de ids muda de verdade (jobKey)
     [jobKey, services],
   );
-  useEffect(() => {
-    if (!confirmClose) return;
-    const t = setTimeout(() => setConfirmClose(false), 4000);
-    return () => clearTimeout(t);
-  }, [confirmClose]);
 
   // Reenvio cria uma impressão nova, que aparece na aba Impressão (aqui fica a original)
   const jobsFor = (o: ComandaOrder) => jobs.filter((j) => o.printJobIds.includes(j.id));
-
-  async function close() {
-    if (!confirmClose) return setConfirmClose(true);
-    setClosing(true);
-    try {
-      await services.closeComandas([comanda]);
-      addAlert(`Comanda ${comanda.number} fechada.`);
-      onClosed();
-    } catch (e) {
-      console.error("Erro ao fechar a comanda:", e);
-      addAlert("Não foi possível fechar a comanda.");
-      setClosing(false);
-      setConfirmClose(false);
-    }
-  }
 
   return (
     <div className="flex flex-col gap-3 border-t border-primary-gold/10 px-3.5 pb-3.5 pt-3">
@@ -145,7 +128,7 @@ export default function ComandaDetail({ comanda, services, canClose, onClosed, o
                       {l.tag === "avulso" && <LineTagChip tag="avulso" />}
                       {l.kind === "combo" && <span className="text-primary-gold/45"> ({l.parts.map((p) => p.name).join(", ")})</span>}
                       {l.side && <span className="text-primary-gold/55"> · {l.side}</span>}
-                  {l.addons.length > 0 && <span className="text-primary-gold/55"> {l.addons.map((a) => `+ ${a.label}`).join(" ")}</span>}
+                  {l.addons.length > 0 && <span className="text-primary-gold/55"> {addonLabels(l).join(" · ")}</span>}
                       {l.notes && <span className="italic text-sky-200/70"> · {l.notes}</span>}
                     </span>
                     <span className="shrink-0 text-primary-gold/55 tabular-nums">{l.tag === "obs" ? "" : formatBRL(lineTotalCents(l))}</span>
@@ -167,18 +150,15 @@ export default function ComandaDetail({ comanda, services, canClose, onClosed, o
         </ol>
       )}
 
-      {((canClose && comanda.treino) || onCloseBill) && (
+      {(onCloseBill || onCancel) && (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {canClose && comanda.treino && (
+          {onCancel && orders && (
             <button
               type="button"
-              disabled={closing}
-              onClick={close}
-              className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
-                confirmClose ? "bg-invalid-color/15 text-invalid-color" : "border border-primary-gold/20 text-primary-gold/65 hover:text-primary-gold"
-              }`}
+              onClick={() => onCancel(orders)}
+              className="mr-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs text-invalid-color/80 transition-colors hover:bg-invalid-color/10 hover:text-invalid-color"
             >
-              {closing ? "Fechando…" : confirmClose ? `Confirmar: fechar sem conta a ${comanda.number}` : "Fechar sem conta (treino)"}
+              <LuBan size={13} aria-hidden /> Cancelar comanda
             </button>
           )}
           {onCloseBill && (

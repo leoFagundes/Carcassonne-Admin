@@ -1,0 +1,358 @@
+"use client";
+
+/**
+ * Pagamento da conta, num quadro só:
+ *   1. Total, pago e o que falta (sempre à vista).
+ *   2. Dividir? Não (um ou vários pagamentos com o valor que quiser), igual,
+ *      por comanda ou por item (cada linha marca quem divide).
+ *   3. Dividida: cada parte é um cartão; a escolhida é quem paga agora (o valor
+ *      já vem com o que ela deve). Ao registrar, passa para a próxima que deve.
+ *   4. Forma (botões; setas trocam), valor e, no dinheiro, o recebido (troco).
+ * Teclado: o atalho (Alt+V, dá para trocar) vai para o valor; Enter registra.
+ */
+import { forwardRef, useEffect, useMemo, useState } from "react";
+import { LuCheck, LuTrash2 } from "react-icons/lu";
+import { amountToInput, parseAmountExpr } from "@/caixa/amounts";
+import type { CashMethod } from "@/caixa/types";
+import type { BillResult } from "@/pedidos/bill";
+import { changeCents, MAX_PAYMENTS, nextOpenPart, partStatus, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
+import { formatBRL } from "@/rental/money";
+import { useShortcutLabel } from "../shortcuts";
+import { ItemOwners, People, radioKeys as arrowKeys } from "./splitParts";
+
+const MODES: { id: SplitMode; label: string }[] = [
+  { id: "livre", label: "Não" },
+  { id: "igual", label: "Igual" },
+  { id: "comanda", label: "Por comanda" },
+  { id: "itens", label: "Por item" },
+];
+
+type Props = {
+  bill: BillResult;
+  methods: CashMethod[];
+  mode: SplitMode;
+  onMode: (m: SplitMode) => void;
+  people: number;
+  onPeople: (n: number) => void;
+  owners: Record<string, number[]>;
+  onOwners: (o: Record<string, number[]>) => void;
+  shares: SplitShare[];
+  payments: Payment[];
+  remaining: number;
+  comandaCount: number;
+  onAdd: (p: Payment) => void;
+  onRemove: (id: string) => void;
+};
+
+const newId = () => Math.random().toString(36).slice(2, 10);
+const label = "text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55";
+
+const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
+  { bill, methods, mode, onMode, people, onPeople, owners, onOwners, shares, payments, remaining, comandaCount, onAdd, onRemove },
+  amountRef,
+) {
+  const valueKey = useShortcutLabel("fechar.valor");
+  const divided = mode !== "livre";
+  const parts = useMemo(() => partStatus(shares, payments), [shares, payments]);
+
+  // Quem paga agora (dividida): a parte escolhida, ou a primeira que deve
+  const [chosen, setChosen] = useState<string | null>(null);
+  const current = divided ? (parts.find((p) => p.label === chosen && p.leftCents > 0)?.label ?? nextOpenPart(parts, null)) : null;
+  const part = parts.find((p) => p.label === current) ?? null;
+  useEffect(() => setChosen(null), [mode]);
+
+  const [methodId, setMethodId] = useState(methods[0]?.id ?? "");
+  const method = methods.find((m) => m.id === methodId) ?? methods[0];
+  useEffect(() => {
+    if (!methods.some((m) => m.id === methodId) && methods[0]) setMethodId(methods[0].id);
+  }, [methods, methodId]);
+
+  // Valor: acompanha o que falta (da parte ou da conta) até alguém digitar
+  const due = part ? Math.min(part.leftCents, remaining) : remaining;
+  const [amount, setAmount] = useState(amountToInput(due));
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    if (!touched) setAmount(amountToInput(due));
+  }, [due, touched]);
+  const [person, setPerson] = useState("");
+  const [received, setReceived] = useState("");
+  const [error, setError] = useState("");
+
+  const cents = parseAmountExpr(amount);
+  const receivedCents = received.trim() ? parseAmountExpr(received) : null;
+  const change = method?.kind === "dinheiro" && cents && receivedCents && receivedCents > cents ? receivedCents - cents : 0;
+  const paid = bill.totalCents - remaining;
+
+  const focusAmount = () =>
+    requestAnimationFrame(() => {
+      const el = amountRef && typeof amountRef === "object" ? amountRef.current : null;
+      el?.focus();
+      el?.select();
+    });
+  const choosePart = (l: string) => {
+    setChosen(l);
+    setTouched(false);
+    setError("");
+  };
+
+  const add = () => {
+    if (!method) return setError("Nenhuma forma de pagamento ativa no Caixa.");
+    if (!cents || cents <= 0) return setError("Informe o valor.");
+    if (cents > remaining) return setError(`Passa do que falta (${formatBRL(remaining)}). Para troco, use o campo Recebido no dinheiro.`);
+    if (receivedCents === null && received.trim()) return setError("Valor recebido inválido.");
+    if (payments.length >= MAX_PAYMENTS) return setError(`No máximo ${MAX_PAYMENTS} pagamentos.`);
+    const p: Payment = {
+      id: newId(),
+      methodId: method.id,
+      methodName: method.name,
+      kind: method.kind,
+      amountCents: cents,
+      receivedCents: method.kind === "dinheiro" && receivedCents && receivedCents > cents ? receivedCents : null,
+      person: (part ? part.label : person.trim()).slice(0, 40),
+    };
+    onAdd(p);
+    // Parte paga: vai para a próxima que deve
+    if (part) setChosen(nextOpenPart(partStatus(shares, [...payments, p]), part.label));
+    setTouched(false);
+    setPerson("");
+    setReceived("");
+    setError("");
+    focusAmount();
+  };
+
+  const modeIds = MODES.filter((m) => m.id !== "comanda" || comandaCount > 1).map((m) => m.id);
+  const openParts = parts.filter((p) => p.leftCents > 0).map((p) => p.label);
+
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-3" aria-labelledby="pay-title">
+      {/* 1. Situação */}
+      <div className="flex flex-col gap-2">
+        <h2 id="pay-title" className={label}>
+          Pagamento
+        </h2>
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-xl bg-primary-black/40 px-2 py-2">
+            <span className="block text-[11px] text-primary-gold/50">Total</span>
+            <span className="text-base font-bold tabular-nums text-primary-gold">{formatBRL(bill.totalCents)}</span>
+          </div>
+          <div className="rounded-xl bg-primary-black/40 px-2 py-2">
+            <span className="block text-[11px] text-primary-gold/50">Pago</span>
+            <span className="text-base font-bold tabular-nums text-primary-gold/85">{formatBRL(paid)}</span>
+          </div>
+          <div className={`rounded-xl px-2 py-2 ${remaining === 0 ? "bg-emerald-400/10" : "bg-orange-300/10"}`}>
+            <span className="block text-[11px] text-primary-gold/50">Falta</span>
+            <span className={`text-base font-bold tabular-nums ${remaining === 0 ? "text-emerald-300" : "text-orange-200"}`}>{formatBRL(remaining)}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Dividir? */}
+      <div className="flex flex-col gap-2">
+        <span id="split-title" className="text-sm text-primary-gold/80">
+          Dividir a conta?
+        </span>
+        <div
+          role="radiogroup"
+          aria-labelledby="split-title"
+          onKeyDown={(e) => arrowKeys(e, modeIds, mode, onMode)}
+          className="grid grid-cols-4 gap-1 rounded-xl border border-primary-gold/15 bg-primary-black/40 p-1"
+        >
+          {MODES.map((m) => {
+            const disabled = m.id === "comanda" && comandaCount < 2;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={mode === m.id}
+                tabIndex={mode === m.id ? 0 : -1}
+                disabled={disabled}
+                title={disabled ? "Só com mais de uma comanda na conta" : undefined}
+                onClick={() => onMode(m.id)}
+                className={`min-h-10 cursor-pointer rounded-lg px-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
+                  mode === m.id ? "bg-primary-gold text-primary-black" : "text-primary-gold/65 hover:text-primary-gold"
+                }`}
+              >
+                {m.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {(mode === "igual" || mode === "itens") && <People value={people} onChange={onPeople} />}
+
+        {mode === "itens" && <ItemOwners rows={bill.rows} people={people} owners={owners} onOwners={onOwners} />}
+
+        {/* 3. Partes: quem paga agora */}
+        {divided && parts.length > 0 && (
+          <div role="radiogroup" aria-label="Quem paga agora" onKeyDown={(e) => current && arrowKeys(e, openParts, current, choosePart)} className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            {parts.map((p) => {
+              const done = p.leftCents === 0;
+              const on = p.label === current;
+              return (
+                <button
+                  key={p.label}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  tabIndex={on ? 0 : -1}
+                  disabled={done}
+                  onClick={() => {
+                    choosePart(p.label);
+                    focusAmount();
+                  }}
+                  className={`flex cursor-pointer flex-col items-start rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-default ${
+                    done ? "border-emerald-400/25 bg-emerald-400/[0.06]" : on ? "border-primary-gold bg-primary-gold/15" : "border-primary-gold/15 hover:border-primary-gold/45"
+                  }`}
+                >
+                  <span className={`text-xs ${on ? "font-semibold text-primary-gold" : "text-primary-gold/70"}`}>{p.label}</span>
+                  <span className="text-sm font-bold tabular-nums text-primary-gold">{formatBRL(p.cents)}</span>
+                  <span className={`flex items-center gap-1 text-[11px] ${done ? "text-emerald-300" : p.paidCents ? "text-orange-200" : "text-primary-gold/45"}`}>
+                    {done ? (
+                      <>
+                        <LuCheck size={11} /> pago
+                      </>
+                    ) : p.paidCents ? (
+                      `falta ${formatBRL(p.leftCents)}`
+                    ) : on ? (
+                      "paga agora"
+                    ) : (
+                      "a pagar"
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 4. Registrar */}
+      {remaining > 0 ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
+          className="flex flex-col gap-2.5 rounded-xl border border-primary-gold/20 bg-primary-black/30 p-3"
+          aria-label={part ? `Pagamento de ${part.label}` : "Novo pagamento"}
+        >
+          <span className="text-sm font-semibold text-primary-gold">{part ? `Pagamento de ${part.label}` : "Novo pagamento"}</span>
+          <div role="radiogroup" aria-label="Forma de pagamento" onKeyDown={(e) => method && arrowKeys(e, methods.map((m) => m.id), method.id, setMethodId)} className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            {methods.map((m) => {
+              const on = m.id === method?.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  tabIndex={on ? 0 : -1}
+                  onClick={() => setMethodId(m.id)}
+                  className={`h-11 cursor-pointer truncate rounded-lg border px-2 text-sm transition-colors ${on ? "border-primary-gold bg-primary-gold text-primary-black font-semibold" : "border-primary-gold/20 text-primary-gold/75 hover:border-primary-gold/50"}`}
+                >
+                  {m.name}
+                </button>
+              );
+            })}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex flex-col gap-1">
+              <span className="text-[11px] text-primary-gold/50">
+                Valor <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[9px] text-primary-gold/40 lg:inline">{valueKey}</kbd>
+              </span>
+              <input
+                ref={amountRef}
+                value={amount}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  setTouched(true);
+                  setError("");
+                }}
+                inputMode="decimal"
+                autoComplete="off"
+                className="h-11 rounded-lg border border-primary-gold/25 bg-secondary-black/70 px-2.5 text-right text-base font-semibold text-primary-gold outline-none tabular-nums focus:border-primary-gold"
+              />
+            </label>
+            {method?.kind === "dinheiro" ? (
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-primary-gold/50">Recebido (troco)</span>
+                <input
+                  value={received}
+                  onChange={(e) => {
+                    setReceived(e.target.value);
+                    setError("");
+                  }}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="Ex.: 100"
+                  className="h-11 rounded-lg border border-primary-gold/20 bg-secondary-black/70 px-2.5 text-right text-sm text-primary-gold outline-none tabular-nums focus:border-primary-gold"
+                />
+              </label>
+            ) : !part ? (
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-primary-gold/50">De quem (opcional)</span>
+                <input
+                  value={person}
+                  onChange={(e) => setPerson(e.target.value)}
+                  maxLength={40}
+                  autoComplete="off"
+                  placeholder="Ex.: Ana"
+                  className="h-11 rounded-lg border border-primary-gold/20 bg-secondary-black/70 px-2.5 text-sm text-primary-gold outline-none focus:border-primary-gold"
+                />
+              </label>
+            ) : null}
+          </div>
+          {change > 0 && <p className="text-sm font-semibold text-emerald-300">Troco: {formatBRL(change)}</p>}
+          {error && (
+            <p role="alert" className="text-xs text-orange-300">
+              {error}
+            </p>
+          )}
+          <button type="submit" className="h-12 cursor-pointer rounded-lg bg-primary-gold/90 text-sm font-bold text-primary-black transition hover:bg-primary-gold">
+            Registrar {cents && cents > 0 ? formatBRL(cents) : ""} {method ? `em ${method.name}` : ""} <span className="font-normal opacity-60">Enter</span>
+          </button>
+        </form>
+      ) : (
+        <p className="flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/[0.06] px-3 py-2.5 text-sm font-semibold text-emerald-300">
+          <LuCheck size={16} /> Tudo pago. Agora é só fechar a conta.
+        </p>
+      )}
+
+      {/* Registrados */}
+      {payments.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <span className={label}>Registrados</span>
+          <ul className="flex flex-col gap-1">
+            {payments.map((p) => (
+              <li key={p.id} className="flex items-center gap-2 rounded-lg border border-primary-gold/10 px-2.5 py-1.5 text-sm">
+                <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                  <span className="text-primary-gold/90">
+                    {p.methodName}
+                    {p.person && <span className="text-primary-gold/50"> · {p.person}</span>}
+                  </span>
+                  {changeCents(p) > 0 && (
+                    <span className="text-[11px] text-emerald-300/85">
+                      Recebido {formatBRL(p.receivedCents ?? 0)} · troco {formatBRL(changeCents(p))}
+                    </span>
+                  )}
+                </span>
+                <span className="font-semibold text-primary-gold tabular-nums">{formatBRL(p.amountCents)}</span>
+                <button
+                  type="button"
+                  onClick={() => onRemove(p.id)}
+                  aria-label={`Tirar o pagamento de ${formatBRL(p.amountCents)} em ${p.methodName}`}
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-primary-gold/40 hover:bg-invalid-color/10 hover:text-invalid-color"
+                >
+                  <LuTrash2 size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+});
+
+export default PaymentArea;

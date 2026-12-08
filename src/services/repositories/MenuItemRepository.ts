@@ -54,8 +54,8 @@ class MenuItemRepository {
 
   static async create(data: MenuItemType) {
     try {
-      await addDoc(collection(db, this.collectionName), withoutSale(data));
-      return true;
+      const ref = await addDoc(collection(db, this.collectionName), withoutSale(data));
+      return ref.id;
     } catch (error) {
       console.error("Erro ao criar item do cardÃ¡pio: ", error);
       return false;

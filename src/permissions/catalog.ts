@@ -59,7 +59,7 @@ export const PERMISSION_SECTIONS = [
   {
     id: "pedidos",
     title: "Pedidos",
-    description: "Lançar pedidos (garçons), comandas ao vivo, fechar a conta, o cardápio de vendas e o programa de impressão. Por enquanto só no modo treino.",
+    description: "Lançar pedidos (garçons), comandas ao vivo, fechar a conta, o cardápio de vendas e o programa de impressão.",
     permissions: [
       { key: "pedidos.ver", label: "Ver Pedidos", description: "Abre Pedidos e baixa o programa de impressão das comandas." },
       {
@@ -68,9 +68,17 @@ export const PERMISSION_SECTIONS = [
         description: "Para os garçons: abre a tela Lançar pedidos (comanda, mesa e códigos) e manda os itens para as impressoras. Não abre o resto de Pedidos.",
       },
       {
+        key: "pedidos.salao",
+        label: "Começar no Lançar pedidos",
+        description:
+          "Para quem atende no salão: ao entrar no sistema, abre direto o Lançar pedidos, que fica em primeiro no menu. Só vale marcada no perfil (acesso total e master não começam no Lançar).",
+        requires: "pedidos.lancar",
+        optIn: true,
+      },
+      {
         key: "pedidos.aovivo",
         label: "Ver comandas ao vivo",
-        description: "Aba Ao vivo em Pedidos: comandas abertas, pedidos de cada uma e situação da impressão. Fecha as comandas do treino.",
+        description: "Aba Ao vivo em Pedidos: comandas abertas, pedidos de cada uma e situação da impressão.",
         requires: "pedidos.ver",
       },
       {
@@ -90,7 +98,7 @@ export const PERMISSION_SECTIONS = [
       {
         key: "pedidos.cardapio",
         label: "Editar o cardápio de vendas",
-        description: "Códigos, preços de venda, setores de impressão, combos e as regras do fechamento (entrada, serviço, desconto por consumo, combos automáticos). Não muda o cardápio que o cliente vê.",
+        description: "Códigos, preços de venda, setores de impressão, combos (e se cada um junta sozinho na conta) e as regras do fechamento (entrada, serviço, desconto por consumo). Não muda o cardápio que o cliente vê.",
         requires: "pedidos.ver",
       },
       {
@@ -174,14 +182,14 @@ export const PERMISSION_SECTIONS = [
   id: string;
   title: string;
   description: string;
-  permissions: readonly { key: string; label: string; description: string; requires?: string }[];
+  permissions: readonly { key: string; label: string; description: string; requires?: string; optIn?: boolean }[];
 }[];
 
 type Section = (typeof PERMISSION_SECTIONS)[number];
 export type PermissionSection = Section;
 export type SectionId = Section["id"];
 export type Permission = Section["permissions"][number]["key"];
-export type PermissionDef = { key: Permission; label: string; description: string; requires?: Permission };
+export type PermissionDef = { key: Permission; label: string; description: string; requires?: Permission; /** Preferência: só vale marcada no perfil (acesso total e master não ganham). */ optIn?: boolean };
 
 export const ALL_PERMISSIONS: PermissionDef[] = PERMISSION_SECTIONS.flatMap((s) => s.permissions as readonly PermissionDef[]);
 const BY_KEY = new Map(ALL_PERMISSIONS.map((p) => [p.key, p]));
@@ -265,8 +273,13 @@ export function resolveAccess(
   return { kind: "profile", profileId: profile.id, name: profile.name, permissions: new Set(profile.permissions) };
 }
 
+/** Preferências, não acessos: só valem marcadas no perfil (acesso total e master não ganham). */
+export const OPT_IN_PERMISSIONS: ReadonlySet<string> = new Set(ALL_PERMISSIONS.filter((p) => p.optIn).map((p) => p.key));
+/** O que o "Marcar tudo" do perfil marca (sem as preferências). */
+export const MARK_ALL: Permission[] = ALL_PERMISSIONS.filter((p) => !p.optIn).map((p) => p.key);
+
 export function accessCan(access: Access, key: Permission): boolean {
-  if (access.kind === "master" || access.kind === "total") return true;
+  if (access.kind === "master" || access.kind === "total") return !OPT_IN_PERMISSIONS.has(key);
   if (access.kind === "missing" || access.kind === "none") return false;
   return access.permissions.has(key);
 }
@@ -332,6 +345,20 @@ export const ROUTE_EDIT: { prefix: string; anyOf: Permission[] }[] = [
 export function canEditRoute(pathname: string, can: (p: Permission) => boolean): boolean {
   const rule = ROUTE_EDIT.find((r) => matches(pathname, r.prefix));
   return !rule || rule.anyOf.some(can);
+}
+
+/** Marca (no navegador) que a pessoa acabou de entrar: decide a primeira página uma vez só. */
+export const JUST_SIGNED_IN = "admin-acabou-de-entrar";
+
+/** Para onde ir logo depois de entrar (null = o caminho de sempre). */
+export function landingAfterLogin(can: (p: Permission) => boolean): string | null {
+  return can("pedidos.salao") && can("pedidos.lancar") ? "/lancar" : null;
+}
+
+/** Menu lateral: quem começa no Lançar vê o Lançar em primeiro. */
+export function withLaunchFirst<T extends { path: string }>(pages: T[], can: (p: Permission) => boolean): T[] {
+  if (!landingAfterLogin(can)) return pages;
+  return [...pages.filter((p) => p.path === "/lancar"), ...pages.filter((p) => p.path !== "/lancar")];
 }
 
 /** A primeira página que a pessoa pode abrir (para onde mandar quem cai numa sem acesso). */

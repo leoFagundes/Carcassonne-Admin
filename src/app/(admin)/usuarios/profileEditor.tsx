@@ -23,6 +23,7 @@ import {
 } from "react-icons/lu";
 import {
   ALL_PERMISSIONS,
+  MARK_ALL,
   PERMISSION_SECTIONS,
   PROFILE_COLORS,
   PROFILE_TEMPLATES,
@@ -187,7 +188,7 @@ export default function ProfileEditor({
               </button>
             ))}
           <span className="mx-1 h-3 w-px bg-primary-gold/15" />
-          <button type="button" onClick={() => set({ permissions: ALL_PERMISSIONS.map((p) => p.key) })} className="text-[11px] text-primary-gold/55 hover:text-primary-gold">
+          <button type="button" onClick={() => set({ permissions: MARK_ALL })} className="text-[11px] text-primary-gold/55 hover:text-primary-gold">
             Marcar tudo
           </button>
           <button type="button" onClick={() => set({ permissions: [] })} className="text-[11px] text-primary-gold/55 hover:text-primary-gold">

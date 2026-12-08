@@ -41,6 +41,12 @@ describe("regras de fechamento", () => {
     expect(r.billSector).toBe("Bar");
   });
 
+  it("imprimir a conta ao fechar: desligado por padrão", () => {
+    expect(sanitizeClosingRules({}).printOnClose).toBe(false);
+    expect(sanitizeClosingRules({ printOnClose: true }).printOnClose).toBe(true);
+    expect(sanitizeClosingRules({ printOnClose: "sim" }).printOnClose).toBe(false);
+  });
+
   it("parte de combo sem código e sem entrada não serve: o combo sai", () => {
     const r = sanitizeClosingRules({ combos: [{ id: "c", name: "X", priceCents: 100, active: true, slots: [{ id: "s", label: "A", codes: [], entrada: false }] }] });
     expect(r.combos).toEqual([]);
@@ -108,5 +114,15 @@ describe("regras de fechamento", () => {
     expect(consumoRuleFor(porDia, thu).enabled).toBe(false);
     // Desligado no geral desliga todos os dias
     expect(consumoRuleFor({ ...porDia, consumo: { ...porDia.consumo, enabled: false } }, wed).enabled).toBe(false);
+  });
+});
+
+describe("combo das regras lido do banco: referência dos itens", () => {
+  it("guarda a referência das partes; parte só com referência (item sem código) vale", () => {
+    const r = sanitizeClosingRules({
+      combos: [{ id: "c", name: "Promo", priceCents: 1000, slots: [{ id: "a", label: "Bebida", codes: [], refs: ["refri:o0", "", 5] }, { id: "b", label: "Pizza", codes: [7] }] }],
+    });
+    expect(r.combos[0].slots[0]).toMatchObject({ codes: [], refs: ["refri:o0"] });
+    expect(r.combos[0].slots[1]).not.toHaveProperty("refs");
   });
 });

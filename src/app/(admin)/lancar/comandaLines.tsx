@@ -5,7 +5,7 @@
  * acompanhamento, extras e observação). Tocar abre os detalhes para mudar ou tirar.
  */
 import { LuChevronRight, LuTriangleAlert } from "react-icons/lu";
-import { lineProblem, lineTotalCents, type LaunchEntry, type OrderLine } from "@/pedidos/orders";
+import { addonLabels, lineProblem, lineTotalCents, type LaunchEntry, type OrderLine } from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
 import LineTagChip from "./lineTag";
 
@@ -26,7 +26,7 @@ export default function ComandaLines({ lines, index, onEdit }: Props) {
         const details = [
           l.kind === "combo" ? l.parts.map((p) => (p.qty > 1 ? `${p.qty}x ${p.name}` : p.name)).join(" · ") : "",
           l.side ?? "",
-          ...l.addons.map((a) => `+ ${a.label}`),
+          ...addonLabels(l),
         ].filter(Boolean);
         return (
           <li key={l.key}>

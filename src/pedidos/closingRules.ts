@@ -6,6 +6,7 @@
  */
 import { businessDate } from "@/caixa/dates";
 import { weekdayOf } from "@/rental/dates";
+import { MAX_DISCOUNT_TEMPLATES, sanitizeDiscountTemplate, type DiscountTemplate } from "./discountTemplates";
 
 export const CLOSING_RULES_DOC = "fechamento";
 /** Virada do dia de trabalho (igual ao padrão do Caixa): antes das 6h é o dia anterior. */
@@ -20,6 +21,11 @@ export type AutoComboSlot = {
   label: string;
   /** Códigos do cardápio de vendas que servem nesta parte. */
   codes: number[];
+  /**
+   * Os mesmos itens por referência ("itemId:optionId"): vale mesmo depois de
+   * renumerar o cardápio. Linha da conta com referência é comparada por ela.
+   */
+  refs?: string[];
   /** A parte é a entrada da comanda (ex.: Passaporte do CarcaPromo). */
   entrada: boolean;
 };
@@ -40,6 +46,10 @@ export type ClosingRules = {
   combos: AutoCombo[];
   /** Setor (impressora) que imprime a conta; vazio = o primeiro setor. */
   billSector: string;
+  /** "Imprimir ao fechar" já vem marcado no fechamento (padrão: desligado). */
+  printOnClose: boolean;
+  /** Modelos de desconto (ex.: Funcionário 20% em Bebidas), aplicados com um toque no fechamento. */
+  discounts: DiscountTemplate[];
 };
 
 export const DEFAULT_CLOSING_RULES: ClosingRules = {
@@ -55,6 +65,8 @@ export const DEFAULT_CLOSING_RULES: ClosingRules = {
   },
   combos: [],
   billSector: "",
+  printOnClose: false,
+  discounts: [],
 };
 
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -82,12 +94,32 @@ function sanitizeSlot(raw: unknown): AutoComboSlot | null {
     const n = int(c, 1, 99_999);
     if (n !== null && !codes.includes(n)) codes.push(n);
   }
+  const refs: string[] = [];
+  for (const x of Array.isArray(r.refs) ? r.refs : []) {
+    const s = typeof x === "string" ? x.trim().slice(0, 90) : "";
+    if (s && !refs.includes(s)) refs.push(s);
+  }
   const entrada = r.entrada === true;
-  if (!entrada && !codes.length) return null;
-  return { id: str(r.id, 24) || "parte", label: str(r.label, 40) || (entrada ? "Entrada" : "Parte"), codes: entrada ? [] : codes.slice(0, MAX_CODES), entrada };
+  if (!entrada && !codes.length && !refs.length) return null;
+  return {
+    id: str(r.id, 24) || "parte",
+    label: str(r.label, 40) || (entrada ? "Entrada" : "Parte"),
+    codes: entrada ? [] : codes.slice(0, MAX_CODES),
+    ...(!entrada && refs.length ? { refs: refs.slice(0, MAX_CODES) } : {}),
+    entrada,
+  };
 }
 
-function sanitizeCombo(raw: unknown): AutoCombo | null {
+/**
+ * A linha da conta serve nesta parte do combo? Com referência dos dois lados,
+ * vale a referência (o código pode ter mudado depois do lançamento); senão, o código.
+ */
+export function slotFits(slot: AutoComboSlot, line: { code: number; ref?: string }): boolean {
+  if (line.ref && slot.refs?.length) return slot.refs.includes(line.ref);
+  return slot.codes.includes(line.code);
+}
+
+export function sanitizeCombo(raw: unknown): AutoCombo | null {
   const r = obj(raw);
   if (!r) return null;
   const name = str(r.name, 60);
@@ -125,6 +157,11 @@ export function sanitizeClosingRules(raw: unknown): ClosingRules {
       .map(sanitizeCombo)
       .filter((x): x is AutoCombo => x !== null),
     billSector: str(r.billSector, 40),
+    printOnClose: r.printOnClose === true,
+    discounts: (Array.isArray(r.discounts) ? r.discounts : [])
+      .slice(0, MAX_DISCOUNT_TEMPLATES)
+      .map(sanitizeDiscountTemplate)
+      .filter((x): x is DiscountTemplate => x !== null),
   };
 }
 

@@ -9,7 +9,7 @@
  */
 import { forwardRef, useMemo, useState } from "react";
 import { LuPackage, LuSearch, LuStar, LuX } from "react-icons/lu";
-import { matchesSearch, type LaunchCombo, type LaunchGroup, type LaunchItem, type LaunchMenu } from "@/pedidos/orders";
+import { EXTRA_PREFIX, matchesSearch, unavailableWord, type LaunchCombo, type LaunchGroup, type LaunchItem, type LaunchMenu } from "@/pedidos/orders";
 import { parseQtyTerm } from "@/pedidos/quick";
 import { formatBRL } from "@/rental/money";
 
@@ -44,7 +44,7 @@ function Count({ n }: { n: number | undefined }) {
 
 function ItemRow({ group, counts, onAdd, disabled }: { group: LaunchGroup; counts: Map<number, number>; onAdd: (e: LaunchItem) => void; disabled?: boolean }) {
   const single = group.options.length === 1 ? group.options[0] : null;
-  const extrasHint = (o: LaunchItem) => (o.sides.length ? "escolher acompanhamento" : o.addons.length ? "tem extras" : "");
+  const extrasHint = (o: LaunchItem) => (o.sides.length ? (o.refId.startsWith(EXTRA_PREFIX) ? "escolher qual" : "escolher acompanhamento") : o.addons.length ? "tem extras" : "");
 
   if (single) {
     return (
@@ -52,7 +52,7 @@ function ItemRow({ group, counts, onAdd, disabled }: { group: LaunchGroup; count
         <button
           type="button"
           disabled={disabled || single.soldOut}
-          aria-label={single.soldOut ? `${group.name}: em falta` : undefined}
+          aria-label={single.soldOut ? `${group.name}: ${unavailableWord(single)}` : undefined}
           onClick={() => onAdd(single)}
           className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] active:bg-primary-gold/10 hover:border-primary-gold/35 disabled:cursor-default disabled:opacity-40"
         >
@@ -61,7 +61,7 @@ function ItemRow({ group, counts, onAdd, disabled }: { group: LaunchGroup; count
             <span className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-primary-gold/40">
               <span className="font-mono">{single.code}</span>
               {group.subtype && <span>{group.subtype}</span>}
-              {single.soldOut ? <span className="font-semibold text-orange-300">em falta</span> : extrasHint(single) && <span className="text-sky-300/70">{extrasHint(single)}</span>}
+              {single.soldOut ? <span className="font-semibold text-orange-300">{single.offMenu ? "Indisponível" : "em falta"}</span> : extrasHint(single) && <span className="text-sky-300/70">{extrasHint(single)}</span>}
             </span>
           </span>
           <Count n={counts.get(single.code)} />
@@ -85,13 +85,13 @@ function ItemRow({ group, counts, onAdd, disabled }: { group: LaunchGroup; count
               key={o.code}
               type="button"
               disabled={disabled || o.soldOut}
-              aria-label={o.soldOut ? `${o.name}: em falta` : undefined}
+              aria-label={o.soldOut ? `${o.name}: ${unavailableWord(o)}` : undefined}
               onClick={() => onAdd(o)}
               className="relative flex min-h-12 cursor-pointer flex-col items-start justify-center rounded-lg border border-primary-gold/25 px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] active:bg-primary-gold/10 hover:border-primary-gold/60 disabled:cursor-default disabled:opacity-40"
             >
               <span className="text-sm font-medium leading-tight text-primary-gold/90">{label}</span>
               <span className="text-xs text-primary-gold/60 tabular-nums">
-                <span className="font-mono text-primary-gold/35">{o.code}</span> · {o.soldOut ? <span className="font-semibold text-orange-300">em falta</span> : formatBRL(o.priceCents)}
+                <span className="font-mono text-primary-gold/35">{o.code}</span> · {o.soldOut ? <span className="font-semibold text-orange-300">{o.offMenu ? "Indisponível" : "em falta"}</span> : formatBRL(o.priceCents)}
               </span>
               {!!counts.get(o.code) && (
                 <span className="absolute -right-1.5 -top-1.5">

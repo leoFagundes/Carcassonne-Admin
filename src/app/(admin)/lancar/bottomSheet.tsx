@@ -5,6 +5,7 @@
  * Esc ou tocar fora fecha; o foco entra na gaveta e volta para onde estava.
  */
 import { useEffect, useRef, type ReactNode } from "react";
+import { LayerContext, useLayerKeys, useNewLayer } from "./layers";
 import { LuX } from "react-icons/lu";
 
 type Props = {
@@ -24,6 +25,9 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  // Camada própria: Esc fecha e Tab fica aqui com o foco em qualquer lugar; atalhos de trás param
+  const layer = useNewLayer();
+  useLayerKeys(layer, box, () => close.current());
 
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
@@ -44,13 +48,6 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
         role="dialog"
         aria-modal="true"
         tabIndex={-1}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.preventDefault();
-            e.stopPropagation();
-            close.current();
-          }
-        }}
         className={`relative flex w-full flex-col overflow-hidden rounded-t-2xl border border-primary-gold/25 bg-[#17130f] shadow-[0_-12px_40px_rgba(0,0,0,0.55)] outline-none sm:max-w-md sm:rounded-2xl ${
           tall ? "h-[88dvh] sm:h-auto sm:max-h-[85dvh]" : "max-h-[88dvh] sm:max-h-[85dvh]"
         }`}
@@ -72,12 +69,14 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
             <LuX size={18} />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">{children}</div>
-        {footer && (
-          <div className="shrink-0 border-t border-primary-gold/10 bg-[#17130f] px-4 pt-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
-            {footer}
-          </div>
-        )}
+        <LayerContext.Provider value={layer}>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">{children}</div>
+          {footer && (
+            <div className="shrink-0 border-t border-primary-gold/10 bg-[#17130f] px-4 pt-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+              {footer}
+            </div>
+          )}
+        </LayerContext.Provider>
       </div>
     </div>
   );

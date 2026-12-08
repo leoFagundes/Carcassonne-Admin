@@ -50,6 +50,8 @@ export interface AgentApi {
   openLogs(): Promise<void>;
   /** Fechar o programa de vez (pergunta antes). */
   quit(): void;
+  /** O programa vai fechar: avisa o site que ficou desligado e chama `done`. */
+  onGoodbye(cb: () => Promise<void>): void;
   openExternal(url: string): void;
 }
 
@@ -73,6 +75,8 @@ export const IPC = {
   log: "log:write",
   openLogs: "log:open",
   quit: "app:quit",
+  goodbye: "app:goodbye",
+  goodbyeDone: "app:goodbye-done",
   openExternal: "app:open-external",
 } as const;
 

@@ -259,3 +259,215 @@ Mais decisões:
 Para publicar: site → `firestore.rules` (printAgents lido por lançar, ao vivo
 e fechar; `sideDishes`; `pedidosConfig/extras`) → enviar o .exe 0.4.0 pela
 aba Impressão.
+
+## Terceira rodada (2026-12-08): observações do dono
+
+Antes, no fechamento: detalhe livre quando há extra marcado no garçom
+("+ Bacon (bem passado)"); combos e desconto por consumo à vista e mudáveis por
+quem fecha (desfazer um combo, tirar o consumo desta conta); "Montar combo"
+(Alt+M) com itens lançados separados.
+
+Lista do dono, organizada e feita:
+
+1. **Imprimir a conta**: "Imprimir conta" (Alt+P) antes de fechar, para o
+   cliente conferir; regra "Imprimir a conta de novo ao fechar" (desligada por
+   padrão) marca a caixa no fechamento.
+2. **Status da impressora**: o programa avisa o site ao sair (fica vermelho na
+   hora); sem aviso (queda, travou), fica vermelho em 95 s. Programa 0.4.1.
+3. **Contas**: procurar por comanda, "mesa N" ou quem fechou; Enter (ou o
+   botão) procura a comanda em todos os dias.
+4. **Item invisível** no cardápio aparece ao garçom desabilitado,
+   "Indisponível".
+5. **Numerar códigos** por categoria (Cardápio de vendas): a partir de um
+   número, pulando códigos usados; pergunta se renumera os que já têm código.
+6. **Itens internos**: tela que cabe no celular e opções para escolher
+   (Refrigerante lata: Coca, Guaraná…), obrigatórias ao lançar e no papel.
+7. **Teclado por camadas**: o atalho vale na janela de cima, esteja o foco
+   onde estiver; Esc fecha a de cima; Tab fica dentro dela. F9 (de qualquer
+   aba de Pedidos): digita a comanda e vai direto para o fechamento.
+8. **Acompanhamento do item** (formulário do cardápio): só escolhe do
+   cadastro (setas e Enter), com link "Gerenciar acompanhamentos".
+9. **Extras no formulário do item** (gravam só `sale.addons`); "Trazer N
+   observações com preço" passa a observação para extra. O cardápio do cliente
+   mostra os extras com preço. Itens com observação de preço em 2026-12-08:
+   Heineken, shakes Gilmore/Goonies/Mcfly/Moana/Rizzo, Abalone, Pac man (todos
+   já com os extras iguais; falta só tirar a observação repetida).
+10. **Pôr na conta** (Alt+A no fechamento): item do cardápio por código/nome ou
+    avulso; só na conta (não vira pedido nem imprime); entra em combos,
+    ajustes e serviço como qualquer item; dá para tirar.
+11. **Modelos de desconto** (Regras): nome, %, categorias e/ou códigos (sem
+    nenhum = conta toda). No fechamento, quem pode dar desconto aplica/tira com
+    um toque; só as unidades soltas (item dentro de combo continua no combo);
+    item que já tem ajuste fica como está.
+12. **Reabrir conta** (aba Contas, quem pode dar desconto, mesmo dia de
+    trabalho do fechamento, uma vez): a conta fica "reaberta" (sai do total do
+    dia) e as comandas voltam para Ao vivo com os pedidos; fechar de novo cria
+    outra conta. Recusa se o número já abriu de novo com pedidos.
+
+Decisões minhas:
+- F9 serve a comanda aberta de treino com o número digitado (a de dia
+  anterior também, para o gerente fechar).
+- Item posto na conta guarda quem pôs (`byName`); o código 0 marca avulso.
+- Reabrir: no banco, até 24 h depois de fechar (a tela limita ao mesmo dia de
+  trabalho); a comanda volta com `closedAt` vazio e sem `contaId`.
+
+Para publicar: site → `firestore.rules` (reabrir: `contas` update,
+`comandas` update de fechada para aberta, `comandasAbertas` também por
+`pedidos.desconto`) → enviar o .exe 0.4.1 pela aba Impressão.
+
+Depois (pedido do dono): a tela do garçom só abre o cardápio depois de
+conferir a comanda. Comanda nova sem mesa fica no campo ("1002," com o aviso
+para digitar a mesa); comanda de dia anterior também fica, com o aviso de
+fechar antes. Antes, o erro só aparecia no Enviar e a tela voltava ao começo,
+parecendo que o pedido tinha sido lançado.
+
+Depois (pedido do dono: "dividir e pagamentos está confuso"): um quadro só,
+"Pagamento" (`fechar/paymentArea.tsx`, no lugar de `splitPanel` e
+`paymentsPanel`). Em cima, Total / Pago / Falta. "Dividir a conta?" com
+Não / Igual / Por comanda / Por item. Dividida, cada parte é um cartão
+(pago, falta X, paga agora); o pagamento sai no nome da parte escolhida, com
+o valor dela, e ao registrar passa para a próxima que deve
+(`partStatus`/`nextOpenPart` em `contas.ts`). Formas de pagamento viram
+botões (setas trocam); "De quem" só quando não divide. Dados gravados na
+conta não mudaram.
+
+Seta "Voltar ao topo" em todo o admin (`(admin)/adminScroll.tsx`): a
+rolagem é do div do layout, não da janela; aparece depois de 400px e sobe
+quando há barra presa embaixo (Salvar, totais), para não cobrir.
+
+## Quarta rodada (2026-12-08): conta impressa aguardando pagamento
+
+Pedido do dono (fluxo real do pub): o garçom traz as comandas ao computador;
+quem está no computador junta comandas, monta combos e dá descontos e imprime
+a conta; o garçom leva a conta à mesa, a mesa paga (maquininha ou dinheiro,
+às vezes dividido) e o garçom volta com as vias; só então quem está no
+computador lança como foi pago e fecha. Também: a calculadora de divisão
+precisa estar no fechamento e na tela do garçom (Lançar).
+
+Aprovado pelo dono: "conta impressa" salva no banco; a comanda continua
+aberta (pedir mais depois de imprimir é raro, mas acontece).
+
+Abordagens consideradas:
+- Conta impressa salva no banco, comandas abertas, aviso de "mudou desde a
+  impressão" (escolhida).
+- Travar a comanda depois de imprimir: evita cobrar errado, mas atrapalha o
+  pedido de última hora; descartada.
+- Só lembrar na tela (sem banco): perde tudo ao sair da tela ou trocar de
+  computador, e o garçom não vê; descartada.
+
+Desenho:
+- Coleção `contasPendentes` (um documento por conta impressa): comandas
+  (ids, números, mesas), opções da conta (serviço, combos, consumo, combos
+  montados, itens postos no fechamento), ajustes, divisão (modo, pessoas,
+  quem consumiu o quê), pagamentos já lançados, e a foto da impressão (quando,
+  por quem, total, linhas para dividir por item, nº de pedidos de cada
+  comanda na hora da impressão).
+- Imprimir a conta (Alt+P) cria/atualiza a conta impressa. Daí em diante,
+  mexer na conta (pagamentos, divisão, ajustes) grava sozinho.
+- Abrir o fechamento de uma comanda que está numa conta impressa retoma tudo
+  como estava (comandas juntas, descontos, divisão, pagamentos).
+- Pedido novo depois da impressão: aviso "mudou desde a impressão" (no Ao
+  vivo e no fechamento), com reimprimir. Fechar continua conferindo pedidos
+  novos como hoje.
+- Fechar apaga a conta impressa na mesma gravação. "Desfazer conta
+  impressa" apaga sem fechar.
+- Ao vivo: selo "Conta impressa" (e "mudou") no cartão da comanda.
+- Calculadora de divisão (Igual / Por item) num componente só: no
+  fechamento (com os pagamentos) e no Lançar (só calcula). No Lançar, usa a
+  conta impressa se houver (com descontos); senão, os pedidos da comanda com
+  as regras (serviço etc.), avisando que é sem descontos.
+- Regras: ler quem lança/fecha/vê ao vivo; gravar quem fecha; ajustes
+  (descontos) só mudam com a permissão de desconto; treino como as contas.
+
+Feito (quarta rodada):
+- `src/pedidos/pendingConta.ts` (+ testes) e funções em `ContaRepository`
+  (`subscribePendingContas`, `subscribePendingForComanda`, `savePrintedConta`,
+  `updatePendingConta`, `deletePendingConta`; `closeConta` apaga a conta
+  impressa na mesma transação).
+- Fechamento retoma a conta impressa, grava sozinho (600 ms) e na saída;
+  avisa "mudou desde a impressão"; "Desfazer conta impressa".
+- Ao vivo: selo "Conta impressa" e "pedido novo depois".
+- Lançar → Consultar comanda (Alt+K): "Dividir a conta" (Igual / Por item).
+  Peças comuns em `fechar/splitParts.tsx`; calculadora em `fechar/splitCalculator.tsx`.
+- `firestore.rules`: `contasPendentes` (+ nas listas de bloqueio do fim).
+
+Numeração (mesma rodada): faixa reservada por categoria
+(`pedidosConfig/geral.codeRanges`). "Numerar" reserva do X ao Y: os itens da
+categoria ficam com os primeiros códigos; o que for de outra categoria ou
+combo dentro da faixa fica sem código e indisponível (lista antes de
+confirmar). Item novo na categoria pega o próximo livre: ao configurar no
+cardápio de vendas e ao criar (ou mudar de categoria) no Cardápio.
+Setores: a aba Setores mostrava tudo "sem setor" porque montava antes de a
+configuração chegar e nunca atualizava (corrigido; o banco estava certo).
+Salvar setores agora grava só os campos dos setores (não apaga as faixas).
+
+Quinta rodada (2026-12-08): combos no fechamento e ação em massa.
+- Por que o "Montar combo" sumiu: a numeração em sequência desativou quase
+  todos os itens (a faixa de uma categoria tirava dos pedidos os itens de outra,
+  e a seguinte dava código de volta sem reativar). O fechamento só listava
+  combo com itens "prontos". Correções:
+  - faixa marca quem ela tirou (`offByRange`, item e combo) e devolve aos
+    pedidos quando o item ganha código de novo; tirar/pôr à mão apaga a marca;
+  - `closingCombos` lê o cadastro direto: item fora dos pedidos, sem código ou
+    sem setor continua valendo no combo (já foi servido); combo tirado à mão
+    não entra, tirado pela faixa entra;
+  - cada parte do combo leva a referência dos itens (`refs`, "itemId:optionId")
+    e cada linha da conta leva a do item lançado (`BillLine.ref`): o combo
+    acha o item mesmo com o cardápio renumerado depois do lançamento. Conta
+    antiga, sem referência, continua pelo código (`slotFits`).
+- Combos unificados: "Combos automáticos" de Regras viraram a marca "Juntar
+  sozinho no fechamento" (`ComboSale.auto`) no combo do cadastro. O cálculo
+  (fechamento e prévia do garçom) usa os combos do cadastro marcados; os
+  antigos de Regras seguem valendo (só editar/remover; não dá mais para criar).
+- Vendas: "Pôr nos pedidos (N da lista)" e "Tirar dos pedidos (N da lista)"
+  agem em tudo o que a lista mostra (filtro, busca, categoria), viram mudança
+  a salvar; tirar pede confirmação (segundo clique).
+
+Sexta rodada (2026-12-08): pedidos do dono e o que decidiu.
+- Busca do Ao vivo (`src/pedidos/liveSearch.ts`): Enter abre a comanda
+  digitada (número exato primeiro); Ctrl+Enter abre direto o fechamento;
+  "1001,1002" (vírgula, espaço ou +) já junta; "m42" junta a mesa toda. F9
+  aceita o mesmo (e o F9 voltou a funcionar: a validação recusava tudo).
+  Tudo na ajuda "?" (teclas fixas do Ao vivo).
+- Conta junta: decisão do dono, aparece "assim que juntar". Juntar 2+ comandas
+  no fechamento grava a conta "em montagem" (`contasPendentes` com
+  `printedAt: null`, foto da prévia atualizada a cada mudança); imprimir vira
+  conta impressa; voltar a uma comanda só apaga a em montagem. Ao vivo:
+  contorno pontilhado com "Conta junta · 1001 + 1002", situação, e
+  "Fechar conta compartilhada" (`groupByConta`). Em montagem não acusa
+  "pedido novo depois".
+- Lançar → Consultar comanda: conta junta mostra um card com as comandas
+  (a consultada destacada), as linhas como saíram no papel e o total da conta
+  toda; a prévia só da comanda fica recolhida; a divisão usa a conta junta.
+- Cancelar comanda (decisão do dono: a comanda inteira, com registro): na
+  comanda do Ao vivo, quem pode dar desconto. Motivo (3 prontos ou outro) e
+  confirmação digitando o número. Vira conta de R$ 0 com cada item e a entrada
+  "cancelar" e `canceled.reason` (`src/pedidos/cancelComanda.ts`); Contas
+  mostra "cancelada" e o motivo; Reabrir desfaz. Conta junta com outra
+  comanda impede (separar antes). Sem regra nova no banco.
+- Permissão "Começar no Lançar pedidos" (`pedidos.salao`, depende de lançar):
+  logo depois de entrar vai para o Lançar, que fica em primeiro no menu.
+  Decisão do dono: é preferência, não acesso: master e acesso total NÃO têm
+  (`optIn`; o "Marcar tudo" do perfil também deixa de fora).
+- Respondido: o computador não precisa ficar em Pedidos; quem recebe e
+  imprime é o programa de impressão (bandeja, abre com o Windows).
+
+## Fim do treino (pronto para produção)
+
+Pedido do dono: "pode tirar o modo treino e excluir todos os registros de
+treino... Vamos commitar e deixar pronto para produção". Integração com o
+Caixa fica para depois ("por enquanto deixa à mão, até testarmos de verdade").
+
+- `TREINO = false`: comanda com chave sem "T" ("1001"), impressão de pedido e
+  de conta com `kind: "comanda"` (sem "*** TESTE ***"). O campo `treino`
+  continua gravado (false) e as regras exigem false.
+- Regras: `treino == false` em comandas, contas, contasPendentes e
+  comandaPedidos; chave `string(number)`; impressões do garçom e da conta
+  com `kind == 'comanda'`; saiu a regra "fechar comanda do treino".
+- Saíram da tela: "Limpar treino", "Fechar sem conta (treino)", selos
+  "treino", o aviso "Em construção" de Pedidos e o aviso azul do Lançar.
+  A comanda de teste da fila de impressão continua (sai como TESTE).
+- Registros do treino apagados do banco (autorizado): 4 comandas, 5 envios,
+  1 conta, 1 conta pendente, o ponteiro T1001 e 18 impressões de teste.
+- Ordem de publicar: site → firestore.rules (juntos: site velho grava
+  treino == true e a regra nova recusa) → programa 0.4.1.

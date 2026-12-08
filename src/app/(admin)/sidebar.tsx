@@ -44,7 +44,7 @@ import RentalOrderRepository from "@/services/repositories/RentalOrderRepository
 import { rentalAttention } from "@/rental/attention";
 import { todaySP } from "@/rental/dates";
 import { usePermissions } from "@/permissions/PermissionsProvider";
-import { canOpenRoute } from "@/permissions/catalog";
+import { canOpenRoute, withLaunchFirst } from "@/permissions/catalog";
 import SidebarAccount from "./sidebarAccount";
 
 interface ItemProps {
@@ -330,7 +330,7 @@ export default function Sidebar() {
   // Ordem e itens visíveis: Configurações → Geral → Menu do admin
   const menuConfig = useSiteConfig()?.adminMenu;
   const inMaintenance = new Set(cleanAdminMenu(menuConfig).maintenance);
-  const menuItems = visibleAdminPages(menuConfig).map((page) => ({
+  const menuItems = withLaunchFirst(visibleAdminPages(menuConfig), can).map((page) => ({
     path: page.path,
     message: page.label,
     icon: MENU_ICONS[page.path],

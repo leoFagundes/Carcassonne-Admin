@@ -29,7 +29,7 @@ export function usePrintStatus(subscribe: typeof subscribeAgents, sectors: strin
   );
   // O "ligado" depende da hora do último sinal: confere de novo a cada 30 s
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 30_000);
+    const t = window.setInterval(() => setNow(Date.now()), 10_000);
     return () => window.clearInterval(t);
   }, []);
   const status = useMemo(() => (agents ? printStatus(agents, sectors, now) : null), [agents, sectors, now]);

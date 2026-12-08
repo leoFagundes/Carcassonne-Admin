@@ -6,27 +6,56 @@
  * comandas; ajustes do gerente; dividir; pagamentos; imprimir e fechar.
  * Teclado: Esc sai (duas vezes se já tem ajuste ou pagamento). Atalhos que dá
  * para trocar (ajuda: "?"): Alt+J juntar comanda; Alt+S serviço; Alt+C combos;
- * Alt+O desconto na conta (Alt+D é do navegador); Alt+V valor do pagamento;
+ * Alt+M montar combo; Alt+U desconto por consumo; Alt+O desconto na conta (Alt+D é do navegador); Alt+V valor do pagamento;
  * Alt+P imprimir a conta; Ctrl+Enter fechar.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { LuLoaderCircle, LuPlus, LuPrinter, LuReceiptText, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { DEFAULT_METHODS } from "@/caixa/defaults";
 import type { CashMethod } from "@/caixa/types";
-import { billLinesFromOrders, computeBill, splitByOwners, splitEqual, type AdjustMode, type Adjustment, type BillComanda, type BillRow } from "@/pedidos/bill";
-import type { ClosingRules } from "@/pedidos/closingRules";
+import {
+  addedLineId,
+  billLinesFromOrders,
+  computeBill,
+  MAX_ADDED_LINES,
+  splitByOwners,
+  splitEqual,
+  withAddedLines,
+  type AddedLine,
+  type AdjustMode,
+  type Adjustment,
+  type BillComanda,
+  type BillOptions,
+  type BillRow,
+} from "@/pedidos/bill";
+import type { AutoCombo, ClosingRules } from "@/pedidos/closingRules";
+import { manualComboChoices, MAX_MANUAL_COMBOS, type ManualPick } from "@/pedidos/manualCombo";
 import { contaWorkday, dayLabel, sameWorkday, workdayDate } from "@/pedidos/workday";
 import { findSector } from "@/pedidos/config";
 import { billPrintRows, contaDocFrom, MAX_COMANDAS_PER_CONTA, paidCents, printableFromBill, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
 import { parseComandaInput, type Comanda, type ComandaOrder } from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
 import type { subscribeComandaOrders } from "@/services/repositories/ComandaRepository";
-import type { closeConta, printConta, subscribeClosingRules, subscribePaymentMethods } from "@/services/repositories/ContaRepository";
+import type {
+  closeConta,
+  deletePendingConta,
+  printConta,
+  savePrintedConta,
+  saveDraftConta,
+  subscribeClosingRules,
+  subscribePaymentMethods,
+  subscribePendingContas,
+  updatePendingConta,
+} from "@/services/repositories/ContaRepository";
+import { ownersToList, pendingDocFrom, splitSourceFrom, type PendingConta } from "@/pedidos/pendingConta";
+import { applyTemplate, freeUnits as looseUnits, isFromTemplate, templateScope, type DiscountTemplate } from "@/pedidos/discountTemplates";
+import AddToBill, { type MenuPick } from "./addToBill";
 import AdjustSheet from "./adjustSheet";
 import BillLines from "./billLines";
-import PaymentsPanel from "./paymentsPanel";
-import SplitPanel from "./splitPanel";
+import ComboBuilder from "./comboBuilder";
+import { LayerContext, useLayerKeys } from "../../lancar/layers";
+import PaymentArea from "./paymentArea";
 import { useShortcut, useShortcutLabel } from "../shortcuts";
 
 /** O que a tela usa do banco (a página passa o de verdade). */
@@ -36,10 +65,17 @@ export type CloseServices = {
   subscribePaymentMethods: typeof subscribePaymentMethods;
   closeConta: typeof closeConta;
   printConta: typeof printConta;
+  subscribePendingContas: typeof subscribePendingContas;
+  savePrintedConta: typeof savePrintedConta;
+  saveDraftConta: typeof saveDraftConta;
+  updatePendingConta: typeof updatePendingConta;
+  deletePendingConta: typeof deletePendingConta;
 };
 
 type Props = {
   first: Comanda;
+  /** Já juntar estas também (atalho "1001,1002" ou a mesa). */
+  alsoJoin?: Comanda[];
   /** Comandas abertas, ao vivo (para juntar e para saber se alguma fechou em outro lugar). */
   openComandas: Comanda[];
   sectors: string[];
@@ -47,6 +83,14 @@ type Props = {
   canDiscount: boolean;
   /** Nome de quem está fechando (vai nos ajustes). */
   myName: string;
+  /** Combos para montar na mão (cardápio de vendas + Regras de fechamento). */
+  combos: AutoCombo[];
+  /** Itens do cardápio para pôr na conta no fechamento. */
+  menu: MenuPick[];
+  /** Código → categoria do cardápio (modelos de desconto por categoria). */
+  codeCategory: Record<number, string>;
+  /** Conta impressa (aguardando pagamento) desta comanda: retoma como estava. */
+  pending?: PendingConta | null;
   onClose: () => void;
 };
 
@@ -62,27 +106,47 @@ function errorText(e: unknown): string {
   return "Não foi possível fechar. Confira a internet e tente de novo (nada foi gravado).";
 }
 
-export default function CloseBill({ first, openComandas, sectors, services, canDiscount, myName, onClose }: Props) {
+export default function CloseBill({ first, alsoJoin = [], openComandas, sectors, services, canDiscount, myName, combos, menu, codeCategory, pending = null, onClose }: Props) {
   const { addAlert } = useAlert();
-  const [ids, setIds] = useState<string[]>([first.id]);
+  // Conta impressa: começa com as comandas dela que ainda estão abertas
+  const [ids, setIds] = useState<string[]>(() => {
+    const open = pending ? pending.comandaIds.filter((id) => openComandas.some((c) => c.id === id)) : [];
+    const base = open.includes(first.id) ? open : [first.id, ...open];
+    return [...base, ...alsoJoin.map((c) => c.id).filter((id) => !base.includes(id))].slice(0, MAX_COMANDAS_PER_CONTA);
+  });
   const [orders, setOrders] = useState<Record<string, ComandaOrder[]>>({});
   const [ordersFailed, setOrdersFailed] = useState(false);
   const [rules, setRules] = useState<ClosingRules | null>(null);
   const [rulesFailed, setRulesFailed] = useState(false);
   const [methods, setMethods] = useState<CashMethod[] | null>(null);
   const [methodsFallback, setMethodsFallback] = useState(false);
-  const [adjustments, setAdjustments] = useState<Adjustment[]>([]);
-  const [options, setOptions] = useState({ service: true, autoCombos: true });
-  const [mode, setMode] = useState<SplitMode>("livre");
-  const [people, setPeople] = useState(2);
-  const [owners, setOwners] = useState<Record<string, number[]>>({});
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [prefill, setPrefill] = useState<{ cents: number; person: string; nonce: number } | null>(null);
+  const [adjustments, setAdjustments] = useState<Adjustment[]>(pending?.adjustments ?? []);
+  const [options, setOptions] = useState<BillOptions>(pending?.options ?? { service: true, autoCombos: true, consumo: true, skipCombos: [] });
+  const [mode, setMode] = useState<SplitMode>(pending?.split.mode ?? "livre");
+  const [people, setPeople] = useState(pending?.split.people ?? 2);
+  const [owners, setOwners] = useState<Record<string, number[]>>(pending?.split.owners ?? {});
+  const [payments, setPayments] = useState<Payment[]>(pending?.payments ?? []);
+  // Conta impressa: id e a foto da impressão (quando, por quem, total, pedidos de cada comanda)
+  const [pendingId, setPendingId] = useState<string | null>(pending?.id ?? null);
+  const [printed, setPrinted] = useState<{ at: number | null; byName: string; totalCents: number; orderCounts: Record<string, number> } | null>(
+    // Em montagem (printedAt null) não é impressa: só guarda a junção
+    pending && pending.printedAt !== null ? { at: pending.printedAt, byName: pending.printed.byName, totalCents: pending.printed.totalCents, orderCounts: pending.printed.orderCounts } : null,
+  );
+  const [undoAsk, setUndoAsk] = useState(false);
   const [printOnClose, setPrintOnClose] = useState(false);
+  // Começa como as regras mandam (uma vez; depois quem fecha decide)
+  const printDefaultSet = useRef(false);
+  useEffect(() => {
+    if (!rules || printDefaultSet.current) return;
+    printDefaultSet.current = true;
+    setPrintOnClose(rules.printOnClose);
+  }, [rules]);
   const [busy, setBusy] = useState<"print" | "close" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [editing, setEditing] = useState<Editing>(null);
+  const [building, setBuilding] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [join, setJoin] = useState("");
   const [joinError, setJoinError] = useState("");
   const [confirmExit, setConfirmExit] = useState(false);
@@ -144,6 +208,11 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
   }, [openComandas, ids]);
 
   useEffect(() => {
+    if (!undoAsk) return;
+    const t = setTimeout(() => setUndoAsk(false), 4000);
+    return () => clearTimeout(t);
+  }, [undoAsk]);
+  useEffect(() => {
     if (!confirmExit) return;
     const t = setTimeout(() => setConfirmExit(false), 3500);
     return () => clearTimeout(t);
@@ -157,7 +226,31 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
     () => selected.map((c) => ({ id: c.id, number: c.number, table: c.table, openedAt: c.openedAt ?? Date.now(), lines: billLinesFromOrders(orders[c.id] ?? []) })),
     [selected, orders],
   );
-  const bill = useMemo(() => (rules ? computeBill(billComandas, rules, adjustments, options) : null), [billComandas, rules, adjustments, options]);
+  // Combos que juntam sozinhos: os do cadastro marcados para isso (e os antigos de Regras)
+  const billRules = useMemo(() => (rules ? { ...rules, combos: combos.filter((c) => c.active) } : null), [rules, combos]);
+  const bill = useMemo(() => (billRules ? computeBill(billComandas, billRules, adjustments, options) : null), [billComandas, billRules, adjustments, options]);
+  const comboChoices = useMemo(
+    () => (rules ? manualComboChoices(withAddedLines(billComandas, options.addedLines ?? []), rules, adjustments, options.manualCombos ?? []) : { lines: [], entradas: [] }),
+    [billComandas, rules, adjustments, options.manualCombos, options.addedLines],
+  );
+  // Combo montado na mão que não fecha mais (item saiu da conta, ganhou desconto...): sai, com aviso
+  useEffect(() => {
+    if (!bill || loading || !options.manualCombos?.length) return;
+    const lost = options.manualCombos.filter((m) => !bill.rows.some((r) => r.manual && r.comboId === m.id));
+    if (!lost.length) return;
+    setOptions((o) => ({ ...o, manualCombos: (o.manualCombos ?? []).filter((m) => !lost.includes(m)) }));
+    addAlert(`Combo desfeito: ${lost.map((m) => m.combo.name).join(", ")} (um item mudou na conta).`);
+  }, [bill, loading, options.manualCombos, addAlert]);
+  const buildCombo = (combo: AutoCombo, picks: ManualPick[]) => {
+    setOptions((o) => ({ ...o, manualCombos: [...(o.manualCombos ?? []), { id: newId(), combo, picks }].slice(0, MAX_MANUAL_COMBOS) }));
+    setBuilding(false);
+  };
+  const undoCombo = (row: BillRow) => {
+    const id = row.comboId;
+    if (!id) return;
+    if (row.manual) setOptions((o) => ({ ...o, manualCombos: (o.manualCombos ?? []).filter((m) => m.id !== id) }));
+    else setOptions((o) => ({ ...o, skipCombos: [...(o.skipCombos ?? []).filter((x) => x !== id), id] }));
+  };
 
   const shares: SplitShare[] = useMemo(() => {
     if (!bill) return [];
@@ -171,12 +264,31 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
   const total = bill?.totalCents ?? 0;
   const remaining = Math.max(0, total - paid);
   const overpaid = Math.max(0, paid - total);
-  const paidBy = useMemo(() => {
-    const out: Record<string, number> = {};
-    for (const p of payments) if (p.person) out[p.person] = (out[p.person] ?? 0) + p.amountCents;
-    return out;
-  }, [payments]);
-  const dirty = adjustments.length > 0 || payments.length > 0;
+  // Conta impressa fica salva sozinha: sair não perde nada
+  const dirty = !pendingId && (adjustments.length > 0 || payments.length > 0 || (options.addedLines?.length ?? 0) > 0);
+  const addLine = (l: Omit<AddedLine, "id">) => {
+    if ((options.addedLines?.length ?? 0) >= MAX_ADDED_LINES) return addAlert(`No máximo ${MAX_ADDED_LINES} itens postos no fechamento.`);
+    setOptions((o) => ({ ...o, addedLines: [...(o.addedLines ?? []), { ...l, id: newId() }] }));
+  };
+  const templates = useMemo(
+    () => (rules?.discounts ?? []).filter((t) => t.active).map((t) => ({ t, applied: adjustments.filter((a) => isFromTemplate(a, t)).length })),
+    [rules, adjustments],
+  );
+  const toggleTemplate = (t: DiscountTemplate) => {
+    if (adjustments.some((a) => isFromTemplate(a, t))) {
+      setAdjustments((list) => list.filter((a) => !isFromTemplate(a, t)));
+      return;
+    }
+    // Só o que está solto na conta: item dentro de combo continua no combo
+    const fresh = applyTemplate(t, withAddedLines(billComandas, options.addedLines ?? []), adjustments, codeCategory, myName, newId, bill ? looseUnits(bill) : undefined);
+    if (!fresh.length) return addAlert(`Nada nesta conta para o desconto ${t.name} (${templateScope(t)}), ou os itens já têm ajuste.`);
+    setAdjustments((list) => [...list, ...fresh]);
+  };
+  const removeAdded = (row: BillRow) => {
+    const id = addedLineId(row.lineId);
+    setOptions((o) => ({ ...o, addedLines: (o.addedLines ?? []).filter((x) => x.id !== id) }));
+    setAdjustments((list) => list.filter((a) => !(a.target.kind === "linha" && a.target.lineId === row.lineId)));
+  };
   const canFinish = !!bill && !loading && selected.length > 0 && paid === total && busy === null;
   const printSector = findSector(sectors, rules?.billSector) ?? sectors[0] ?? "Bar";
   const numberOf = (comandaId: string | null) => (multi && comandaId ? (selected.find((c) => c.id === comandaId)?.number ?? null) : null);
@@ -184,12 +296,135 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
   const printRows = (withPayments: boolean) =>
     bill ? billPrintRows(printableFromBill(bill), { serviceOn: options.service, shares: mode === "livre" ? undefined : shares, payments: withPayments ? payments : undefined }) : [];
 
+  // ── Conta impressa: salva ao imprimir; depois, cada mudança grava sozinha ──
+  const pendingState = () => ({
+    comandaIds: selected.map((c) => c.id),
+    numbers: selected.map((c) => c.number),
+    tables: [...new Set(selected.map((c) => c.table))],
+    options,
+    adjustments,
+    split: { mode, people, owners: ownersToList(owners) },
+    payments,
+  });
+  // Em montagem, a prévia (total e linhas) também vai: muda com pedido novo
+  const draftSnapshot = () => (bill ? { ...splitSourceFrom(bill), byName: myName, orderCounts: Object.fromEntries(selected.map((c) => [c.id, orders[c.id]?.length ?? c.orderCount])) } : null);
+  const stateJson = JSON.stringify([pendingState(), printed ? null : (draftSnapshot() ?? null)]);
+  const lastSaved = useRef<string | null>(null);
+  const saveNow = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!pendingId || !selected.length || closing.current || loading) return;
+    if (lastSaved.current === null) {
+      lastSaved.current = stateJson;
+      return;
+    }
+    if (stateJson === lastSaved.current) return;
+    const id = pendingId;
+    const snap = printed ? null : draftSnapshot();
+    const data = { ...pendingState(), ...(snap ? { printed: snap } : {}) };
+    const json = stateJson;
+    const run = () => {
+      saveNow.current = null;
+      if (closing.current) return;
+      lastSaved.current = json;
+      services.updatePendingConta(id, data).catch((e) => {
+        console.error("Erro ao salvar a conta impressa:", e);
+        setNotice("Não foi possível salvar as mudanças da conta impressa. Confira a internet.");
+      });
+    };
+    saveNow.current = run;
+    const t = setTimeout(run, 600);
+    return () => clearTimeout(t);
+    // pendingState lê o mesmo que stateJson
+  }, [stateJson, pendingId]);
+  // Saiu da tela antes de gravar: grava na saída
+  useEffect(() => () => saveNow.current?.(), []);
+
+  // Juntou comandas: a conta fica salva "em montagem" (o Ao vivo mostra juntas, o garçom vê a conta junta)
+  const creatingDraft = useRef(false);
+  useEffect(() => {
+    if (pendingId || printed || closing.current || creatingDraft.current || loading || !bill || selected.length < 2) return;
+    creatingDraft.current = true;
+    const json = stateJson;
+    services
+      .saveDraftConta(
+        pendingDocFrom({
+          treino: selected.every((c) => c.treino),
+          comandas: selected.map((c) => ({ id: c.id, number: c.number, table: c.table, orderCount: orders[c.id]?.length ?? c.orderCount })),
+          options,
+          adjustments,
+          split: { mode, people, owners },
+          payments,
+          bill,
+          byName: myName,
+        }),
+      )
+      .then((id) => {
+        // O que mudou enquanto gravava sai na próxima gravação
+        lastSaved.current = json;
+        setPendingId(id);
+      })
+      .catch((e) => console.error("Erro ao guardar a conta junta:", e))
+      .finally(() => (creatingDraft.current = false));
+    // Só quando junta (ou termina de carregar); o resto grava pelo efeito acima
+  }, [selected.length, pendingId, printed, loading, !!bill]);
+  // Voltou a ser uma comanda só (sem imprimir): a conta em montagem some
+  useEffect(() => {
+    if (!pendingId || printed || selected.length !== 1 || closing.current) return;
+    const id = pendingId;
+    saveNow.current = null;
+    lastSaved.current = null;
+    setPendingId(null);
+    services.deletePendingConta(id).catch((e) => console.error("Erro ao separar a conta:", e));
+  }, [selected.length, pendingId, printed]);
+
+  // Mudou desde a impressão: pedido novo (ou comanda juntada depois) e o total
+  const changedSince = printed ? selected.filter((c) => !(c.id in printed.orderCounts) || (orders[c.id]?.length ?? c.orderCount) !== printed.orderCounts[c.id]).map((c) => c.number) : [];
+  const totalChanged = !!printed && !!bill && !loading && bill.totalCents !== printed.totalCents;
+
+  async function undoPrinted() {
+    if (!pendingId) return;
+    if (!undoAsk) return setUndoAsk(true);
+    setUndoAsk(false);
+    try {
+      saveNow.current = null;
+      await services.deletePendingConta(pendingId);
+      setPendingId(null);
+      setPrinted(null);
+      lastSaved.current = null;
+      addAlert("Conta impressa desfeita. As comandas continuam abertas.");
+    } catch (e) {
+      console.error("Erro ao desfazer a conta impressa:", e);
+      addAlert("Não foi possível desfazer. Confira a internet.");
+    }
+  }
+
   async function print() {
     if (!bill || busy) return;
     setBusy("print");
     try {
+      // Salva como conta impressa (aguardando pagamento) antes de imprimir
+      const doc = pendingDocFrom({
+        treino: selected.every((c) => c.treino),
+        comandas: selected.map((c) => ({ id: c.id, number: c.number, table: c.table, orderCount: orders[c.id]?.length ?? c.orderCount })),
+        options,
+        adjustments,
+        split: { mode, people, owners },
+        payments,
+        bill,
+        byName: myName,
+      });
+      try {
+        saveNow.current = null;
+        const id = await services.savePrintedConta(pendingId, doc);
+        lastSaved.current = stateJson;
+        setPendingId(id);
+        setPrinted({ at: Date.now(), byName: myName, totalCents: bill.totalCents, orderCounts: doc.printed.orderCounts });
+      } catch (e) {
+        console.error("Erro ao salvar a conta impressa:", e);
+        addAlert("A conta vai para a impressora, mas não ficou salva como impressa (confira a internet).");
+      }
       await services.printConta({ sector: printSector, numbers: selected.map((c) => c.number), tables: selected.map((c) => c.table), rows: printRows(false) });
-      addAlert(`Conta enviada para a impressora (${printSector}).`);
+      addAlert(`Conta enviada para a impressora (${printSector}). Fica salva aguardando o pagamento.`);
     } catch (e) {
       console.error("Erro ao imprimir a conta:", e);
       addAlert("Não foi possível mandar a conta para a impressora.");
@@ -214,14 +449,14 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
         // Dia de trabalho da comanda (fechar no dia seguinte não muda o dia da conta)
         workday: contaWorkday(selected, Date.now()),
         options,
-        rules,
+        rules: billRules ?? rules,
         adjustments,
         split: { mode, shares: mode === "livre" ? [] : shares },
         payments,
         closedBy: "",
         closedByName: "",
       });
-      const contaId = await services.closeConta({ comandas: selected.map((c) => ({ ...c, orderCount: orders[c.id]?.length ?? c.orderCount })), doc });
+      const contaId = await services.closeConta({ comandas: selected.map((c) => ({ ...c, orderCount: orders[c.id]?.length ?? c.orderCount })), doc, pendingId });
       if (printOnClose) {
         await services
           .printConta({ sector: printSector, numbers: selected.map((c) => c.number), tables: selected.map((c) => c.table), rows: printRows(true), contaId })
@@ -271,19 +506,20 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
     setEditing(null);
   }
 
-  // Esc (fixo) sai; os atalhos valem fora das gavetas
-  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
-  keys.current = (e: KeyboardEvent) => {
-    if (editing || e.key !== "Escape") return;
-    e.preventDefault();
+  // Esc (fixo) sai, com a tela por cima (gaveta aberta: Esc fecha a gaveta); Tab fica na tela
+  const layer = useContext(LayerContext);
+  useLayerKeys(layer, box, () => {
     if (dirty && !confirmExit) return setConfirmExit(true);
-    return onClose();
-  };
-  const free = !editing;
+    onClose();
+  });
+  const free = !editing && !building && !adding;
+  useShortcut("fechar.adicionar", () => setAdding(true), free && !!bill);
   useShortcut("fechar.fechar", () => void finish(), free);
   useShortcut("fechar.juntar", () => joinRef.current?.focus(), free);
   useShortcut("fechar.servico", () => setOptions((o) => ({ ...o, service: !o.service })), free);
   useShortcut("fechar.combos", () => setOptions((o) => ({ ...o, autoCombos: !o.autoCombos })), free);
+  useShortcut("fechar.montar", () => setBuilding(true), free && !!bill && combos.length > 0);
+  useShortcut("fechar.consumo", () => setOptions((o) => ({ ...o, consumo: o.consumo === false })), free && !!bill?.consumo.ruleOn);
   useShortcut("fechar.desconto", () => setEditing({ kind: "conta" }), free && canDiscount);
   useShortcut(
     "fechar.valor",
@@ -297,11 +533,6 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
   const joinKey = useShortcutLabel("fechar.juntar");
   const printKey = useShortcutLabel("fechar.imprimir");
   const finishKey = useShortcutLabel("fechar.fechar");
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => keys.current(e);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   const freeUnits = (lineId: string | null) => (bill?.rows ?? []).filter((r) => r.lineId === lineId && !r.adjustment).reduce((s, r) => s + r.qty, 0);
 
@@ -313,7 +544,6 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
           <h1 id="close-title" className="text-lg font-semibold text-primary-gold">
             Fechar conta
           </h1>
-          {selected.some((c) => c.treino) && <span className="rounded bg-sky-400/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-sky-300">treino</span>}
           <ul className="flex flex-wrap items-center gap-1.5" aria-label="Comandas na conta">
             {selected.map((c) => (
               <li key={c.id} className="flex h-9 items-center gap-1.5 rounded-lg border border-primary-gold/25 bg-secondary-black/70 pl-2.5 pr-1 text-sm">
@@ -367,6 +597,29 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
             {confirmExit ? "Sair sem fechar? Esc de novo" : "Sair"} <kbd className="hidden rounded border border-current/30 px-1 text-[10px] opacity-60 sm:inline">Esc</kbd>
           </button>
         </div>
+        {printed && (
+          <div className="mx-auto mt-2 flex max-w-6xl flex-col gap-1.5">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-primary-gold/70">
+              <span className="rounded bg-amber-300/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-200">Conta impressa</span>
+              {printed.at ? `às ${new Date(printed.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}
+              {printed.byName && ` por ${printed.byName}`} · aguardando pagamento ({formatBRL(printed.totalCents)}). Mudanças aqui ficam salvas.
+              <button
+                type="button"
+                onClick={() => void undoPrinted()}
+                className={`cursor-pointer rounded px-1.5 py-0.5 underline-offset-2 hover:underline ${undoAsk ? "bg-invalid-color/15 font-semibold text-invalid-color" : "text-primary-gold/50"}`}
+              >
+                {undoAsk ? "Desfazer mesmo? (as comandas continuam abertas)" : "Desfazer conta impressa"}
+              </button>
+            </p>
+            {(changedSince.length > 0 || totalChanged) && (
+              <p role="alert" className="rounded-lg border border-orange-300/35 bg-orange-300/[0.07] px-2.5 py-1.5 text-xs text-orange-200">
+                Mudou desde a impressão
+                {changedSince.length > 0 && `: pedido novo na ${changedSince.length === 1 ? "comanda" : "comandas"} ${changedSince.join(", ")}`}
+                {totalChanged && bill && ` (impressa: ${formatBRL(printed.totalCents)} · agora: ${formatBRL(bill.totalCents)})`}. Imprima de novo antes de cobrar ({printKey}).
+              </p>
+            )}
+          </div>
+        )}
         {(joinError || notice) && (
           <p role="alert" className="mx-auto mt-1.5 max-w-6xl text-xs text-orange-300">
             {joinError || notice}
@@ -405,19 +658,31 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
                   serviceOn={options.service}
                   onToggleService={() => setOptions((o) => ({ ...o, service: !o.service }))}
                   combosOn={options.autoCombos}
-                  hasCombos={!!rules?.combos.some((c) => c.active)}
+                  hasCombos={!!billRules?.combos.length}
                   onToggleCombos={() => setOptions((o) => ({ ...o, autoCombos: !o.autoCombos }))}
+                  skippedCombos={(billRules?.combos ?? []).filter((c) => options.skipCombos?.includes(c.id))}
+                  onUndoCombo={undoCombo}
+                  onBuildCombo={combos.length ? () => setBuilding(true) : undefined}
+                  onRestoreCombo={(id) => setOptions((o) => ({ ...o, skipCombos: (o.skipCombos ?? []).filter((x) => x !== id) }))}
+                  consumoOn={options.consumo !== false}
+                  onToggleConsumo={() => setOptions((o) => ({ ...o, consumo: o.consumo === false }))}
                   onContaDiscount={() => setEditing({ kind: "conta" })}
                   onRemoveContaAdjustment={(id) => setAdjustments((list) => list.filter((a) => a.id !== id))}
+                  onAddToBill={() => setAdding(true)}
+                  onRemoveAdded={removeAdded}
+                  templates={templates}
+                  onToggleTemplate={toggleTemplate}
                 />
               )}
               {!canDiscount && <p className="text-[11px] text-primary-gold/40">Desconto, cortesia e cancelar item: só quem tem a permissão &ldquo;Dar desconto e cortesia&rdquo;.</p>}
             </div>
 
             <div className="flex flex-col gap-3">
-              {bill && (
-                <SplitPanel
+              {bill && methods ? (
+                <PaymentArea
+                  ref={amountRef}
                   bill={bill}
+                  methods={methods}
                   mode={mode}
                   onMode={setMode}
                   people={people}
@@ -425,18 +690,9 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
                   owners={owners}
                   onOwners={setOwners}
                   shares={shares}
-                  paidBy={paidBy}
-                  onPay={(s) => setPrefill({ cents: s.cents, person: s.label, nonce: Date.now() })}
-                  comandaCount={selected.length}
-                />
-              )}
-              {methods ? (
-                <PaymentsPanel
-                  ref={amountRef}
-                  methods={methods}
                   payments={payments}
                   remaining={remaining}
-                  prefill={prefill}
+                  comandaCount={selected.length}
                   onAdd={(p) => {
                     setPayments((list) => [...list, p]);
                     setError("");
@@ -476,7 +732,7 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
                 onClick={() => void print()}
                 className="flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-primary-gold/30 px-3 text-sm text-primary-gold/85 transition-colors hover:border-primary-gold disabled:opacity-40"
               >
-                {busy === "print" ? <LuLoaderCircle size={15} className="animate-spin" /> : <LuPrinter size={15} />} Imprimir conta
+                {busy === "print" ? <LuLoaderCircle size={15} className="animate-spin" /> : <LuPrinter size={15} />} {printed ? "Imprimir de novo" : "Imprimir conta"}
                 <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">{printKey}</kbd>
               </button>
               <label className="flex h-11 cursor-pointer items-center gap-2 px-1 text-xs text-primary-gold/65">
@@ -497,6 +753,12 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
         </footer>
       )}
 
+      {adding && (
+        <AddToBill menu={menu} comandas={selected.map((c) => ({ id: c.id, number: c.number }))} byName={myName} onAdd={addLine} onClose={() => setAdding(false)} />
+      )}
+      {building && bill && (
+        <ComboBuilder combos={combos} choices={comboChoices} multi={multi} onApply={buildCombo} onClose={() => setBuilding(false)} />
+      )}
       {editing && bill && (
         <AdjustSheet
           title={editing.kind === "conta" ? "Desconto na conta toda" : `${editing.row.qty}x ${editing.row.label}`}

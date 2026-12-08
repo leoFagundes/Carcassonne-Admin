@@ -14,7 +14,12 @@ export type PedidosConfig = {
   sectors: string[];
   /** Categoria do cardápio (tipo do item) → setor (ou NO_PRINT). O item pode ter setor próprio. */
   categorySectors: Record<string, string>;
+  /** Categoria → faixa de códigos reservada (ex.: Snacks 1 a 20). Item novo nela pega o próximo livre. */
+  codeRanges: Record<string, CodeRange>;
 };
+
+export type CodeRange = { start: number; end: number };
+const MAX_RANGE_CODE = 99_999;
 
 /**
  * "Não imprimir": no lugar do setor (categoria ou item). O item entra na comanda
@@ -22,7 +27,7 @@ export type PedidosConfig = {
  */
 export const NO_PRINT = "-";
 
-export const DEFAULT_PEDIDOS_CONFIG: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: {} };
+export const DEFAULT_PEDIDOS_CONFIG: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: {}, codeRanges: {} };
 export const MAX_SECTORS = 12;
 
 const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
@@ -50,7 +55,15 @@ export function sanitizePedidosConfig(raw: unknown): PedidosConfig {
       if (category.trim() && match) categorySectors[category.trim().slice(0, 60)] = match;
     }
   }
-  return { sectors: list, categorySectors };
+  const codeRanges: Record<string, CodeRange> = {};
+  if (r.codeRanges && typeof r.codeRanges === "object") {
+    for (const [category, raw] of Object.entries(r.codeRanges as Record<string, unknown>).slice(0, 60)) {
+      const x = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+      const ok = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_RANGE_CODE;
+      if (category.trim() && ok(x.start) && ok(x.end) && x.end >= x.start) codeRanges[category.trim().slice(0, 60)] = { start: x.start, end: x.end };
+    }
+  }
+  return { sectors: list, categorySectors, codeRanges };
 }
 
 /** Setor que existe na lista (com a grafia da lista), ou null. NO_PRINT não é setor: ver resolveSector. */

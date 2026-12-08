@@ -5,7 +5,7 @@ import { addEntry, avulsoLine, buildLaunchIndex, lineFromEntry, obsLine, type La
 import { bumpFavorites, favoriteEntries, parseQtyTerm, repeatOrder, sanitizeFavorites } from "../quick";
 import type { SideDish } from "@/utils/sideDishes";
 
-const config: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: { Bebidas: "Bar", Porções: "Cozinha" } };
+const config: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: { Bebidas: "Bar", Porções: "Cozinha" }, codeRanges: {} };
 const sale = (code: number, priceCents: number, over: Partial<MenuSale> = {}): MenuSale => ({
   active: true,
   sector: null,
@@ -82,6 +82,14 @@ describe("pedir de novo (um envio da comanda)", () => {
     const { lines } = repeatOrder([caipi, burger], index);
     expect(lines[0].addons).toEqual([{ id: "a1", label: "Vodka", priceCents: 600 }]);
     expect(lines[1].side).toBe("Fritas");
+  });
+  it("pedir de novo leva o detalhe dos extras (se ainda tem extra)", () => {
+    const vodka = { id: "a1", label: "Vodka", priceCents: 500 };
+    const keep = { ...lineFromEntry(index.get(102)!), addons: [vodka], addonNote: "Absolut" };
+    const gone = { ...lineFromEntry(index.get(102)!), addons: [{ id: "zz", label: "Sumiu", priceCents: 100 }], addonNote: "sem" };
+    const { lines } = repeatOrder([keep, gone], index);
+    expect(lines[0].addonNote).toBe("Absolut");
+    expect(lines[1]).not.toHaveProperty("addonNote");
   });
   it("acompanhamento em falta agora: vem sem, para escolher outro", () => {
     const sides: SideDish[] = [{ id: "f", name: "Fritas", available: false, order: 0 }, { id: "s", name: "Salada", available: true, order: 1 }];

@@ -2,10 +2,11 @@
 
 /**
  * Atalhos de teclado (Pedidos e Lançar): escuta a janela inteira, com o foco
- * em qualquer lugar. Cada computador guarda os seus (no navegador); a ajuda
- * ("?" ou o botão Atalhos) mostra todos e deixa trocar.
+ * em qualquer lugar, e vale só na camada de cima (página, fechar conta ou a
+ * gaveta aberta: ver layers). Cada computador guarda os seus (no navegador);
+ * a ajuda ("?" ou o botão Atalhos) mostra todos e deixa trocar.
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { LuKeyboard, LuRotateCcw } from "react-icons/lu";
 import {
   AREA_LABEL,
@@ -22,6 +23,7 @@ import {
   type ShortcutId,
 } from "@/pedidos/shortcuts";
 import BottomSheet from "../lancar/bottomSheet";
+import { isTopLayer, LayerContext } from "../lancar/layers";
 
 const STORAGE_KEY = "carcassonne.atalhos";
 const DEFAULTS = resolveBindings({});
@@ -33,8 +35,6 @@ let snapshot: Bindings = DEFAULTS;
 let loaded = false;
 /** Trocando um atalho na ajuda: nenhum atalho dispara. */
 let capturing = false;
-/** Ajuda aberta: só o atalho da ajuda vale (nada age por trás dela). */
-let helpOpen = false;
 const listeners = new Set<() => void>();
 
 function load() {
@@ -96,22 +96,26 @@ function isTyping(target: EventTarget | null): boolean {
   return el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable;
 }
 
-/** Roda `handler` quando o atalho é apertado (foco em qualquer lugar da tela). */
+/**
+ * Roda `handler` quando o atalho é apertado (foco em qualquer lugar da tela), se
+ * a camada de quem chamou é a de cima. A ajuda ("?") vale sempre.
+ */
 export function useShortcut(id: ShortcutId, handler: () => void, enabled = true) {
   const combo = useBindings()[id];
+  const layer = useContext(LayerContext);
   const ref = useRef(handler);
   ref.current = handler;
   useEffect(() => {
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
-      if (capturing || (helpOpen && id !== "geral.ajuda") || e.isComposing || !shouldFire(e, combo, isTyping(e.target))) return;
+      if (capturing || e.isComposing || (id !== "geral.ajuda" && !isTopLayer(layer)) || !shouldFire(e, combo, isTyping(e.target))) return;
       e.preventDefault();
       if (!e.repeat) ref.current();
     };
     // Captura: dispara antes dos campos e janelas da tela
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [id, combo, enabled]);
+  }, [id, combo, enabled, layer]);
 }
 
 // ── Ajuda: lista e troca ──
@@ -203,12 +207,6 @@ export default function ShortcutsHelp({ areas }: { areas: ShortcutArea[] }) {
   const [open, setOpen] = useState(false);
   const bindings = useBindings();
   useShortcut("geral.ajuda", () => setOpen((o) => !o));
-  useEffect(() => {
-    helpOpen = open;
-    return () => {
-      helpOpen = false;
-    };
-  }, [open]);
   const shown: ShortcutArea[] = ["geral", ...areas.filter((a) => a !== "geral")];
   const anyChanged = SHORTCUTS.some((s) => bindings[s.id] !== s.default);
 

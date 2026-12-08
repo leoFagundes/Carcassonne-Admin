@@ -22,7 +22,22 @@ export type InternalItem = {
   sector: string | null;
   /** Aparece para lançar. */
   active: boolean;
+  /** Opções para o garçom escolher uma (ex.: Coca, Guaraná); vale com 2 ou mais. */
+  choices: string[];
 };
+
+export const MAX_EXTRA_CHOICES = 20;
+
+/** Opções sem repetir (maiúscula/minúscula não conta), sem vazias, até 20. */
+export function cleanChoices(raw: unknown): string[] {
+  const out: string[] = [];
+  for (const v of Array.isArray(raw) ? raw : []) {
+    const s = clean(v, 40);
+    if (s && !out.some((x) => x.toLowerCase() === s.toLowerCase())) out.push(s);
+    if (out.length >= MAX_EXTRA_CHOICES) break;
+  }
+  return out;
+}
 
 const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
 const int = (v: unknown, min: number, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null);
@@ -43,6 +58,7 @@ export function sanitizeExtras(raw: unknown): InternalItem[] {
       priceCents: int(o.priceCents, 0, MAX_PRICE),
       sector: clean(o.sector, 40) || null,
       active: o.active === true,
+      choices: cleanChoices(o.choices),
     });
   }
   return out;
@@ -62,7 +78,7 @@ export function extraProblems(item: InternalItem, list: InternalItem[], config: 
     const menu = menuUsage.get(item.code);
     // Entre os internos, o primeiro da lista fica com o código
     const before = list.slice(0, Math.max(0, list.findIndex((x) => x.id === item.id))).find((x) => x.code === item.code);
-    const owner = menu?.length ? menu[0] : before ? before.name || "outro item interno" : null;
+    const owner = menu?.length ? menu[0] : before ? before.name || "outro item de Outros" : null;
     if (owner) problems.push(`O código ${item.code} já é de ${owner}.`);
   }
   return problems;

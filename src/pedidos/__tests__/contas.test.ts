@@ -129,4 +129,109 @@ describe("conta gravada", () => {
     expect(rowsOf(back, { serviceOn: true })).toEqual(rowsOf(printableFromBill(bill), { serviceOn: true }));
     expect(back.payments[0]).toMatchObject({ methodName: "Pix", amountCents: bill.totalCents });
   });
+
+  it("guarda o que quem fechou desligou (consumo, combos desfeitos)", async () => {
+    const { sanitizeConta } = await import("../contas");
+    const back = sanitizeConta("c1", { options: { service: true, autoCombos: true, consumo: false, skipCombos: ["carca", 7, "x".repeat(80)] } });
+    expect(back.options).toEqual({ service: true, autoCombos: true, consumo: false, skipCombos: ["carca", "x".repeat(40)], manualCombos: [], addedLines: [] });
+    expect(sanitizeConta("c2", {}).options).toEqual({ service: true, autoCombos: true, consumo: true, skipCombos: [], manualCombos: [], addedLines: [] });
+  });
+});
+
+describe("conta gravada: combo montado na mão", () => {
+  it("guarda o combo montado (com a definição) e descarta o que está quebrado", async () => {
+    const { sanitizeConta } = await import("../contas");
+    const combo = { id: "menu:carca", name: "CarcaPromo", priceCents: 7200, active: true, slots: [{ id: "p", label: "Pizza", codes: [201], entrada: false }, { id: "e", label: "Passaporte", codes: [], entrada: true }] };
+    const ok = { id: "m1", combo, picks: [{ slotId: "p", lineId: "o:1", comandaId: null }, { slotId: "e", lineId: null, comandaId: "a" }] };
+    const back = sanitizeConta("c1", { options: { manualCombos: [ok, { id: "m2", combo: { name: "" }, picks: [] }, "lixo"] } });
+    expect(back.options.manualCombos).toEqual([ok]);
+    expect(sanitizeConta("c2", {}).options.manualCombos).toEqual([]);
+  });
+});
+
+describe("conta gravada: itens adicionados no fechamento", () => {
+  it("guarda os itens válidos e descarta os quebrados", async () => {
+    const { sanitizeConta } = await import("../contas");
+    const ok = { id: "x1", comandaId: "a", code: 102, name: "Refri", detail: "lata", qty: 2, unitCents: 800, byName: "Gerente" };
+    const back = sanitizeConta("c1", {
+      options: {
+        addedLines: [ok, { ...ok, id: "x2", name: "" }, { ...ok, id: "x3", qty: 0 }, { ...ok, id: "x4", unitCents: -5 }, { ...ok, id: "x5", comandaId: "" }, "lixo", { ...ok, id: "x6", code: 0, name: "  Rolha  " }],
+      },
+    });
+    expect(back.options.addedLines).toEqual([ok, { ...ok, id: "x6", code: 0, name: "Rolha" }]);
+  });
+});
+
+describe("procurar conta fechada", () => {
+  it("por número da comanda (começo), mesa ou quem fechou", async () => {
+    const { filterContas, sanitizeConta } = await import("../contas");
+    const list = [
+      sanitizeConta("1", { numbers: [1001, 1002], tables: [4], closedByName: "Ana" }),
+      sanitizeConta("2", { numbers: [1010], tables: [12], closedByName: "Bruno" }),
+      sanitizeConta("3", { numbers: [2001], tables: [7], closedByName: "Carla" }),
+    ];
+    expect(filterContas(list, "").map((c) => c.id)).toEqual(["1", "2", "3"]);
+    expect(filterContas(list, "100").map((c) => c.id)).toEqual(["1"]);
+    expect(filterContas(list, "1010").map((c) => c.id)).toEqual(["2"]);
+    expect(filterContas(list, "mesa 7").map((c) => c.id)).toEqual(["3"]);
+    expect(filterContas(list, " bru ").map((c) => c.id)).toEqual(["2"]);
+  });
+});
+
+describe("reabrir conta fechada", () => {
+  // Fechada sexta 2026-12-11 23:00 em Brasília (dia de trabalho 2026-12-11)
+  const CLOSED = Date.parse("2026-12-12T02:00:00Z");
+
+  it("lê quem reabriu e quando", async () => {
+    const { sanitizeConta } = await import("../contas");
+    const c = sanitizeConta("c1", { closedAt: CLOSED, reopenedAt: CLOSED + 60_000, reopenedByName: "Gerente" });
+    expect(c.reopenedAt).toBe(CLOSED + 60_000);
+    expect(c.reopenedByName).toBe("Gerente");
+    expect(sanitizeConta("c2", {}).reopenedAt).toBeNull();
+  });
+
+  it("só no mesmo dia de trabalho do fechamento (vira às 6h) e uma vez só", async () => {
+    const { sanitizeConta, reopenProblem } = await import("../contas");
+    const c = sanitizeConta("c1", { closedAt: CLOSED, comandaIds: ["a"], numbers: [1001] });
+    expect(reopenProblem(c, CLOSED + 3_600_000)).toBeNull();
+    // Sábado 05:59 em Brasília: ainda é o dia de trabalho de sexta
+    expect(reopenProblem(c, Date.parse("2026-12-12T08:59:00Z"))).toBeNull();
+    expect(reopenProblem(c, Date.parse("2026-12-12T09:01:00Z"))).toBe("Só dá para reabrir no mesmo dia de trabalho do fechamento (até as 6h).");
+    expect(reopenProblem({ ...c, reopenedAt: CLOSED + 1 }, CLOSED + 2)).toBe("Esta conta já foi reaberta.");
+    expect(reopenProblem({ ...c, closedAt: null }, CLOSED)).toBe("A conta ainda está sendo gravada.");
+  });
+
+  it("conta reaberta não soma no total do dia", async () => {
+    const { sanitizeConta, dayTotalCents } = await import("../contas");
+    const a = sanitizeConta("a", { totalCents: 5000 });
+    const b = sanitizeConta("b", { totalCents: 3000, reopenedAt: CLOSED });
+    expect(dayTotalCents([a, b])).toBe(5000);
+  });
+});
+
+describe("partes da divisão e pagamentos", () => {
+  const pay = (person: string, amountCents: number): Payment => ({ id: person + amountCents, methodId: "pix", methodName: "Pix", kind: "pix", amountCents, receivedCents: null, person });
+  const shares = [
+    { label: "Pessoa 1", cents: 5000 },
+    { label: "Pessoa 2", cents: 5000 },
+    { label: "Pessoa 3", cents: 4999 },
+  ];
+
+  it("quanto cada parte pagou e quanto falta", async () => {
+    const { partStatus } = await import("../contas");
+    expect(partStatus(shares, [pay("Pessoa 1", 5000), pay("Pessoa 2", 2000), pay("", 100)])).toEqual([
+      { label: "Pessoa 1", cents: 5000, paidCents: 5000, leftCents: 0 },
+      { label: "Pessoa 2", cents: 5000, paidCents: 2000, leftCents: 3000 },
+      { label: "Pessoa 3", cents: 4999, paidCents: 0, leftCents: 4999 },
+    ]);
+  });
+
+  it("próxima parte em aberto depois da que pagou (volta ao começo); null quando todas pagaram", async () => {
+    const { nextOpenPart, partStatus } = await import("../contas");
+    const parts = partStatus(shares, [pay("Pessoa 2", 5000)]);
+    expect(nextOpenPart(parts, "Pessoa 1")).toBe("Pessoa 3");
+    expect(nextOpenPart(parts, "Pessoa 3")).toBe("Pessoa 1");
+    expect(nextOpenPart(parts, null)).toBe("Pessoa 1");
+    expect(nextOpenPart(partStatus(shares, shares.map((s) => pay(s.label, s.cents))), "Pessoa 1")).toBeNull();
+  });
 });

@@ -602,6 +602,7 @@ export default function MenuPage() {
             setCurrentItem={setCurrentItem}
             formType={formType}
             closeForms={closeMenuModal}
+            onManageSides={() => setIsSidesModalOpen(true)}
           />
         </Modal>
       )}

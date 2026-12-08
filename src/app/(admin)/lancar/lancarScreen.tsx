@@ -2,7 +2,8 @@
 
 /**
  * Lançar pedidos (garçons), feito para o celular e completo no teclado:
- *   1. "1001,5" (comanda, mesa) → Enter
+ *   1. "1001,5" (comanda, mesa) → Enter. Só abre o cardápio depois de conferir
+ *      a comanda: nova sem mesa (ou de dia anterior) fica no campo, com o aviso.
  *   2. Toca nos itens do cardápio (categorias) ou busca por nome/código.
  *      Item com acompanhamento ou extras abre os detalhes na hora; os outros
  *      entram direto (com "Desfazer" e "Detalhes").
@@ -10,12 +11,10 @@
  * Atalhos (dá para trocar; "?" mostra todos): ver @/pedidos/shortcuts.
  * Cada item sai na impressora do seu setor (ou em nenhuma: "Não imprimir").
  * Consultar (Shift+Enter no número): a comanda só para ler, com a prévia da conta.
- *
- * Nesta etapa é só TREINO: a impressão sai como TESTE e nada conta no Caixa.
  */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LuChevronUp, LuGraduationCap, LuMessageSquareText, LuPencil, LuPlus, LuReceiptText, LuSearch, LuSend, LuSmartphone, LuTrash2 } from "react-icons/lu";
+import { LuChevronUp, LuMessageSquareText, LuPencil, LuPlus, LuReceiptText, LuSearch, LuSend, LuSmartphone, LuTrash2 } from "react-icons/lu";
 import AdminNameEditor from "@/components/adminNameEditor";
 import { useAlert } from "@/contexts/alertProvider";
 import { DEFAULT_PEDIDOS_CONFIG, type PedidosConfig } from "@/pedidos/config";
@@ -30,6 +29,7 @@ import {
   MAX_ORDER_LINES,
   orderTotalCents,
   parseComandaInput,
+  resolveTable,
   slotNeedsPick,
   type Comanda,
   type LaunchCombo,
@@ -38,7 +38,7 @@ import {
   type ComandaOrder,
   type LineTag,
   type OrderLine,
-  unprintedItems, splitBySector } from "@/pedidos/orders";
+  unprintedItems, splitBySector, unavailableWord } from "@/pedidos/orders";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import { formatBRL } from "@/rental/money";
 import AdminRepository from "@/services/repositories/AdminRepository";
@@ -167,16 +167,30 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const [open, setOpen] = useState<Comanda | null | undefined>(undefined);
   // Consulta rápida (só leitura) da comanda com esse número
   const [lookup, setLookup] = useState<number | null>(null);
+  // Comanda digitada, esperando a conferência (aberta? tem mesa?) antes de abrir o cardápio
+  const [pending, setPending] = useState<Target | null>(null);
+  // Número a que `open` se refere (evita decidir com a leitura da comanda anterior)
+  const [loadedFor, setLoadedFor] = useState<number | null>(null);
+  const watched = (pending ?? target)?.number ?? null;
 
   useEffect(() => {
-    if (!target) return;
+    if (watched === null) return;
     setOpen(undefined);
-    return subscribeOpenComanda(comandaKey(target.number, TREINO), setOpen, (e) => {
-      console.error("Erro ao ler a comanda:", e);
-      setOpen(null);
-      setComandaError("Não deu para ler a comanda. Confira a internet.");
-    });
-  }, [target?.number, subscribeOpenComanda]); // trocar só a mesa não relê a comanda
+    setLoadedFor(null);
+    return subscribeOpenComanda(
+      comandaKey(watched, TREINO),
+      (c) => {
+        setOpen(c);
+        setLoadedFor(watched);
+      },
+      (e) => {
+        console.error("Erro ao ler a comanda:", e);
+        setOpen(null);
+        setPending(null);
+        setComandaError("Não deu para ler a comanda. Confira a internet.");
+      },
+    );
+  }, [watched, subscribeOpenComanda]); // trocar só a mesa não relê a comanda
 
   // ── Itens ──
   const [lines, setLines] = useState<OrderLine[]>([]);
@@ -231,14 +245,34 @@ export default function LancarScreen({ services }: { services: LancarServices })
     goTo(parsed);
   }
 
+  /** Confere a comanda antes de abrir o cardápio (o efeito abaixo decide). */
   function goTo(parsed: Target) {
     setComandaError("");
     setSendErr("");
-    setTarget(parsed);
-    setEditingTarget(false);
     setComandaText(parsed.table === null ? String(parsed.number) : `${parsed.number},${parsed.table}`);
-    later(() => searchInput.current?.focus({ preventScroll: true }));
+    setPending(parsed);
   }
+
+  // Comanda conferida: nova sem mesa (ou de dia anterior) não abre o cardápio
+  useEffect(() => {
+    if (!pending || loadedFor !== pending.number || open === undefined) return;
+    const stay = (text: string, error: string) => {
+      setPending(null);
+      setComandaText(text);
+      setComandaError(error);
+      later(() => {
+        const el = comandaInput.current;
+        el?.focus();
+        el?.setSelectionRange(el.value.length, el.value.length);
+      });
+    };
+    if (open && isFromPreviousDay(open, Date.now())) return stay(String(pending.number), staleComandaMessage(open));
+    if (!resolveTable(open, pending.table).ok) return stay(`${pending.number},`, `A comanda ${pending.number} é nova: digite a mesa depois da vírgula (ex.: ${pending.number},5).`);
+    setTarget(pending);
+    setPending(null);
+    setEditingTarget(false);
+    later(() => searchInput.current?.focus({ preventScroll: true }));
+  }, [pending, loadedFor, open]);
 
   function consult() {
     const parsed = parseComandaInput(comandaText);
@@ -260,7 +294,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
     }
     // Nova (ou fechou): falta a mesa
     setComandaText(`${number},`);
-    setComandaError("Comanda nova: digite a mesa depois da vírgula.");
+    setComandaError(`A comanda ${number} é nova: digite a mesa depois da vírgula (ex.: ${number},5).`);
     setEditingTarget(true);
     later(() => {
       const el = comandaInput.current;
@@ -279,6 +313,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
 
   function resetAll() {
     setTarget(null);
+    setPending(null);
     setOpen(undefined);
     setLines([]);
     setEditing(null);
@@ -303,7 +338,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
   }
 
   function addItem(entry: LaunchItem, qty = 1) {
-    if (entry.soldOut) return setSendErr(`${entry.name} está em falta agora.`);
+    if (entry.soldOut) return setSendErr(`${entry.name} está ${unavailableWord(entry)} agora.`);
     if (tooMany(entry)) return;
     setSendErr("");
     if (wantsDetails(entry)) {
@@ -363,7 +398,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
 
   function submitSearch(term: string, single: LaunchItem | LaunchCombo | null, qty = 1): string | null {
     if (single) {
-      if (single.soldOut) return `${single.name}: em falta agora.`;
+      if (single.soldOut) return `${single.name}: ${unavailableWord(single)} agora.`;
       if (single.kind === "item") addItem(single, qty);
       else addCombo(single, undefined, qty);
       return null;
@@ -528,15 +563,6 @@ export default function LancarScreen({ services }: { services: LancarServices })
       </div>
 
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-3 pb-4">
-        {(editingTarget || !target) && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-sky-400/30 bg-sky-400/[0.07] px-3.5 py-2.5 text-[13px] leading-relaxed text-sky-100/90">
-            <LuGraduationCap size={17} className="mt-0.5 shrink-0 text-sky-300" />
-            <span>
-              <strong className="text-sky-200">Treino.</strong> Sai na impressora marcado como TESTE e não conta em nada. Os pedidos de verdade continuam no Catedral.
-            </span>
-          </div>
-        )}
-
         {sent && <SentStatus sent={sent} onClose={() => setSent(null)} />}
 
         {catalogFailed && (
@@ -568,6 +594,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
                 onChange={(e) => {
                   setComandaText(e.target.value);
                   setComandaError("");
+                  setPending(null);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && e.shiftKey) {
@@ -577,6 +604,9 @@ export default function LancarScreen({ services }: { services: LancarServices })
                   }
                   if (e.key === "Escape" && target) {
                     e.preventDefault();
+                    setPending(null);
+                    setComandaError("");
+                    setComandaText(target.table === null ? String(target.number) : `${target.number},${target.table}`);
                     setEditingTarget(false);
                     later(() => searchInput.current?.focus());
                   }
@@ -590,10 +620,10 @@ export default function LancarScreen({ services }: { services: LancarServices })
               />
               <button
                 type="submit"
-                disabled={sending}
+                disabled={sending || !!pending}
                 className="h-14 shrink-0 cursor-pointer rounded-xl bg-primary-gold px-5 text-base font-bold text-primary-black transition hover:brightness-105 disabled:opacity-50"
               >
-                OK
+                {pending ? "…" : "OK"}
               </button>
               <button
                 type="button"
@@ -607,7 +637,9 @@ export default function LancarScreen({ services }: { services: LancarServices })
               </button>
             </div>
             {comandaError ? (
-              <span className="text-xs text-orange-300">{comandaError}</span>
+              <span role="alert" className="text-xs text-orange-300">{comandaError}</span>
+            ) : pending ? (
+              <span className="text-xs text-primary-gold/55">Conferindo a comanda {pending.number}…</span>
             ) : (
               <span className="text-xs text-primary-gold/40">
                 Comanda nova precisa da mesa. Depois, só a comanda já usa a última mesa. Para só olhar a comanda: <LuSearch size={11} className="inline" /> Consultar
@@ -637,7 +669,6 @@ export default function LancarScreen({ services }: { services: LancarServices })
               <span className="flex min-w-0 flex-1 flex-col leading-tight">
                 <span className="flex items-center gap-2">
                   <span className="font-mono text-lg font-bold text-primary-gold">{target.number}</span>
-                  <span className="rounded bg-sky-400/15 px-1.5 py-px text-[9px] font-bold uppercase tracking-widest text-sky-300">treino</span>
                 </span>
                 <span className="truncate text-xs">{tableNote}</span>
               </span>
@@ -816,7 +847,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
         </BottomSheet>
       )}
 
-      {lookup !== null && <ComandaLookup number={lookup} services={services} onLaunch={launchFromLookup} onRepeat={(o) => repeat(lookup, o)} onClose={() => setLookup(null)} />}
+      {lookup !== null && <ComandaLookup number={lookup} services={services} catalog={catalog} onLaunch={launchFromLookup} onRepeat={(o) => repeat(lookup, o)} onClose={() => setLookup(null)} />}
 
       {askName && uid && (
         <BottomSheet title="Nome na comanda" subtitle="Sai impresso como o garçom que lançou. Dá para trocar depois no menu lateral." onClose={() => setAskName(false)} autoFocus="input">

@@ -32,12 +32,17 @@ import {
   subscribeSideDishes,
 } from "@/services/repositories/SideDishRepository";
 import { normalizeItemSides, type SideDish } from "@/utils/sideDishes";
+import { addonsFromObservations, addonsProblem, cleanAddons, fillFromRange, parseAddons, sanitizeMenuSale, suggestMenuSale, type MenuSale, type SaleAddon } from "@/pedidos/catalog";
+import { loadPedidosConfig, loadSaleCatalog, saveItemAddons, saveItemSale } from "@/services/repositories/SaleCatalogRepository";
+import MenuAddonsEditor from "./menuAddonsEditor";
 
 interface MenuFormsType {
   currentItem: MenuItemType;
   setCurrentItem: React.Dispatch<React.SetStateAction<MenuItemType>>;
   formType: "edit" | "add";
   closeForms: VoidFunction;
+  /** Abre o cadastro de acompanhamentos (por cima do formulário). */
+  onManageSides?: VoidFunction;
 }
 
 export default function MenuForms({
@@ -45,6 +50,7 @@ export default function MenuForms({
   setCurrentItem,
   formType,
   closeForms,
+  onManageSides,
 }: MenuFormsType) {
   const [loading, setLoading] = useState(false);
   const [fullscreenLoading, setFullscreenLoading] = useState(false);
@@ -57,6 +63,17 @@ export default function MenuForms({
   // Cadastro central (Cardápio → Organizar → Acompanhamentos): as opções vêm
   // dele; ao salvar, o nome fica com a grafia do cadastro e os novos entram nele
   const [sideCatalog, setSideCatalog] = useState<SideDish[] | null>(null);
+  // Extras (dados de venda do item): editados aqui, gravados só eles
+  const [savedSale] = useState(() => sanitizeMenuSale(currentItem.sale));
+  const [addons, setAddons] = useState<SaleAddon[]>(() => savedSale?.addons ?? []);
+  const addonsIssue = addonsProblem(addons);
+  const pricedObservations = parseAddons(localItem.observation).length;
+  const moveObservations = () => {
+    const r = addonsFromObservations(localItem.observation ?? [], addons);
+    setLocalItem({ ...localItem, observation: r.observations });
+    setAddons(r.addons);
+    addAlert(r.moved === 1 ? "1 observação virou extra. Confira o preço e salve." : `${r.moved} observações viraram extras. Confira os preços e salve.`);
+  };
 
   useEffect(
     () =>
@@ -108,6 +125,35 @@ export default function MenuForms({
     fetchMenuItems();
   }, []);
 
+  /**
+   * Categoria com faixa de códigos (Pedidos → Cardápio de vendas): item novo,
+   * ou que mudou de categoria, já sai com o próximo código livre da faixa.
+   * Sem permissão para ler os Pedidos (ou sem internet): segue sem código.
+   */
+  const rangeSale = async (itemId: string | null): Promise<{ sale: MenuSale; note: string } | null> => {
+    const category = localItem.type.trim();
+    if (formType === "edit" && category === currentItem.type.trim()) return null;
+    try {
+      const range = (await loadPedidosConfig()).codeRanges[category];
+      if (!range) return null;
+      const { items, combos } = await loadSaleCatalog();
+      const used = new Set<number>();
+      for (const it of items) if (it.id !== itemId) for (const o of it.sale?.options ?? []) if (o.code !== null) used.add(o.code);
+      for (const c of combos) if (c.sale?.code != null) used.add(c.sale.code);
+      const base = savedSale ?? suggestMenuSale(localItem);
+      const r = fillFromRange({ ...base, addons: cleanAddons(addons) }, range, used);
+      const note = r.missing
+        ? ` A faixa de ${category} (${range.start} a ${range.end}) está cheia: ficou sem código.`
+        : r.given.length
+          ? ` ${r.given.length === 1 ? "Código" : "Códigos"} ${r.given.join(", ")} (faixa de ${category}).`
+          : "";
+      return { sale: r.sale, note };
+    } catch (e) {
+      console.warn("Código da faixa não foi dado:", e);
+      return null;
+    }
+  };
+
   const handleSaveItem = async () => {
     if (
       (localItem.name.trim() === "" ||
@@ -117,6 +163,10 @@ export default function MenuForms({
       localItem.name !== "???"
     ) {
       addAlert("Preencha todos os campos obrigatórios.");
+      return;
+    }
+    if (savedSale && addonsIssue) {
+      addAlert(addonsIssue);
       return;
     }
 
@@ -166,13 +216,25 @@ export default function MenuForms({
         }
 
         await MenuItemRepository.update(localItem.id, itemToSave);
-        setCurrentItem(itemToSave);
-        addAlert(`Item "${localItem.name}" editado com sucesso!`);
+        const moved = await rangeSale(localItem.id);
+        const nextAddons = cleanAddons(addons);
+        const addonsChanged = !!savedSale && JSON.stringify(nextAddons) !== JSON.stringify(savedSale.addons);
+        let note = "";
+        if (moved && (await saveItemSale(localItem.id, moved.sale).then(() => true, () => false))) {
+          note = moved.note;
+          setCurrentItem({ ...itemToSave, sale: moved.sale });
+        } else {
+          if (addonsChanged) await saveItemAddons(localItem.id, nextAddons);
+          setCurrentItem(addonsChanged && savedSale ? { ...itemToSave, sale: { ...(currentItem.sale as object), addons: nextAddons } } : itemToSave);
+        }
+        addAlert(`Item "${localItem.name}" editado com sucesso!${note}`);
         closeForms();
       } else {
         // CREATE
-        await MenuItemRepository.create(itemToSave);
-        addAlert(`Item "${localItem.name}" criado com sucesso!`);
+        const newId = await MenuItemRepository.create(itemToSave);
+        const fresh = typeof newId === "string" ? await rangeSale(newId) : null;
+        const coded = fresh && typeof newId === "string" ? await saveItemSale(newId, fresh.sale).then(() => true, () => false) : false;
+        addAlert(`Item "${localItem.name}" criado com sucesso!${coded && fresh ? fresh.note : ""}`);
         setCurrentItem(patternMenuItem);
         setImageFile(null);
         closeForms();
@@ -297,7 +359,7 @@ export default function MenuForms({
             setValues={(values) =>
               setLocalItem({ ...localItem, sideDish: values })
             }
-            placeholder="Acompanhamento"
+            placeholder={sideCatalog && sideCatalog.length ? "Buscar no cadastro" : "Acompanhamento"}
             label="Acompanhamento"
             variant
             width="!w-[250px]"
@@ -306,6 +368,9 @@ export default function MenuForms({
                 ? sideCatalog.map((x) => x.name)
                 : sideDishes
             }
+            // Com o cadastro carregado: só nomes dele (grafia única, "em falta" funciona)
+            onlyFromOptions={!!sideCatalog && sideCatalog.length > 0}
+            manage={onManageSides ? { label: "Gerenciar acompanhamentos", onClick: onManageSides } : undefined}
           />
         </div>
         <div className="flex flex-col gap-6">
@@ -412,6 +477,14 @@ export default function MenuForms({
             )}
           </div>
         </div>
+        <MenuAddonsEditor
+          addons={addons}
+          setAddons={setAddons}
+          hasSale={!!savedSale}
+          pricedObservations={pricedObservations}
+          onMoveObservations={moveObservations}
+          problem={addonsIssue}
+        />
       </div>
     </FormCard>
   );

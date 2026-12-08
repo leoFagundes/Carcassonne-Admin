@@ -28,6 +28,13 @@ const api: AgentApi = {
   log: (msg) => ipcRenderer.send(IPC.log, msg),
   openLogs: () => ipcRenderer.invoke(IPC.openLogs),
   quit: () => ipcRenderer.send(IPC.quit),
+  onGoodbye: (cb) => {
+    ipcRenderer.on(IPC.goodbye, () => {
+      void cb()
+        .catch(() => undefined)
+        .finally(() => ipcRenderer.send(IPC.goodbyeDone));
+    });
+  },
   openExternal: (url) => ipcRenderer.send(IPC.openExternal, url),
 };
 

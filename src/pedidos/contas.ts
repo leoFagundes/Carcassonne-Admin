@@ -3,9 +3,11 @@
  * gravado no fechamento. O cálculo em si está em ./bill.
  */
 import type { CashKind } from "@/caixa/types";
-import type { Adjustment, BillOptions, BillResult } from "./bill";
+import { sanitizeAddedLines, type Adjustment, type BillOptions, type BillResult } from "./bill";
+import { sanitizeManualCombos } from "./manualCombo";
 import { sanitizeClosingRules, type ClosingRules } from "./closingRules";
 import type { BillPrintRow, PrintJobItem } from "./printJobs";
+import { workdayDate } from "./workday";
 
 export const CONTAS = "contas";
 /** Comandas numa conta só (cada uma é uma leitura nas regras do banco; o limite da transação é 20). */
@@ -28,6 +30,26 @@ export type SplitMode = "igual" | "comanda" | "itens" | "livre";
 export type SplitShare = { label: string; cents: number };
 
 export const paidCents = (payments: Payment[]) => payments.reduce((s, p) => s + p.amountCents, 0);
+
+/** Parte da divisão com o que já pagou (pagamentos com o nome da parte). */
+export type PartStatus = SplitShare & { paidCents: number; leftCents: number };
+
+export function partStatus(shares: SplitShare[], payments: Payment[]): PartStatus[] {
+  return shares.map((s) => {
+    const paid = payments.reduce((t, p) => t + (p.person === s.label ? p.amountCents : 0), 0);
+    return { ...s, paidCents: paid, leftCents: Math.max(0, s.cents - paid) };
+  });
+}
+
+/** A próxima parte que ainda deve, depois de `after` (dá a volta); null = todas pagaram. */
+export function nextOpenPart(parts: PartStatus[], after: string | null): string | null {
+  const start = after === null ? 0 : parts.findIndex((p) => p.label === after) + 1;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[(start + i) % parts.length];
+    if (p.leftCents > 0) return p.label;
+  }
+  return null;
+}
 export const changeCents = (p: Payment) => (p.receivedCents !== null && p.receivedCents > p.amountCents ? p.receivedCents - p.amountCents : 0);
 
 // ── Linhas gravadas (servem para mostrar e reimprimir sem refazer a conta) ──
@@ -184,6 +206,8 @@ export type ContaDoc = PrintableBill & {
   payments: Payment[];
   closedBy: string;
   closedByName: string;
+  /** Comanda cancelada (fechou sem cobrança, tudo cancelado): o motivo. */
+  canceled?: { reason: string } | null;
 };
 
 export function contaDocFrom(input: {
@@ -198,6 +222,7 @@ export function contaDocFrom(input: {
   payments: Payment[];
   closedBy: string;
   closedByName: string;
+  canceled?: { reason: string };
 }): ContaDoc {
   const { bill } = input;
   return {
@@ -217,12 +242,25 @@ export function contaDocFrom(input: {
     payments: input.payments,
     closedBy: input.closedBy,
     closedByName: input.closedByName,
+    ...(input.canceled ? { canceled: input.canceled } : {}),
   };
 }
 
 // ── Leitura (aba Contas) ──
 
-export type Conta = ContaDoc & { id: string; closedAt: number | null };
+/** `reopenedAt`: a conta foi reaberta (as comandas voltaram a abrir; não soma no dia). */
+export type Conta = ContaDoc & { id: string; closedAt: number | null; reopenedAt: number | null; reopenedByName: string; canceled: { reason: string } | null };
+
+/** O que impede reabrir (null = pode): uma vez só, no mesmo dia de trabalho do fechamento. */
+export function reopenProblem(conta: Pick<Conta, "closedAt" | "reopenedAt">, now: number): string | null {
+  if (conta.reopenedAt !== null) return "Esta conta já foi reaberta.";
+  if (conta.closedAt === null) return "A conta ainda está sendo gravada.";
+  if (workdayDate(conta.closedAt) !== workdayDate(now)) return "Só dá para reabrir no mesmo dia de trabalho do fechamento (até as 6h).";
+  return null;
+}
+
+/** Total das contas (as reabertas não contam: vão ser fechadas de novo). */
+export const dayTotalCents = (contas: Conta[]) => contas.reduce((s, c) => s + (c.reopenedAt === null ? c.totalCents : 0), 0);
 
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const list = (v: unknown) => (Array.isArray(v) ? v : []);
@@ -237,10 +275,54 @@ const MODES: Adjustment["mode"][] = ["valor", "percentual", "cortesia", "cancela
 const mode = (v: unknown) => (MODES.includes(v as Adjustment["mode"]) ? (v as Adjustment["mode"]) : null);
 const KINDS: CashKind[] = ["dinheiro", "credito", "debito", "pix", "outro"];
 
+/** Opções da conta vindas do banco (fechada ou impressa). */
+export function sanitizeBillOptions(raw: unknown): BillOptions {
+  const options = obj(raw);
+  return {
+    service: options.service !== false,
+    autoCombos: options.autoCombos !== false,
+    consumo: options.consumo !== false,
+    skipCombos: list(options.skipCombos)
+      .filter((x): x is string => typeof x === "string" && !!x.trim())
+      .slice(0, 20)
+      .map((x) => str(x, 40)),
+    manualCombos: sanitizeManualCombos(options.manualCombos),
+    addedLines: sanitizeAddedLines(options.addedLines),
+  };
+}
+
+export function sanitizeAdjustments(raw: unknown): Adjustment[] {
+  return list(raw).map((a) => {
+    const x = obj(a);
+    const t = obj(x.target);
+    const target: Adjustment["target"] =
+      t.kind === "linha" ? { kind: "linha", lineId: str(t.lineId, 120), qty: cents(t.qty) || 1 } : t.kind === "entrada" ? { kind: "entrada", comandaId: str(t.comandaId, 64) } : { kind: "conta" };
+    return { id: str(x.id, 24), target, mode: mode(x.mode) ?? "valor", amount: cents(x.amount), reason: str(x.reason, 80), byName: str(x.byName, 60) };
+  });
+}
+
+export function sanitizePayments(raw: unknown): Payment[] {
+  return list(raw)
+    .slice(0, MAX_PAYMENTS)
+    .map((p) => {
+      const x = obj(p);
+      return {
+        id: str(x.id, 24),
+        methodId: str(x.methodId, 40),
+        methodName: str(x.methodName, 40),
+        kind: KINDS.includes(x.kind as CashKind) ? (x.kind as CashKind) : "outro",
+        amountCents: cents(x.amountCents),
+        receivedCents: typeof x.receivedCents === "number" ? cents(x.receivedCents) : null,
+        person: str(x.person, 40),
+      };
+    });
+}
+
+export const sanitizeSplitMode = (v: unknown): SplitMode => ((["igual", "comanda", "itens", "livre"] as SplitMode[]).includes(v as SplitMode) ? (v as SplitMode) : "livre");
+
 export function sanitizeConta(id: string, raw: unknown): Conta {
   const r = obj(raw);
   const split = obj(r.split);
-  const options = obj(r.options);
   return {
     id,
     treino: r.treino === true,
@@ -248,15 +330,9 @@ export function sanitizeConta(id: string, raw: unknown): Conta {
     numbers: list(r.numbers).map(cents),
     tables: list(r.tables).map(cents),
     workday: str(r.workday, 10),
-    options: { service: options.service !== false, autoCombos: options.autoCombos !== false },
+    options: sanitizeBillOptions(r.options),
     rules: sanitizeClosingRules(r.rules),
-    adjustments: list(r.adjustments).map((a) => {
-      const x = obj(a);
-      const t = obj(x.target);
-      const target: Adjustment["target"] =
-        t.kind === "linha" ? { kind: "linha", lineId: str(t.lineId, 120), qty: cents(t.qty) || 1 } : t.kind === "entrada" ? { kind: "entrada", comandaId: str(t.comandaId, 64) } : { kind: "conta" };
-      return { id: str(x.id, 24), target, mode: mode(x.mode) ?? "valor", amount: cents(x.amount), reason: str(x.reason, 80), byName: str(x.byName, 60) };
-    }),
+    adjustments: sanitizeAdjustments(r.adjustments),
     rows: list(r.rows).map((row) => {
       const x = obj(row);
       return {
@@ -297,23 +373,28 @@ export function sanitizeConta(id: string, raw: unknown): Conta {
       };
     }),
     split: {
-      mode: (["igual", "comanda", "itens", "livre"] as SplitMode[]).includes(split.mode as SplitMode) ? (split.mode as SplitMode) : "livre",
+      mode: sanitizeSplitMode(split.mode),
       shares: list(split.shares).map((s) => ({ label: str(obj(s).label, 40), cents: cents(obj(s).cents) })),
     },
-    payments: list(r.payments).map((p) => {
-      const x = obj(p);
-      return {
-        id: str(x.id, 24),
-        methodId: str(x.methodId, 40),
-        methodName: str(x.methodName, 40),
-        kind: KINDS.includes(x.kind as CashKind) ? (x.kind as CashKind) : "outro",
-        amountCents: cents(x.amountCents),
-        receivedCents: typeof x.receivedCents === "number" ? cents(x.receivedCents) : null,
-        person: str(x.person, 40),
-      };
-    }),
+    payments: sanitizePayments(r.payments),
     closedBy: str(r.closedBy, 128),
     closedByName: str(r.closedByName, 60),
     closedAt: ms(r.closedAt),
+    reopenedAt: ms(r.reopenedAt),
+    reopenedByName: str(r.reopenedByName, 60),
+    canceled: r.canceled && typeof r.canceled === "object" && !Array.isArray(r.canceled) ? { reason: str(obj(r.canceled).reason, 80) } : null,
   };
+}
+
+/**
+ * Procurar nas contas: número (começo do número da comanda), "mesa N" ou parte
+ * do nome de quem fechou. Vazio: todas.
+ */
+export function filterContas(contas: Conta[], query: string): Conta[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return contas;
+  const mesa = /^mesa\s*(\d+)$/.exec(q);
+  if (mesa) return contas.filter((c) => c.tables.includes(Number(mesa[1])));
+  if (/^\d+$/.test(q)) return contas.filter((c) => c.numbers.some((n) => String(n).startsWith(q)));
+  return contas.filter((c) => c.closedByName.toLowerCase().includes(q));
 }

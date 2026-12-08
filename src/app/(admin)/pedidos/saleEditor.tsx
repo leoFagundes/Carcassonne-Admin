@@ -14,7 +14,7 @@
  */
 import { LuCheck, LuCircleAlert, LuPlus, LuPrinter, LuX } from "react-icons/lu";
 import { formatBRL } from "@/rental/money";
-import { MAX_ADDONS, MAX_OPTIONS, newSaleId, nextFreeCode, salePreview, usedCodes, type MenuSale, type SaleAddon, type SaleOption } from "@/pedidos/catalog";
+import { MAX_ADDONS, MAX_OPTIONS, newSaleId, nextFreeCode, salePreview, usedCodes, withActive, type MenuSale, type SaleAddon, type SaleOption } from "@/pedidos/catalog";
 import { NO_PRINT, sectorLabel } from "@/pedidos/config";
 import { CodeInput, inputClass, MoneyInput } from "./saleInputs";
 
@@ -215,7 +215,7 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
         </Step>
       </div>
 
-      <SalePreviewCard itemName={itemName} sale={sale} printsAt={printsAt} problems={problems} onToggleActive={(active) => update({ active })} disabled={disabled} />
+      <SalePreviewCard itemName={itemName} sale={sale} printsAt={printsAt} problems={problems} onToggleActive={(active) => onChange(withActive(sale, active))} disabled={disabled} />
     </fieldset>
   );
 }

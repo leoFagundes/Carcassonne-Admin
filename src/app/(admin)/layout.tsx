@@ -5,6 +5,7 @@ import AuthStateRequired from "./AuthStateRequired";
 import SessionTimer from "./sessionTimer";
 import { PermissionsProvider } from "@/permissions/PermissionsProvider";
 import PermissionGate from "@/permissions/PermissionGate";
+import AdminScroll from "./adminScroll";
 
 export const metadata: Metadata = {
   title: "Carcassonne Admin",
@@ -25,11 +26,11 @@ export default function RootLayout({
         <AuthStateRequired />
         <SessionTimer />
         <Sidebar />
-        <div className="relative flex-1 p-4 sm:p-6 h-full w-full overflow-y-auto">
+        <AdminScroll>
           <PermissionGate>{children}</PermissionGate>
           {/* Background effects */}
           <div className="hex-bg fixed inset-0 pointer-events-none z-[-1]" />
-        </div>
+        </AdminScroll>
       </div>
       <style>{`
         .hex-bg {

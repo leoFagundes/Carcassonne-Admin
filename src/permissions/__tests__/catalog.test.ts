@@ -38,7 +38,7 @@ describe("catálogo de permissões", () => {
     const rules = readFileSync("firestore.rules", "utf8");
     const routes = JSON.stringify(ROUTE_ACCESS);
     const viewOnly = ["reservas.ver", "mapa.ver", "aluguel.ver", "cardapio.ver", "colecao.ver", "eventos.ver", "musicas.ver", "links.ver", "usuarios.ver"];
-    const uiOnly = ["cardapio.pdf", "config.estatisticas", "aluguel.operar", "aluguel.reembolsos", "aluguel.clientes", "usuarios.excluir", "pedidos.programa"];
+    const uiOnly = ["cardapio.pdf", "config.estatisticas", "aluguel.operar", "aluguel.reembolsos", "aluguel.clientes", "usuarios.excluir", "pedidos.programa", "pedidos.salao"];
     for (const { key } of ALL_PERMISSIONS) {
       const covered = rules.includes(`'${key}'`) || routes.includes(`"${key}"`) || viewOnly.includes(key) || uiOnly.includes(key);
       expect(covered, key).toBe(true);
@@ -128,5 +128,49 @@ describe("perfis", () => {
   });
   it("modelos já vêm normalizados", () => {
     for (const t of PROFILE_TEMPLATES) expect(t.permissions).toEqual(normalizePermissions(t.permissions));
+  });
+});
+
+describe("começar no Lançar pedidos", () => {
+  it("quem tem a marca (e pode lançar) entra direto no Lançar; os outros seguem o caminho de sempre", async () => {
+    const { landingAfterLogin } = await import("../catalog");
+    const has = (...keys: string[]) => (p: string) => keys.includes(p);
+    expect(landingAfterLogin(has("pedidos.lancar", "pedidos.salao"))).toBe("/lancar");
+    expect(landingAfterLogin(has("pedidos.salao"))).toBeNull();
+    expect(landingAfterLogin(has("pedidos.lancar"))).toBeNull();
+  });
+
+  it("no menu, o Lançar vai para o topo para quem tem a marca", async () => {
+    const { withLaunchFirst } = await import("../catalog");
+    const pages = [{ path: "/myreserves" }, { path: "/pedidos" }, { path: "/lancar" }];
+    expect(withLaunchFirst(pages, () => true).map((p) => p.path)).toEqual(["/lancar", "/myreserves", "/pedidos"]);
+    expect(withLaunchFirst(pages, (p) => p !== "pedidos.salao").map((p) => p.path)).toEqual(["/myreserves", "/pedidos", "/lancar"]);
+  });
+
+  it("a marca depende de poder lançar", async () => {
+    const { PERMISSION_SECTIONS } = await import("../catalog");
+    const p = PERMISSION_SECTIONS.flatMap((s) => [...s.permissions]).find((x) => x.key === "pedidos.salao");
+    expect(p).toMatchObject({ requires: "pedidos.lancar" });
+  });
+});
+
+describe("começar no Lançar: só por perfil", () => {
+  it("master e acesso total não começam no Lançar; perfil com a marca, sim", async () => {
+    const { accessCan, landingAfterLogin } = await import("../catalog");
+    expect(accessCan({ kind: "master" }, "pedidos.salao")).toBe(false);
+    expect(accessCan({ kind: "total" }, "pedidos.salao")).toBe(false);
+    expect(accessCan({ kind: "master" }, "pedidos.lancar")).toBe(true);
+    const salao = { kind: "profile" as const, profileId: "p", name: "Salão", permissions: new Set(["pedidos.lancar", "pedidos.salao"] as const) };
+    expect(accessCan(salao, "pedidos.salao")).toBe(true);
+    expect(landingAfterLogin((p) => accessCan({ kind: "total" }, p))).toBeNull();
+    expect(landingAfterLogin((p) => accessCan(salao, p))).toBe("/lancar");
+  });
+});
+
+describe("marcas opcionais", () => {
+  it("\"Marcar tudo\" deixa de fora o que é preferência (começar no Lançar)", async () => {
+    const { MARK_ALL } = await import("../catalog");
+    expect(MARK_ALL).not.toContain("pedidos.salao");
+    expect(MARK_ALL).toContain("pedidos.lancar");
   });
 });

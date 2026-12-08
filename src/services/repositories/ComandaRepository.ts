@@ -12,7 +12,6 @@ import {
   serverTimestamp,
   Timestamp,
   where,
-  writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "@/services/firebaseConfig";
 import {
@@ -32,16 +31,18 @@ import { PRINT_JOBS_COLLECTION, sanitizePrintJob, type PrintJob } from "@/pedido
 import { isFromPreviousDay, staleComandaMessage } from "@/pedidos/workday";
 
 // Comandas e pedidos lançados (Pedidos, etapa 2). As regras (firestore.rules)
-// conferem cada peça: quem lança (pedidos.lancar), quem acompanha e fecha o
-// treino (pedidos.aovivo). Nesta etapa tudo é TREINO: imprime como TESTE e não
-// conta em nada.
+// conferem cada peça: quem lança (pedidos.lancar), quem acompanha
+// (pedidos.aovivo) e quem fecha a conta (pedidos.fechar).
 
 export const COMANDAS = "comandas";
 export const COMANDAS_ABERTAS = "comandasAbertas";
 export const COMANDA_PEDIDOS = "comandaPedidos";
 
-/** Nesta etapa só existe o treino (pedido de verdade vem com o fechar conta). */
-export const TREINO = true;
+/**
+ * O modo treino acabou: tudo é de verdade. O campo "treino" continua gravado
+ * (sempre false) porque as regras do Firestore conferem que é false.
+ */
+export const TREINO = false;
 
 const me = () => {
   const user = auth.currentUser;
@@ -164,8 +165,7 @@ export async function launchOrder(input: {
 
     groups.forEach((g, i) => {
       tx.set(jobRefs[i], {
-        // Treino: o programa de impressão já marca "*** TESTE ***"
-        kind: "teste",
+        kind: "comanda",
         orderId: orderRef.id,
         sector: g.sector,
         comanda: String(input.number),
@@ -244,25 +244,4 @@ export function subscribeJobs(ids: string[], onData: (jobs: PrintJob[]) => void,
     ),
   );
   return () => stops.forEach((s) => s());
-}
-
-/** Fecha comandas do treino (libera o número). */
-export async function closeComandas(list: Comanda[]): Promise<number> {
-  const user = me();
-  const targets = list.filter((c) => c.treino && c.status === "aberta");
-  // Lotes pequenos: as regras leem cada comanda e o Firestore limita a 20 leituras por escrita em lote
-  for (let i = 0; i < targets.length; i += 8) {
-    const batch = writeBatch(db);
-    for (const c of targets.slice(i, i + 8)) {
-      batch.update(doc(db, COMANDAS, c.id), {
-        status: "fechada",
-        closedAt: serverTimestamp(),
-        closedBy: user.uid,
-        closedByName: user.displayName || user.email || "Admin",
-      });
-      batch.delete(doc(db, COMANDAS_ABERTAS, c.key));
-    }
-    await batch.commit();
-  }
-  return targets.length;
 }

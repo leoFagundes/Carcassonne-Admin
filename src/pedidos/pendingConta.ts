@@ -1,0 +1,166 @@
+/**
+ * Conta impressa, aguardando pagamento (coleção contasPendentes).
+ *
+ * Quem está no computador monta a conta (junta comandas, combos, descontos) e
+ * imprime; o garçom leva à mesa e volta com as vias; aí os pagamentos são
+ * lançados e a conta fecha. Entre imprimir e fechar, tudo fica salvo aqui:
+ * reabrir o fechamento retoma a conta como estava, e o garçom (Lançar) vê os
+ * valores para dividir. As comandas continuam abertas; pedido novo depois da
+ * impressão aparece como "mudou desde a impressão".
+ */
+import type { Adjustment, BillOptions, BillResult } from "./bill";
+import { MAX_COMANDAS_PER_CONTA, sanitizeAdjustments, sanitizeBillOptions, sanitizePayments, sanitizeSplitMode, type Payment, type SplitMode } from "./contas";
+
+export const CONTAS_PENDENTES = "contasPendentes";
+export const MAX_SPLIT_PEOPLE = 30;
+const MAX_ROWS = 200;
+
+/** Linha da conta como a divisão por item precisa. */
+export type SplitRow = { key: string; label: string; qty: number; netCents: number; serviceBaseCents: number };
+/** Foto da conta para dividir (Lançar, sem os pedidos nem as regras). */
+export type SplitSource = { totalCents: number; serviceCents: number; contaDiscountCents: number; rows: SplitRow[] };
+export type SplitState = { mode: SplitMode; people: number; owners: Record<string, number[]> };
+
+export type PendingDoc = {
+  treino: boolean;
+  comandaIds: string[];
+  numbers: number[];
+  tables: number[];
+  options: BillOptions;
+  adjustments: Adjustment[];
+  /** Quem consumiu o quê vai como lista (chaves de linha não servem de campo no banco). */
+  split: { mode: SplitMode; people: number; owners: { key: string; who: number[] }[] };
+  payments: Payment[];
+  /** Na hora da impressão: total, linhas, quem imprimiu e quantos pedidos cada comanda tinha. */
+  printed: SplitSource & { byName: string; orderCounts: Record<string, number> };
+};
+
+export type PendingConta = Omit<PendingDoc, "split"> & { id: string; split: SplitState; printedAt: number | null };
+
+export function splitSourceFrom(bill: Pick<BillResult, "rows" | "serviceCents" | "contaDiscountCents" | "totalCents">): SplitSource {
+  return {
+    totalCents: bill.totalCents,
+    serviceCents: bill.serviceCents,
+    contaDiscountCents: bill.contaDiscountCents,
+    rows: bill.rows
+      .filter((r) => r.netCents > 0)
+      .slice(0, MAX_ROWS)
+      .map((r) => ({ key: r.key, label: r.label, qty: r.qty, netCents: r.netCents, serviceBaseCents: r.serviceBaseCents })),
+  };
+}
+
+export function pendingDocFrom(input: {
+  treino: boolean;
+  comandas: { id: string; number: number; table: number; orderCount: number }[];
+  options: BillOptions;
+  adjustments: Adjustment[];
+  split: SplitState;
+  payments: Payment[];
+  bill: BillResult;
+  byName: string;
+}): PendingDoc {
+  return {
+    treino: input.treino,
+    comandaIds: input.comandas.map((c) => c.id),
+    numbers: input.comandas.map((c) => c.number),
+    tables: [...new Set(input.comandas.map((c) => c.table))],
+    options: input.options,
+    adjustments: input.adjustments,
+    split: { mode: input.split.mode, people: input.split.people, owners: ownersToList(input.split.owners) },
+    payments: input.payments,
+    printed: { ...splitSourceFrom(input.bill), byName: input.byName, orderCounts: Object.fromEntries(input.comandas.map((c) => [c.id, c.orderCount])) },
+  };
+}
+
+const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const list = (v: unknown) => (Array.isArray(v) ? v : []);
+const str = (v: unknown, max = 120) => (typeof v === "string" ? v.slice(0, max) : "");
+const int = (v: unknown) => (typeof v === "number" && Number.isInteger(v) ? v : 0);
+const ms = (v: unknown): number | null => {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (v && typeof v === "object" && typeof (v as { toMillis?: unknown }).toMillis === "function") return (v as { toMillis: () => number }).toMillis();
+  return null;
+};
+
+/** Quem consumiu o quê: no banco vai como lista ({ key, who }), aqui como mapa. */
+export const ownersToList = (owners: Record<string, number[]>) => Object.entries(owners).map(([key, who]) => ({ key, who }));
+
+function ownersFrom(raw: unknown, people: number): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const e of list(raw).slice(0, MAX_ROWS)) {
+    const x = obj(e);
+    const key = str(x.key, 200);
+    const who = list(x.who).filter((i): i is number => Number.isInteger(i) && i >= 0 && i < people);
+    if (key && who.length) out[key] = [...new Set(who)].sort((a, b) => a - b);
+  }
+  return out;
+}
+
+export function sanitizePendingConta(id: string, raw: unknown): PendingConta {
+  const r = obj(raw);
+  const split = obj(r.split);
+  const printed = obj(r.printed);
+  const people = Math.min(MAX_SPLIT_PEOPLE, Math.max(2, int(split.people) || 2));
+  const counts: Record<string, number> = {};
+  for (const [k, v] of Object.entries(obj(printed.orderCounts))) if (Number.isInteger(v)) counts[k.slice(0, 64)] = v as number;
+  return {
+    id,
+    treino: r.treino === true,
+    comandaIds: list(r.comandaIds)
+      .filter((x): x is string => typeof x === "string" && !!x)
+      .slice(0, MAX_COMANDAS_PER_CONTA)
+      .map((x) => x.slice(0, 64)),
+    numbers: list(r.numbers).map(int),
+    tables: list(r.tables).map(int),
+    options: sanitizeBillOptions(r.options),
+    adjustments: sanitizeAdjustments(r.adjustments),
+    split: { mode: sanitizeSplitMode(split.mode), people, owners: ownersFrom(split.owners, people) },
+    payments: sanitizePayments(r.payments),
+    printed: {
+      totalCents: int(printed.totalCents),
+      serviceCents: int(printed.serviceCents),
+      contaDiscountCents: int(printed.contaDiscountCents),
+      rows: list(printed.rows)
+        .slice(0, MAX_ROWS)
+        .map((row) => {
+          const x = obj(row);
+          return { key: str(x.key, 200), label: str(x.label), qty: int(x.qty) || 1, netCents: int(x.netCents), serviceBaseCents: int(x.serviceBaseCents) };
+        }),
+      byName: str(printed.byName, 60),
+      orderCounts: counts,
+    },
+    printedAt: ms(r.printedAt),
+  };
+}
+
+/** Comandas (números) com pedido novo depois da impressão. */
+export function pendingChanges(p: PendingConta, comandas: { id: string; number: number; orderCount: number }[]): number[] {
+  // Em montagem (juntou no fechamento, ainda não imprimiu): nada saiu no papel para comparar
+  if (p.printedAt === null) return [];
+  return comandas.filter((c) => p.comandaIds.includes(c.id) && c.id in p.printed.orderCounts && c.orderCount !== p.printed.orderCounts[c.id]).map((c) => c.number);
+}
+
+export const pendingFor = (list: PendingConta[], comandaId: string): PendingConta | null => list.find((p) => p.comandaIds.includes(comandaId)) ?? null;
+
+export type ContaGroup<T> = { pending: PendingConta; comandas: T[] };
+
+/**
+ * Ao vivo: as comandas de uma mesma conta (2 ou mais na lista) ficam juntas, no
+ * lugar da primeira que aparece; as outras seguem sozinhas, na mesma ordem.
+ */
+export function groupByConta<T extends { id: string }>(list: T[], pendings: PendingConta[]): (T | ContaGroup<T>)[] {
+  const out: (T | ContaGroup<T>)[] = [];
+  const done = new Set<string>();
+  for (const c of list) {
+    if (done.has(c.id)) continue;
+    const p = pendingFor(pendings, c.id);
+    const together = p ? list.filter((x) => p.comandaIds.includes(x.id)) : [];
+    if (!p || together.length < 2) {
+      out.push(c);
+      continue;
+    }
+    together.forEach((x) => done.add(x.id));
+    out.push({ pending: p, comandas: together });
+  }
+  return out;
+}

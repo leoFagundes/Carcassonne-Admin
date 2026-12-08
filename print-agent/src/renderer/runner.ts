@@ -277,11 +277,22 @@ export class Runner {
     if (before !== this.printerHealth(printer)?.ok) this.heartbeat();
   }
 
+  /** Programa fechando: para tudo e avisa o site que este computador desligou. */
+  async goodbye() {
+    if (this.stopped) return;
+    this.stop();
+    await this.writeAgent(true);
+  }
+
   /** Avisa o site que este computador está ligado e quais impressoras atendem cada setor. */
   heartbeat() {
     if (this.stopped) return;
+    this.writeAgent(false).catch((e) => console.warn("Sinal de vida não foi", e));
+  }
+
+  private writeAgent(offline: boolean) {
     const s = this.getSettings();
-    setDoc(doc(this.db, PRINT_AGENTS_COLLECTION, s.agentId), {
+    return setDoc(doc(this.db, PRINT_AGENTS_COLLECTION, s.agentId), {
       computer: this.info.computer,
       version: this.info.version,
       paused: s.paused,
@@ -290,7 +301,8 @@ export class Runner {
         return { name: p.name, sectors: p.sectors, ok: h ? h.ok : true, ...(h && !h.ok && h.error ? { error: h.error } : {}) };
       }),
       lastSeen: serverTimestamp(),
-    }).catch((e) => console.warn("Sinal de vida não foi", e));
+      offline,
+    });
   }
 
   /** Imprime de novo à mão (não mexe no andamento do pedido no site). */

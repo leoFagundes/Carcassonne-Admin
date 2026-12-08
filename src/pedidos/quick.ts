@@ -5,7 +5,7 @@
  *   - "Pedir de novo": copia um envio da comanda com o cardápio de agora.
  */
 import { newSaleId } from "./catalog";
-import { lineFromEntry, MAX_QTY, type LaunchEntry, type OrderLine } from "./orders";
+import { lineFromEntry, MAX_QTY, unavailableWord, type LaunchEntry, type OrderLine } from "./orders";
 
 /** "3*101" / "2x chopp" → quantidade e o que buscar. Sem quantidade válida: 1 e o texto todo. */
 export function parseQtyTerm(raw: string): { qty: number; term: string } {
@@ -70,13 +70,14 @@ export function repeatOrder(old: OrderLine[], index: Map<number, LaunchEntry>): 
       continue;
     }
     if (entry.soldOut) {
-      skipped.push(`${l.name} (em falta)`);
+      skipped.push(`${l.name} (${unavailableWord(entry)})`);
       continue;
     }
     if (entry.kind === "item") {
       const side = l.side && entry.sides.includes(l.side) && !entry.sidesOut.includes(l.side) ? l.side : null;
       const addons = l.addons.flatMap((a) => entry.addons.find((x) => x.id === a.id) ?? []);
-      lines.push({ ...lineFromEntry(entry, {}, side), qty: l.qty, notes: l.notes, addons });
+      const note = addons.length && l.addonNote ? { addonNote: l.addonNote } : {};
+      lines.push({ ...lineFromEntry(entry, {}, side), qty: l.qty, notes: l.notes, addons, ...note });
       continue;
     }
     const picks: Record<string, number> = {};

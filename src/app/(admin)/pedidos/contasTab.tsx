@@ -2,21 +2,28 @@
 
 /**
  * Aba "Contas" (Pedidos): as contas fechadas de um dia de trabalho (hoje por padrão), com o que foi cobrado,
- * descontos (quem deu e por quê), pagamentos e "Reimprimir".
- * Teclado: Tab percorre as contas; Enter abre/fecha; ←/→ no seletor trocam o dia.
+ * descontos (quem deu e por quê), pagamentos e "Reimprimir". Procurar por comanda, mesa ou quem fechou
+ * (no dia; a comanda também em todos os dias). Gerente reabre a conta fechada por engano (mesmo dia de trabalho).
+ * Teclado: "/" procura; Tab percorre as contas; Enter abre/fecha; ←/→ no seletor trocam o dia.
  */
-import { useEffect, useMemo, useState } from "react";
-import { LuChevronDown, LuChevronLeft, LuChevronRight, LuPrinter, LuReceiptText } from "react-icons/lu";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { LuChevronDown, LuChevronLeft, LuChevronRight, LuPrinter, LuReceiptText, LuRotateCcw, LuSearch, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { businessDate } from "@/caixa/dates";
 import { WORKDAY_TURN_HOUR } from "@/pedidos/closingRules";
 import { findSector } from "@/pedidos/config";
 import { dayLabel, shiftDay } from "@/pedidos/workday";
-import { billPrintRows, changeCents, type Conta } from "@/pedidos/contas";
+import { billPrintRows, changeCents, dayTotalCents, filterContas, reopenProblem, type Conta } from "@/pedidos/contas";
 import { formatBRL } from "@/rental/money";
-import type { printConta, subscribeContasOfDay } from "@/services/repositories/ContaRepository";
+import type { findContasByNumber, printConta, reopenConta, subscribeContasOfDay } from "@/services/repositories/ContaRepository";
+import { useShortcut, useShortcutLabel } from "./shortcuts";
 
-export type ContasServices = { subscribeContasOfDay: typeof subscribeContasOfDay; printConta: typeof printConta };
+export type ContasServices = {
+  subscribeContasOfDay: typeof subscribeContasOfDay;
+  printConta: typeof printConta;
+  findContasByNumber: typeof findContasByNumber;
+  reopenConta: typeof reopenConta;
+};
 
 const when = (ms: number | null) =>
   ms === null ? "agora" : new Date(ms).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -24,9 +31,25 @@ const when = (ms: number | null) =>
 const pct = (bps: number) => `${String(bps / 100).replace(".", ",")}%`;
 const ADJUST: Record<string, string> = { cortesia: "cortesia", cancelar: "cancelado", valor: "desconto", percentual: "desconto" };
 
-function Detail({ conta, sectors, billSector, services }: { conta: Conta; sectors: string[]; billSector: string; services: ContasServices }) {
+function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Conta; sectors: string[]; billSector: string; services: ContasServices; canReopen: boolean }) {
   const { addAlert } = useAlert();
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const reopenBlock = reopenProblem(conta, Date.now());
+  const nums = conta.numbers.join(", ");
+  const reopen = async () => {
+    setBusy(true);
+    try {
+      await services.reopenConta(conta.id);
+      addAlert(conta.numbers.length === 1 ? `Conta reaberta: a comanda ${nums} voltou para Ao vivo.` : `Conta reaberta: as comandas ${nums} voltaram para Ao vivo.`);
+      setConfirming(false);
+    } catch (e) {
+      console.error("Erro ao reabrir a conta:", e);
+      addAlert(e instanceof Error && !/permission|insufficient/i.test(e.message) ? e.message : "Não foi possível reabrir. Confira a internet e a permissão Dar desconto e cortesia.");
+    } finally {
+      setBusy(false);
+    }
+  };
   const sector = findSector(sectors, billSector) ?? sectors[0] ?? "Bar";
   const reprint = async () => {
     setBusy(true);
@@ -100,7 +123,48 @@ function Detail({ conta, sectors, billSector, services }: { conta: Conta; sector
       {conta.adjustments.length > 0 && (
         <p className="text-[11px] text-primary-gold/45">Ajustes por: {[...new Set(conta.adjustments.map((a) => a.byName).filter(Boolean))].join(", ") || "—"}</p>
       )}
-      <div className="flex justify-end">
+      {conta.canceled && (
+        <p className="rounded-lg border border-invalid-color/35 bg-invalid-color/[0.06] px-3 py-2 text-xs text-primary-gold/80">
+          <strong className="text-invalid-color">Comanda cancelada</strong> por {conta.closedByName || "—"} em {when(conta.closedAt)}. Motivo: {conta.canceled.reason || "—"}.
+        </p>
+      )}
+      {conta.reopenedAt !== null && (
+        <p className="rounded-lg border border-orange-300/30 px-3 py-2 text-xs text-orange-200">
+          Reaberta por {conta.reopenedByName || "—"} em {when(conta.reopenedAt)}. Não soma no total do dia; ao fechar de novo, entra outra conta.
+        </p>
+      )}
+      {confirming && (
+        <div role="alertdialog" aria-label="Reabrir a conta" className="flex flex-col gap-2 rounded-xl border border-orange-300/35 bg-orange-300/[0.05] p-3">
+          <p className="text-xs text-orange-100/90">
+            {conta.numbers.length === 1 ? `A comanda ${nums} volta` : `As comandas ${nums} voltam`} para Ao vivo com os pedidos de antes. Esta conta fica marcada como reaberta e sai do total do dia. Fechar de novo cria outra conta.
+          </p>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setConfirming(false)} className="h-9 cursor-pointer rounded-lg px-3 text-xs text-primary-gold/70 hover:text-primary-gold">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              autoFocus
+              disabled={busy}
+              onClick={() => void reopen()}
+              className="h-9 cursor-pointer rounded-lg bg-orange-200 px-3 text-xs font-bold text-primary-black hover:brightness-105 disabled:opacity-50"
+            >
+              {busy ? "Reabrindo…" : "Reabrir a conta"}
+            </button>
+          </div>
+        </div>
+      )}
+      <div className="flex flex-wrap justify-end gap-2">
+        {canReopen && !reopenBlock && !confirming && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setConfirming(true)}
+            className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-orange-300/35 px-3 text-xs font-semibold text-orange-200/90 transition-colors hover:border-orange-200 disabled:opacity-40"
+          >
+            <LuRotateCcw size={13} /> Reabrir
+          </button>
+        )}
         <button
           type="button"
           disabled={busy}
@@ -114,8 +178,29 @@ function Detail({ conta, sectors, billSector, services }: { conta: Conta; sector
   );
 }
 
-export default function ContasTab({ services, sectors, billSector }: { services: ContasServices; sectors: string[]; billSector: string }) {
+export default function ContasTab({
+  services,
+  sectors,
+  billSector,
+  active = true,
+  canReopen = false,
+}: {
+  services: ContasServices;
+  sectors: string[];
+  billSector: string;
+  active?: boolean;
+  /** Gerente (Dar desconto e cortesia): reabre conta fechada por engano. */
+  canReopen?: boolean;
+}) {
+  const { addAlert } = useAlert();
   const [contas, setContas] = useState<Conta[] | null>(null);
+  const [search, setSearch] = useState("");
+  /** Resultado de "todos os dias" para a comanda (null = olhando o dia). */
+  const [everywhere, setEverywhere] = useState<{ number: number; list: Conta[] } | null>(null);
+  const [searching, setSearching] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searchKey = useShortcutLabel("contas.busca");
+  useShortcut("contas.busca", () => searchRef.current?.focus(), active);
   const [failed, setFailed] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const today = businessDate(new Date(), WORKDAY_TURN_HOUR);
@@ -138,7 +223,22 @@ export default function ContasTab({ services, sectors, billSector }: { services:
     );
   }, [services, day]);
 
-  const total = useMemo(() => (contas ?? []).reduce((s, c) => s + c.totalCents, 0), [contas]);
+  const total = useMemo(() => dayTotalCents(contas ?? []), [contas]);
+  const shown = useMemo(() => (everywhere ? everywhere.list : filterContas(contas ?? [], search)), [contas, search, everywhere]);
+  const number = /^\d{1,6}$/.test(search.trim()) ? Number(search.trim()) : null;
+  const searchAllDays = async () => {
+    if (number === null) return;
+    setSearching(true);
+    try {
+      setEverywhere({ number, list: await services.findContasByNumber(number) });
+      setOpenId(null);
+    } catch (e) {
+      console.error("Erro ao procurar a comanda:", e);
+      addAlert("Não foi possível procurar. Confira a internet.");
+    } finally {
+      setSearching(false);
+    }
+  };
   const go = (delta: number) => setDay((d) => (shiftDay(d, delta) > today ? today : shiftDay(d, delta)));
   const dayKeys = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === "INPUT") return;
@@ -175,6 +275,64 @@ export default function ContasTab({ services, sectors, billSector }: { services:
           </button>
         )}
       </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-primary-gold/25 bg-secondary-black px-3 focus-within:border-primary-gold sm:max-w-sm">
+          <LuSearch size={15} className="shrink-0 text-primary-gold/50" />
+          <input
+            ref={searchRef}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value.slice(0, 40));
+              setEverywhere(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && search) {
+                e.preventDefault();
+                e.stopPropagation();
+                setSearch("");
+                setEverywhere(null);
+              } else if (e.key === "Enter" && number !== null && !filterContas(contas ?? [], search).length) {
+                e.preventDefault();
+                void searchAllDays();
+              }
+            }}
+            inputMode="search"
+            placeholder="Comanda, mesa 4 ou quem fechou"
+            aria-label="Procurar conta"
+            className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/35 sm:text-sm"
+          />
+          {search ? (
+            <button
+              type="button"
+              aria-label="Limpar a busca"
+              onClick={() => {
+                setSearch("");
+                setEverywhere(null);
+              }}
+              className="cursor-pointer text-primary-gold/50 hover:text-primary-gold"
+            >
+              <LuX size={14} />
+            </button>
+          ) : (
+            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">{searchKey}</kbd>
+          )}
+        </label>
+        {number !== null && !everywhere && (
+          <button
+            type="button"
+            disabled={searching}
+            onClick={() => void searchAllDays()}
+            className="h-10 cursor-pointer rounded-lg border border-primary-gold/25 px-3 text-xs font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold disabled:opacity-50"
+          >
+            {searching ? "Procurando…" : `Comanda ${number} em todos os dias`}
+          </button>
+        )}
+      </div>
+      {everywhere && (
+        <p className="text-xs text-primary-gold/60">
+          Comanda {everywhere.number} em todos os dias: {everywhere.list.length ? `${everywhere.list.length} ${everywhere.list.length === 1 ? "conta" : "contas"} (as mais novas primeiro)` : "nenhuma conta."}
+        </p>
+      )}
       <span className="flex items-center gap-2 text-sm text-primary-gold/80">
         <LuReceiptText size={15} className="text-primary-gold/60" />
         {contas === null ? (
@@ -189,11 +347,14 @@ export default function ContasTab({ services, sectors, billSector }: { services:
       {failed && (
         <p className="rounded-xl border border-orange-300/30 px-3 py-2 text-xs text-orange-200">Não foi possível ler as contas. Confira a internet e se as regras do banco foram publicadas.</p>
       )}
-      {contas !== null && !contas.length && (
+      {contas !== null && !!contas.length && !everywhere && !shown.length && (
+        <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/50">Nenhuma conta neste dia com &ldquo;{search.trim()}&rdquo;.</p>
+      )}
+      {contas !== null && !contas.length && !everywhere && (
         <div className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/50">{isToday ? "Nenhuma conta fechada hoje ainda. As contas aparecem aqui ao fechar pela aba Ao vivo." : "Nenhuma conta fechada neste dia."}</div>
       )}
       <ul className="flex flex-col gap-2">
-        {(contas ?? []).map((c) => {
+        {shown.map((c) => {
           const expanded = openId === c.id;
           return (
             <li key={c.id} className={`overflow-hidden rounded-xl border ${expanded ? "border-primary-gold/35 bg-secondary-black/60" : "border-primary-gold/12 bg-secondary-black/40"}`}>
@@ -206,19 +367,20 @@ export default function ContasTab({ services, sectors, billSector }: { services:
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">
                   <span className="flex flex-wrap items-center gap-x-2 font-mono text-base font-bold text-primary-gold">
                     {c.numbers.join(" + ")}
-                    {c.treino && <span className="font-sans text-[9px] font-bold uppercase tracking-widest text-sky-300/80">treino</span>}
+                    {c.canceled && <span className="font-sans text-[9px] font-bold uppercase tracking-widest text-invalid-color">cancelada</span>}
+                    {c.reopenedAt !== null && <span className="font-sans text-[9px] font-bold uppercase tracking-widest text-orange-200/90">reaberta</span>}
                   </span>
                   <span className="truncate text-[11px] text-primary-gold/50">
-                    {when(c.closedAt)} · mesa {c.tables.join(", ")} · {c.closedByName || "—"} · {[...new Set(c.payments.map((p) => p.methodName))].join(", ") || "sem pagamento"}
+                    {when(c.closedAt)} · mesa {c.tables.join(", ")} · {c.closedByName || "—"} · {c.canceled ? c.canceled.reason || "cancelada" : [...new Set(c.payments.map((p) => p.methodName))].join(", ") || "sem pagamento"}
                   </span>
                 </span>
                 <span className="flex flex-col items-end leading-tight">
-                  <span className="text-base font-bold text-primary-gold tabular-nums">{formatBRL(c.totalCents)}</span>
+                  <span className={`text-base font-bold tabular-nums ${c.reopenedAt !== null ? "text-primary-gold/40 line-through" : "text-primary-gold"}`}>{formatBRL(c.totalCents)}</span>
                   {c.savingsCents > 0 && <span className="text-[10px] text-emerald-300/80 tabular-nums">−{formatBRL(c.savingsCents)} em descontos</span>}
                 </span>
                 <LuChevronDown size={15} className={`shrink-0 text-primary-gold/40 transition-transform ${expanded ? "rotate-180" : ""}`} />
               </button>
-              {expanded && <Detail conta={c} sectors={sectors} billSector={billSector} services={services} />}
+              {expanded && <Detail conta={c} sectors={sectors} billSector={billSector} services={services} canReopen={canReopen} />}
             </li>
           );
         })}

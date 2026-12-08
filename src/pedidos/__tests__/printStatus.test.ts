@@ -8,6 +8,7 @@ const agent = (over: Partial<PrintAgentInfo> = {}): PrintAgentInfo => ({
   computer: "PC-BAR",
   version: "0.4.0",
   lastSeen: NOW - 30_000,
+  offline: false,
   paused: false,
   printers: [
     { name: "Bar", sectors: ["Bar"], ok: true },

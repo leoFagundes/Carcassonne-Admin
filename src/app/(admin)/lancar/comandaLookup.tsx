@@ -4,17 +4,22 @@
  * Consulta rápida da comanda (tela do garçom), só para ler: mesa, quem abriu,
  * a prévia da conta (mesmo cálculo do fechamento: entrada do dia, combos
  * automáticos, desconto por consumo e serviço) e os envios. Se não está aberta,
- * diz se fechou hoje. Enter = lançar nesta comanda; Esc fecha.
+ * diz se fechou hoje. "Dividir a conta": calculadora (Igual / Por item) com a
+ * conta impressa, se houver (já com descontos), senão com a prévia.
+ * Enter = lançar nesta comanda; Esc fecha.
  */
 import { useEffect, useMemo, useState } from "react";
-import { LuChevronDown, LuPackage, LuPlus } from "react-icons/lu";
+import { LuChevronDown, LuDivide, LuLink, LuPackage, LuPlus } from "react-icons/lu";
 import { workdayStartMs, WORKDAY_TURN_HOUR, type ClosingRules } from "@/pedidos/closingRules";
 import { comandaPreview, lastClosedToday } from "@/pedidos/lookup";
+import { closingCombos, type ComboCatalog } from "@/pedidos/manualCombo";
 import { comandaKey, type Comanda, type ComandaOrder } from "@/pedidos/orders";
 import { businessDate } from "@/caixa/dates";
 import { formatBRL } from "@/rental/money";
 import { TREINO, type findClosedSince, type subscribeComandaOrders, type subscribeOpenComanda } from "@/services/repositories/ComandaRepository";
-import type { subscribeClosingRules } from "@/services/repositories/ContaRepository";
+import type { subscribeClosingRules, subscribePendingForComanda } from "@/services/repositories/ContaRepository";
+import { pendingChanges, splitSourceFrom, type PendingConta } from "@/pedidos/pendingConta";
+import SplitCalculator from "../pedidos/fechar/splitCalculator";
 import BottomSheet from "./bottomSheet";
 import LaunchedList from "./launchedList";
 import { isFromPreviousDay, staleComandaMessage } from "@/pedidos/workday";
@@ -24,6 +29,7 @@ export type LookupServices = {
   subscribeComandaOrders: typeof subscribeComandaOrders;
   subscribeClosingRules: typeof subscribeClosingRules;
   findClosedSince: typeof findClosedSince;
+  subscribePendingForComanda: typeof subscribePendingForComanda;
 };
 
 const hour = (ms: number | null) => (ms === null ? "agora" : new Date(ms).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }));
@@ -41,6 +47,8 @@ function since(ms: number | null, now: number): string {
 type Props = {
   number: number;
   services: LookupServices;
+  /** Cadastro (combos que juntam sozinhos na prévia da conta). */
+  catalog: ComboCatalog | null;
   /** Lançar nesta comanda (aberta = já sabe a mesa). */
   onLaunch: (number: number, isOpen: boolean) => void;
   /** "Pedir de novo": copia um envio para a comanda que está sendo lançada. */
@@ -48,7 +56,7 @@ type Props = {
   onClose: () => void;
 };
 
-export default function ComandaLookup({ number, services, onLaunch, onRepeat, onClose }: Props) {
+export default function ComandaLookup({ number, services, catalog, onLaunch, onRepeat, onClose }: Props) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
@@ -61,6 +69,10 @@ export default function ComandaLookup({ number, services, onLaunch, onRepeat, on
   const [closed, setClosed] = useState<Comanda | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [showOrders, setShowOrders] = useState(false);
+  const [showSplit, setShowSplit] = useState(false);
+  const [showOwn, setShowOwn] = useState(false);
+  // Conta impressa desta comanda (aguardando pagamento), se houver
+  const [pending, setPending] = useState<PendingConta | null>(null);
 
   useEffect(() => {
     const fail = (what: string) => (e: Error) => {
@@ -84,6 +96,11 @@ export default function ComandaLookup({ number, services, onLaunch, onRepeat, on
     });
   }, [openId, services]);
 
+  useEffect(() => {
+    if (!openId) return setPending(null);
+    return services.subscribePendingForComanda(openId, setPending, (e) => console.error("Erro ao ler a conta impressa:", e));
+  }, [openId, services]);
+
   // Não está aberta: fechou hoje?
   useEffect(() => {
     if (open !== null) return;
@@ -101,7 +118,12 @@ export default function ComandaLookup({ number, services, onLaunch, onRepeat, on
     };
   }, [open, number, services]);
 
-  const bill = useMemo(() => (open && orders && rules ? comandaPreview(open, orders, rules) : null), [open, orders, rules]);
+  const billRules = useMemo(() => (rules && catalog ? { ...rules, combos: closingCombos(catalog, rules).filter((c) => c.active) } : rules), [rules, catalog]);
+  const bill = useMemo(() => (open && orders && billRules ? comandaPreview(open, orders, billRules) : null), [open, orders, billRules]);
+  const splitSource = useMemo(() => (pending ? pending.printed : bill ? splitSourceFrom(bill) : null), [pending, bill]);
+  // Conta ainda sendo montada no computador (juntou, não imprimiu): não tem "mudou depois"
+  const pendingChanged = !!pending && pending.printedAt !== null && !!open && pendingChanges(pending, [{ ...open, orderCount: orders?.length ?? open.orderCount }]).length > 0;
+  const joined = !!pending && pending.numbers.length > 1;
   const loading = !failed && (open === undefined || (open !== null && (orders === null || rules === null)) || (open === null && closed === undefined));
 
   const subtitle = open ? (
@@ -170,6 +192,22 @@ export default function ComandaLookup({ number, services, onLaunch, onRepeat, on
             {open.orderCount > 1 && ` · último pedido: ${open.lastWaiterName || "garçom"}, ${since(open.lastOrderAt, now)}`}
           </p>
 
+          {joined && pending && <JoinedConta pending={pending} current={number} changed={pendingChanged} />}
+
+          {joined && (
+            <button
+              type="button"
+              onClick={() => setShowOwn((v) => !v)}
+              aria-expanded={showOwn}
+              className="flex h-10 cursor-pointer items-center gap-1.5 self-start rounded-lg px-1 text-xs text-primary-gold/60 hover:text-primary-gold"
+            >
+              <LuChevronDown size={14} className={`transition-transform ${showOwn ? "rotate-180" : ""}`} />
+              Só a comanda {number}: prévia de {formatBRL(bill.totalCents)}
+            </button>
+          )}
+
+          {(!joined || showOwn) && (
+          <>
           <ul className="flex flex-col divide-y divide-primary-gold/10 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3" aria-label="Prévia da conta">
             {bill.rows
               .filter((r) => r.adjustment?.mode !== "cancelar")
@@ -206,6 +244,39 @@ export default function ComandaLookup({ number, services, onLaunch, onRepeat, on
             </div>
             <span className="text-[11px] text-primary-gold/45">O valor final sai no fechamento (descontos e cortesias do gerente).</span>
           </div>
+          </>
+          )}
+
+          {pending && !joined && (
+            <p className="rounded-lg border border-amber-300/30 bg-amber-300/[0.07] px-3 py-2 text-sm text-amber-100">
+              {pending.printedAt === null ? (
+                "Conta sendo montada no computador."
+              ) : (
+                <>
+                  Conta impressa às <strong>{hour(pending.printedAt)}</strong>: <strong>{formatBRL(pending.printed.totalCents)}</strong>, já com os descontos.
+                </>
+              )}
+              {pendingChanged && <span className="block text-xs text-orange-200">Teve pedido depois da impressão: o valor final vai mudar.</span>}
+            </p>
+          )}
+
+          {splitSource && splitSource.totalCents > 0 && (
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => setShowSplit((v) => !v)}
+                aria-expanded={showSplit}
+                className="flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-primary-gold/25 px-3 text-sm font-semibold text-primary-gold/85 hover:border-primary-gold/60"
+              >
+                <LuDivide size={15} aria-hidden /> Dividir a conta
+                <span className="text-xs font-normal text-primary-gold/50">
+                  {pending ? (joined ? `conta junta ${pending.numbers.join(" + ")}` : pending.printedAt === null ? "conta em montagem" : "conta impressa") : "prévia, sem descontos do fechamento"}
+                </span>
+                <LuChevronDown size={14} className={`ml-auto transition-transform ${showSplit ? "rotate-180" : ""}`} />
+              </button>
+              {showSplit && <SplitCalculator source={splitSource} initialPeople={pending?.split.mode !== "livre" ? pending?.split.people : undefined} />}
+            </div>
+          )}
 
           {orders && orders.length > 0 && (
             <div className="flex flex-col gap-2">
@@ -224,5 +295,66 @@ export default function ComandaLookup({ number, services, onLaunch, onRepeat, on
         </div>
       ) : null}
     </BottomSheet>
+  );
+}
+
+/** Conta de várias comandas: as comandas juntas, o que foi para o papel e o total da conta toda. */
+function JoinedConta({ pending, current, changed }: { pending: PendingConta; current: number; changed: boolean }) {
+  const draft = pending.printedAt === null;
+  const p = pending.printed;
+  return (
+    <section aria-label={`Conta junta das comandas ${pending.numbers.join(", ")}`} className="flex flex-col gap-2.5 rounded-xl border border-dashed border-amber-300/50 bg-amber-300/[0.05] p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-amber-100">
+          <LuLink size={14} aria-hidden /> Conta junta
+        </span>
+        <span className="text-xs text-amber-100/70">{draft ? "sendo montada no computador" : `impressa às ${hour(pending.printedAt)}${p.byName ? ` por ${p.byName}` : ""}`}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {pending.numbers.map((n) => (
+          <span
+            key={n}
+            className={`rounded-lg px-2 py-1 font-mono text-sm tabular-nums ${n === current ? "bg-amber-300/20 font-bold text-amber-50 ring-1 ring-amber-300/60" : "border border-amber-300/25 text-amber-100/80"}`}
+          >
+            {n}
+            {n === current && <span className="ml-1.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-amber-200/80">esta</span>}
+          </span>
+        ))}
+        <span className="text-xs text-amber-100/60">
+          {pending.tables.length > 1 ? "mesas" : "mesa"} {pending.tables.join(", ")}
+        </span>
+      </div>
+      {p.rows.length > 0 && (
+        <ul className="flex flex-col divide-y divide-amber-300/10 rounded-lg border border-amber-300/15 bg-primary-black/30 px-2.5">
+          {p.rows.map((r) => (
+            <li key={r.key} className="flex items-start gap-2 py-1.5 text-sm">
+              <span className="w-7 shrink-0 text-right font-semibold tabular-nums text-amber-100/90">{r.qty}x</span>
+              <span className="min-w-0 flex-1 text-amber-50/90">{r.label}</span>
+              <span className="shrink-0 tabular-nums text-amber-100/85">{formatBRL(r.netCents)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-col gap-0.5">
+        {p.contaDiscountCents > 0 && (
+          <div className="flex justify-between text-xs text-amber-100/70">
+            <span>Desconto na conta</span>
+            <span className="tabular-nums">−{formatBRL(p.contaDiscountCents)}</span>
+          </div>
+        )}
+        {p.serviceCents > 0 && (
+          <div className="flex justify-between text-xs text-amber-100/70">
+            <span>Serviço</span>
+            <span className="tabular-nums">{formatBRL(p.serviceCents)}</span>
+          </div>
+        )}
+        <div className="flex items-baseline justify-between border-t border-amber-300/15 pt-1.5">
+          <span className="font-semibold text-amber-100">{draft ? "Prévia da conta junta" : "Total da conta"}</span>
+          <span className="text-2xl font-bold tabular-nums text-amber-50">{formatBRL(p.totalCents)}</span>
+        </div>
+        <span className="text-[11px] text-amber-100/55">{draft ? "Ainda pode mudar: o computador está montando a conta." : "Como saiu no papel, já com os descontos."}</span>
+      </div>
+      {changed && <p className="text-xs text-orange-200">Teve pedido depois da impressão: o valor final vai mudar.</p>}
+    </section>
   );
 }

@@ -362,9 +362,9 @@ service cloud.firestore {
     match /printJobs/{jobId} {
       allow read: if canAny(['pedidos.ver', 'pedidos.imprimir', 'pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
       // Garçom (Lançar pedidos): a impressão de um pedido que ele acabou de lançar,
-      // na mesma escrita. Nesta etapa só treino (sai como TESTE).
+      // na mesma escrita.
       allow create: if can('pedidos.lancar')
-        && request.resource.data.kind == 'teste'
+        && request.resource.data.kind == 'comanda'
         && request.resource.data.orderId is string
         && getAfter(/databases/$(database)/documents/comandaPedidos/$(request.resource.data.orderId)).data.createdBy == request.auth.uid
         && request.resource.data.status == 'pendente'
@@ -373,9 +373,9 @@ service cloud.firestore {
         && request.resource.data.attempts == 0
         && request.resource.data.sector is string && request.resource.data.sector.size() <= 40
         && request.resource.data.items is list && request.resource.data.items.size() <= 60;
-      // Conta para o cliente (fechar conta): linhas prontas em "bill". Treino sai como TESTE.
+      // Conta para o cliente (fechar conta): linhas prontas em "bill".
       allow create: if can('pedidos.fechar')
-        && request.resource.data.kind == 'teste'
+        && request.resource.data.kind == 'comanda'
         && request.resource.data.bill is list && request.resource.data.bill.size() <= 200
         && request.resource.data.status == 'pendente'
         && request.resource.data.createdBy == request.auth.uid
@@ -383,8 +383,8 @@ service cloud.firestore {
         && request.resource.data.attempts == 0
         && request.resource.data.sector is string && request.resource.data.sector.size() <= 40
         && request.resource.data.items is list && request.resource.data.items.size() <= 60;
-      // Por enquanto só a comanda de teste e o "Reenviar" (Admin → Pedidos); a
-      // tela do garçom vem depois. Reenvio = cópia de um pedido que existe.
+      // Admin → Pedidos: a comanda de teste (sai como TESTE) e o "Reenviar"
+      // (cópia de um pedido que existe).
       // Nasce "pendente", em nome de quem pediu, com a hora do servidor e até 60 itens.
       allow create: if can('pedidos.ver')
         && (request.resource.data.kind == 'teste'
@@ -431,10 +431,10 @@ service cloud.firestore {
     // Setores). O programa de impressão também lê, para mostrar os setores.
     // ───────────────────────────────────────────────────────────────────────
     // Pedidos: comandas e pedidos lançados pelos garçons (Lançar pedidos) e a
-    // tela Ao vivo. Nesta etapa só TREINO (treino == true): pedido de verdade
-    // entra junto com o fechar conta.
+    // tela Ao vivo. O modo treino acabou: o campo "treino" continua nos
+    // documentos e tem de ser false (o que sobrou do treino não mexe em nada).
     //   comandas/{id}          resumo da comanda (mesa, total, contadores)
-    //   comandasAbertas/{key}  qual comanda está aberta com aquele número ("T1001" no treino)
+    //   comandasAbertas/{key}  qual comanda está aberta com aquele número ("1001")
     //   comandaPedidos/{id}    cada envio, com a cópia dos itens (não muda depois)
     // ───────────────────────────────────────────────────────────────────────
 
@@ -446,11 +446,11 @@ service cloud.firestore {
       allow read: if canAny(['pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
       // Abrir (o primeiro pedido): em nome de quem lança, com a hora do servidor
       allow create: if can('pedidos.lancar')
-        && request.resource.data.treino == true
+        && request.resource.data.treino == false
         && request.resource.data.status == 'aberta'
         && request.resource.data.number is int
         && request.resource.data.number >= 1 && request.resource.data.number <= 99999
-        && request.resource.data.key == 'T' + string(request.resource.data.number)
+        && request.resource.data.key == string(request.resource.data.number)
         && validTable(request.resource.data.table)
         && request.resource.data.firstTable == request.resource.data.table
         && request.resource.data.openedBy == request.auth.uid
@@ -468,19 +468,11 @@ service cloud.firestore {
         && request.resource.data.totalCents is int && request.resource.data.totalCents >= resource.data.totalCents
         && request.resource.data.itemCount is int && request.resource.data.itemCount >= resource.data.itemCount
         && request.resource.data.orderCount == resource.data.orderCount + 1;
-      // Fechar comanda do treino (Ao vivo)
-      allow update: if can('pedidos.aovivo')
-        && resource.data.treino == true
-        && resource.data.status == 'aberta'
-        && request.resource.data.status == 'fechada'
-        && request.resource.data.closedBy == request.auth.uid
-        && request.resource.data.closedAt == request.time
-        && changes().hasOnly(['status', 'closedAt', 'closedBy', 'closedByName']);
       // Fechar conta: na mesma transação que cria a conta. Uma leitura só (a
       // conta), em vez de conferir a permissão de novo em cada comanda: só
       // quem tem pedidos.fechar cria a conta, e ela lista esta comanda.
       allow update: if request.auth != null
-        && resource.data.treino == true
+        && resource.data.treino == false
         && resource.data.status == 'aberta'
         && request.resource.data.status == 'fechada'
         && request.resource.data.closedBy == request.auth.uid
@@ -488,7 +480,21 @@ service cloud.firestore {
         && request.resource.data.contaId is string
         && closedByConta(request.resource.data.contaId, comandaId)
         && changes().hasOnly(['status', 'closedAt', 'closedBy', 'closedByName', 'contaId']);
+      // Reabrir (gerente): na mesma transação que marca a conta como reaberta
+      allow update: if can('pedidos.desconto')
+        && resource.data.treino == false
+        && resource.data.status == 'fechada'
+        && request.resource.data.status == 'aberta'
+        && resource.data.contaId is string
+        && reopenedByConta(resource.data.contaId, comandaId)
+        && changes().hasOnly(['status', 'closedAt', 'closedBy', 'closedByName', 'contaId']);
       allow delete: if false;
+    }
+
+    // A conta foi reaberta nesta escrita, por quem está reabrindo, e inclui a comanda.
+    function reopenedByConta(contaId, comandaId) {
+      let conta = getAfter(/databases/$(database)/documents/contas/$(contaId)).data;
+      return conta.reopenedBy == request.auth.uid && conta.reopenedAt == request.time && conta.comandaIds.hasAny([comandaId]);
     }
 
     // A conta (criada nesta escrita) é de quem está fechando e inclui a comanda.
@@ -497,13 +503,13 @@ service cloud.firestore {
       return conta.closedBy == request.auth.uid && conta.comandaIds.hasAny([comandaId]);
     }
 
-    // Contas fechadas (Pedidos → Ao vivo → Fechar conta). Nascem prontas e não
-    // mudam (estornar vem depois). Desconto, cortesia e cancelamento exigem
+    // Contas fechadas (Pedidos → Ao vivo → Fechar conta). Nascem prontas e só
+    // mudam para marcar que foram reabertas (estornar vem depois). Desconto, cortesia e cancelamento exigem
     // pedidos.desconto. Até 10 comandas (limite de 20 leituras da transação).
     match /contas/{contaId} {
       allow read: if can('pedidos.fechar');
       allow create: if can('pedidos.fechar')
-        && request.resource.data.treino == true
+        && request.resource.data.treino == false
         && request.resource.data.closedBy == request.auth.uid
         && request.resource.data.closedAt == request.time
         && request.resource.data.comandaIds is list
@@ -513,18 +519,44 @@ service cloud.firestore {
         && request.resource.data.rows is list && request.resource.data.rows.size() <= 400
         && request.resource.data.adjustments is list
         && (request.resource.data.adjustments.size() == 0 || can('pedidos.desconto'));
-      allow update, delete: if false;
+      // Reabrir (fechou por engano): gerente, uma vez, até 24h depois de fechar
+      // (a tela limita ao mesmo dia de trabalho). Só marca quem e quando.
+      allow update: if can('pedidos.desconto')
+        && resource.data.treino == false
+        && !('reopenedAt' in resource.data)
+        && changes().hasOnly(['reopenedAt', 'reopenedBy', 'reopenedByName'])
+        && request.resource.data.reopenedAt == request.time
+        && request.resource.data.reopenedBy == request.auth.uid
+        && request.time < resource.data.closedAt + duration.value(24, 'h');
+      allow delete: if false;
+    }
+
+    // Conta impressa, aguardando pagamento: quem fecha grava (imprimir, lançar
+    // pagamentos, dividir); o garçom e o Ao vivo só leem. Desconto só muda com a
+    // permissão de desconto (quem só lança pagamento grava os ajustes iguais).
+    match /contasPendentes/{pendingId} {
+      allow read: if canAny(['pedidos.lancar', 'pedidos.fechar', 'pedidos.aovivo']);
+      allow create, update: if can('pedidos.fechar')
+        && request.resource.data.treino == false
+        && request.resource.data.comandaIds is list
+        && request.resource.data.comandaIds.size() >= 1 && request.resource.data.comandaIds.size() <= 10
+        && request.resource.data.payments is list && request.resource.data.payments.size() <= 30
+        && request.resource.data.adjustments is list
+        && (request.resource.data.adjustments.size() == 0
+            || can('pedidos.desconto')
+            || (request.method == 'update' && request.resource.data.adjustments == resource.data.adjustments));
+      allow delete: if can('pedidos.fechar');
     }
 
     match /comandasAbertas/{key} {
       allow read: if canAny(['pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
       // Aponta para a comanda aberta com esse número (criada na mesma escrita).
       // Trocar só se a comanda antiga já fechou.
-      allow create: if can('pedidos.lancar')
+      allow create: if canAny(['pedidos.lancar', 'pedidos.desconto'])
         && request.resource.data.keys().hasOnly(['comandaId'])
         && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.key == key
         && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.status == 'aberta';
-      allow update: if can('pedidos.lancar')
+      allow update: if canAny(['pedidos.lancar', 'pedidos.desconto'])
         && request.resource.data.keys().hasOnly(['comandaId'])
         && get(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data.status == 'fechada'
         && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.key == key
@@ -539,7 +571,7 @@ service cloud.firestore {
       // Cada envio: em nome de quem lança, numa comanda aberta, de 1 a 60 linhas.
       // Não muda nem some depois (estornar vem com o fechar conta).
       allow create: if can('pedidos.lancar')
-        && request.resource.data.treino == true
+        && request.resource.data.treino == false
         && request.resource.data.createdBy == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.comandaId is string
@@ -647,9 +679,9 @@ service cloud.firestore {
       // - 'rentalVideos': onde estão os vídeos do aluguel; só o admin lê (regra própria lá em cima)
       // - videoShareLinks: o id é o segredo do link
       // - Caixa: cash-config, cash-days, cash-months (financeiro)
-      // - Pedidos: printJobs (fila de impressão), printAgents (computadores do pub), pedidosConfig (setores e regras), comandas, comandasAbertas, comandaPedidos e contas
+      // - Pedidos: printJobs (fila de impressão), printAgents (computadores do pub), pedidosConfig (setores e regras), comandas, comandasAbertas, comandaPedidos, contas e contasPendentes
       allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle', 'rentalVideos', 'videoShareLinks', 'videoPurchases',
-                                       'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas']);
+                                       'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes']);
       // Escrita bloqueada aqui para TODAS as coleções que têm regra própria acima
       // (senão esta regra, mais solta, somaria e liberaria o que lá é proibido).
       // Ao criar uma regra própria para uma coleção nova, incluir o nome nesta lista.
@@ -658,7 +690,7 @@ service cloud.firestore {
                             'quiz-participants', 'bolao-participants', 'voting-votes', 'voting-entries',
                             'rentalGames', 'rental-config', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle',
                             'rentalVideos', 'videoShareLinks', 'videoPurchases',
-                            'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas'])
+                            'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes'])
         && canWriteCollection(collection);
     }
 

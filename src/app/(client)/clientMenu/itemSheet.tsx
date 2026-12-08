@@ -7,6 +7,8 @@ import type { MenuItemType } from "@/types";
 import { MENU_PLACEHOLDER } from "@/utils/menuIllustrations";
 import { subscribeSideDishes } from "@/services/repositories/SideDishRepository";
 import { availableSides, type SideDish } from "@/utils/sideDishes";
+import { shownAddons } from "@/pedidos/catalog";
+import { formatBRL } from "@/rental/money";
 
 /** Acompanhamentos em falta somem da lista (sem cadastro: mostra todos). */
 function useShownSides(list: string[] | undefined): { shown: string[]; allOut: boolean } {
@@ -36,6 +38,7 @@ export default function ItemSheet({
   onClosed: () => void;
 }) {
   const sides = useShownSides(item.sideDish);
+  const extras = shownAddons(item.sale);
   return (
     <DetailSheet
       image={item.image}
@@ -82,6 +85,23 @@ export default function ItemSheet({
       )}
       {sides.allOut && (
         <p className="text-sm text-orange-200/90">Acompanhamentos em falta no momento.</p>
+      )}
+
+      {extras.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/45">
+            Extras
+          </span>
+          <ul className="flex flex-col gap-1.5">
+            {extras.map((extra, index) => (
+              <li key={index} className="flex items-baseline gap-2 text-sm text-primary-gold/80">
+                <span className="text-primary-gold/45">+</span>
+                <span className="min-w-0 flex-1">{extra.label}</span>
+                <span className="shrink-0 tabular-nums text-primary-gold/65">{formatBRL(extra.priceCents)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {item.observation && (item.observation.length > 0 || item.isVegan) && (

@@ -10,6 +10,7 @@ import {
   buildLaunchMenu,
   INTERNAL_CATEGORY,
   itemCount,
+  lineFromEntry,
   lineProblem,
   obsLine,
   orderTotalCents,
@@ -20,10 +21,10 @@ import {
 } from "../orders";
 import { sanitizePrintJob, ticketLayout, ticketText, type PrintJob } from "../printJobs";
 
-const config: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: { Bebidas: "Bar" } };
+const config: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: { Bebidas: "Bar" }, codeRanges: {} };
 const sale = (code: number): MenuSale => ({ active: true, sector: null, options: [{ id: "o0", label: "", code, priceCents: 1500 }], addons: [] });
 const catalog = { items: [{ id: "chopp", name: "Chopp", type: "Bebidas", sale: sale(101) }], combos: [] };
-const extra = (over: Partial<InternalItem> = {}): InternalItem => ({ id: "e1", name: "Embalagem", code: 900, priceCents: 200, sector: NO_PRINT, active: true, ...over });
+const extra = (over: Partial<InternalItem> = {}): InternalItem => ({ id: "e1", name: "Embalagem", code: 900, priceCents: 200, sector: NO_PRINT, active: true, choices: [], ...over });
 const usage = new Map<number, string[]>([[101, ["Chopp"]]]);
 
 describe("itens internos (fora do cardápio)", () => {
@@ -37,8 +38,8 @@ describe("itens internos (fora do cardápio)", () => {
       ],
     });
     expect(list).toEqual([
-      { id: "a", name: "Dose extra", code: 901, priceCents: 1000, sector: "Bar", active: true },
-      { id: "b", name: "Sem código", code: null, priceCents: null, sector: null, active: false },
+      { id: "a", name: "Dose extra", code: 901, priceCents: 1000, sector: "Bar", active: true, choices: [] },
+      { id: "b", name: "Sem código", code: null, priceCents: null, sector: null, active: false, choices: [] },
     ]);
     expect(sanitizeExtras(null)).toEqual([]);
   });
@@ -73,6 +74,26 @@ describe("itens internos (fora do cardápio)", () => {
     const menu = buildLaunchMenu(catalog, index, [{ name: "Bebidas", order: 1, subtypes: [] }]);
     expect(menu.categories.map((c) => c.name)).toEqual(["Bebidas", INTERNAL_CATEGORY]);
     expect(menu.categories[1].groups.map((g) => g.name)).toEqual(["Copo", "Embalagem"]);
+  });
+});
+
+describe("item interno com opções (ex.: refrigerante lata)", () => {
+  it("opções lidas do banco: sem repetir, sem vazias, no máximo 20", () => {
+    const [x] = sanitizeExtras({ items: [{ id: "r", name: "Refri lata", choices: [" Coca ", "coca", "", "Guaraná", 3, ...Array.from({ length: 30 }, (_, i) => `S${i}`)] }] });
+    expect(x.choices.slice(0, 3)).toEqual(["Coca", "Guaraná", "S0"]);
+    expect(x.choices).toHaveLength(20);
+  });
+  it("com duas ou mais opções, o garçom escolhe uma (como acompanhamento) e ela vai no papel", () => {
+    const index = buildLaunchIndex(catalog, config, [], [extra({ name: "Refri lata", sector: "Bar", choices: ["Coca", "Guaraná", "Sprite"] })]);
+    const entry = index.get(900);
+    expect(entry).toMatchObject({ kind: "item", sides: ["Coca", "Guaraná", "Sprite"] });
+    const line = { ...lineFromEntry(entry!), side: null };
+    expect(lineProblem(line, index)).toBe("Escolha o acompanhamento.");
+    expect(splitBySector([{ ...line, side: "Guaraná" }], config.sectors)).toEqual([{ sector: "Bar", items: [{ qty: 1, name: "Refri lata", notes: "Guaraná" }] }]);
+  });
+  it("uma opção só não é escolha", () => {
+    const index = buildLaunchIndex(catalog, config, [], [extra({ choices: ["Coca"] })]);
+    expect(index.get(900)).toMatchObject({ sides: [] });
   });
 });
 

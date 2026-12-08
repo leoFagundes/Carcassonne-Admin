@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeBill, splitEqual, splitByOwners, billLinesFromOrders, type Adjustment, type BillComanda, type BillLine } from "../bill";
+import { addedLineId, computeBill, splitEqual, splitByOwners, billLinesFromOrders, type AddedLine, type Adjustment, type BillComanda, type BillLine } from "../bill";
 import { DEFAULT_CLOSING_RULES, type ClosingRules } from "../closingRules";
 import type { ComandaOrder } from "../orders";
 
@@ -93,6 +93,24 @@ describe("conta: combos automáticos", () => {
     const rules = { ...PROMO, combos: [{ ...PROMO.combos[0], priceCents: 9999 }] };
     const bill = computeBill([comanda("a", 1001, [CHOPP(), PIZZA()])], rules, [], ON);
     expect(bill.rows.some((r) => r.type === "combo")).toBe(false);
+  });
+
+  it("cada combo diz qual regra montou (para desfazer)", () => {
+    const bill = computeBill([comanda("a", 1001, [CHOPP(), PIZZA()])], PROMO, [], ON);
+    expect(bill.rows[0].comboId).toBe("carca");
+  });
+
+  it("desfaz um combo só: os outros continuam montando", () => {
+    const dupla = { id: "dupla", name: "Dupla de chopp", priceCents: 3000, active: true, slots: [
+      { id: "1", label: "Chopp", codes: [101], entrada: false },
+      { id: "2", label: "Chopp", codes: [101], entrada: false },
+    ] };
+    const rules = { ...PROMO, combos: [...PROMO.combos, dupla] };
+    const c = () => [comanda("a", 1001, [CHOPP(2), PIZZA()])];
+    expect(computeBill(c(), rules, [], ON).rows.filter((r) => r.type === "combo").map((r) => r.comboId)).toEqual(["carca"]);
+    const sem = computeBill(c(), rules, [], { ...ON, skipCombos: ["carca"] });
+    expect(sem.rows.filter((r) => r.type === "combo").map((r) => r.comboId)).toEqual(["dupla"]);
+    expect(sem.rows.find((r) => r.label === "Pizza broto")).toMatchObject({ netCents: 4500 });
   });
 
   it("o gerente desliga os combos automáticos na conta", () => {
@@ -220,6 +238,25 @@ describe("conta: desconto na entrada por consumo", () => {
     const mix = computeBill([comanda("b", 1002, [line(1, "Garrafa", 6000)], THU), comanda("a", 1001, [], WED)], porDia, [], ON);
     expect(mix.consumo.count).toBe(1);
   });
+
+  it("quem fecha desliga o desconto por consumo nesta conta", () => {
+    const bill = computeBill([comanda("a", 1001, [line(1, "Garrafa", 15000)])], rules, [], { ...ON, consumo: false });
+    expect(bill.rows.find((r) => r.type === "entrada")).toMatchObject({ netCents: 2500, auto: null });
+    expect(bill.consumo).toMatchObject({ ruleOn: true, on: false, applied: 0 });
+  });
+
+  it("mostra a regra e quanto falta para o próximo desconto", () => {
+    const a = comanda("a", 1001, [line(1, "Garrafa", 15000)]);
+    const b = comanda("b", 1002, []);
+    const duas = computeBill([a, b], rules, [], ON);
+    expect(duas.consumo).toMatchObject({ ruleOn: true, on: true, everyCents: 10000, count: 1, applied: 1, missingCents: 5000 });
+    // Uma entrada só e já com desconto: não falta nada
+    const uma = computeBill([comanda("a", 1001, [line(1, "Garrafa", 15000)])], rules, [], ON);
+    expect(uma.consumo.missingCents).toBeNull();
+    // Regra desligada no dia
+    const off = computeBill([a], DEFAULT_CLOSING_RULES, [], ON);
+    expect(off.consumo).toMatchObject({ ruleOn: false, missingCents: null });
+  });
 });
 
 describe("conta por comanda e divisão", () => {
@@ -270,6 +307,98 @@ describe("linhas da conta a partir dos pedidos", () => {
         { key: "k1", kind: "item", refId: "i", optionId: "x", code: 7, name: "Burger", qty: 2, unitCents: 3000, addons: [{ id: "a", label: "Bacon", priceCents: 500 }], side: "Fritas", notes: "sem cebola", sector: "Cozinha", parts: [] },
       ],
     } as unknown as ComandaOrder;
-    expect(billLinesFromOrders([order])).toEqual([{ id: "o1:k1", kind: "item", code: 7, name: "Burger", detail: "Fritas · + Bacon", qty: 2, unitCents: 3500 }]);
+    expect(billLinesFromOrders([order])).toEqual([{ id: "o1:k1", kind: "item", code: 7, name: "Burger", detail: "Fritas · + Bacon", qty: 2, unitCents: 3500, ref: "i:x" }]);
+  });
+  it("detalhe dos extras aparece na conta", () => {
+    const order = {
+      id: "o1",
+      items: [{ key: "k1", kind: "item", refId: "i", optionId: "x", code: 7, name: "Burger", qty: 1, unitCents: 3000, addons: [{ id: "a", label: "Molho extra", priceCents: 300 }], addonNote: "barbecue", side: null, notes: "", sector: "Cozinha", parts: [] }],
+    } as unknown as ComandaOrder;
+    expect(billLinesFromOrders([order])[0].detail).toBe("+ Molho extra (barbecue)");
+  });
+});
+
+describe("conta: itens adicionados no fechamento", () => {
+  const added = (over: Partial<AddedLine> = {}): AddedLine => ({ id: "x1", comandaId: "a", code: 102, name: "Refri", detail: "", qty: 1, unitCents: 800, byName: "Gerente", ...over });
+
+  it("entra na conta da comanda escolhida (só na conta), com a marca de adicionado", () => {
+    const bill = computeBill([comanda("a", 1001, [BATATA()], WED)], DEFAULT_CLOSING_RULES, [], { ...ON, addedLines: [added({ qty: 2 })] });
+    const row = bill.rows.find((r) => r.label === "Refri")!;
+    expect(row.qty).toBe(2);
+    expect(row.netCents).toBe(1600);
+    expect(row.detail).toBe("adicionado no fechamento");
+    expect(addedLineId(row.lineId)).toBe("x1");
+    expect(addedLineId(bill.rows[0].lineId)).toBeNull();
+    expect(bill.subtotalCents).toBe(3000 + 1600 + 2000);
+  });
+
+  it("vale para combos, ajustes e serviço como qualquer item", () => {
+    const bill = computeBill([comanda("a", 1001, [PIZZA()])], PROMO, [], { ...ON, addedLines: [added({ code: 101, name: "Chopp", unitCents: 1800 })] });
+    expect(bill.rows.some((r) => r.type === "combo")).toBe(true);
+    const cut = computeBill([comanda("a", 1001, [])], DEFAULT_CLOSING_RULES, [adj({ target: { kind: "linha", lineId: "add:x1", qty: 1 }, mode: "cortesia", amount: 0, reason: "brinde" })], {
+      ...ON,
+      addedLines: [added()],
+    });
+    expect(cut.rows.find((r) => r.label === "Refri")!.netCents).toBe(0);
+  });
+
+  it("comanda que saiu da conta: o item adicionado nela vira aviso", () => {
+    const bill = computeBill([comanda("a", 1001, [])], DEFAULT_CLOSING_RULES, [], { ...ON, addedLines: [added({ comandaId: "zz", detail: "lata" })] });
+    expect(bill.rows.some((r) => r.label === "Refri")).toBe(false);
+    expect(bill.warnings).toContain("Refri adicionado no fechamento saiu da conta: a comanda dele não está mais junto.");
+  });
+
+  it("avulso com detalhe", () => {
+    const bill = computeBill([comanda("a", 1001, [])], DEFAULT_CLOSING_RULES, [], { ...ON, addedLines: [added({ code: 0, name: "Taxa de rolha", detail: "vinho trazido", unitCents: 3000 })] });
+    expect(bill.rows.find((r) => r.label === "Taxa de rolha")!.detail).toBe("adicionado no fechamento · vinho trazido");
+  });
+});
+
+describe("combo reconhece o item pela referência (cardápio renumerado)", () => {
+  const RULES: ClosingRules = {
+    ...DEFAULT_CLOSING_RULES,
+    combos: [
+      {
+        id: "carca",
+        name: "CarcaPromo",
+        priceCents: 7200,
+        active: true,
+        slots: [
+          // Hoje o refri é o 502 e a pizza o 601; o 102 agora é outro item
+          { id: "b", label: "Bebida", codes: [502, 102], refs: ["refri:o0", "outro:o0"], entrada: false },
+          { id: "p", label: "Pizza", codes: [601], refs: ["pizza:o0"], entrada: false },
+          { id: "e", label: "Passaporte", codes: [], entrada: true },
+        ],
+      },
+    ],
+  };
+  const withRef = (code: number, name: string, unitCents: number, ref: string): BillLine => ({ ...line(code, name, unitCents), ref });
+
+  it("item lançado com o código antigo entra no combo pela referência", () => {
+    const bill = computeBill([comanda("a", 1001, [withRef(12, "Refri", 800, "refri:o0"), withRef(13, "Pizza broto", 4500, "pizza:o0")])], RULES, [], ON);
+    expect(bill.rows[0]).toMatchObject({ type: "combo", label: "CarcaPromo" });
+  });
+
+  it("código que hoje é de outro item não engana quando a linha tem referência", () => {
+    const bill = computeBill([comanda("a", 1001, [withRef(102, "Suco", 1200, "suco:o0"), withRef(601, "Pizza broto", 4500, "pizza:o0")])], RULES, [], ON);
+    expect(bill.rows.some((r) => r.type === "combo")).toBe(false);
+  });
+
+  it("linha sem referência (conta antiga) continua pelo código", () => {
+    const bill = computeBill([comanda("a", 1001, [line(502, "Refri", 800), line(601, "Pizza broto", 4500)])], RULES, [], ON);
+    expect(bill.rows[0]).toMatchObject({ type: "combo", label: "CarcaPromo" });
+  });
+
+  it("as linhas vindas dos pedidos levam a referência do item (avulso não)", () => {
+    const order = {
+      id: "o1",
+      items: [
+        { key: "k1", kind: "item", refId: "refri", optionId: "o0", code: 502, name: "Refri", qty: 1, unitCents: 800, addons: [], side: null, notes: "", sector: "Bar", parts: [] },
+        { key: "k2", kind: "item", refId: "avulso", optionId: null, code: 0, name: "Bolo", qty: 1, unitCents: 900, addons: [], side: null, notes: "", sector: "Bar", parts: [], tag: "avulso" },
+      ],
+    } as unknown as ComandaOrder;
+    const [refri, bolo] = billLinesFromOrders([order]);
+    expect(refri.ref).toBe("refri:o0");
+    expect(bolo.ref).toBeUndefined();
   });
 });

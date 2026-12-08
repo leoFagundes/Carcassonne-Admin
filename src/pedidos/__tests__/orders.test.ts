@@ -3,6 +3,7 @@ import type { ComboSale, MenuSale } from "../catalog";
 import { NO_PRINT, type PedidosConfig } from "../config";
 import {
   addEntry,
+  addonLabels,
   buildLaunchIndex,
   buildLaunchMenu,
   lineProblem,
@@ -24,7 +25,7 @@ import {
   type OrderLine,
 } from "../orders";
 
-const config: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: { Bebidas: "Bar", Porções: "Cozinha" } };
+const config: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: { Bebidas: "Bar", Porções: "Cozinha" }, codeRanges: {} };
 
 const sale = (over: Partial<MenuSale> = {}): MenuSale => ({
   active: true,
@@ -192,7 +193,7 @@ describe("comandas por setor", () => {
   });
 
   it("não imprimir: fica fora do papel; Bar e Cozinha saem cada um com os seus itens", () => {
-    const cfg: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: { Bebidas: "Bar", Porções: "Cozinha", Geladeira: NO_PRINT } };
+    const cfg: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: { Bebidas: "Bar", Porções: "Cozinha", Geladeira: NO_PRINT }, codeRanges: {} };
     const cat = {
       items: [
         { id: "chopp", name: "Chopp", type: "Bebidas", sale: sale({ options: [{ id: "o0", label: "", code: 101, priceCents: 1600 }] }) },
@@ -240,6 +241,57 @@ describe("comandas por setor", () => {
   });
 });
 
+describe("item invisível no cardápio", () => {
+  const cat = {
+    items: [
+      { id: "chopp", name: "Chopp", type: "Bebidas", isVisible: false, sale: sale({ options: [{ id: "o0", label: "", code: 101, priceCents: 1600 }] }) },
+      { id: "batata", name: "Batata", type: "Porções", sale: sale({ options: [{ id: "o0", label: "", code: 201, priceCents: 2900 }] }) },
+    ],
+    combos: [],
+  };
+  it("aparece para o garçom como indisponível e não dá para enviar", () => {
+    const index = buildLaunchIndex(cat, config);
+    expect(index.get(101)).toMatchObject({ soldOut: true, offMenu: true });
+    expect(index.get(201)).toMatchObject({ soldOut: false });
+    expect(index.get(201)).not.toHaveProperty("offMenu");
+    expect(lineProblem(lineFromEntry(index.get(101)!), index)).toBe("Indisponível no cardápio.");
+  });
+});
+
+describe("detalhe dos extras", () => {
+  const index = buildLaunchIndex(catalog, config);
+  const vodka = { id: "a1", label: "Vodka", priceCents: 500 };
+
+  it("sai no papel junto do extra", () => {
+    const caipi = { ...lineFromEntry(index.get(110)!), addons: [vodka], addonNote: "Absolut", notes: "sem gelo" };
+    expect(splitBySector([caipi], config.sectors)).toEqual([{ sector: "Bar", items: [{ qty: 1, name: "Caipirinha", notes: "+ Vodka (Absolut) · sem gelo" }] }]);
+  });
+  it("com mais de um extra, o detalhe vem separado (não fica preso ao último)", () => {
+    const l = { addons: [vodka, { id: "a2", label: "Limão", priceCents: 200 }], addonNote: "Absolut" };
+    expect(addonLabels(l)).toEqual(["+ Vodka", "+ Limão", "extras: Absolut"]);
+  });
+  it("sem extra marcado, o detalhe não aparece", () => {
+    const caipi = { ...lineFromEntry(index.get(110)!), addonNote: "Absolut" };
+    expect(splitBySector([caipi], config.sectors)).toEqual([{ sector: "Bar", items: [{ qty: 1, name: "Caipirinha" }] }]);
+  });
+  it("vale como item diferente: não soma com o mesmo item sem detalhe", () => {
+    const caipi = index.get(110)! as LaunchItem;
+    const lines = addEntry([{ ...lineFromEntry(caipi), addonNote: "Absolut" }], caipi);
+    expect(lines).toHaveLength(2);
+  });
+  it("leitura do banco: guarda o detalhe só com extra marcado, até 60 letras", () => {
+    const base = { key: "k", kind: "item", refId: "r", optionId: "o", code: 1, name: "X", qty: 1, unitCents: 100, side: null, notes: "", sector: "Bar", parts: [] };
+    const o = sanitizeComandaOrder("p1", {
+      items: [
+        { ...base, addons: [vodka], addonNote: "x".repeat(80) },
+        { ...base, addons: [], addonNote: "solto" },
+      ],
+    });
+    expect(o.items[0].addonNote).toBe("x".repeat(60));
+    expect(o.items[1]).not.toHaveProperty("addonNote");
+  });
+});
+
 describe("leitura do banco", () => {
   it("comanda com campos estranhos volta ao padrão seguro", () => {
     const c = sanitizeComanda("abc", { number: "x", table: 5, totalCents: -3, status: "???", treino: true, key: "T1" });
@@ -262,7 +314,7 @@ describe("acompanhamentos (escolha de um)", () => {
     ],
     combos: [],
   };
-  const cfg: PedidosConfig = { sectors: ["Cozinha"], categorySectors: { Snacks: "Cozinha" } };
+  const cfg: PedidosConfig = { sectors: ["Cozinha"], categorySectors: { Snacks: "Cozinha" }, codeRanges: {} };
   const index = buildLaunchIndex(withSides, cfg);
 
   it("só vira escolha com duas ou mais opções (sem repetir)", () => {
@@ -295,7 +347,7 @@ describe("acompanhamento em falta", () => {
     ],
     combos: [],
   };
-  const cfg: PedidosConfig = { sectors: ["Cozinha"], categorySectors: { Snacks: "Cozinha" } };
+  const cfg: PedidosConfig = { sectors: ["Cozinha"], categorySectors: { Snacks: "Cozinha" }, codeRanges: {} };
   const sides = [
     { id: "p", name: "pesto", available: false, order: 0 },
     { id: "c", name: "Cheddar", available: true, order: 1 },

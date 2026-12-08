@@ -9,25 +9,34 @@
 import { useEffect, useMemo, useState } from "react";
 import { LuPlus, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
-import { findSector, MAX_SECTORS, NO_PRINT, resolveSector, sanitizePedidosConfig, type PedidosConfig } from "@/pedidos/config";
+import { DEFAULT_PEDIDOS_CONFIG, findSector, MAX_SECTORS, NO_PRINT, resolveSector, sanitizePedidosConfig, type PedidosConfig } from "@/pedidos/config";
 import { savePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
 import type { Catalog } from "./saleCatalog";
 import { inputClass } from "./saleInputs";
 
 const same = (a: PedidosConfig, b: PedidosConfig) => JSON.stringify(sanitizePedidosConfig(a)) === JSON.stringify(sanitizePedidosConfig(b));
 
-export default function SectorsConfig({ config, catalog, canEdit }: { config: PedidosConfig; catalog: Catalog | null; canEdit: boolean }) {
+/** `config`: null enquanto não chegou do banco (a aba fica montada desde o começo). */
+export default function SectorsConfig({ config: loaded, catalog, canEdit: canEditRaw }: { config: PedidosConfig | null; catalog: Catalog | null; canEdit: boolean }) {
+  const config = loaded ?? DEFAULT_PEDIDOS_CONFIG;
+  const canEdit = canEditRaw && loaded !== null;
   const { addAlert } = useAlert();
   const [draft, setDraft] = useState<PedidosConfig>(config);
   const [newSector, setNewSector] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
-  const dirty = !same(draft, config);
-
-  // Mudou no banco (outra tela, outro computador) e aqui não há edição: acompanha
+  // Só para de acompanhar o banco depois que alguém mexe aqui. (Comparar com o
+  // banco não basta: a aba monta antes de os setores chegarem e o rascunho vazio
+  // parecia "edição", então nunca atualizava e mostrava tudo sem setor.)
+  const [touched, setTouched] = useState(false);
+  const dirty = touched && !same(draft, config);
   useEffect(() => {
-    if (!dirty) setDraft(config);
-  }, [config]);
+    if (!touched) setDraft(config);
+  }, [config, touched]);
+  const edit = (fn: (d: PedidosConfig) => PedidosConfig) => {
+    setTouched(true);
+    setDraft(fn);
+  };
 
   useEffect(() => {
     if (!confirmRemove) return;
@@ -62,7 +71,7 @@ export default function SectorsConfig({ config, catalog, canEdit }: { config: Pe
     if (!name) return;
     if (findSector(draft.sectors, name)) return addAlert(`O setor ${name} já existe.`);
     if (draft.sectors.length >= MAX_SECTORS) return addAlert(`No máximo ${MAX_SECTORS} setores.`);
-    setDraft((d) => ({ ...d, sectors: [...d.sectors, name.slice(0, 40)] }));
+    edit((d) => ({ ...d, sectors: [...d.sectors, name.slice(0, 40)] }));
     setNewSector("");
   };
 
@@ -71,14 +80,15 @@ export default function SectorsConfig({ config, catalog, canEdit }: { config: Pe
     const u = usage(sector);
     if ((u.categories || u.items) && confirmRemove !== sector) return setConfirmRemove(sector);
     setConfirmRemove(null);
-    setDraft((d) => ({
+    edit((d) => ({
+      ...d,
       sectors: d.sectors.filter((s) => s !== sector),
       categorySectors: Object.fromEntries(Object.entries(d.categorySectors).filter(([, s]) => s !== sector)),
     }));
   };
 
   const setCategory = (category: string, sector: string) =>
-    setDraft((d) => {
+    edit((d) => {
       const next = { ...d.categorySectors };
       if (sector) next[category] = sector;
       else delete next[category];
@@ -89,6 +99,7 @@ export default function SectorsConfig({ config, catalog, canEdit }: { config: Pe
     setSaving(true);
     try {
       await savePedidosConfig(draft);
+      setTouched(false);
       addAlert("Setores salvos.");
     } catch (error) {
       console.error("Erro ao salvar os setores:", error);
@@ -217,7 +228,7 @@ export default function SectorsConfig({ config, catalog, canEdit }: { config: Pe
       {canEdit && dirty && (
         <div className="sticky bottom-2 flex items-center justify-end gap-2 rounded-xl border border-primary-gold/20 bg-secondary-black/95 px-4 py-2.5 shadow-lg backdrop-blur">
           <span className="mr-auto text-xs text-primary-gold/60">Mudanças não salvas</span>
-          <button type="button" onClick={() => setDraft(config)} disabled={saving} className="cursor-pointer rounded-lg px-2 py-1.5 text-xs text-primary-gold/55 hover:text-primary-gold">
+          <button type="button" onClick={() => setTouched(false)} disabled={saving} className="cursor-pointer rounded-lg px-2 py-1.5 text-xs text-primary-gold/55 hover:text-primary-gold">
             Descartar
           </button>
           <button

@@ -2,7 +2,7 @@
 
 /** Os envios de uma comanda (quem lançou, que horas, o quê), na consulta da comanda. */
 import { LuRepeat } from "react-icons/lu";
-import { unprintedItems, type ComandaOrder } from "@/pedidos/orders";
+import { addonLabels, unprintedItems, type ComandaOrder } from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
 import LineTagChip from "./lineTag";
 
@@ -30,7 +30,7 @@ export default function LaunchedList({ orders, onRepeat }: { orders: ComandaOrde
                   {l.tag === "avulso" && <LineTagChip tag="avulso" />}
                   {l.kind === "combo" && <span className="text-primary-gold/45"> ({l.parts.map((p) => p.name).join(", ")})</span>}
                   {l.side && <span className="text-primary-gold/50"> · {l.side}</span>}
-                  {l.addons.length > 0 && <span className="text-primary-gold/50"> {l.addons.map((a) => `+ ${a.label}`).join(" ")}</span>}
+                  {l.addons.length > 0 && <span className="text-primary-gold/50"> {addonLabels(l).join(" · ")}</span>}
                   {l.notes && <span className="italic text-sky-200/70"> · {l.notes}</span>}
                 </li>
               ))}

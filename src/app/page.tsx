@@ -23,6 +23,7 @@ import AuthBackground from "@/components/authBackground";
 import AuthCard, { AuthLink, AuthSubmit } from "@/components/authCard";
 import { AUTH_SCENE } from "@/utils/authScene";
 import { sessionDuration } from "./(admin)/sessionTimer";
+import { JUST_SIGNED_IN } from "@/permissions/catalog";
 
 export default function Home() {
   const [user, setUser] = useState<User>({ email: "", password: " " });
@@ -79,6 +80,7 @@ export default function Home() {
           if (status !== "admin") return;
           setLoading(true);
           addAlert("Sua sessão está ativa.");
+          sessionStorage.setItem(JUST_SIGNED_IN, "1");
           router.push("/myreserves");
         }
       }
@@ -123,7 +125,8 @@ export default function Home() {
         "session_expires_at",
         String(Date.now() + sessionDuration()),
       );
-      router.push("/myreserves");
+      sessionStorage.setItem(JUST_SIGNED_IN, "1");
+          router.push("/myreserves");
     } catch (error: unknown) {
       if (error instanceof Error) {
         console.error("Erro ao fazer login:", error.message);

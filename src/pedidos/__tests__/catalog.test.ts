@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { formatBRL } from "@/rental/money";
 import {
+  addonsFromObservations,
+  addonsProblem,
+  cleanAddons,
+  shownAddons,
   codeUsage,
   comboSaleProblems,
   itemSector,
@@ -115,6 +120,11 @@ describe("conferência", () => {
     expect(config.categorySectors).toEqual({ Drinks: "Bar", Pizzas: "Cozinha" });
     expect(sanitizePedidosConfig({}).sectors).toEqual(DEFAULT_PEDIDOS_CONFIG.sectors);
   });
+  it("configuração: faixas de código por seção (descarta as inválidas)", () => {
+    const cfg = sanitizePedidosConfig({ codeRanges: { Snacks: { start: 1, end: 20 }, Ruim: { start: 30, end: 10 }, Zero: { start: 0, end: 5 }, Texto: "1-5" } });
+    expect(cfg.codeRanges).toEqual({ Snacks: { start: 1, end: 20 } });
+    expect(sanitizePedidosConfig({}).codeRanges).toEqual({});
+  });
   it("setor do item: o próprio, senão o da categoria", () => {
     expect(itemSector(sale(), "Drinks", config)).toBe("Bar");
     expect(itemSector(sale({ sector: "Cozinha" }), "Drinks", config)).toBe("Cozinha");
@@ -202,5 +212,165 @@ describe("prévia do item no pedido", () => {
 
   it("próximo código livre a partir de um número", () => {
     expect(nextFreeCode(usedCodes(new Map([[101, ["x"]], [102, ["y"]]])), 101)).toBe(103);
+  });
+});
+
+describe("numerar os códigos de uma categoria", () => {
+  const opt = (id: string, code: number | null) => ({ id, label: id, code, priceCents: 1000 });
+  const s = (...options: ReturnType<typeof opt>[]) => ({ active: true, sector: null, options, addons: [] });
+  const combo = (code: number | null) => ({ active: true, code, priceCents: 3000, slots: [] });
+
+  it("dá os códigos em sequência, na ordem da lista, a partir do primeiro", async () => {
+    const { numberRange } = await import("../catalog");
+    const r = numberRange([{ id: "a", sale: s(opt("p", 30), opt("g", null)) }, { id: "b", sale: s(opt("u", 7)) }, { id: "x", sale: null }], 1, 3, [], []);
+    expect(r.items.a.options.map((o) => o.code)).toEqual([1, 2]);
+    expect(r.items.b.options[0].code).toBe(3);
+    expect(r.items).not.toHaveProperty("x");
+    expect(r.cleared).toEqual([]);
+  });
+
+  it("quem estava com um desses códigos fica sem código e indisponível", async () => {
+    const { numberRange } = await import("../catalog");
+    const others = [
+      { id: "o1", name: "Suco", sale: s(opt("u", 2)) },
+      { id: "o2", name: "Água", sale: s(opt("u", 9)) },
+    ];
+    const r = numberRange([{ id: "a", sale: s(opt("u", null)) }, { id: "b", sale: s(opt("u", null)) }], 1, 2, others, [{ id: "c1", name: "Combo casal", sale: combo(1) }]);
+    expect(r.items.o1.options[0].code).toBeNull();
+    expect(r.items.o1.active).toBe(false);
+    expect(r.items).not.toHaveProperty("o2");
+    expect(r.combos.c1).toMatchObject({ code: null, active: false, offByRange: true });
+    expect(r.cleared).toEqual(["Suco", "Combo casal"]);
+  });
+
+  it("combo lido do banco: guarda \"juntar sozinho\" e a marca da faixa (só se estiver fora)", () => {
+    const base = { code: 10, priceCents: 3000, slots: [] };
+    expect(sanitizeComboSale({ ...base, active: true, auto: true })).toMatchObject({ auto: true });
+    expect(sanitizeComboSale({ ...base, active: true, auto: "sim" })).not.toHaveProperty("auto");
+    expect(sanitizeComboSale({ ...base, active: false, offByRange: true })).toMatchObject({ offByRange: true });
+    expect(sanitizeComboSale({ ...base, active: true, offByRange: true })).not.toHaveProperty("offByRange");
+  });
+
+  it("não devolve o que já estava certo", async () => {
+    const { numberRange } = await import("../catalog");
+    const r = numberRange([{ id: "a", sale: s(opt("u", 5)) }, { id: "b", sale: s(opt("u", 6)) }], 5, 6, [], []);
+    expect(r.items).toEqual({});
+  });
+
+  it("a faixa inteira fica reservada: código de fora da seção dentro dela é zerado, mesmo além dos usados", async () => {
+    const { numberRange } = await import("../catalog");
+    const others = [{ id: "o1", name: "Suco", sale: s(opt("u", 18)) }, { id: "o2", name: "Água", sale: s(opt("u", 21)) }];
+    const r = numberRange([{ id: "a", sale: s(opt("u", null)) }], 1, 20, others, []);
+    expect(r.items.a.options[0].code).toBe(1);
+    expect(r.items.o1).toMatchObject({ active: false, options: [{ code: null }] });
+    expect(r.items).not.toHaveProperty("o2");
+    expect(r.cleared).toEqual(["Suco"]);
+  });
+
+  it("quem a faixa desativou volta para os pedidos ao ganhar código de novo; quem foi tirado à mão, não", async () => {
+    const { numberRange, sanitizeMenuSale } = await import("../catalog");
+    // Snacks 1 a 20 tira o Suco (código 3) dos pedidos, marcado
+    const first = numberRange([{ id: "a", sale: s(opt("u", null)) }], 1, 20, [{ id: "o1", name: "Suco", sale: s(opt("u", 3)) }], []);
+    const suco = sanitizeMenuSale(JSON.parse(JSON.stringify(first.items.o1)))!;
+    expect(suco).toMatchObject({ active: false, offByRange: true });
+    // Bebidas 71 a 120: o Suco ganha código e volta; a Água, tirada à mão, continua fora
+    const agua = { ...s(opt("u", 90)), active: false };
+    const r = numberRange([{ id: "o1", sale: suco }, { id: "o2", sale: agua }], 71, 120, [], []);
+    expect(r.items.o1).toMatchObject({ active: true, options: [{ code: 71 }] });
+    expect(r.items.o1).not.toHaveProperty("offByRange");
+    expect(r.items.o2).toMatchObject({ active: false, options: [{ code: 72 }] });
+  });
+
+  it("item com a marca da faixa que pega código pelo próximo livre também volta", async () => {
+    const { fillFromRange } = await import("../catalog");
+    const r = fillFromRange({ ...s(opt("u", null)), active: false, offByRange: true }, { start: 1, end: 5 }, new Set());
+    expect(r.sale).toMatchObject({ active: true, options: [{ code: 1 }] });
+    expect(r.sale).not.toHaveProperty("offByRange");
+  });
+
+  it("a marca só vale enquanto está fora (ativo à mão, some)", async () => {
+    const { sanitizeMenuSale } = await import("../catalog");
+    expect(sanitizeMenuSale({ active: true, offByRange: true, options: [] })).not.toHaveProperty("offByRange");
+    expect(sanitizeMenuSale({ active: false, offByRange: true, options: [] })).toMatchObject({ offByRange: true });
+  });
+
+  it("faixa que cruza a de outra seção: diz qual", async () => {
+    const { rangeConflict } = await import("../catalog");
+    const ranges = { Bebidas: { start: 15, end: 40 }, Snacks: { start: 1, end: 10 } };
+    expect(rangeConflict(ranges, "Snacks", 1, 20)).toBe("Bebidas (15 a 40)");
+    expect(rangeConflict(ranges, "Snacks", 1, 14)).toBeNull();
+    expect(rangeConflict(ranges, "Pizzas", 41, 60)).toBeNull();
+  });
+
+  it("item novo na seção recebe o próximo código livre da faixa", async () => {
+    const { fillFromRange } = await import("../catalog");
+    const r = fillFromRange(s(opt("p", null), opt("g", 99), opt("m", 3)), { start: 1, end: 5 }, new Set([1, 3]));
+    expect(r.sale.options.map((o) => o.code)).toEqual([2, 4, 3]);
+    expect(r.given).toEqual([2, 4]);
+    expect(r.missing).toBe(0);
+  });
+
+  it("faixa cheia: fica sem código e avisa quantos faltaram", async () => {
+    const { fillFromRange } = await import("../catalog");
+    const r = fillFromRange(s(opt("p", null), opt("g", null)), { start: 1, end: 2 }, new Set([1]));
+    expect(r.sale.options.map((o) => o.code)).toEqual([2, null]);
+    expect(r.missing).toBe(1);
+  });
+});
+
+describe("extras editados no item do cardápio", () => {
+  const a = (label: string, priceCents: number | null, id = label || "x") => ({ id, label, priceCents });
+
+  it("cleanAddons tira as linhas vazias e arruma os espaços", () => {
+    expect(cleanAddons([a("  Bacon  extra ", 500, "b"), a("", null, "v"), a(" ", null, "w")])).toEqual([a("Bacon extra", 500, "b")]);
+  });
+
+  it("addonsProblem aponta nome ou preço faltando e repetido", () => {
+    expect(addonsProblem([a("Bacon", 500)])).toBeNull();
+    expect(addonsProblem([a("Bacon", null)])).toBe("Falta o preço do extra Bacon.");
+    expect(addonsProblem([a("", 300)])).toBe(`Falta o nome de um extra (${formatBRL(300)}).`);
+    expect(addonsProblem([a("Bacon", 500, "1"), a("bacon", 400, "2")])).toBe("O extra bacon está repetido.");
+    expect(addonsProblem([a("", null)])).toBeNull();
+  });
+
+  it("addonsFromObservations passa as observações com preço para os extras", () => {
+    const r = addonsFromObservations(["Molho extra R$ 3", "Serve 2 pessoas", "Adicional de bacon R$5,00"], [a("Bacon", 600, "b")]);
+    expect(r.observations).toEqual(["Serve 2 pessoas"]);
+    expect(r.moved).toBe(2);
+    expect(r.addons.map((x) => [x.label, x.priceCents])).toEqual([
+      ["Bacon", 600],
+      ["Molho extra", 300],
+    ]);
+  });
+
+  it("shownAddons: o que o cliente vê (só extras com preço)", () => {
+    expect(shownAddons({ options: [], addons: [a("Bacon", 500), a("Queijo", null)] })).toEqual([{ label: "Bacon", priceCents: 500 }]);
+    expect(shownAddons(undefined)).toEqual([]);
+  });
+});
+
+describe("pôr ou tirar dos pedidos em massa", () => {
+  const sale = (active: boolean, extra: Partial<MenuSale> = {}): MenuSale => ({ active, sector: null, options: [{ id: "u", label: "", code: 5, priceCents: 1000 }], addons: [], ...extra });
+
+  it("liga só quem está fora, tirando a marca da faixa; quem não tem dados de venda fica de fora", async () => {
+    const { bulkActive } = await import("../catalog");
+    const r = bulkActive(
+      [
+        { id: "a", sale: sale(false, { offByRange: true }) },
+        { id: "b", sale: sale(true) },
+        { id: "c", sale: null },
+        { id: "d", sale: sale(false) },
+      ],
+      true,
+    );
+    expect(Object.keys(r)).toEqual(["a", "d"]);
+    expect(r.a).toEqual(sale(true));
+    expect(r.d.active).toBe(true);
+  });
+
+  it("desliga só quem está nos pedidos", async () => {
+    const { bulkActive } = await import("../catalog");
+    const r = bulkActive([{ id: "a", sale: sale(true) }, { id: "b", sale: sale(false) }], false);
+    expect(r).toEqual({ a: sale(false) });
   });
 });

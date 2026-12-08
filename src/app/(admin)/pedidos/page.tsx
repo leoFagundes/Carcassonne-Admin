@@ -8,19 +8,35 @@
  * Impressão (programa do computador do pub e fila). A página nasce em manutenção
  * (Configurações → Geral → Menu do admin).
  */
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LuConstruction, LuDownload, LuLayers, LuListOrdered, LuPrinter, LuRadio, LuReceipt, LuReceiptText, LuShieldAlert, LuSlidersHorizontal, LuUpload } from "react-icons/lu";
+import { LuDownload, LuLayers, LuListOrdered, LuPrinter, LuRadio, LuReceipt, LuReceiptText, LuShieldAlert, LuSlidersHorizontal, LuUpload } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import type { ClosingRules } from "@/pedidos/closingRules";
+import { closingCombos } from "@/pedidos/manualCombo";
+import { buildLaunchIndex } from "@/pedidos/orders";
 import { DEFAULT_PEDIDOS_CONFIG, type PedidosConfig } from "@/pedidos/config";
 import { formatBytes } from "@/rental/videos";
 import { loadSaleCatalog, saveExtras, subscribeExtras, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
 import { UploadProgress } from "../aluguel-admin/videoLibrary";
 import { agentFileProblem, loadAgentFile, uploadAgentFile, type AgentFile } from "./printAgent";
-import { closeComandas, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
-import { closeConta, printConta, saveClosingRules, subscribeClosingRules, subscribeContasOfDay, subscribePaymentMethods } from "@/services/repositories/ContaRepository";
+import { subscribeComandaOrders, subscribeJobs, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
+import {
+  closeConta,
+  deletePendingConta,
+  findContasByNumber,
+  printConta,
+  reopenConta,
+  saveClosingRules,
+  savePrintedConta,
+  saveDraftConta,
+  subscribeClosingRules,
+  subscribeContasOfDay,
+  subscribePaymentMethods,
+  subscribePendingContas,
+  updatePendingConta,
+} from "@/services/repositories/ContaRepository";
 import { cancelJob, resendJob, subscribeAgents } from "@/services/repositories/PrintJobRepository";
 import ClosingRulesTab from "./closingRulesTab";
 import ContasTab, { type ContasServices } from "./contasTab";
@@ -37,9 +53,20 @@ import { setSideDishAvailable, subscribeSideDishes } from "@/services/repositori
 const SOLD_OUT_SERVICES: SoldOutServices = { subscribeSideDishes, setSideDishAvailable };
 const EXTRAS_SERVICES = { subscribeExtras, saveExtras };
 
-const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, closeComandas, resendJob, cancelJob };
-const CLOSE_SERVICES: CloseServices = { subscribeComandaOrders, subscribeClosingRules, subscribePaymentMethods, closeConta, printConta };
-const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta };
+const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, resendJob, cancelJob };
+const CLOSE_SERVICES: CloseServices = {
+  subscribeComandaOrders,
+  subscribeClosingRules,
+  subscribePaymentMethods,
+  closeConta,
+  printConta,
+  subscribePendingContas,
+  savePrintedConta,
+  saveDraftConta,
+  updatePendingConta,
+  deletePendingConta,
+};
+const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta, findContasByNumber, reopenConta };
 
 const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -92,7 +119,7 @@ function PrintAgentCard() {
         <div className="flex min-w-0 flex-col gap-0.5">
           <h2 className="text-base font-semibold text-primary-gold">Programa de impressão</h2>
           <p className="text-sm leading-relaxed text-primary-gold/55">
-            Roda no computador do pub ligado às impressoras térmicas e imprime as comandas. Por enquanto imprime só um cupom de teste.
+            Roda no computador do pub ligado às impressoras térmicas e imprime os pedidos e as contas.
           </p>
         </div>
       </div>
@@ -175,6 +202,7 @@ function PedidosPage() {
   const tab: Tab = TABS.some((t) => t.id === aba) ? (aba as Tab) : defaultTab;
 
   const [config, setConfig] = useState<PedidosConfig>(DEFAULT_PEDIDOS_CONFIG);
+  const [configLoaded, setConfigLoaded] = useState(false);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [rules, setRules] = useState<ClosingRules | null>(null);
@@ -197,10 +225,16 @@ function PedidosPage() {
 
   useEffect(
     () =>
-      subscribePedidosConfig(setConfig, (e) => {
+      subscribePedidosConfig(
+        (c) => {
+          setConfig(c);
+          setConfigLoaded(true);
+        },
+        (e) => {
         console.error("Erro ao ler os setores:", e);
         addAlert("Não foi possível ler os setores. As regras do banco já foram publicadas?");
-      }),
+        },
+      ),
     [],
   );
 
@@ -214,6 +248,22 @@ function PedidosPage() {
       });
   };
   useEffect(loadCatalog, []);
+  // Combos para montar na mão no fechamento (cardápio + Regras de fechamento)
+  // Itens prontos para lançar (por código): "Pôr na conta" no fechamento
+  const menuPicks = useMemo(
+    () =>
+      catalog
+        ? [...buildLaunchIndex(catalog, config).values()].flatMap((e) => (e.kind === "item" ? [{ code: e.code, name: e.name, priceCents: e.priceCents }] : [])).sort((a, b) => a.code - b.code)
+        : [],
+    [catalog, config],
+  );
+  // Código → categoria (modelos de desconto por categoria)
+  const codeCategory = useMemo(() => {
+    const m: Record<number, string> = {};
+    for (const it of catalog?.items ?? []) for (const o of it.sale?.options ?? []) if (o.code !== null) m[o.code] = it.type;
+    return m;
+  }, [catalog]);
+  const combos = useMemo(() => (catalog ? closingCombos(catalog, rules) : (rules?.combos.filter((c) => c.active) ?? [])), [catalog, config, rules]);
 
   const print = usePrintStatus(subscribeAgents, config.sectors);
 
@@ -242,14 +292,6 @@ function PedidosPage() {
       </div>
 
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-10">
-        <div className="flex gap-2.5 rounded-xl border border-[#ff9a3c]/25 bg-[#ff9a3c]/[0.07] px-4 py-3 text-sm leading-relaxed text-[#ffcf9e]/90">
-          <LuConstruction size={18} className="mt-0.5 shrink-0 text-[#ff9a3c]" />
-          <span>
-            Em construção: lançar pedidos e fechar a conta funcionam no modo treino, que imprime como TESTE e não conta em nada. Ligar ao Caixa vem quando o
-            treino acabar.
-          </span>
-        </div>
-
         <div role="tablist" aria-label="Pedidos" onKeyDown={onTabKey} className="flex flex-wrap gap-1 rounded-xl border border-primary-gold/20 bg-secondary-black/70 p-1">
           {TABS.map((t) => (
             <button
@@ -281,14 +323,13 @@ function PedidosPage() {
             <LiveComandas
               active={tab === "aovivo"}
               services={LIVE_SERVICES}
-              canClose={canLive}
-              billing={canBill ? { services: CLOSE_SERVICES, canDiscount: can("pedidos.desconto"), sectors: config.sectors, myName: me.name || me.email || "Admin" } : undefined}
+              billing={canBill ? { services: CLOSE_SERVICES, canDiscount: can("pedidos.desconto"), sectors: config.sectors, myName: me.name || me.email || "Admin", combos, menu: menuPicks, codeCategory, onShow: () => go("aovivo") } : undefined}
             />
           </div>
         )}
         {canBill && (
           <div id="pedidos-panel-contas" role="tabpanel" aria-labelledby="pedidos-tab-contas" hidden={tab !== "contas"}>
-            <ContasTab services={CONTAS_SERVICES} sectors={config.sectors} billSector={rules?.billSector ?? ""} />
+            <ContasTab services={CONTAS_SERVICES} sectors={config.sectors} billSector={rules?.billSector ?? ""} active={tab === "contas"} canReopen={can("pedidos.desconto")} />
           </div>
         )}
         <div id="pedidos-panel-vendas" role="tabpanel" aria-labelledby="pedidos-tab-vendas" hidden={tab !== "vendas"}>
@@ -312,7 +353,7 @@ function PedidosPage() {
           <ClosingRulesTab rules={rules} failed={rulesFailed} canEdit={canEditCatalog} sectors={config.sectors} catalog={catalog} onSave={saveClosingRules} />
         </div>
         <div id="pedidos-panel-setores" role="tabpanel" aria-labelledby="pedidos-tab-setores" hidden={tab !== "setores"}>
-          <SectorsConfig config={config} catalog={catalog} canEdit={canEditCatalog} />
+          <SectorsConfig config={configLoaded ? config : null} catalog={catalog} canEdit={canEditCatalog} />
         </div>
         <div id="pedidos-panel-impressao" role="tabpanel" aria-labelledby="pedidos-tab-impressao" hidden={tab !== "impressao"} className="flex flex-col gap-4">
           <PrintAgentCard />

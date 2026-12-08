@@ -69,12 +69,14 @@ export type LaunchItem = {
   sidesOut: string[];
   /** Todos os acompanhamentos do item em falta: o item inteiro fica em falta. */
   soldOut: boolean;
+  /** Invisível no cardápio: aparece "Indisponível" (e soldOut fica true). */
+  offMenu?: boolean;
 };
 export type LaunchSlot = { id: string; label: string; qty: number; choices: { itemId: string; optionId: string; name: string; sector: string }[] };
 export type LaunchCombo = { kind: "combo"; code: number; refId: string; name: string; priceCents: number; slots: LaunchSlot[]; soldOut?: boolean };
 export type LaunchEntry = LaunchItem | LaunchCombo;
 
-type LaunchSourceItem = { id: string; name: string; type: string; subtype?: string; sideDish?: string[]; sale: MenuSale | null };
+type LaunchSourceItem = { id: string; name: string; type: string; subtype?: string; sideDish?: string[]; isVisible?: boolean; sale: MenuSale | null };
 
 /** Acompanhamentos distintos; um só não é escolha (já vem com o item). */
 function sideChoices(list: string[] | undefined): string[] {
@@ -116,12 +118,13 @@ export function buildLaunchIndex(
     const sides = sideChoices(item.sideDish);
     const open = availableSides(sides, sideCatalog);
     const sidesOut = sides.filter((x) => !open.includes(x));
-    const soldOut = itemSoldOutBySides(item.sideDish, sideCatalog);
+    const offMenu = item.isVisible === false;
+    const soldOut = offMenu || itemSoldOutBySides(item.sideDish, sideCatalog);
     for (const o of sale.options) {
       if (o.code === null || o.priceCents === null) continue;
       const name = saleItemName(item.name, o);
       ready.set(`${item.id}:${o.id}`, { name, sector, soldOut });
-      index.set(o.code, { kind: "item", code: o.code, refId: item.id, optionId: o.id, name, priceCents: o.priceCents, sector, addons, sides, sidesOut, soldOut });
+      index.set(o.code, { kind: "item", code: o.code, refId: item.id, optionId: o.id, name, priceCents: o.priceCents, sector, addons, sides, sidesOut, soldOut, ...(offMenu ? { offMenu } : {}) });
     }
   }
 
@@ -151,15 +154,15 @@ export function buildLaunchIndex(
     if (!x.active || x.code === null || x.priceCents === null || index.has(x.code)) continue;
     if (extraProblems(x, extras, config, usage).length) continue;
     const sector = resolveSector(config.sectors, x.sector) as string;
-    index.set(x.code, { kind: "item", code: x.code, refId: EXTRA_PREFIX + x.id, optionId: "", name: x.name, priceCents: x.priceCents, sector, addons: [], sides: [], sidesOut: [], soldOut: false });
+    index.set(x.code, { kind: "item", code: x.code, refId: EXTRA_PREFIX + x.id, optionId: "", name: x.name, priceCents: x.priceCents, sector, addons: [], sides: sideChoices(x.choices), sidesOut: [], soldOut: false });
   }
   return index;
 }
 
 /** refId dos itens internos ("extra:<id>"). */
 export const EXTRA_PREFIX = "extra:";
-/** Categoria dos itens internos no cardápio para tocar (sempre no fim). */
-export const INTERNAL_CATEGORY = "Itens internos";
+/** Categoria dos itens internos ("Outros") na tela do garçom (sempre no fim). */
+export const INTERNAL_CATEGORY = "Outros";
 
 /** A parte do combo tem mais de uma opção: o garçom precisa escolher. */
 export const slotNeedsPick = (slot: LaunchSlot) => slot.choices.length > 1;
@@ -180,6 +183,8 @@ export type OrderLine = {
   qty: number;
   unitCents: number;
   addons: Addon[];
+  /** Detalhe escrito para os extras marcados (ex.: qual molho). Só existe com extra. */
+  addonNote?: string;
   /** Acompanhamento escolhido (null = não tem ou falta escolher). */
   side: string | null;
   notes: string;
@@ -191,6 +196,19 @@ export type OrderLine = {
 };
 
 export type LineTag = "avulso" | "obs";
+export const MAX_ADDON_NOTE = 60;
+
+/**
+ * Extras como saem no papel e na conta. Um extra: "+ Molho extra (barbecue)";
+ * mais de um: o detalhe vem à parte ("extras: …"), sem parecer que é só do último.
+ */
+export function addonLabels(l: Pick<OrderLine, "addons" | "addonNote">): string[] {
+  const out = l.addons.map((a) => `+ ${a.label}`);
+  const note = l.addonNote?.trim();
+  if (!note || !out.length) return out;
+  if (out.length === 1) return [`${out[0]} (${note})`];
+  return [...out, `extras: ${note}`];
+}
 /** Setor da observação que vai para todos os setores do pedido. */
 export const ALL_SECTORS = "*";
 export const MAX_AVULSO_CENTS = 10_000_00;
@@ -238,7 +256,7 @@ export function addEntry(lines: OrderLine[], entry: LaunchEntry, picks?: Record<
   const n = Math.min(Math.max(1, Math.round(qty) || 1), MAX_QTY);
   const line = { ...lineFromEntry(entry, picks, side), qty: n };
   if (entry.kind === "item") {
-    const same = lines.findIndex((l) => l.kind === "item" && !l.tag && l.code === entry.code && l.side === line.side && !l.notes && !l.addons.length && l.qty < MAX_QTY);
+    const same = lines.findIndex((l) => l.kind === "item" && !l.tag && l.code === entry.code && l.side === line.side && !l.notes && !l.addons.length && !l.addonNote && l.qty < MAX_QTY);
     if (same >= 0) return lines.map((l, i) => (i === same ? { ...l, qty: Math.min(MAX_QTY, l.qty + n) } : l));
   }
   return [...lines, line];
@@ -247,11 +265,15 @@ export function addEntry(lines: OrderLine[], entry: LaunchEntry, picks?: Record<
 /** O que impede a linha de ser enviada (null = pronta). */
 export function lineProblem(line: OrderLine, index: Map<number, LaunchEntry>): string | null {
   const entry = index.get(line.code);
+  if (entry?.kind === "item" && entry.offMenu) return "Indisponível no cardápio.";
   if (entry?.soldOut) return "Em falta agora.";
   if (entry?.kind === "item" && line.side && entry.sidesOut.includes(line.side)) return `${line.side} em falta: escolha outro.`;
   if (entry?.kind === "item" && entry.sides.length > 0 && !line.side) return "Escolha o acompanhamento.";
   return null;
 }
+
+/** Por que não dá para lançar agora ("indisponível" = invisível no cardápio). */
+export const unavailableWord = (e: LaunchEntry) => (e.kind === "item" && e.offMenu ? "indisponível" : "em falta");
 
 export const lineTotalCents = (l: OrderLine) => l.qty * (l.unitCents + l.addons.reduce((s, a) => s + a.priceCents, 0));
 export const orderTotalCents = (lines: OrderLine[]) => lines.reduce((s, l) => s + lineTotalCents(l), 0);
@@ -270,7 +292,7 @@ export function splitBySector(lines: OrderLine[], sectorOrder: string[]): { sect
     if (l.tag === "obs") continue;
     if (l.kind === "item") {
       if (!l.sector || l.sector === NO_PRINT) continue;
-      push(l.sector, withNotes(l.qty, l.name, [l.side ?? "", ...l.addons.map((a) => `+ ${a.label}`), l.notes]));
+      push(l.sector, withNotes(l.qty, l.name, [l.side ?? "", ...addonLabels(l), l.notes]));
       continue;
     }
     // "Combo Happy" já diz que é combo; "Happy" vira "Combo Happy"
@@ -396,6 +418,7 @@ function sanitizeLine(raw: unknown): OrderLine {
     qty: int(r.qty, 1, MAX_QTY) ?? 1,
     unitCents: int(r.unitCents, 0, 100_000_00) ?? 0,
     addons,
+    ...(addons.length && str(r.addonNote, MAX_ADDON_NOTE) ? { addonNote: str(r.addonNote, MAX_ADDON_NOTE) } : {}),
     side: str(r.side, 40) || null,
     notes: str(r.notes),
     sector: str(r.sector, 40) || null,

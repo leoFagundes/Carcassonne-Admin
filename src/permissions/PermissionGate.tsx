@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { LuArrowRight, LuEye, LuHourglass, LuShieldOff } from "react-icons/lu";
-import { canEditRoute, canOpenRoute, firstAllowedRoute, routeRule, ROUTE_ACCESS } from "./catalog";
+import { canEditRoute, canOpenRoute, firstAllowedRoute, JUST_SIGNED_IN, landingAfterLogin, routeRule, ROUTE_ACCESS } from "./catalog";
 import { usePermissions } from "./PermissionsProvider";
 import ConstructionGate from "@/components/constructionGate";
 import { useSiteConfig } from "@/contexts/siteConfigProvider";
@@ -29,11 +29,24 @@ export default function PermissionGate({ children }: { children: ReactNode }) {
   const next = firstAllowedRoute(can, [...visibleAdminPages(configs?.adminMenu).map((p) => p.path), ...ADMIN_ROUTE_ORDER]);
   const maintenance = maintenancePage(pathname, configs?.adminMenu);
 
-  // Depois do login cai em Reservas: quem não vê reservas vai direto para a primeira página liberada
+  // Depois do login cai em Reservas. Quem atende no salão vai direto para o Lançar
+  // (só nessa hora); quem não vê reservas, para a primeira página liberada.
+  const landed = useRef(false);
   useEffect(() => {
+    if (!ready) return;
+    if (sessionStorage.getItem(JUST_SIGNED_IN) === "1") {
+      sessionStorage.removeItem(JUST_SIGNED_IN);
+      const landing = landingAfterLogin(can);
+      if (landing) {
+        landed.current = true;
+        if (pathname !== landing) router.replace(landing);
+        return;
+      }
+    }
+    if (landed.current) return;
     // "Sem acesso" fica na mensagem de boas-vindas (não tem para onde ir)
-    if (ready && !allowed && access.kind !== "none" && pathname === "/myreserves" && next !== pathname) router.replace(next);
-  }, [ready, allowed, access.kind, pathname, next, router]);
+    if (!allowed && access.kind !== "none" && pathname === "/myreserves" && next !== pathname) router.replace(next);
+  }, [ready, can, allowed, access.kind, pathname, next, router]);
 
   // Espera também as configurações: página em manutenção não aparece nem por um instante
   if (!ready || !configs) return null;
