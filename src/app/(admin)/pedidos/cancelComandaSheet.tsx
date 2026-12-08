@@ -10,7 +10,7 @@ import { LuBan, LuLoaderCircle } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { CANCEL_REASONS, cancelComandaDoc, cancelProblem } from "@/pedidos/cancelComanda";
 import type { ClosingRules } from "@/pedidos/closingRules";
-import type { Comanda, ComandaOrder } from "@/pedidos/orders";
+import { liveLines, type Comanda, type ComandaOrder } from "@/pedidos/orders";
 import type { PendingConta } from "@/pedidos/pendingConta";
 import { formatBRL } from "@/rental/money";
 import type { closeConta, subscribeClosingRules } from "@/services/repositories/ContaRepository";
@@ -46,7 +46,7 @@ export default function CancelComandaSheet({ comanda, orders, services, pending,
   const reason = choice === OTHER ? other : choice;
   const joinedWith = pending && pending.comandaIds.length > 1 ? pending.numbers.filter((n) => n !== comanda.number) : [];
   const problem = cancelProblem({ reason, typed, number: comanda.number, joinedWith });
-  const itemCount = useMemo(() => orders.reduce((s, o) => s + o.items.filter((l) => l.tag !== "obs").reduce((n, l) => n + l.qty, 0), 0), [orders]);
+  const itemCount = useMemo(() => orders.reduce((s, o) => s + liveLines(o).filter((l) => l.tag !== "obs").reduce((n, l) => n + l.qty, 0), 0), [orders]);
 
   async function confirm() {
     setTried(true);

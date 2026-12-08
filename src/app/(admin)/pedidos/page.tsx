@@ -21,7 +21,7 @@ import { formatBytes } from "@/rental/videos";
 import { loadSaleCatalog, saveExtras, subscribeExtras, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
 import { UploadProgress } from "../aluguel-admin/videoLibrary";
 import { agentFileProblem, loadAgentFile, uploadAgentFile, type AgentFile } from "./printAgent";
-import { subscribeComandaOrders, subscribeJobs, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
+import { cancelOrderLine, moveOrderLine, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
 import {
   closeConta,
   deletePendingConta,
@@ -53,7 +53,7 @@ import { setSideDishAvailable, subscribeSideDishes } from "@/services/repositori
 const SOLD_OUT_SERVICES: SoldOutServices = { subscribeSideDishes, setSideDishAvailable };
 const EXTRAS_SERVICES = { subscribeExtras, saveExtras };
 
-const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, resendJob, cancelJob };
+const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, resendJob, cancelJob, cancelOrderLine, moveOrderLine, subscribeClosingRules };
 const CLOSE_SERVICES: CloseServices = {
   subscribeComandaOrders,
   subscribeClosingRules,

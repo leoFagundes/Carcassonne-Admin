@@ -2,7 +2,7 @@
 
 /** Os envios de uma comanda (quem lançou, que horas, o quê), na consulta da comanda. */
 import { LuRepeat } from "react-icons/lu";
-import { addonLabels, unprintedItems, type ComandaOrder } from "@/pedidos/orders";
+import { addonLabels, liveLines, liveQty, orderTotalCents, unprintedItems, type ComandaOrder } from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
 import LineTagChip from "./lineTag";
 
@@ -18,22 +18,32 @@ export default function LaunchedList({ orders, onRepeat }: { orders: ComandaOrde
           <li key={o.id} className="rounded-lg border border-primary-gold/10 bg-primary-black/30 px-2.5 py-2">
             <div className="flex items-baseline justify-between gap-2 text-[11px] text-primary-gold/50">
               <span>
-                {hour(o.createdAt)} · mesa {o.table} · {o.waiterName || "garçom"}
+                {hour(o.createdAt)} · mesa {o.table} · {o.transfer ? `veio da ${o.transfer.fromNumber}` : o.waiterName || "garçom"}
               </span>
-              <span className="tabular-nums">{formatBRL(o.totalCents)}</span>
+              <span className="tabular-nums">{formatBRL(orderTotalCents(liveLines(o)))}</span>
             </div>
             <ul className="mt-1 flex flex-col gap-0.5 text-[13px] text-primary-gold/80">
-              {o.items.map((l, i) => (
-                <li key={l.key || i} className={l.tag === "obs" ? "italic text-sky-100/80" : undefined}>
-                  {l.tag === "obs" ? <LineTagChip tag="obs" /> : `${l.qty}x `}
+              {o.items.map((l, i) => {
+                const live = l.tag === "obs" ? l.qty : liveQty(o, l);
+                const canceled = (o.canceled?.[l.key] ?? []).reduce((s, e) => s + e.qty, 0);
+                const moved = o.moved?.[l.key] ?? [];
+                const notes = [
+                  canceled ? `${canceled} ${canceled > 1 ? "cancelados" : "cancelado"}` : "",
+                  ...moved.map((e) => `${e.qty} foi para a ${e.toNumber}`),
+                ].filter(Boolean);
+                return (
+                <li key={l.key || i} className={l.tag === "obs" ? "italic text-sky-100/80" : live === 0 ? "text-primary-gold/40 line-through" : undefined}>
+                  {l.tag === "obs" ? <LineTagChip tag="obs" /> : `${live || l.qty}x `}
                   {l.name}
                   {l.tag === "avulso" && <LineTagChip tag="avulso" />}
                   {l.kind === "combo" && <span className="text-primary-gold/45"> ({l.parts.map((p) => p.name).join(", ")})</span>}
                   {l.side && <span className="text-primary-gold/50"> · {l.side}</span>}
                   {l.addons.length > 0 && <span className="text-primary-gold/50"> {addonLabels(l).join(" · ")}</span>}
                   {l.notes && <span className="italic text-sky-200/70"> · {l.notes}</span>}
+                  {notes.length > 0 && <span className="ml-1 inline-block text-[11px] text-orange-200/80">({notes.join(" · ")})</span>}
                 </li>
-              ))}
+                );
+              })}
             </ul>
             {unprinted.length > 0 && <p className="mt-1 text-[11px] text-primary-gold/45">Sem papel (o garçom pega): {unprinted.join(", ")}</p>}
             {onRepeat && (

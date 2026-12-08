@@ -397,6 +397,17 @@ service cloud.firestore {
         && request.resource.data.attempts == 0
         && request.resource.data.sector is string && request.resource.data.sector.size() <= 40
         && request.resource.data.items is list && request.resource.data.items.size() <= 60;
+      // Aviso de item cancelado (gerente, quando a regra liga): sai como uma
+      // comanda com "CANCELAR" em cima.
+      allow create: if can('pedidos.desconto')
+        && request.resource.data.kind == 'comanda'
+        && request.resource.data.cancelNotice == true
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.attempts == 0
+        && request.resource.data.sector is string && request.resource.data.sector.size() <= 40
+        && request.resource.data.items is list && request.resource.data.items.size() <= 60;
       // O programa só mexe no andamento da impressão (nunca no conteúdo do pedido).
       // Pedido cancelado no site não volta para a fila.
       allow update: if can('pedidos.imprimir')
@@ -468,6 +479,16 @@ service cloud.firestore {
         && request.resource.data.totalCents is int && request.resource.data.totalCents >= resource.data.totalCents
         && request.resource.data.itemCount is int && request.resource.data.itemCount >= resource.data.itemCount
         && request.resource.data.orderCount == resource.data.orderCount + 1;
+      // Cancelar item (gerente) ou transferir item (quem fecha conta): só os
+      // totais mudam; o que vale está nos envios. Transferir para cá soma um envio.
+      allow update: if canAny(['pedidos.desconto', 'pedidos.fechar'])
+        && resource.data.status == 'aberta'
+        && changes().hasOnly(['totalCents', 'itemCount', 'orderCount'])
+        && request.resource.data.totalCents is int && request.resource.data.totalCents >= 0
+        && request.resource.data.itemCount is int && request.resource.data.itemCount >= 0
+        && request.resource.data.orderCount is int
+        && request.resource.data.orderCount >= resource.data.orderCount
+        && request.resource.data.orderCount <= resource.data.orderCount + 1;
       // Fechar conta: na mesma transação que cria a conta. Uma leitura só (a
       // conta), em vez de conferir a permissão de novo em cada comanda: só
       // quem tem pedidos.fechar cria a conta, e ela lista esta comanda.
@@ -580,7 +601,33 @@ service cloud.firestore {
         && request.resource.data.items is list
         && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 60
         && request.resource.data.totalCents is int && request.resource.data.totalCents >= 0;
-      allow update, delete: if false;
+      // Envio que nasce de uma transferência (quem fecha conta): não imprime e o
+      // envio de origem ganha a saída ("moved") na mesma escrita.
+      allow create: if can('pedidos.fechar')
+        && request.resource.data.treino == false
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.comandaId is string
+        && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.status == 'aberta'
+        && validTable(request.resource.data.table)
+        && request.resource.data.items is list
+        && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 60
+        && request.resource.data.totalCents is int && request.resource.data.totalCents >= 0
+        && request.resource.data.printJobIds is list && request.resource.data.printJobIds.size() == 0
+        && request.resource.data.transfer.fromOrderId is string
+        && getAfter(/databases/$(database)/documents/comandaPedidos/$(request.resource.data.transfer.fromOrderId)).data.get('moved', {})
+           != get(/databases/$(database)/documents/comandaPedidos/$(request.resource.data.transfer.fromOrderId)).data.get('moved', {});
+      // O envio não muda; cancelar item (gerente) ou transferir (quem fecha
+      // conta) só acrescenta o registro de saída, com a comanda aberta.
+      allow update: if can('pedidos.desconto')
+        && changes().hasOnly(['canceled'])
+        && request.resource.data.canceled is map
+        && get(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data.status == 'aberta';
+      allow update: if can('pedidos.fechar')
+        && changes().hasOnly(['moved'])
+        && request.resource.data.moved is map
+        && get(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data.status == 'aberta';
+      allow delete: if false;
     }
 
     match /pedidosConfig/{docId} {

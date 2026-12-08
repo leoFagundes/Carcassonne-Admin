@@ -15,7 +15,7 @@
 import { splitByShares } from "@/caixa/calc";
 import { consumoRuleFor, entradaPriceFor, slotFits, type AutoCombo, type ClosingRules } from "./closingRules";
 import type { ManualCombo } from "./manualCombo";
-import { addonLabels, type ComandaOrder } from "./orders";
+import { addonLabels, liveLines, type ComandaOrder } from "./orders";
 
 /** `ref`: o item do cardápio ("itemId:optionId"), para os combos acharem o item mesmo com o código trocado. */
 export type BillLine = { id: string; kind: "item" | "combo"; code: number; name: string; detail: string; qty: number; unitCents: number; ref?: string };
@@ -136,15 +136,17 @@ export type BillResult = {
 /** Uma linha por item lançado (preço com os extras). Observação (da linha ou como item) não vai para a conta. */
 export function billLinesFromOrders(orders: ComandaOrder[]): BillLine[] {
   return orders.flatMap((o) =>
-    o.items.filter((l) => l.tag !== "obs").map((l) => ({
+    liveLines(o).filter((l) => l.tag !== "obs").map((l) => ({
       id: `${o.id}:${l.key}`,
       kind: l.kind,
       code: l.code,
       name: l.name,
-      detail:
-        l.kind === "combo"
-          ? l.parts.map((p) => (p.qty > 1 ? `${p.qty}x ${p.name}` : p.name)).join(" · ")
-          : [l.tag === "avulso" ? "avulso" : "", l.side ?? "", ...addonLabels(l)].filter(Boolean).join(" · "),
+      detail: [
+        o.transfer ? `veio da ${o.transfer.fromNumber}` : "",
+        ...(l.kind === "combo" ? l.parts.map((p) => (p.qty > 1 ? `${p.qty}x ${p.name}` : p.name)) : [l.tag === "avulso" ? "avulso" : "", l.side ?? "", ...addonLabels(l)]),
+      ]
+        .filter(Boolean)
+        .join(" · "),
       qty: l.qty,
       unitCents: l.unitCents + l.addons.reduce((s, a) => s + a.priceCents, 0),
       ...(l.kind === "item" && !l.tag && l.refId ? { ref: `${l.refId}:${l.optionId ?? ""}` } : {}),

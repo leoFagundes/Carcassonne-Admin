@@ -6,12 +6,13 @@
  * "Fechar conta" abre o fechamento (quem tem pedidos.fechar).
  */
 import { useEffect, useMemo, useState } from "react";
-import { LuCheck, LuClock, LuPrinter, LuReceiptText, LuRotateCcw, LuTriangleAlert, LuX, LuBan } from "react-icons/lu";
+import { LuArrowRightLeft, LuCheck, LuClock, LuPrinter, LuReceiptText, LuRotateCcw, LuTriangleAlert, LuX, LuBan } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
-import { addonLabels, lineTotalCents, unprintedItems, type Comanda, type ComandaOrder } from "@/pedidos/orders";
+import { addonLabels, lineTotalCents, liveLines, liveQty, orderTotalCents, unprintedItems, type Comanda, type ComandaOrder, type OrderLine } from "@/pedidos/orders";
 import { canCancelJob, type PrintJob, type PrintJobStatus } from "@/pedidos/printJobs";
 import { formatBRL } from "@/rental/money";
 import LineTagChip from "../lancar/lineTag";
+import type { LineActionMode } from "./lineActionSheet";
 import type { LiveServices } from "./liveComandas";
 
 const hour = (ms: number | null) => (ms === null ? "agora" : new Date(ms).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }));
@@ -68,15 +69,32 @@ function JobChip({ job, services }: { job: PrintJob; services: LiveServices }) {
   );
 }
 
+/** Total do envio com o que ainda vale (o original riscado ao lado, se mudou). */
+function OrderTotal({ order }: { order: ComandaOrder }) {
+  const live = orderTotalCents(liveLines(order));
+  return (
+    <span className="font-semibold text-primary-gold/80 tabular-nums">
+      {live !== order.totalCents && <span className="mr-1.5 font-normal text-primary-gold/35 line-through">{formatBRL(order.totalCents)}</span>}
+      {formatBRL(live)}
+    </span>
+  );
+}
+
 type Props = {
   comanda: Comanda;
   services: LiveServices;
   onCloseBill?: () => void;
   /** Cancelar a comanda inteira (quem pode dar desconto). */
   onCancel?: (orders: ComandaOrder[]) => void;
+  /** Cancelar (gerente) ou transferir (quem fecha conta) um item lançado. */
+  onLineAction?: (order: ComandaOrder, line: OrderLine, mode: LineActionMode) => void;
+  lineActions?: { cancel: boolean; move: boolean };
 };
 
-export default function ComandaDetail({ comanda, services, onCloseBill, onCancel }: Props) {
+const actionBtn =
+  "flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-primary-gold/35 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold focus-visible:text-primary-gold focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary-gold/60";
+
+export default function ComandaDetail({ comanda, services, onCloseBill, onCancel, onLineAction, lineActions }: Props) {
   const [orders, setOrders] = useState<ComandaOrder[] | null>(null);
   const [jobs, setJobs] = useState<PrintJob[]>([]);
   const [failed, setFailed] = useState(false);
@@ -115,15 +133,26 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
             <li key={o.id} className="flex flex-col gap-1.5 rounded-lg border border-primary-gold/10 bg-primary-black/30 px-3 py-2">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[11px] text-primary-gold/50">
                 <span>
-                  <strong className="text-primary-gold/75">{i + 1}º envio</strong> · {hour(o.createdAt)} · mesa {o.table} · {o.waiterName || "garçom"}
+                  <strong className="text-primary-gold/75">{i + 1}º envio</strong>
+                  {o.transfer && <span className="ml-1.5 rounded bg-sky-400/10 px-1.5 py-px font-semibold text-sky-200/85">veio da {o.transfer.fromNumber}</span>} · {hour(o.createdAt)} · mesa {o.table} ·{" "}
+                  {o.transfer ? `por ${o.waiterName}` : o.waiterName || "garçom"}
                 </span>
-                <span className="font-semibold text-primary-gold/80 tabular-nums">{formatBRL(o.totalCents)}</span>
+                <OrderTotal order={o} />
               </div>
               <ul className="flex flex-col gap-0.5 text-[13px] text-primary-gold/85">
-                {o.items.map((l, k) => (
-                  <li key={l.key || k} className="flex justify-between gap-3">
-                    <span className={`min-w-0 ${l.tag === "obs" ? "italic text-sky-100/80" : ""}`}>
-                      {l.tag === "obs" ? <LineTagChip tag="obs" /> : `${l.qty}x `}
+                {o.items.map((l, k) => {
+                  const live = l.tag === "obs" ? l.qty : liveQty(o, l);
+                  const gone = l.tag !== "obs" && live === 0;
+                  const events = [
+                    ...(o.canceled?.[l.key] ?? []).map((e) => ({ ...e, kind: "cancelado" as const })),
+                    ...(o.moved?.[l.key] ?? []).map((e) => ({ ...e, kind: "transferido" as const })),
+                  ].sort((a, b) => a.at - b.at);
+                  const actions = !!onLineAction && l.tag !== "obs" && live > 0 && (lineActions?.cancel || lineActions?.move);
+                  return (
+                  <li key={l.key || k} className="flex flex-col">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className={`min-w-0 ${l.tag === "obs" ? "italic text-sky-100/80" : ""} ${gone ? "text-primary-gold/40 line-through decoration-primary-gold/30" : ""}`}>
+                      {l.tag === "obs" ? <LineTagChip tag="obs" /> : `${gone ? l.qty : live}x `}
                       {l.name}
                       {l.tag === "avulso" && <LineTagChip tag="avulso" />}
                       {l.kind === "combo" && <span className="text-primary-gold/45"> ({l.parts.map((p) => p.name).join(", ")})</span>}
@@ -131,9 +160,28 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
                   {l.addons.length > 0 && <span className="text-primary-gold/55"> {addonLabels(l).join(" · ")}</span>}
                       {l.notes && <span className="italic text-sky-200/70"> · {l.notes}</span>}
                     </span>
-                    <span className="shrink-0 text-primary-gold/55 tabular-nums">{l.tag === "obs" ? "" : formatBRL(lineTotalCents(l))}</span>
+                    <span className="flex shrink-0 items-center gap-1">
+                      {actions && lineActions?.move && (
+                        <button type="button" onClick={() => onLineAction(o, l, "transferir")} aria-label={`Transferir ${l.name} para outra comanda`} title="Transferir para outra comanda" className={actionBtn}>
+                          <LuArrowRightLeft size={13} />
+                        </button>
+                      )}
+                      {actions && lineActions?.cancel && (
+                        <button type="button" onClick={() => onLineAction(o, l, "cancelar")} aria-label={`Cancelar ${l.name}`} title="Cancelar item" className={`${actionBtn} hover:!bg-invalid-color/10 hover:!text-invalid-color`}>
+                          <LuBan size={13} />
+                        </button>
+                      )}
+                      <span className={`text-primary-gold/55 tabular-nums ${gone ? "line-through opacity-60" : ""}`}>{l.tag === "obs" ? "" : formatBRL(lineTotalCents({ ...l, qty: gone ? l.qty : live }))}</span>
+                    </span>
+                  </div>
+                  {events.map((e, j) => (
+                    <span key={j} className={`pl-5 text-[11px] ${e.kind === "cancelado" ? "text-invalid-color/75" : "text-sky-200/75"}`}>
+                      {e.kind === "cancelado" ? `${e.qty} cancelado${e.qty > 1 ? "s" : ""} · ${e.reason ?? "sem motivo"}` : `${e.qty} transferido${e.qty > 1 ? "s" : ""} para a ${e.toNumber}`} · {e.byName} {hour(e.at)}
+                    </span>
+                  ))}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
               {(o.printJobIds.length > 0 || unprintedItems(o.items).length > 0) && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">

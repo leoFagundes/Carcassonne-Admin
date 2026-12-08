@@ -9,21 +9,26 @@
  * F9 (de qualquer aba de Pedidos): pergunta o número (aceita o mesmo da busca).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuChevronDown, LuLink, LuRadio, LuReceiptText, LuSearch } from "react-icons/lu";
+import { LuChevronDown, LuClock, LuLayoutGrid, LuLink, LuList, LuRadio, LuReceiptText, LuSearch } from "react-icons/lu";
 import type { Comanda } from "@/pedidos/orders";
 import { dayLabel, splitByWorkday } from "@/pedidos/workday";
 import { formatBRL } from "@/rental/money";
-import type { subscribeComandaOrders, subscribeJobs, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
+import type { cancelOrderLine, moveOrderLine, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
 import type { cancelJob, resendJob } from "@/services/repositories/PrintJobRepository";
 import BottomSheet from "../lancar/bottomSheet";
 import { ShortcutLayer } from "../lancar/layers";
 import ComandaDetail from "./comandaDetail";
 import type { MenuPick } from "./fechar/addToBill";
 import { useShortcut } from "./shortcuts";
-import type { AutoCombo } from "@/pedidos/closingRules";
+import type { AutoCombo, ClosingRules } from "@/pedidos/closingRules";
+import { idleLabel, idleMinutes, isIdle } from "@/pedidos/idle";
+import { groupByTable } from "@/pedidos/tables";
+import { isFromPreviousDay } from "@/pedidos/workday";
+import type { subscribeClosingRules } from "@/services/repositories/ContaRepository";
 import CloseBill, { type CloseServices } from "./fechar/closeBill";
 import CancelComandaSheet from "./cancelComandaSheet";
-import type { ComandaOrder } from "@/pedidos/orders";
+import type { ComandaOrder, OrderLine } from "@/pedidos/orders";
+import LineActionSheet, { type LineActionMode } from "./lineActionSheet";
 import { groupByConta, pendingChanges, pendingFor, type ContaGroup, type PendingConta } from "@/pedidos/pendingConta";
 import { cleanLiveQuery, liveMatches, liveTargets, parseLiveQuery } from "@/pedidos/liveSearch";
 
@@ -34,7 +39,13 @@ export type LiveServices = {
   subscribeJobs: typeof subscribeJobs;
   resendJob: typeof resendJob;
   cancelJob: typeof cancelJob;
+  cancelOrderLine: typeof cancelOrderLine;
+  moveOrderLine: typeof moveOrderLine;
+  subscribeClosingRules: typeof subscribeClosingRules;
 };
+
+type View = "lista" | "mesas";
+const VIEW_KEY = "aovivo-visao";
 
 /** "agora", "há 12 min", "há 1 h 05". */
 export function since(ms: number | null, now: number): string {
@@ -70,9 +81,22 @@ export default function LiveComandas({ services, billing, active = true }: { ser
   const [closingJoin, setClosingJoin] = useState<Comanda[]>([]);
   const [searchErr, setSearchErr] = useState("");
   const [cancelFor, setCancelFor] = useState<{ comanda: Comanda; orders: ComandaOrder[] } | null>(null);
+  const [lineAction, setLineAction] = useState<{ comanda: Comanda; order: ComandaOrder; line: OrderLine; mode: LineActionMode } | null>(null);
   // Contas impressas, aguardando pagamento (só quem fecha conta)
   const [pendings, setPendings] = useState<PendingConta[]>([]);
   const search = useRef<HTMLInputElement>(null);
+  const [rules, setRules] = useState<ClosingRules | null>(null);
+  const [onlyIdle, setOnlyIdle] = useState(false);
+  const [view, setViewState] = useState<View>("lista");
+  useEffect(() => {
+    // Preferência deste computador (lista ou mesas)
+    if (localStorage.getItem(VIEW_KEY) === "mesas") setViewState("mesas");
+  }, []);
+  const setView = (v: View) => {
+    setViewState(v);
+    localStorage.setItem(VIEW_KEY, v);
+  };
+  useEffect(() => services.subscribeClosingRules(setRules, (e) => console.error("Erro ao ler as regras do fechamento:", e)), [services]);
   const pendingServices = billing?.services;
   useEffect(() => {
     if (!pendingServices) return;
@@ -128,7 +152,17 @@ export default function LiveComandas({ services, billing, active = true }: { ser
   };
 
   const query = useMemo(() => parseLiveQuery(q), [q]);
-  const shown = useMemo(() => liveMatches(query, comandas ?? []), [query, comandas]);
+  const idleRule = rules?.idleAlert.enabled ? rules.idleAlert : null;
+  const idleCount = useMemo(() => (comandas ?? []).filter((c) => isIdle(c, idleRule, now)).length, [comandas, idleRule, now]);
+  const filterIdle = onlyIdle && idleCount > 0;
+  const shown = useMemo(() => liveMatches(query, comandas ?? []).filter((c) => !filterIdle || isIdle(c, idleRule, now)), [query, comandas, filterIdle, idleRule, now]);
+  const tables = useMemo(() => groupByTable(shown), [shown]);
+  /** Da visão por mesas para a comanda, na lista. */
+  const showInList = (c: Comanda) => {
+    setView("lista");
+    setOpenId(c.id);
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`comanda-${c.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" })));
+  };
   // Enter na busca: abre a comanda digitada (e rola até ela)
   const openFromSearch = () => {
     const target = query.kind === "uma" ? liveTargets(query, comandas ?? []).comandas[0] : shown.length === 1 ? shown[0] : undefined;
@@ -152,8 +186,9 @@ export default function LiveComandas({ services, billing, active = true }: { ser
     const pend = pendingFor(pendings, c.id);
     const draft = pend?.printedAt === null;
     const changed = !!pend && pendingChanges(pend, [c]).length > 0;
+    const idle = isIdle(c, idleRule, now);
     return (
-      <li key={c.id} id={`comanda-${c.id}`} className={`overflow-hidden rounded-xl border ${expanded ? "border-primary-gold/35 bg-secondary-black/60" : "border-primary-gold/12 bg-secondary-black/40"}`}>
+      <li key={c.id} id={`comanda-${c.id}`} className={`overflow-hidden rounded-xl border ${expanded ? "border-primary-gold/35 bg-secondary-black/60" : idle ? "border-orange-300/30 bg-secondary-black/40" : "border-primary-gold/12 bg-secondary-black/40"}`}>
         <button
           type="button"
           aria-expanded={expanded}
@@ -177,9 +212,14 @@ export default function LiveComandas({ services, billing, active = true }: { ser
               Aberta {since(c.openedAt, now)} · {c.itemCount} {c.itemCount === 1 ? "item" : "itens"} · {c.orderCount} {c.orderCount === 1 ? "envio" : "envios"}
             </span>
             {/* No grupo, o cabeçalho já diz da conta; aqui só o que é desta comanda */}
-            {pend && (!inGroup || changed) && (
+            {((pend && (!inGroup || changed)) || idle) && (
               <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-                {!inGroup && (
+                {idle && (
+                  <span className="flex items-center gap-1 rounded bg-orange-400/15 px-1.5 py-0.5 font-semibold text-orange-200">
+                    <LuClock size={11} aria-hidden /> sem pedido há {idleLabel(idleMinutes(c, now))}
+                  </span>
+                )}
+                {pend && !inGroup && (
                   <span className={`rounded px-1.5 py-0.5 font-semibold ${draft ? "bg-sky-300/15 text-sky-200" : "bg-amber-300/15 text-amber-200"}`}>
                     {draft ? "Conta em montagem" : `Conta impressa ${since(pend.printedAt, now)}`}
                     {pend.comandaIds.length > 1 ? ` · junto com ${pend.numbers.filter((n) => n !== c.number).join(", ")}` : ""}
@@ -194,7 +234,9 @@ export default function LiveComandas({ services, billing, active = true }: { ser
         </button>
         {expanded && (
           <ComandaDetail comanda={c} services={services} onCloseBill={billing ? () => openClosing([c]) : undefined}
-            onCancel={billing?.canDiscount ? (orders) => setCancelFor({ comanda: c, orders }) : undefined} />
+            onCancel={billing?.canDiscount ? (orders) => setCancelFor({ comanda: c, orders }) : undefined}
+            onLineAction={billing ? (order, line, mode) => setLineAction({ comanda: c, order, line, mode }) : undefined}
+            lineActions={billing ? { cancel: billing.canDiscount, move: true } : undefined} />
         )}
       </li>
     );
@@ -249,8 +291,50 @@ export default function LiveComandas({ services, billing, active = true }: { ser
             </>
           )}
         </span>
+        {idleCount > 0 && idleRule && (
+          <button
+            type="button"
+            aria-pressed={filterIdle}
+            onClick={() => setOnlyIdle((v) => !v)}
+            title={filterIdle ? "Mostrar todas" : "Mostrar só as comandas sem pedido novo"}
+            className={`flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
+              filterIdle ? "border-orange-300 bg-orange-300/20 text-orange-100" : "border-orange-300/40 text-orange-200 hover:border-orange-300/70"
+            }`}
+          >
+            <LuClock size={12} aria-hidden />
+            {idleCount} sem pedido há {idleLabel(idleRule.minutes)}+{filterIdle ? " · ver todas" : ""}
+          </button>
+        )}
+        <div role="radiogroup" aria-label="Como mostrar as comandas" className="ml-auto flex h-9 rounded-lg border border-primary-gold/20 bg-primary-black/40 p-0.5">
+          {([
+            ["lista", "Lista", <LuList key="l" size={14} aria-hidden />],
+            ["mesas", "Mesas", <LuLayoutGrid key="m" size={14} aria-hidden />],
+          ] as const).map(([v, label, icon]) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={view === v}
+              tabIndex={view === v ? 0 : -1}
+              onClick={() => setView(v)}
+              onKeyDown={(e) => {
+                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                e.preventDefault();
+                const next = view === "lista" ? "mesas" : "lista";
+                setView(next);
+                (e.currentTarget.parentElement?.querySelector(`[data-v="${next}"]`) as HTMLElement | null)?.focus();
+              }}
+              data-v={v}
+              className={`flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors ${
+                view === v ? "bg-primary-gold/15 text-primary-gold" : "text-primary-gold/50 hover:text-primary-gold/80"
+              }`}
+            >
+              {icon} {label}
+            </button>
+          ))}
+        </div>
         <label
-          className="ml-auto flex h-9 items-center gap-1.5 rounded-lg border border-primary-gold/20 bg-primary-black/40 px-2.5 focus-within:border-primary-gold/60"
+          className="flex h-9 items-center gap-1.5 rounded-lg border border-primary-gold/20 bg-primary-black/40 px-2.5 focus-within:border-primary-gold/60"
           title={billing ? "Enter abre a comanda. Ctrl+Enter fecha a conta (1001,1002 junta as duas; m42 junta a mesa)." : "Enter abre a comanda."}
         >
           <LuSearch size={14} className="text-primary-gold/45" />
@@ -295,11 +379,78 @@ export default function LiveComandas({ services, billing, active = true }: { ser
 
       {comandas !== null && !shown.length && (
         <div className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/50">
-          {q ? `Nenhuma comanda aberta com ${q}.` : "Nenhuma comanda aberta. As comandas aparecem aqui assim que um garçom lança o primeiro pedido."}
+          {filterIdle ? "Nenhuma comanda parada com essa busca." : q ? `Nenhuma comanda aberta com ${q}.` : "Nenhuma comanda aberta. As comandas aparecem aqui assim que um garçom lança o primeiro pedido."}
         </div>
       )}
 
-      {byDay.older.map((g) => (
+      {view === "mesas" && tables.length > 0 && (
+        <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3" aria-label="Mesas com comanda aberta">
+          {tables.map((t) => {
+            const idleHere = t.comandas.filter((c) => isIdle(c, idleRule, now));
+            const old = t.comandas.some((c) => isFromPreviousDay(c, now));
+            const canJoin = billing && t.comandas.length <= 10;
+            return (
+              <li
+                key={t.table}
+                className={`flex flex-col gap-2.5 rounded-2xl border p-3 ${old ? "border-orange-300/40 bg-orange-300/[0.04]" : idleHere.length ? "border-orange-300/30 bg-secondary-black/50" : "border-primary-gold/15 bg-secondary-black/50"}`}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="flex items-baseline gap-1.5">
+                    <span className="text-[10px] uppercase tracking-widest text-primary-gold/45">mesa</span>
+                    <span className="font-mono text-2xl font-bold text-primary-gold tabular-nums">{t.table}</span>
+                  </span>
+                  <span className="text-right leading-tight">
+                    <span className="block text-base font-bold text-primary-gold tabular-nums">{formatBRL(t.totalCents)}</span>
+                    <span className="block text-[11px] text-primary-gold/45">
+                      {t.comandas.length} {t.comandas.length === 1 ? "comanda" : "comandas"} · último {since(t.lastOrderAt, now)}
+                    </span>
+                  </span>
+                </div>
+                <ul className="flex flex-wrap gap-1.5" aria-label={`Comandas da mesa ${t.table}`}>
+                  {t.comandas.map((c) => {
+                    const pend = pendingFor(pendings, c.id);
+                    const idle = isIdle(c, idleRule, now);
+                    return (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          onClick={() => showInList(c)}
+                          title={`Ver a comanda ${c.number} na lista`}
+                          className={`flex h-10 cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-left transition-colors hover:border-primary-gold/60 ${
+                            idle ? "border-orange-300/45" : pend ? (pend.printedAt === null ? "border-sky-300/40" : "border-amber-300/45") : "border-primary-gold/20"
+                          }`}
+                        >
+                          <span className="font-mono text-sm font-bold text-primary-gold tabular-nums">{c.number}</span>
+                          <span className="flex flex-col text-[10px] leading-tight text-primary-gold/55">
+                            <span className="tabular-nums">{formatBRL(c.totalCents)}</span>
+                            {idle ? (
+                              <span className="text-orange-200">há {idleLabel(idleMinutes(c, now))}</span>
+                            ) : pend ? (
+                              <span className={pend.printedAt === null ? "text-sky-200" : "text-amber-200"}>{pend.printedAt === null ? "em montagem" : "conta impressa"}</span>
+                            ) : null}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {old && <p className="text-[11px] text-orange-200">Tem comanda de outro dia: fechar antes de lançar de novo.</p>}
+                {canJoin && (
+                  <button
+                    type="button"
+                    onClick={() => openClosing(t.comandas)}
+                    className="mt-auto flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary-gold/30 text-xs font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold hover:text-primary-gold"
+                  >
+                    <LuReceiptText size={13} aria-hidden /> {t.comandas.length === 1 ? `Fechar a ${t.comandas[0].number}` : `Fechar a mesa (${t.comandas.length} juntas)`}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {view === "lista" && byDay.older.map((g) => (
         <section key={g.date} className="flex flex-col gap-2 rounded-2xl border border-orange-300/35 bg-orange-300/[0.04] p-2.5">
           <p className="px-1 text-sm text-orange-200">
             <strong className="capitalize">{dayLabel(g.date)}</strong>: {g.comandas.length === 1 ? "1 comanda ainda aberta" : `${g.comandas.length} comandas ainda abertas`}. O mesmo número não
@@ -308,11 +459,9 @@ export default function LiveComandas({ services, billing, active = true }: { ser
           <ul className="flex flex-col gap-2">{rows(g.comandas)}</ul>
         </section>
       ))}
-      {byDay.older.length > 0 && byDay.today.length > 0 && <h3 className="px-1 pt-1 text-xs font-semibold uppercase tracking-widest text-primary-gold/50">Hoje</h3>}
+      {view === "lista" && byDay.older.length > 0 && byDay.today.length > 0 && <h3 className="px-1 pt-1 text-xs font-semibold uppercase tracking-widest text-primary-gold/50">Hoje</h3>}
 
-      <ul className="flex flex-col gap-2">
-        {rows(byDay.today)}
-      </ul>
+      {view === "lista" && <ul className="flex flex-col gap-2">{rows(byDay.today)}</ul>}
 
       {asking && (
         <BottomSheet
@@ -360,6 +509,18 @@ export default function LiveComandas({ services, billing, active = true }: { ser
             setOpenId(null);
           }}
           onClose={() => setCancelFor(null)}
+        />
+      )}
+
+      {lineAction && billing && (
+        <LineActionSheet
+          key={`${lineAction.order.id}:${lineAction.line.key}:${lineAction.mode}`}
+          {...lineAction}
+          open={comandas ?? []}
+          sectorOrder={billing.sectors}
+          byName={billing.myName}
+          services={{ subscribeClosingRules: billing.services.subscribeClosingRules, cancelOrderLine: services.cancelOrderLine, moveOrderLine: services.moveOrderLine }}
+          onClose={() => setLineAction(null)}
         />
       )}
 

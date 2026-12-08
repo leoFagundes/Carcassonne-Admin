@@ -7,13 +7,13 @@
  * Quem edita: "Editar o cardápio de vendas". Os outros só veem.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuPackage, LuPercent, LuPlus, LuTicket, LuTrash2, LuX } from "react-icons/lu";
+import { LuPackage, LuPercent, LuPlus, LuRadio, LuTicket, LuTrash2, LuX } from "react-icons/lu";
 import { MAX_DISCOUNT_TEMPLATES, templateScope, type DiscountTemplate } from "@/pedidos/discountTemplates";
 import { useAlert } from "@/contexts/alertProvider";
 import { amountToInput, bpsToPercentInput, parsePercent } from "@/caixa/amounts";
 import { WEEKDAY_LONG, WEEKDAY_SHORT } from "@/caixa/dates";
 import { saleItemName } from "@/pedidos/catalog";
-import { DEFAULT_CLOSING_RULES, type AutoCombo, type AutoComboSlot, type ClosingRules, type ConsumoRule } from "@/pedidos/closingRules";
+import { DEFAULT_CLOSING_RULES, IDLE_MINUTES, type AutoCombo, type AutoComboSlot, type ClosingRules, type ConsumoRule } from "@/pedidos/closingRules";
 import { parseBRL } from "@/rental/money";
 import { pickItemsFrom, type PickItem } from "@/pedidos/itemPicker";
 import ItemPicker from "./itemPicker";
@@ -73,6 +73,30 @@ function PercentField({ bps, onChange, label, disabled }: { bps: number; onChang
       />
       <span className="text-sm text-primary-gold/60">%</span>
     </span>
+  );
+}
+
+function MinutesField({ minutes, onChange, disabled }: { minutes: number; onChange: (m: number) => void; disabled?: boolean }) {
+  const [text, setText] = useState(String(minutes));
+  useEffect(() => setText((t) => (Number(t) === minutes ? t : String(minutes))), [minutes]);
+  const n = Number(text);
+  const bad = !Number.isInteger(n) || n < IDLE_MINUTES.min || n > IDLE_MINUTES.max;
+  return (
+    <input
+      value={text}
+      disabled={disabled}
+      inputMode="numeric"
+      autoComplete="off"
+      aria-label="Minutos sem pedido para o alerta"
+      aria-invalid={bad}
+      onChange={(e) => {
+        const v = e.target.value.replace(/D/g, "").slice(0, 3);
+        setText(v);
+        const m = Number(v);
+        if (Number.isInteger(m) && m >= IDLE_MINUTES.min && m <= IDLE_MINUTES.max) onChange(m);
+      }}
+      className={`${inputCls} h-9 w-16 text-center tabular-nums ${bad ? "border-orange-300/70" : "border-primary-gold/25"}`}
+    />
   );
 }
 
@@ -534,6 +558,31 @@ export default function ClosingRulesTab({ rules, failed, canEdit, sectors, catal
             <LuPlus size={13} /> Novo modelo de desconto
           </button>
         )}
+      </Card>
+
+      <Card
+        title="Ao vivo"
+        icon={<LuRadio size={16} className="text-emerald-300/70" />}
+        hint="Opções da aba Ao vivo. As duas começam desligadas."
+      >
+        <div className="flex flex-col gap-1">
+          <Toggle on={draft.cancelNotice} onChange={(cancelNotice) => set({ cancelNotice })} label="Aviso de item cancelado" disabled={disabled} />
+          <p className="pl-[50px] text-xs leading-relaxed text-primary-gold/50">
+            Ao cancelar um item já lançado, sai um papel &quot;CANCELAR&quot; na impressora do setor que prepara (com o item, a quantidade e o motivo). Item que não imprime não gera aviso.
+          </p>
+        </div>
+        <div className="flex flex-col gap-1">
+          <Toggle on={draft.idleAlert.enabled} onChange={(enabled) => set({ idleAlert: { ...draft.idleAlert, enabled } })} label="Alerta de comanda esquecida" disabled={disabled} />
+          <div className="flex flex-wrap items-center gap-2 pl-[50px] text-xs leading-relaxed text-primary-gold/50">
+            Destaca a comanda aberta sem pedido novo há
+            <MinutesField
+              minutes={draft.idleAlert.minutes}
+              onChange={(minutes) => set({ idleAlert: { ...draft.idleAlert, minutes } })}
+              disabled={disabled || !draft.idleAlert.enabled}
+            />
+            minutos (de {IDLE_MINUTES.min} a {IDLE_MINUTES.max}). Ajuda a lembrar de cobrar quem já foi embora.
+          </div>
+        </div>
       </Card>
 
       <Card title="Impressão da conta" hint="Impressora (setor) que imprime a conta para o cliente. A conta pode ser impressa antes de fechar (botão Imprimir conta), para o cliente conferir.">

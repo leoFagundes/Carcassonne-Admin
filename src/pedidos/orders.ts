@@ -361,7 +361,17 @@ export type ComandaOrder = {
   totalCents: number;
   items: OrderLine[];
   printJobIds: string[];
+  /** Unidades canceladas de cada linha (pela chave), com motivo e quem: o envio em si não muda. */
+  canceled: Record<string, LineEvent[]>;
+  /** Unidades transferidas de cada linha para outra comanda. */
+  moved: Record<string, LineEvent[]>;
+  /** Envio que nasceu de uma transferência (não imprime): de qual comanda veio. */
+  transfer: { fromNumber: number; fromOrderId: string } | null;
 };
+
+/** Saída de unidades de uma linha: cancelamento (com motivo) ou transferência (com destino). */
+export type LineEvent = { qty: number; byName: string; at: number; reason?: string; toNumber?: number; toOrderId?: string };
+export const MAX_LINE_EVENTS = 20;
 
 const str = (v: unknown, max = 120) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const int = (v: unknown, min: number, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null);
@@ -441,7 +451,49 @@ export function sanitizeComandaOrder(id: string, raw: unknown): ComandaOrder {
     totalCents: int(r.totalCents, 0, Number.MAX_SAFE_INTEGER) ?? 0,
     items: (Array.isArray(r.items) ? r.items : []).slice(0, MAX_ORDER_LINES).map(sanitizeLine),
     printJobIds: (Array.isArray(r.printJobIds) ? r.printJobIds : []).map((x) => str(x, 64)).filter(Boolean).slice(0, 20),
+    canceled: sanitizeEvents(r.canceled),
+    moved: sanitizeEvents(r.moved),
+    transfer: sanitizeTransfer(r.transfer),
   };
+}
+
+function sanitizeEvents(raw: unknown): Record<string, LineEvent[]> {
+  const out: Record<string, LineEvent[]> = {};
+  for (const [key, list] of Object.entries(obj(raw))) {
+    if (!Array.isArray(list)) continue;
+    const events = list.slice(0, MAX_LINE_EVENTS).flatMap((e): LineEvent[] => {
+      const x = obj(e);
+      const qty = int(x.qty, 1, MAX_QTY);
+      if (qty === null) return [];
+      const reason = str(x.reason, 80);
+      const toNumber = int(x.toNumber, 1, MAX_COMANDA);
+      const toOrderId = str(x.toOrderId, 64);
+      return [{ qty, byName: str(x.byName, 60), at: ms(x.at) ?? 0, ...(reason ? { reason } : {}), ...(toNumber !== null ? { toNumber } : {}), ...(toOrderId ? { toOrderId } : {}) }];
+    });
+    if (events.length) out[str(key, 24)] = events;
+  }
+  return out;
+}
+
+function sanitizeTransfer(raw: unknown): ComandaOrder["transfer"] {
+  const x = obj(raw);
+  const fromNumber = int(x.fromNumber, 1, MAX_COMANDA);
+  const fromOrderId = str(x.fromOrderId, 64);
+  return fromNumber !== null && fromOrderId ? { fromNumber, fromOrderId } : null;
+}
+
+const sumQty = (list: LineEvent[] | undefined) => (list ?? []).reduce((s, e) => s + e.qty, 0);
+
+/** Quantas unidades da linha ainda valem (fora as canceladas e as transferidas). */
+export const liveQty = (o: Partial<Pick<ComandaOrder, "canceled" | "moved">>, l: OrderLine) => Math.max(0, l.qty - sumQty(o.canceled?.[l.key]) - sumQty(o.moved?.[l.key]));
+
+/** As linhas do envio com a quantidade que ainda vale (as zeradas saem). Observação fica. */
+export function liveLines(o: Pick<ComandaOrder, "items"> & Partial<Pick<ComandaOrder, "canceled" | "moved">>): OrderLine[] {
+  return o.items.flatMap((l) => {
+    if (l.tag === "obs") return [l];
+    const qty = liveQty(o, l);
+    return qty > 0 ? [{ ...l, qty }] : [];
+  });
 }
 
 // ── Cardápio para tocar (categorias → itens) ──

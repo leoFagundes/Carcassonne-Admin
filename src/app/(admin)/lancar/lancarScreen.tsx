@@ -38,7 +38,7 @@ import {
   type ComandaOrder,
   type LineTag,
   type OrderLine,
-  unprintedItems, splitBySector, unavailableWord } from "@/pedidos/orders";
+  unprintedItems, splitBySector, unavailableWord, liveLines } from "@/pedidos/orders";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import { formatBRL } from "@/rental/money";
 import AdminRepository from "@/services/repositories/AdminRepository";
@@ -372,7 +372,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
 
   /** "Pedir de novo" na consulta: o envio volta para a comanda com o cardápio de agora. */
   function repeat(number: number, order: ComandaOrder) {
-    const { lines: copy, skipped } = repeatOrder(order.items, index);
+    const { lines: copy, skipped } = repeatOrder(liveLines(order), index);
     if (lines.length && target && target.number !== number) return addAlert(`A comanda ${target.number} tem itens não enviados: envie ou limpe antes de pedir de novo na ${number}.`);
     if (lines.length + copy.length > MAX_ORDER_LINES) return addAlert(`No máximo ${MAX_ORDER_LINES} itens diferentes por envio. Envie os que estão na comanda e repita.`);
     launchFromLookup(number, true);

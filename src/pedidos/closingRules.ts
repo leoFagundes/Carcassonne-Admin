@@ -50,7 +50,13 @@ export type ClosingRules = {
   printOnClose: boolean;
   /** Modelos de desconto (ex.: Funcionário 20% em Bebidas), aplicados com um toque no fechamento. */
   discounts: DiscountTemplate[];
+  /** Cancelar item no Ao vivo imprime um aviso "CANCELAR" no setor do item (padrão: desligado). */
+  cancelNotice: boolean;
+  /** Ao vivo destaca a comanda aberta sem pedido novo há `minutes` (padrão: desligado). */
+  idleAlert: { enabled: boolean; minutes: number };
 };
+
+export const IDLE_MINUTES = { min: 15, max: 720, default: 120 } as const;
 
 export const DEFAULT_CLOSING_RULES: ClosingRules = {
   entrada: { enabled: true, label: "Entrada", byWeekday: [2500, 2500, 2500, 2000, 2500, 2500, 2500] },
@@ -67,6 +73,8 @@ export const DEFAULT_CLOSING_RULES: ClosingRules = {
   billSector: "",
   printOnClose: false,
   discounts: [],
+  cancelNotice: false,
+  idleAlert: { enabled: false, minutes: IDLE_MINUTES.default },
 };
 
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -162,6 +170,8 @@ export function sanitizeClosingRules(raw: unknown): ClosingRules {
       .slice(0, MAX_DISCOUNT_TEMPLATES)
       .map(sanitizeDiscountTemplate)
       .filter((x): x is DiscountTemplate => x !== null),
+    cancelNotice: r.cancelNotice === true,
+    idleAlert: { enabled: obj(r.idleAlert)?.enabled === true, minutes: int(obj(r.idleAlert)?.minutes, IDLE_MINUTES.min, IDLE_MINUTES.max) ?? IDLE_MINUTES.default },
   };
 }
 

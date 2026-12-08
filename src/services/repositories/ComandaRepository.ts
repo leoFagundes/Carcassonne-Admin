@@ -29,6 +29,7 @@ import {
 } from "@/pedidos/orders";
 import { PRINT_JOBS_COLLECTION, sanitizePrintJob, type PrintJob } from "@/pedidos/printJobs";
 import { isFromPreviousDay, staleComandaMessage } from "@/pedidos/workday";
+import { cancelLineProblem, cancelNoticeJobs, moveLineProblem, planCancel, planMove } from "@/pedidos/lineChanges";
 
 // Comandas e pedidos lançados (Pedidos, etapa 2). As regras (firestore.rules)
 // conferem cada peça: quem lança (pedidos.lancar), quem acompanha
@@ -244,4 +245,96 @@ export function subscribeJobs(ids: string[], onData: (jobs: PrintJob[]) => void,
     ),
   );
   return () => stops.forEach((s) => s());
+}
+
+const readOpen = async (tx: Parameters<Parameters<typeof runTransaction>[1]>[0], comandaId: string) => {
+  const snap = await tx.get(doc(db, COMANDAS, comandaId));
+  const c = snap.exists() ? sanitizeComanda(snap.id, snap.data()) : null;
+  if (!c || c.status !== "aberta") throw new Error("A comanda já foi fechada.");
+  return c;
+};
+
+/**
+ * Cancela unidades de um item já lançado (gerente). Numa transação: relê o envio,
+ * grava em "canceled", tira do total da comanda e, se a regra liga, cria o aviso
+ * "CANCELAR" no setor do item.
+ */
+export async function cancelOrderLine(input: { orderId: string; key: string; qty: number; reason: string; notice: boolean; sectorOrder: string[] }): Promise<void> {
+  const user = me();
+  const byName = user.displayName || user.email || "Admin";
+  await runTransaction(db, async (tx) => {
+    const ref = doc(db, COMANDA_PEDIDOS, input.orderId);
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error("Esse envio não existe mais.");
+    const order = sanitizeComandaOrder(snap.id, snap.data());
+    const comanda = await readOpen(tx, order.comandaId);
+    const problem = cancelLineProblem(order, input.key, input.qty, input.reason);
+    if (problem) throw new Error(problem);
+    const plan = planCancel({ order, key: input.key, qty: input.qty, reason: input.reason, byName, now: Date.now() });
+    const notices = input.notice ? cancelNoticeJobs({ order, key: input.key, qty: input.qty, reason: input.reason, byName, sectorOrder: input.sectorOrder }) : [];
+    tx.update(ref, { canceled: plan.canceled });
+    tx.update(doc(db, COMANDAS, comanda.id), {
+      totalCents: Math.max(0, comanda.totalCents + plan.deltaCents),
+      itemCount: Math.max(0, comanda.itemCount + plan.deltaItems),
+    });
+    for (const n of notices) {
+      tx.set(doc(collection(db, PRINT_JOBS_COLLECTION)), {
+        kind: "comanda",
+        cancelNotice: true,
+        sector: n.sector,
+        comanda: String(comanda.number),
+        table: String(comanda.table),
+        waiter: byName,
+        items: n.items,
+        notes: n.notes,
+        status: "pendente",
+        attempts: 0,
+        createdAt: serverTimestamp(),
+        createdBy: user.uid,
+        createdByName: byName,
+      });
+    }
+  });
+}
+
+/**
+ * Transfere unidades de um item para outra comanda aberta (quem fecha conta).
+ * Numa transação: grava em "moved" na origem, cria o envio na comanda de destino
+ * (sem imprimir) e acerta o total das duas.
+ */
+export async function moveOrderLine(input: { orderId: string; key: string; qty: number; toNumber: number }): Promise<void> {
+  const user = me();
+  const byName = user.displayName || user.email || "Admin";
+  await runTransaction(db, async (tx) => {
+    const ref = doc(db, COMANDA_PEDIDOS, input.orderId);
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error("Esse envio não existe mais.");
+    const order = sanitizeComandaOrder(snap.id, snap.data());
+    const from = await readOpen(tx, order.comandaId);
+    const pointer = await tx.get(doc(db, COMANDAS_ABERTAS, comandaKey(input.toNumber, TREINO)));
+    const toId = pointer.exists() ? (pointer.data().comandaId as string | undefined) : undefined;
+    let to: Comanda | null = null;
+    if (toId) {
+      const t = await tx.get(doc(db, COMANDAS, toId));
+      const c = t.exists() ? sanitizeComanda(t.id, t.data()) : null;
+      to = c && c.status === "aberta" ? c : null;
+    }
+    const problem = moveLineProblem(order, input.key, input.qty, to);
+    if (problem) throw new Error(problem);
+    if (to && isFromPreviousDay(to, Date.now())) throw new Error(staleComandaMessage(to));
+    const dest = to!;
+    const newRef = doc(collection(db, COMANDA_PEDIDOS));
+    const plan = planMove({ order, key: input.key, qty: input.qty, to: dest, toOrderId: newRef.id, byName, now: Date.now() });
+    tx.update(ref, { moved: plan.moved });
+    tx.update(doc(db, COMANDAS, from.id), {
+      totalCents: Math.max(0, from.totalCents - plan.deltaCents),
+      itemCount: Math.max(0, from.itemCount - plan.deltaItems),
+    });
+    tx.set(newRef, { ...plan.newOrder, treino: TREINO, createdAt: serverTimestamp(), createdBy: user.uid });
+    tx.update(doc(db, COMANDAS, dest.id), {
+      totalCents: dest.totalCents + plan.deltaCents,
+      itemCount: dest.itemCount + plan.deltaItems,
+      orderCount: dest.orderCount + 1,
+    });
+  });
 }
