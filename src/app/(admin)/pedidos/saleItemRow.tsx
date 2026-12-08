@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { LuChevronDown, LuEyeOff, LuPencil, LuPrinter, LuTrash2 } from "react-icons/lu";
 import { formatBRL } from "@/rental/money";
 import { suggestMenuSale, type MenuSale, type SaleStatus } from "@/pedidos/catalog";
+import { NO_PRINT, sectorLabel } from "@/pedidos/config";
 import type { SaleItem } from "@/services/repositories/SaleCatalogRepository";
 import SaleEditor from "./saleEditor";
 
@@ -61,7 +62,7 @@ function Summary({ sale, printsAt }: { sale: MenuSale; printsAt: string | null }
         </span>
       ))}
       <span className={`flex items-center gap-1 ${printsAt ? "text-primary-gold/50" : "text-orange-300"}`}>
-        <LuPrinter size={11} /> {printsAt ?? "sem impressora"}
+        <LuPrinter size={11} /> {printsAt ? sectorLabel(printsAt) : "sem impressora"}
       </span>
       {sale.addons.length > 0 && <span className="text-primary-gold/40">· {sale.addons.length === 1 ? "1 extra" : `${sale.addons.length} extras`}</span>}
     </span>
@@ -91,7 +92,7 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
     return () => clearTimeout(t);
   }, [confirmRemove]);
 
-  const printsAt = sale?.sector && sectors.includes(sale.sector) ? sale.sector : categorySector;
+  const printsAt = sale?.sector && (sale.sector === NO_PRINT || sectors.includes(sale.sector)) ? sale.sector : categorySector;
   const openEditor = () => {
     focusFirst.current = true;
     setOpen(true);

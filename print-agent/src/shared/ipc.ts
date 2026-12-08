@@ -3,7 +3,9 @@
  * acesso ao Node: só a estas funções, expostas pelo preload.
  */
 import type { TicketLine } from "../../../src/pedidos/printJobs";
+import type { RecentPrint } from "./history";
 import type { AgentSettings } from "./settings";
+import type { LiveHealth } from "./status";
 
 export type WindowsPrinter = { name: string; displayName: string; isDefault: boolean };
 
@@ -15,7 +17,10 @@ export type AgentInfo = {
   packaged: boolean;
 };
 
-export type PrintRequest = { printerId: string; lines: TicketLine[]; docName: string };
+/** recordId: guarda nas últimas 20 impressões (o id do pedido); sem ele (teste), não guarda. */
+export type PrintRequest = { printerId: string; lines: TicketLine[]; docName: string; recordId?: string };
+
+export type TrayState = { paused: boolean; status: string; alert: boolean };
 
 export interface AgentApi {
   info(): Promise<AgentInfo>;
@@ -29,9 +34,23 @@ export interface AgentApi {
   setAutoStart(on: boolean): Promise<boolean>;
   notify(title: string, body: string): void;
   /** Atualiza o ícone da bandeja (dica e menu). */
-  setTrayState(state: { paused: boolean; status: string }): void;
+  setTrayState(state: TrayState): void;
   /** O menu da bandeja pediu para pausar/retomar. */
   onTogglePause(cb: () => void): void;
+  /** Situação ao vivo de cada impressora (por id), sempre que muda. */
+  getLiveHealth(): Promise<Record<string, LiveHealth>>;
+  onLiveHealth(cb: (health: Record<string, LiveHealth>) => void): void;
+  /** Últimas 20 impressões deste computador. */
+  recentPrints(): Promise<RecentPrint[]>;
+  onRecentPrints(cb: (list: RecentPrint[]) => void): void;
+  /** Imprime de novo uma das últimas 20; devolve o nome da impressora. */
+  reprintRecent(id: string): Promise<string>;
+  /** Escreve no registro do dia. */
+  log(msg: string): void;
+  openLogs(): Promise<void>;
+  /** Fechar o programa de vez (pergunta antes). */
+  quit(): void;
+  openExternal(url: string): void;
 }
 
 export const IPC = {
@@ -46,6 +65,15 @@ export const IPC = {
   notify: "notify",
   trayState: "tray:state",
   togglePause: "tray:toggle-pause",
+  liveHealth: "health:live",
+  getLiveHealth: "health:get",
+  recent: "recent:list",
+  recentChanged: "recent:changed",
+  reprintRecent: "recent:reprint",
+  log: "log:write",
+  openLogs: "log:open",
+  quit: "app:quit",
+  openExternal: "app:open-external",
 } as const;
 
 /** Tira o "Error invoking remote method 'x': Error:" que o Electron põe na frente. */

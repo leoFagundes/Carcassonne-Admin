@@ -1,4 +1,4 @@
-import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, query, runTransaction, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { auth, db } from "@/services/firebaseConfig";
 import { CLOSING_RULES_DOC, sanitizeClosingRules, type ClosingRules } from "@/pedidos/closingRules";
 import { PEDIDOS_CONFIG_COLLECTION } from "@/pedidos/config";
@@ -81,11 +81,15 @@ export async function printConta(input: { sector: string; numbers: number[]; tab
   return ref.id;
 }
 
-/** Últimas contas fechadas, ao vivo (mais nova primeiro). */
-export function subscribeRecentContas(onData: (c: Conta[]) => void, onError: (e: Error) => void, max = 40): () => void {
+/** Contas de um dia de trabalho ("AAAA-MM-DD"), ao vivo (mais nova primeiro).
+ * Igualdade num campo só: não precisa de índice composto; a ordem é feita aqui. */
+export function subscribeContasOfDay(date: string, onData: (c: Conta[]) => void, onError: (e: Error) => void, max = 500): () => void {
   return onSnapshot(
-    query(collection(db, CONTAS), orderBy("closedAt", "desc"), limit(max)),
-    (snap) => onData(snap.docs.map((d) => sanitizeConta(d.id, d.data({ serverTimestamps: "estimate" })))),
+    query(collection(db, CONTAS), where("workday", "==", date), limit(max)),
+    (snap) => {
+      const list = snap.docs.map((d) => sanitizeConta(d.id, d.data({ serverTimestamps: "estimate" })));
+      onData(list.sort((a, b) => (b.closedAt ?? Infinity) - (a.closedAt ?? Infinity)));
+    },
     onError,
   );
 }

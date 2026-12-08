@@ -10,10 +10,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { LuChevronDown, LuRadio, LuSearch } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import type { Comanda } from "@/pedidos/orders";
+import { dayLabel, splitByWorkday } from "@/pedidos/workday";
 import { formatBRL } from "@/rental/money";
 import type { closeComandas, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
 import type { cancelJob, resendJob } from "@/services/repositories/PrintJobRepository";
 import ComandaDetail from "./comandaDetail";
+import { useShortcut } from "./shortcuts";
 import CloseBill, { type CloseServices } from "./fechar/closeBill";
 
 /** O que a aba usa do banco (a página passa o de verdade). */
@@ -38,7 +40,7 @@ export function since(ms: number | null, now: number): string {
 /** Fechar conta (quem tem pedidos.fechar). */
 export type LiveBilling = { services: CloseServices; canDiscount: boolean; sectors: string[]; myName: string };
 
-export default function LiveComandas({ services, canClose, billing }: { services: LiveServices; canClose: boolean; billing?: LiveBilling }) {
+export default function LiveComandas({ services, canClose, billing, active = true }: { services: LiveServices; canClose: boolean; billing?: LiveBilling; /** Aba aberta (os atalhos só valem nela). */ active?: boolean }) {
   const { addAlert } = useAlert();
   const [comandas, setComandas] = useState<Comanda[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -73,25 +75,55 @@ export default function LiveComandas({ services, canClose, billing }: { services
     const t = setTimeout(() => setConfirmClear(false), 4000);
     return () => clearTimeout(t);
   }, [confirmClear]);
-  // "/" vai para a busca (fora de campos de texto)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
-      if (e.key !== "/" || el.closest("input,textarea,select,[contenteditable=true]")) return;
-      if (!search.current?.offsetParent) return;
-      e.preventDefault();
-      search.current.focus();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // Atalho ("/") vai para a busca
+  useShortcut("aovivo.busca", () => search.current?.focus(), active && !closingFor);
 
   const shown = useMemo(() => {
     const term = q.trim();
     return (comandas ?? []).filter((c) => !term || String(c.number).includes(term) || String(c.table) === term);
   }, [comandas, q]);
+  // Comandas de dias anteriores (o gerente fecha no dia seguinte) ficam à parte, no topo
+  const byDay = useMemo(() => splitByWorkday(shown, now), [shown, now]);
   const treino = (comandas ?? []).filter((c) => c.treino);
   const total = (comandas ?? []).reduce((s, c) => s + c.totalCents, 0);
+
+  const row = (c: Comanda) => {
+    const expanded = openId === c.id;
+    return (
+      <li key={c.id} className={`overflow-hidden rounded-xl border ${expanded ? "border-primary-gold/35 bg-secondary-black/60" : "border-primary-gold/12 bg-secondary-black/40"}`}>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setOpenId(expanded ? null : c.id)}
+          className="flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-3 text-left sm:flex-nowrap transition-colors hover:bg-primary-gold/[0.04] focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary-gold/60"
+        >
+          <span className="flex w-16 shrink-0 flex-col leading-none">
+            <span className="font-mono text-xl font-bold text-primary-gold tabular-nums">{c.number}</span>
+            {c.treino && <span className="mt-1 text-[9px] font-bold uppercase tracking-widest text-sky-300/80">treino</span>}
+          </span>
+          <span className="flex w-14 shrink-0 flex-col leading-tight">
+            <span className="text-[10px] uppercase tracking-wider text-primary-gold/40">mesa</span>
+            <span className="text-base font-semibold text-primary-gold/90 tabular-nums">{c.table}</span>
+          </span>
+          {/* No celular, o andamento vai para a linha de baixo */}
+          <span className="order-last flex min-w-0 basis-full flex-col leading-tight sm:order-none sm:flex-1 sm:basis-auto">
+            <span className="truncate text-[12px] text-primary-gold/70">
+              Último envio {since(c.lastOrderAt, now)}
+              {c.lastWaiterName && ` · ${c.lastWaiterName}`}
+            </span>
+            <span className="truncate text-[11px] text-primary-gold/40">
+              Aberta {since(c.openedAt, now)} · {c.itemCount} {c.itemCount === 1 ? "item" : "itens"} · {c.orderCount} {c.orderCount === 1 ? "envio" : "envios"}
+            </span>
+          </span>
+          <span className="ml-auto shrink-0 text-right text-base font-bold text-primary-gold tabular-nums sm:ml-0">{formatBRL(c.totalCents)}</span>
+          <LuChevronDown size={15} className={`shrink-0 text-primary-gold/40 transition-transform ${expanded ? "rotate-180" : ""}`} />
+        </button>
+        {expanded && (
+          <ComandaDetail comanda={c} services={services} canClose={canClose} onClosed={() => setOpenId(null)} onCloseBill={billing ? () => setClosingFor(c) : undefined} />
+        )}
+      </li>
+    );
+  };
 
   async function clearTreino() {
     if (!confirmClear) return setConfirmClear(true);
@@ -164,44 +196,19 @@ export default function LiveComandas({ services, canClose, billing }: { services
         </div>
       )}
 
+      {byDay.older.map((g) => (
+        <section key={g.date} className="flex flex-col gap-2 rounded-2xl border border-orange-300/35 bg-orange-300/[0.04] p-2.5">
+          <p className="px-1 text-sm text-orange-200">
+            <strong className="capitalize">{dayLabel(g.date)}</strong>: {g.comandas.length === 1 ? "1 comanda ainda aberta" : `${g.comandas.length} comandas ainda abertas`}. O mesmo número não
+            recebe pedido até fechar.
+          </p>
+          <ul className="flex flex-col gap-2">{g.comandas.map(row)}</ul>
+        </section>
+      ))}
+      {byDay.older.length > 0 && byDay.today.length > 0 && <h3 className="px-1 pt-1 text-xs font-semibold uppercase tracking-widest text-primary-gold/50">Hoje</h3>}
+
       <ul className="flex flex-col gap-2">
-        {shown.map((c) => {
-          const expanded = openId === c.id;
-          return (
-            <li key={c.id} className={`overflow-hidden rounded-xl border ${expanded ? "border-primary-gold/35 bg-secondary-black/60" : "border-primary-gold/12 bg-secondary-black/40"}`}>
-              <button
-                type="button"
-                aria-expanded={expanded}
-                onClick={() => setOpenId(expanded ? null : c.id)}
-                className="flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-3 text-left sm:flex-nowrap transition-colors hover:bg-primary-gold/[0.04] focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary-gold/60"
-              >
-                <span className="flex w-16 shrink-0 flex-col leading-none">
-                  <span className="font-mono text-xl font-bold text-primary-gold tabular-nums">{c.number}</span>
-                  {c.treino && <span className="mt-1 text-[9px] font-bold uppercase tracking-widest text-sky-300/80">treino</span>}
-                </span>
-                <span className="flex w-14 shrink-0 flex-col leading-tight">
-                  <span className="text-[10px] uppercase tracking-wider text-primary-gold/40">mesa</span>
-                  <span className="text-base font-semibold text-primary-gold/90 tabular-nums">{c.table}</span>
-                </span>
-                {/* No celular, o andamento vai para a linha de baixo */}
-                <span className="order-last flex min-w-0 basis-full flex-col leading-tight sm:order-none sm:flex-1 sm:basis-auto">
-                  <span className="truncate text-[12px] text-primary-gold/70">
-                    Último envio {since(c.lastOrderAt, now)}
-                    {c.lastWaiterName && ` · ${c.lastWaiterName}`}
-                  </span>
-                  <span className="truncate text-[11px] text-primary-gold/40">
-                    Aberta {since(c.openedAt, now)} · {c.itemCount} {c.itemCount === 1 ? "item" : "itens"} · {c.orderCount} {c.orderCount === 1 ? "envio" : "envios"}
-                  </span>
-                </span>
-                <span className="ml-auto shrink-0 text-right text-base font-bold text-primary-gold tabular-nums sm:ml-0">{formatBRL(c.totalCents)}</span>
-                <LuChevronDown size={15} className={`shrink-0 text-primary-gold/40 transition-transform ${expanded ? "rotate-180" : ""}`} />
-              </button>
-              {expanded && (
-                <ComandaDetail comanda={c} services={services} canClose={canClose} onClosed={() => setOpenId(null)} onCloseBill={billing ? () => setClosingFor(c) : undefined} />
-              )}
-            </li>
-          );
-        })}
+        {byDay.today.map(row)}
       </ul>
 
       {closingFor && billing && (

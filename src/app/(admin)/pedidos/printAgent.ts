@@ -1,4 +1,5 @@
 import { getDownloadURL, getMetadata, ref, uploadBytesResumable } from "firebase/storage";
+import { PRINT_AGENT_FILE } from "@/pedidos/printJobs";
 import { storage } from "@/services/firebaseConfig";
 
 /**
@@ -6,7 +7,7 @@ import { storage } from "@/services/firebaseConfig";
  * só no Storage, trocado a cada versão. Fica na regra geral do storage.rules
  * (qualquer um com o link baixa; só admin envia). O programa não guarda segredo.
  */
-const AGENT_PATH = "downloads/carcassonne-impressao.exe";
+const AGENT_PATH = PRINT_AGENT_FILE;
 export const MAX_AGENT_BYTES = 300 * 1024 * 1024;
 
 export type AgentFile = { url: string; size: number; updated: string; version: string | null; fileName: string };

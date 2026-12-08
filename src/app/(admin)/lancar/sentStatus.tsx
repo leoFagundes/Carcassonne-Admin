@@ -9,7 +9,9 @@ import type { PrintJob, PrintJobStatus } from "@/pedidos/printJobs";
 import { formatBRL } from "@/rental/money";
 import { subscribeJobs } from "@/services/repositories/ComandaRepository";
 
-export type SentOrder = { number: number; table: number; totalCents: number; printJobIds: string[] };
+/** `unprinted`: o que ficou sem papel ("Não imprimir"), ex.: ["2x Coca"]. */
+/** printWarning: setor do pedido sem imprimir agora (programa desligado, impressora fora). */
+export type SentOrder = { number: number; table: number; totalCents: number; printJobIds: string[]; unprinted: string[]; printWarning?: string | null };
 
 const LOOK: Record<PrintJobStatus, { label: string; cls: string; icon: React.ReactNode }> = {
   pendente: { label: "esperando", cls: "text-primary-gold/60", icon: <LuClock size={12} /> },
@@ -43,7 +45,7 @@ export default function SentStatus({ sent, onClose }: { sent: SentOrder; onClose
         </button>
       </div>
       {sent.printJobIds.length === 0 ? (
-        <span className="pl-6 text-[11px] text-primary-gold/50">Nada para imprimir neste pedido.</span>
+        <span className="pl-6 text-[11px] text-primary-gold/50">Nada para imprimir neste pedido{sent.unprinted.length ? `: o garçom pega (${sent.unprinted.join(", ")})` : "."}</span>
       ) : (
         <ul className="flex flex-wrap gap-x-4 gap-y-1 pl-6">
           {(jobs ?? []).map((job) => {
@@ -58,6 +60,13 @@ export default function SentStatus({ sent, onClose }: { sent: SentOrder; onClose
           {jobs === null && <li className="text-xs text-primary-gold/40">Conferindo a impressão…</li>}
         </ul>
       )}
+      {sent.printJobIds.length > 0 && sent.printWarning && (
+        <span className="flex items-start gap-1.5 pl-6 text-xs text-orange-200">
+          <LuTriangleAlert size={13} className="mt-0.5 shrink-0 text-orange-300" />
+          {sent.printWarning}
+        </span>
+      )}
+      {sent.printJobIds.length > 0 && sent.unprinted.length > 0 && <span className="pl-6 text-[11px] text-primary-gold/50">Sem papel, o garçom pega: {sent.unprinted.join(", ")}</span>}
     </div>
   );
 }

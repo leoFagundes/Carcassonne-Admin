@@ -1,9 +1,25 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { LuVegan } from "react-icons/lu";
 import DetailSheet from "@/components/showcase/detailSheet";
 import type { MenuItemType } from "@/types";
 import { MENU_PLACEHOLDER } from "@/utils/menuIllustrations";
+import { subscribeSideDishes } from "@/services/repositories/SideDishRepository";
+import { availableSides, type SideDish } from "@/utils/sideDishes";
+
+/** Acompanhamentos em falta somem da lista (sem cadastro: mostra todos). */
+function useShownSides(list: string[] | undefined): { shown: string[]; allOut: boolean } {
+  const [catalog, setCatalog] = useState<SideDish[]>([]);
+  const has = !!list?.length;
+  useEffect(() => {
+    if (!has) return;
+    return subscribeSideDishes(setCatalog, () => setCatalog([]));
+  }, [has]);
+  const all = list ?? [];
+  const shown = availableSides(all, catalog);
+  return { shown, allOut: all.length > 0 && shown.length === 0 };
+}
 
 /** Detalhe de um item do cardápio (gaveta no celular, cartão no computador). */
 export default function ItemSheet({
@@ -19,6 +35,7 @@ export default function ItemSheet({
   origin: HTMLElement | null;
   onClosed: () => void;
 }) {
+  const sides = useShownSides(item.sideDish);
   return (
     <DetailSheet
       image={item.image}
@@ -48,13 +65,13 @@ export default function ItemSheet({
         </p>
       )}
 
-      {item.sideDish && item.sideDish.length > 0 && (
+      {sides.shown.length > 0 && (
         <div className="flex flex-col gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/45">
             Acompanhamentos
           </span>
           <ul className="flex flex-col gap-1.5">
-            {item.sideDish.map((dish, index) => (
+            {sides.shown.map((dish, index) => (
               <li key={index} className="flex items-start gap-2 text-sm text-primary-gold/80">
                 <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-primary-gold/40 shrink-0" />
                 {dish}
@@ -62,6 +79,9 @@ export default function ItemSheet({
             ))}
           </ul>
         </div>
+      )}
+      {sides.allOut && (
+        <p className="text-sm text-orange-200/90">Acompanhamentos em falta no momento.</p>
       )}
 
       {item.observation && (item.observation.length > 0 || item.isVegan) && (

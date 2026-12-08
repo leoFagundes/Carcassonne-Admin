@@ -2,11 +2,15 @@ import {
   collection,
   doc,
   documentId,
+  getDocs,
   increment,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
+  Timestamp,
   where,
   writeBatch,
 } from "firebase/firestore";
@@ -25,6 +29,7 @@ import {
   type OrderLine,
 } from "@/pedidos/orders";
 import { PRINT_JOBS_COLLECTION, sanitizePrintJob, type PrintJob } from "@/pedidos/printJobs";
+import { isFromPreviousDay, staleComandaMessage } from "@/pedidos/workday";
 
 // Comandas e pedidos lançados (Pedidos, etapa 2). As regras (firestore.rules)
 // conferem cada peça: quem lança (pedidos.lancar), quem acompanha e fecha o
@@ -103,6 +108,9 @@ export async function launchOrder(input: {
       open = c && c.status === "aberta" ? c : null;
     }
 
+    // Comanda de um dia anterior ainda aberta: o caixa fecha antes (o número volta a ser usado)
+    if (open && isFromPreviousDay(open, Date.now())) throw new Error(staleComandaMessage(open));
+
     const resolved = resolveTable(open, input.table);
     if (!resolved.ok) throw new Error(resolved.error);
     const table = resolved.table;
@@ -174,6 +182,15 @@ export async function launchOrder(input: {
 
     return { comandaId: comandaRef.id, orderId: orderRef.id, printJobIds: jobRefs.map((r) => r.id), table };
   });
+}
+
+/**
+ * Comandas que fecharam desde essa hora (a mais recente primeiro), uma vez.
+ * Filtro e ordem no mesmo campo: não precisa de índice composto.
+ */
+export async function findClosedSince(startMs: number, max = 300): Promise<Comanda[]> {
+  const snap = await getDocs(query(collection(db, COMANDAS), where("closedAt", ">=", Timestamp.fromMillis(startMs)), orderBy("closedAt", "desc"), limit(max)));
+  return snap.docs.map((d) => sanitizeComanda(d.id, d.data()));
 }
 
 /** Comandas abertas, ao vivo (último pedido primeiro). */

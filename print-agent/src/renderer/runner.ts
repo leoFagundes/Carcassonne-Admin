@@ -3,6 +3,9 @@
  * vez (transação, para dois computadores nunca imprimirem o mesmo), imprime e
  * marca como impresso ou erro. Também avisa o site que está ligado (sinal de
  * vida a cada minuto).
+ * Versão 0.4.0: recebe a situação ao vivo de cada impressora (processo
+ * principal). Impressora fora: os pedidos dela ficam aguardando (não somem na
+ * fila do Windows) e o computador avisa com notificação e som.
  */
 import {
   collection,
@@ -35,6 +38,10 @@ import {
 } from "../../../src/pedidos/printJobs";
 import { ipcErrorMessage, type AgentApi, type AgentInfo } from "../shared/ipc";
 import { ALL_SECTORS, colsFor, type AgentSettings, type PrinterConfig } from "../shared/settings";
+import { printersDownWithJobs, type LiveHealth } from "../shared/status";
+
+/** Repete o aviso de impressora fora (com pedido esperando) a cada 3 min. */
+const ALERT_REPEAT_MS = 3 * 60_000;
 
 export type PrinterHealth = { ok: boolean; error?: string; at: number };
 
@@ -48,12 +55,15 @@ export type RunnerState = {
   printing: string | null;
   /** Último resultado de cada impressora (por id da configuração). */
   health: Record<string, PrinterHealth>;
+  /** Situação ao vivo (Windows/rede), conferida sem parar pelo processo principal. */
+  live: Record<string, LiveHealth>;
 };
 
 const docName = (job: PrintJob) => [job.kind === "teste" ? "Teste" : "Comanda", job.comanda, job.sector].filter(Boolean).join(" ");
 
 export class Runner {
-  readonly state: RunnerState = { jobs: [], connected: false, listenError: null, printing: null, health: {} };
+  readonly state: RunnerState = { jobs: [], connected: false, listenError: null, printing: null, health: {}, live: {} };
+  private lastAlert: Record<string, number> = {};
   private jobs = new Map<string, PrintJob>();
   private lastTry: Record<string, number> = {};
   private holdUntil: Record<string, number> = {};
@@ -70,7 +80,52 @@ export class Runner {
     private info: AgentInfo,
     private getSettings: () => AgentSettings,
     private onChange: () => void,
+    /** Impressora caiu com pedido esperando: toca o som de aviso. */
+    private onAlarm: () => void = () => undefined,
   ) {}
+
+  /** Situação que vale para a tela e o site: a ao vivo manda quando a impressora está fora. */
+  printerHealth(p: PrinterConfig): { ok: boolean; error?: string; at?: number } | null {
+    const live = this.state.live[p.id];
+    if (live && !live.ok) return live;
+    return this.state.health[p.id] ?? (live ? { ok: true } : null);
+  }
+
+  private isDown = (p: PrinterConfig) => this.state.live[p.id]?.ok === false;
+
+  /** O processo principal mandou a situação ao vivo das impressoras. */
+  setLive(live: Record<string, LiveHealth>) {
+    const okBefore = this.getSettings().printers.map((p) => this.printerHealth(p)?.ok ?? true);
+    this.state.live = live;
+    const okAfter = this.getSettings().printers.map((p) => this.printerHealth(p)?.ok ?? true);
+    // Mudou de situação: o site fica sabendo na hora
+    if (okBefore.join() !== okAfter.join()) this.heartbeat();
+    this.emit();
+    void this.pump();
+  }
+
+  /** Impressora fora com pedido esperando: notificação + som (e de novo a cada 3 min). */
+  private checkAlerts() {
+    const settings = this.getSettings();
+    if (settings.paused || !this.state.connected) return;
+    const now = Date.now();
+    const health: Record<string, LiveHealth> = {};
+    for (const p of settings.printers) {
+      const h = this.printerHealth(p);
+      if (h) health[p.id] = h;
+    }
+    const down = printersDownWithJobs(settings.printers, health, [...this.jobs.values()], now);
+    const ids = new Set(down.map((d) => d.id));
+    for (const id of Object.keys(this.lastAlert)) if (!ids.has(id)) delete this.lastAlert[id];
+    for (const d of down) {
+      if (now - (this.lastAlert[d.id] ?? 0) < ALERT_REPEAT_MS) continue;
+      this.lastAlert[d.id] = now;
+      const what = d.count === 1 ? "1 pedido esperando" : `${d.count} pedidos esperando`;
+      this.api.notify(`Impressora ${d.name} sem imprimir`, `${d.error ?? "Com problema."} ${what}; sai assim que ela voltar.`);
+      this.api.log(`Aviso: impressora ${d.name} fora (${d.error ?? "com problema"}), ${what}.`);
+      this.onAlarm();
+    }
+  }
 
   start() {
     this.subscribe();
@@ -98,6 +153,7 @@ export class Runner {
   private emit() {
     this.state.jobs = [...this.jobs.values()].sort((a, b) => (b.createdAt ?? Infinity) - (a.createdAt ?? Infinity));
     this.onChange();
+    this.checkAlerts();
   }
 
   private subscribe() {
@@ -117,6 +173,7 @@ export class Runner {
       },
       (error) => {
         console.error("Erro ao ouvir a fila:", error);
+        this.api.log(`Sem receber a fila: ${error.code || error.message}`);
         this.state.connected = false;
         this.state.listenError =
           error.code === "permission-denied"
@@ -140,9 +197,12 @@ export class Runner {
         const { printers } = this.getSettings();
         // Só pega o que alguma impressora DESTE computador atende: com dois
         // computadores (bar e cozinha), cada um fica com os seus setores
-        const next = jobsToPrint([...this.jobs.values()], now, this.lastTry).find(
-          (j) => (this.holdUntil[j.id] ?? 0) <= now && printerForSector(printers, j.sector) !== null,
-        );
+        // Impressora fora (desligada, sem papel, travada): o pedido espera aqui
+        // em vez de ir parar na fila do Windows e ser dado como impresso
+        const next = jobsToPrint([...this.jobs.values()], now, this.lastTry).find((j) => {
+          const printer = printerForSector(printers, j.sector);
+          return (this.holdUntil[j.id] ?? 0) <= now && printer !== null && !this.isDown(printer);
+        });
         if (!next) break;
         await this.handle(next);
       }
@@ -188,7 +248,7 @@ export class Runner {
     const printer = printerForSector(this.getSettings().printers, claimed.sector);
     try {
       if (!printer) throw new Error(`Nenhuma impressora atende o setor ${claimed.sector}.`);
-      await this.api.print({ printerId: printer.id, lines: ticketLayout(claimed, colsFor(printer.width)), docName: docName(claimed) });
+      await this.api.print({ printerId: printer.id, lines: ticketLayout(claimed, colsFor(printer.width)), docName: docName(claimed), recordId: claimed.id });
       this.setHealth(printer, true);
       // 3. Marca como impresso (sem internet, fica guardado e sobe depois)
       this.jobs.set(job.id, { ...claimed, status: "impresso", printer: printer.name, printedAt: Date.now() });
@@ -211,10 +271,10 @@ export class Runner {
   }
 
   private setHealth(printer: PrinterConfig, ok: boolean, error?: string) {
-    const before = this.state.health[printer.id];
+    const before = this.printerHealth(printer)?.ok;
     this.state.health[printer.id] = { ok, at: Date.now(), ...(error ? { error } : {}) };
     // Mudou de situação: o site fica sabendo na hora
-    if (!before || before.ok !== ok) this.heartbeat();
+    if (before !== this.printerHealth(printer)?.ok) this.heartbeat();
   }
 
   /** Avisa o site que este computador está ligado e quais impressoras atendem cada setor. */
@@ -226,7 +286,7 @@ export class Runner {
       version: this.info.version,
       paused: s.paused,
       printers: s.printers.map((p) => {
-        const h = this.state.health[p.id];
+        const h = this.printerHealth(p);
         return { name: p.name, sectors: p.sectors, ok: h ? h.ok : true, ...(h && !h.ok && h.error ? { error: h.error } : {}) };
       }),
       lastSeen: serverTimestamp(),
@@ -238,7 +298,7 @@ export class Runner {
     const printer = printerForSector(this.getSettings().printers, job.sector);
     if (!printer) throw new Error(`Nenhuma impressora atende o setor ${job.sector}.`);
     try {
-      await this.api.print({ printerId: printer.id, lines: ticketLayout(job, colsFor(printer.width)), docName: docName(job) });
+      await this.api.print({ printerId: printer.id, lines: ticketLayout(job, colsFor(printer.width)), docName: docName(job), recordId: job.id });
       this.setHealth(printer, true);
       return printer.name;
     } catch (error) {

@@ -4,7 +4,7 @@
  * Pagamentos da conta: forma (as mesmas do Caixa), valor, de quem (divisão) e,
  * no dinheiro, quanto o cliente entregou (troco). Vários por conta; a conta
  * fecha quando o que falta chega a zero.
- * Teclado: Alt+V vai para o valor; Enter registra.
+ * Teclado: o atalho (Alt+V, dá para trocar) vai para o valor; Enter registra.
  */
 import { forwardRef, useEffect, useState } from "react";
 import { LuTrash2 } from "react-icons/lu";
@@ -12,6 +12,7 @@ import { amountToInput, parseAmountExpr } from "@/caixa/amounts";
 import type { CashMethod } from "@/caixa/types";
 import { changeCents, MAX_PAYMENTS, type Payment } from "@/pedidos/contas";
 import { formatBRL } from "@/rental/money";
+import { useShortcutLabel } from "../shortcuts";
 
 type Props = {
   methods: CashMethod[];
@@ -26,6 +27,7 @@ type Props = {
 const newId = () => Math.random().toString(36).slice(2, 10);
 
 const PaymentsPanel = forwardRef<HTMLInputElement, Props>(function PaymentsPanel({ methods, payments, remaining, prefill, onAdd, onRemove }, amountRef) {
+  const valueKey = useShortcutLabel("fechar.valor");
   const [methodId, setMethodId] = useState(methods[0]?.id ?? "");
   const [amount, setAmount] = useState(amountToInput(remaining));
   const [touched, setTouched] = useState(false);
@@ -144,7 +146,7 @@ const PaymentsPanel = forwardRef<HTMLInputElement, Props>(function PaymentsPanel
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-[11px] text-primary-gold/50">
-                Valor <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[9px] text-primary-gold/40 lg:inline">Alt+V</kbd>
+                Valor <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[9px] text-primary-gold/40 lg:inline">{valueKey}</kbd>
               </span>
               <input
                 ref={amountRef}

@@ -418,9 +418,10 @@ service cloud.firestore {
 
     // Sinal de vida de cada computador com o programa de impressão (um documento
     // por computador): a página Pedidos mostra se ele está ligado e quais
-    // impressoras atendem cada setor. Só o próprio programa grava.
+    // impressoras atendem cada setor. Só o próprio programa grava. Quem lança,
+    // acompanha ou fecha também lê (selo "Impressão" no topo de Pedidos e Lançar).
     match /printAgents/{agentId} {
-      allow read: if canAny(['pedidos.ver', 'pedidos.imprimir']);
+      allow read: if canAny(['pedidos.ver', 'pedidos.imprimir', 'pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
       allow create, update: if can('pedidos.imprimir')
         && agentId.matches('^[A-Za-z0-9_-]{8,64}$')
         && request.resource.data.lastSeen == request.time;
@@ -552,8 +553,33 @@ service cloud.firestore {
 
     match /pedidosConfig/{docId} {
       allow read: if canAny(['pedidos.ver', 'pedidos.imprimir', 'pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
-      // geral: setores; fechamento: regras da conta (entrada, serviço, consumo, combos)
-      allow write: if can('pedidos.cardapio') && docId in ['geral', 'fechamento'];
+      // geral: setores; fechamento: regras da conta (entrada, serviço, consumo, combos);
+      // extras: itens internos (fora do cardápio: embalagem, dose extra)
+      allow write: if can('pedidos.cardapio') && docId in ['geral', 'fechamento', 'extras'];
+    }
+
+    // Acompanhamentos (molhos, sabores): cadastro central com "em falta".
+    // Leitura pública (o cardápio do cliente esconde o que está em falta).
+    // Disponibilidade: quem edita o cardápio ou o cardápio de vendas (Pedidos →
+    // Ao vivo → Em falta). Criar, renomear, ordenar e excluir: só o cardápio.
+    match /sideDishes/{sideId} {
+      allow read: if true;
+      allow create: if can('cardapio.editar')
+        && request.resource.data.keys().hasOnly(['name', 'available', 'order'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 40
+        && request.resource.data.available is bool
+        && request.resource.data.order is number;
+      allow update: if (can('cardapio.editar')
+          && request.resource.data.keys().hasOnly(['name', 'available', 'order'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 40
+          && request.resource.data.available is bool
+          && request.resource.data.order is number)
+        || (can('pedidos.cardapio')
+          && changes().hasOnly(['available'])
+          && request.resource.data.available is bool);
+      allow delete: if can('cardapio.editar');
     }
 
     // Cardápio de vendas: quem edita em Pedidos grava SÓ o campo "sale"

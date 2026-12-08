@@ -15,6 +15,7 @@
 import { LuCheck, LuCircleAlert, LuPlus, LuPrinter, LuX } from "react-icons/lu";
 import { formatBRL } from "@/rental/money";
 import { MAX_ADDONS, MAX_OPTIONS, newSaleId, nextFreeCode, salePreview, usedCodes, type MenuSale, type SaleAddon, type SaleOption } from "@/pedidos/catalog";
+import { NO_PRINT, sectorLabel } from "@/pedidos/config";
 import { CodeInput, inputClass, MoneyInput } from "./saleInputs";
 
 export type SaleEditorProps = {
@@ -60,7 +61,7 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
   /** Próximo código livre, sem repetir os já digitados neste item. */
   const freeCode = () => nextFreeCode([...usedCodes(usage), ...sale.options.map((o) => o.code).filter((c): c is number => c !== null)], suggestFrom);
 
-  const sectorMissing = !!sale.sector && !sectors.includes(sale.sector);
+  const sectorMissing = !!sale.sector && sale.sector !== NO_PRINT && !sectors.includes(sale.sector);
   const printsAt = sale.sector && !sectorMissing ? sale.sector : categorySector;
 
   const codeField = (o: SaleOption, i: number) => (
@@ -150,7 +151,11 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
 
         <Step n={2} title="Sai em qual impressora?">
           <div role="radiogroup" aria-label="Impressora do item" className="flex flex-wrap gap-1.5">
-            {[{ value: null as string | null, label: categorySector ? `${categorySector} (da categoria)` : "Da categoria (sem setor)" }, ...sectors.filter((s) => s !== categorySector).map((s) => ({ value: s as string | null, label: s }))].map(
+            {[
+              { value: null as string | null, label: categorySector ? `${categorySector === NO_PRINT ? "Não imprimir" : categorySector} (da categoria)` : "Da categoria (sem setor)" },
+              ...sectors.filter((s) => s !== categorySector).map((s) => ({ value: s as string | null, label: s })),
+              ...(categorySector === NO_PRINT ? [] : [{ value: NO_PRINT as string | null, label: "Não imprimir" }]),
+            ].map(
               (opt) => {
                 const on = (sale.sector ?? null) === opt.value || (opt.value === null && sectorMissing);
                 return (
@@ -171,6 +176,7 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
             )}
           </div>
           {sectorMissing && <p className="mt-1 text-[11px] text-orange-200/80">O setor {sale.sector} não existe mais; escolha outro.</p>}
+          {printsAt === NO_PRINT && <p className="mt-1 text-[11px] text-primary-gold/50">Entra na comanda e na conta; só não sai no papel (o garçom pega).</p>}
         </Step>
 
         <Step n={3} title="Extras cobrados à parte" hint="opcional">
@@ -250,7 +256,7 @@ export function SalePreviewCard({
           </div>
         ))}
         <div className="mt-1 flex items-center gap-1 border-t border-dashed border-[#2a241a]/25 pt-1 text-[10px] uppercase">
-          <LuPrinter size={11} /> {printsAt ?? "sem impressora"}
+          <LuPrinter size={11} /> {printsAt ? sectorLabel(printsAt) : "sem impressora"}
         </div>
       </div>
       {sale.active ? (

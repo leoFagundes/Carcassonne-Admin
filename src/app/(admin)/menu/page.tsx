@@ -38,6 +38,8 @@ import ComboForms from "@/components/comboForms";
 import DescriptionTypeForms from "@/components/descriptionTypeForms";
 import TypesOrderForms from "@/components/typesOrderForms";
 import PopupForms from "@/components/popupForms";
+import SideDishesManager from "@/components/sideDishesManager";
+import { LuSoup } from "react-icons/lu";
 import {
   patternCombo,
   patternDescriptionType,
@@ -89,6 +91,7 @@ export default function MenuPage() {
     useState<DescriptionTypeProps>(patternDescriptionType);
   const [isTypesOrderModalOpen, setIsTypesOrderModalOpen] = useState(false);
   const [isPopupModalOpen, setIsPopupModalOpen] = useState(false);
+  const [isSidesModalOpen, setIsSidesModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [infos, setInfos] = useState<InfoType[]>([]);
   const [combos, setCombos] = useState<ComboType[]>([]);
@@ -365,6 +368,12 @@ export default function MenuPage() {
                     "Criar e ordenar categorias, imagens dos itens sem foto e ordem dos avisos",
                   icon: <LuListOrdered size={15} />,
                   onSelect: () => setIsTypesOrderModalOpen(true),
+                },
+                {
+                  label: "Acompanhamentos",
+                  description: "Molhos e sabores: cadastro, ordem e em falta",
+                  icon: <LuSoup size={15} />,
+                  onSelect: () => setIsSidesModalOpen(true),
                 },
                 {
                   label: "Popups",
@@ -657,6 +666,18 @@ export default function MenuPage() {
         patternCloseButton={false}
       >
         <PopupForms closeForms={() => setIsPopupModalOpen(false)} />
+      </Modal>
+      <Modal
+        isOpen={isSidesModalOpen}
+        onClose={() => setIsSidesModalOpen(false)}
+        noPadding
+        patternCloseButton={false}
+      >
+        <SideDishesManager
+          items={menuItems}
+          closeForms={() => setIsSidesModalOpen(false)}
+          onItemsChanged={() => fetchAll()}
+        />
       </Modal>
     </section>
   );

@@ -18,13 +18,15 @@ import {
   type ComboSale,
   type MenuSale,
 } from "./catalog";
-import type { PedidosConfig } from "./config";
+import { NO_PRINT, resolveSector, type PedidosConfig } from "./config";
+import { extraProblems, type InternalItem } from "./extras";
 import type { PrintJobItem } from "./printJobs";
+import { availableSides, itemSoldOutBySides, type SideDish } from "@/utils/sideDishes";
 
 export const MAX_COMANDA = 99_999;
 export const MAX_TABLE = 999;
 export const MAX_ORDER_LINES = 60;
-const MAX_QTY = 99;
+export const MAX_QTY = 99;
 
 // ── Comanda e mesa ──
 
@@ -63,9 +65,13 @@ export type LaunchItem = {
   addons: Addon[];
   /** Acompanhamentos para escolher um (só quando há 2 ou mais; ex.: molho, sabor da borda). */
   sides: string[];
+  /** Dos sides, os que estão em falta agora (aparecem desabilitados). */
+  sidesOut: string[];
+  /** Todos os acompanhamentos do item em falta: o item inteiro fica em falta. */
+  soldOut: boolean;
 };
 export type LaunchSlot = { id: string; label: string; qty: number; choices: { itemId: string; optionId: string; name: string; sector: string }[] };
-export type LaunchCombo = { kind: "combo"; code: number; refId: string; name: string; priceCents: number; slots: LaunchSlot[] };
+export type LaunchCombo = { kind: "combo"; code: number; refId: string; name: string; priceCents: number; slots: LaunchSlot[]; soldOut?: boolean };
 export type LaunchEntry = LaunchItem | LaunchCombo;
 
 type LaunchSourceItem = { id: string; name: string; type: string; subtype?: string; sideDish?: string[]; sale: MenuSale | null };
@@ -84,6 +90,10 @@ function sideChoices(list: string[] | undefined): string[] {
 export function buildLaunchIndex(
   catalog: { items: LaunchSourceItem[]; combos: { id: string; name: string; sale: ComboSale | null }[] },
   config: PedidosConfig,
+  /** Cadastro de acompanhamentos (em falta). Sem ele, nada fica em falta. */
+  sideCatalog: SideDish[] = [],
+  /** Itens internos (fora do cardápio): entram depois, sem tomar código do cardápio. */
+  extras: InternalItem[] = [],
 ): Map<number, LaunchEntry> {
   const usage = codeUsage([
     ...catalog.items.flatMap((it) => (it.sale?.options ?? []).map((o) => ({ code: o.code, ref: saleItemName(it.name, o) }))),
@@ -92,7 +102,7 @@ export function buildLaunchIndex(
 
   const index = new Map<number, LaunchEntry>();
   // itemId:optionId → o que a parte do combo precisa (só itens prontos)
-  const ready = new Map<string, { name: string; sector: string }>();
+  const ready = new Map<string, { name: string; sector: string; soldOut: boolean }>();
   const exists = new Set<string>();
 
   for (const item of catalog.items) {
@@ -104,11 +114,14 @@ export function buildLaunchIndex(
     if (menuSaleStatus(sale, problems) !== "pronto" || !sector) continue;
     const addons = sale.addons.filter((a): a is Addon => a.priceCents !== null);
     const sides = sideChoices(item.sideDish);
+    const open = availableSides(sides, sideCatalog);
+    const sidesOut = sides.filter((x) => !open.includes(x));
+    const soldOut = itemSoldOutBySides(item.sideDish, sideCatalog);
     for (const o of sale.options) {
       if (o.code === null || o.priceCents === null) continue;
       const name = saleItemName(item.name, o);
-      ready.set(`${item.id}:${o.id}`, { name, sector });
-      index.set(o.code, { kind: "item", code: o.code, refId: item.id, optionId: o.id, name, priceCents: o.priceCents, sector, addons, sides });
+      ready.set(`${item.id}:${o.id}`, { name, sector, soldOut });
+      index.set(o.code, { kind: "item", code: o.code, refId: item.id, optionId: o.id, name, priceCents: o.priceCents, sector, addons, sides, sidesOut, soldOut });
     }
   }
 
@@ -123,15 +136,30 @@ export function buildLaunchIndex(
       qty: s.qty,
       choices: s.choices.flatMap((c) => {
         const r = ready.get(`${c.itemId}:${c.optionId}`);
-        return r ? [{ itemId: c.itemId, optionId: c.optionId, ...r }] : [];
+        return r ? [{ itemId: c.itemId, optionId: c.optionId, name: r.name, sector: r.sector }] : [];
       }),
     }));
     // Parte que tinha escolhas e ficou sem nenhuma pronta: o combo não dá para lançar
     if (slots.some((s, i) => sale.slots[i].choices.length > 0 && s.choices.length === 0)) continue;
-    index.set(sale.code, { kind: "combo", code: sale.code, refId: combo.id, name: combo.name, priceCents: sale.priceCents, slots });
+    // Item em falta sai das escolhas; parte que ficou sem nenhuma: o combo fica em falta
+    const inStock = slots.map((s) => ({ ...s, choices: s.choices.filter((c) => !ready.get(`${c.itemId}:${c.optionId}`)?.soldOut) }));
+    const comboOut = inStock.some((s, i) => slots[i].choices.length > 0 && s.choices.length === 0);
+    index.set(sale.code, { kind: "combo", code: sale.code, refId: combo.id, name: combo.name, priceCents: sale.priceCents, slots: comboOut ? slots : inStock, ...(comboOut ? { soldOut: true } : {}) });
+  }
+
+  for (const x of extras) {
+    if (!x.active || x.code === null || x.priceCents === null || index.has(x.code)) continue;
+    if (extraProblems(x, extras, config, usage).length) continue;
+    const sector = resolveSector(config.sectors, x.sector) as string;
+    index.set(x.code, { kind: "item", code: x.code, refId: EXTRA_PREFIX + x.id, optionId: "", name: x.name, priceCents: x.priceCents, sector, addons: [], sides: [], sidesOut: [], soldOut: false });
   }
   return index;
 }
+
+/** refId dos itens internos ("extra:<id>"). */
+export const EXTRA_PREFIX = "extra:";
+/** Categoria dos itens internos no cardápio para tocar (sempre no fim). */
+export const INTERNAL_CATEGORY = "Itens internos";
 
 /** A parte do combo tem mais de uma opção: o garçom precisa escolher. */
 export const slotNeedsPick = (slot: LaunchSlot) => slot.choices.length > 1;
@@ -155,10 +183,41 @@ export type OrderLine = {
   /** Acompanhamento escolhido (null = não tem ou falta escolher). */
   side: string | null;
   notes: string;
-  /** Setor do item (combo: null, cada parte tem o seu). */
+  /** Setor do item (combo: null, cada parte tem o seu). Observação: ALL_SECTORS = todos. */
   sector: string | null;
   parts: OrderPart[];
+  /** "avulso": digitado na hora (nome e preço); "obs": observação que só vai para o papel. */
+  tag?: LineTag;
 };
+
+export type LineTag = "avulso" | "obs";
+/** Setor da observação que vai para todos os setores do pedido. */
+export const ALL_SECTORS = "*";
+export const MAX_AVULSO_CENTS = 10_000_00;
+
+const freeLine = (tag: LineTag, name: string, qty: number, unitCents: number, sector: string): OrderLine => ({
+  key: newSaleId(),
+  kind: "item",
+  refId: tag,
+  optionId: null,
+  code: 0,
+  name: name.trim().replace(/\s+/g, " ").slice(0, 120),
+  qty,
+  unitCents,
+  addons: [],
+  side: null,
+  notes: "",
+  sector,
+  parts: [],
+  tag,
+});
+
+/** Item avulso: o garçom digita nome, preço e quantidade (fica marcado "avulso"). */
+export const avulsoLine = (x: { name: string; priceCents: number; qty: number; sector: string }) =>
+  freeLine("avulso", x.name, Math.min(Math.max(1, Math.round(x.qty)), MAX_QTY), Math.min(Math.max(0, Math.round(x.priceCents)), MAX_AVULSO_CENTS), x.sector);
+
+/** Observação como item: sai no papel do setor ("OBS: …"), fora da conta. */
+export const obsLine = (text: string, sector: string) => freeLine("obs", text, 1, 0, sector);
 
 /** Linha nova (qty 1). `picks`: parte do combo → índice da escolha; `side`: acompanhamento. */
 export function lineFromEntry(entry: LaunchEntry, picks: Record<string, number> = {}, side: string | null = null): OrderLine {
@@ -174,12 +233,13 @@ export function lineFromEntry(entry: LaunchEntry, picks: Record<string, number> 
   return { ...base, kind: "combo", optionId: null, sector: null, parts };
 }
 
-/** Lança um item: o mesmo item (mesmo acompanhamento, sem observação nem extra) soma na quantidade. */
-export function addEntry(lines: OrderLine[], entry: LaunchEntry, picks?: Record<string, number>, side: string | null = null): OrderLine[] {
-  const line = lineFromEntry(entry, picks, side);
+/** Lança um item (`qty` de uma vez): o mesmo item (mesmo acompanhamento, sem observação nem extra) soma na quantidade. */
+export function addEntry(lines: OrderLine[], entry: LaunchEntry, picks?: Record<string, number>, side: string | null = null, qty = 1): OrderLine[] {
+  const n = Math.min(Math.max(1, Math.round(qty) || 1), MAX_QTY);
+  const line = { ...lineFromEntry(entry, picks, side), qty: n };
   if (entry.kind === "item") {
-    const same = lines.findIndex((l) => l.kind === "item" && l.code === entry.code && l.side === line.side && !l.notes && !l.addons.length && l.qty < MAX_QTY);
-    if (same >= 0) return lines.map((l, i) => (i === same ? { ...l, qty: l.qty + 1 } : l));
+    const same = lines.findIndex((l) => l.kind === "item" && !l.tag && l.code === entry.code && l.side === line.side && !l.notes && !l.addons.length && l.qty < MAX_QTY);
+    if (same >= 0) return lines.map((l, i) => (i === same ? { ...l, qty: Math.min(MAX_QTY, l.qty + n) } : l));
   }
   return [...lines, line];
 }
@@ -187,13 +247,15 @@ export function addEntry(lines: OrderLine[], entry: LaunchEntry, picks?: Record<
 /** O que impede a linha de ser enviada (null = pronta). */
 export function lineProblem(line: OrderLine, index: Map<number, LaunchEntry>): string | null {
   const entry = index.get(line.code);
+  if (entry?.soldOut) return "Em falta agora.";
+  if (entry?.kind === "item" && line.side && entry.sidesOut.includes(line.side)) return `${line.side} em falta: escolha outro.`;
   if (entry?.kind === "item" && entry.sides.length > 0 && !line.side) return "Escolha o acompanhamento.";
   return null;
 }
 
 export const lineTotalCents = (l: OrderLine) => l.qty * (l.unitCents + l.addons.reduce((s, a) => s + a.priceCents, 0));
 export const orderTotalCents = (lines: OrderLine[]) => lines.reduce((s, l) => s + lineTotalCents(l), 0);
-export const itemCount = (lines: OrderLine[]) => lines.reduce((s, l) => s + l.qty, 0);
+export const itemCount = (lines: OrderLine[]) => lines.reduce((s, l) => s + (l.tag === "obs" ? 0 : l.qty), 0);
 
 /** O que sai em cada impressora, na ordem dos setores. Combo sai repartido pelas partes. */
 export function splitBySector(lines: OrderLine[], sectorOrder: string[]): { sector: string; items: PrintJobItem[] }[] {
@@ -205,19 +267,41 @@ export function splitBySector(lines: OrderLine[], sectorOrder: string[]): { sect
   };
 
   for (const l of lines) {
-    if (l.kind === "item" && l.sector) {
+    if (l.tag === "obs") continue;
+    if (l.kind === "item") {
+      if (!l.sector || l.sector === NO_PRINT) continue;
       push(l.sector, withNotes(l.qty, l.name, [l.side ?? "", ...l.addons.map((a) => `+ ${a.label}`), l.notes]));
       continue;
     }
     // "Combo Happy" já diz que é combo; "Happy" vira "Combo Happy"
     const comboNote = /^combo\b/i.test(l.name) ? l.name : `Combo ${l.name}`;
-    for (const p of l.parts) if (p.sector) push(p.sector, withNotes(l.qty * p.qty, p.name, [comboNote, l.notes]));
+    for (const p of l.parts) if (p.sector && p.sector !== NO_PRINT) push(p.sector, withNotes(l.qty * p.qty, p.name, [comboNote, l.notes]));
+  }
+  // Observações no começo do papel; "todos": cada setor do pedido (ou todos, se só tem observação)
+  const obs = lines.filter((l) => l.tag === "obs" && l.sector && l.sector !== NO_PRINT);
+  for (const o of obs.reverse()) {
+    const targets = o.sector === ALL_SECTORS ? (groups.size ? [...groups.keys()] : sectorOrder) : [o.sector as string];
+    for (const sector of targets) groups.set(sector, [{ qty: 1, name: `OBS: ${o.name}`, obs: true }, ...(groups.get(sector) ?? [])]);
   }
   const rank = (s: string) => {
     const i = sectorOrder.findIndex((x) => x.toLowerCase() === s.toLowerCase());
     return i < 0 ? sectorOrder.length : i;
   };
   return [...groups.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0])).map(([sector, items]) => ({ sector, items }));
+}
+
+/** O que fica sem papel ("Não imprimir"), somado por nome: ["3x Coca", "1x Água"]. */
+export function unprintedItems(lines: OrderLine[]): string[] {
+  const qty = new Map<string, number>();
+  const add = (name: string, n: number) => qty.set(name, (qty.get(name) ?? 0) + n);
+  for (const l of lines) {
+    if (l.kind === "item") {
+      if (l.sector === NO_PRINT && l.tag !== "obs") add(l.name, l.qty);
+      continue;
+    }
+    for (const p of l.parts) if (p.sector === NO_PRINT) add(p.name, l.qty * p.qty);
+  }
+  return [...qty.entries()].map(([name, n]) => `${n}x ${name}`);
 }
 
 // ── Leitura do banco ──
@@ -237,6 +321,10 @@ export type Comanda = {
   totalCents: number;
   itemCount: number;
   orderCount: number;
+  /** Fechada: quando, por quem e a conta (null se fechou sem conta, no treino). */
+  closedAt: number | null;
+  closedByName: string;
+  contaId: string | null;
 };
 
 export type ComandaOrder = {
@@ -280,6 +368,9 @@ export function sanitizeComanda(id: string, raw: unknown): Comanda {
     totalCents: int(r.totalCents, 0, Number.MAX_SAFE_INTEGER) ?? 0,
     itemCount: int(r.itemCount, 0, Number.MAX_SAFE_INTEGER) ?? 0,
     orderCount: int(r.orderCount, 0, Number.MAX_SAFE_INTEGER) ?? 0,
+    closedAt: ms(r.closedAt),
+    closedByName: str(r.closedByName, 60),
+    contaId: str(r.contaId, 40) || null,
   };
 }
 
@@ -309,6 +400,7 @@ function sanitizeLine(raw: unknown): OrderLine {
     notes: str(r.notes),
     sector: str(r.sector, 40) || null,
     parts,
+    ...(r.tag === "avulso" || r.tag === "obs" ? { tag: r.tag } : {}),
   };
 }
 
@@ -355,9 +447,14 @@ export function buildLaunchMenu(
     groups.push({ itemId: item.id, name: item.name.trim(), subtype: (item.subtype ?? "").trim(), options });
     map.set(item.type, groups);
   }
+  const internal = entries
+    .filter((e): e is LaunchItem => e.kind === "item" && e.refId.startsWith(EXTRA_PREFIX))
+    .map((e): LaunchGroup => ({ itemId: e.refId, name: e.name, subtype: "", options: [e] }))
+    .sort(byName);
   const result = [...map.entries()]
     .sort((a, b) => catOrder(a[0]) - catOrder(b[0]) || a[0].localeCompare(b[0], "pt-BR"))
     .map(([name, groups]) => ({ name, groups: groups.sort((a, b) => subOrder(name, a.subtype) - subOrder(name, b.subtype) || byName(a, b)) }));
+  if (internal.length) result.push({ name: INTERNAL_CATEGORY, groups: internal });
   const combos = entries.filter((e): e is LaunchCombo => e.kind === "combo").sort(byName);
   return { categories: result, combos };
 }

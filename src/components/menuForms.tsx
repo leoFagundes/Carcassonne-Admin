@@ -27,6 +27,11 @@ import {
   getPathFromFirebaseUrl,
   uploadImageToFirebase,
 } from "@/services/repositories/FirebaseImageUtils";
+import {
+  createSideDishes,
+  subscribeSideDishes,
+} from "@/services/repositories/SideDishRepository";
+import { normalizeItemSides, type SideDish } from "@/utils/sideDishes";
 
 interface MenuFormsType {
   currentItem: MenuItemType;
@@ -49,6 +54,18 @@ export default function MenuForms({
   const [localItem, setLocalItem] = useState<MenuItemType>(currentItem);
   const [observations, setObservations] = useState<string[]>([]);
   const [sideDishes, setSideDishes] = useState<string[]>([]);
+  // Cadastro central (Cardápio → Organizar → Acompanhamentos): as opções vêm
+  // dele; ao salvar, o nome fica com a grafia do cadastro e os novos entram nele
+  const [sideCatalog, setSideCatalog] = useState<SideDish[] | null>(null);
+
+  useEffect(
+    () =>
+      subscribeSideDishes(setSideCatalog, (e) => {
+        console.warn("Acompanhamentos sem cadastro disponível:", e.message);
+        setSideCatalog(null);
+      }),
+    [],
+  );
 
   const { addAlert } = useAlert();
 
@@ -112,9 +129,23 @@ export default function MenuForms({
         imageUrl = url;
       }
 
+      let sideDish = localItem.sideDish ?? [];
+      if (sideCatalog) {
+        const { names, fresh } = normalizeItemSides(sideDish, sideCatalog);
+        sideDish = names;
+        if (fresh.length) {
+          const next = sideCatalog.reduce((m, x) => Math.max(m, x.order + 1), 0);
+          // Sem conseguir cadastrar (regras antigas, sem internet): o item salva igual
+          await createSideDishes(fresh, next).catch((e) =>
+            console.warn("Acompanhamento novo não foi cadastrado:", e),
+          );
+        }
+      }
+
       const itemToSave = {
         ...localItem,
         image: imageUrl,
+        sideDish,
       };
 
       if (formType === "edit") {
@@ -270,7 +301,11 @@ export default function MenuForms({
             label="Acompanhamento"
             variant
             width="!w-[250px]"
-            options={sideDishes}
+            options={
+              sideCatalog && sideCatalog.length
+                ? sideCatalog.map((x) => x.name)
+                : sideDishes
+            }
           />
         </div>
         <div className="flex flex-col gap-6">

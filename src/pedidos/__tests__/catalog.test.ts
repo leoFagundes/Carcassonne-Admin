@@ -16,7 +16,7 @@ import {
   suggestMenuSale,
   type MenuSale,
 } from "../catalog";
-import { DEFAULT_PEDIDOS_CONFIG, sanitizePedidosConfig } from "../config";
+import { cleanSectorList, DEFAULT_PEDIDOS_CONFIG, NO_PRINT, sanitizePedidosConfig } from "../config";
 
 describe("preço do cardápio (texto) → variações", () => {
   it("preço único, com ou sem espaço", () => {
@@ -119,6 +119,23 @@ describe("conferência", () => {
     expect(itemSector(sale(), "Drinks", config)).toBe("Bar");
     expect(itemSector(sale({ sector: "Cozinha" }), "Drinks", config)).toBe("Cozinha");
     expect(itemSector(sale(), "Snacks", config)).toBeNull();
+  });
+  it("não imprimir: vale na categoria e no item; o item manda", () => {
+    const cfg = sanitizePedidosConfig({ sectors: ["Bar", "Cozinha"], categorySectors: { Geladeira: NO_PRINT, Drinks: "Bar" } });
+    expect(cfg.categorySectors.Geladeira).toBe(NO_PRINT);
+    // Categoria não imprime, item escolheu o Bar: sai no Bar
+    expect(itemSector(sale({ sector: "Bar" }), "Geladeira", cfg)).toBe("Bar");
+    // Categoria não imprime: o item também não
+    expect(itemSector(sale(), "Geladeira", cfg)).toBe(NO_PRINT);
+    // Categoria no Bar, item marcado para não imprimir: só ele não sai
+    expect(itemSector(sale({ sector: NO_PRINT }), "Drinks", cfg)).toBe(NO_PRINT);
+  });
+  it("não imprimir conta como impressora escolhida (o item fica pronto)", () => {
+    const usage = codeUsage([{ code: 10, ref: "x" }]);
+    expect(menuSaleProblems(sale({ sector: NO_PRINT }), "Snacks", config, usage)).toEqual([]);
+  });
+  it("nenhum setor pode se chamar como o não imprimir", () => {
+    expect(cleanSectorList(["Bar", NO_PRINT, "Cozinha"])).toEqual(["Bar", "Cozinha"]);
   });
   it("pronto quando tem código único, preço e setor", () => {
     const usage = codeUsage([{ code: 10, ref: "x" }]);

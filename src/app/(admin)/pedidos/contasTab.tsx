@@ -1,21 +1,22 @@
 "use client";
 
 /**
- * Aba "Contas" (Pedidos): as últimas contas fechadas, com o que foi cobrado,
+ * Aba "Contas" (Pedidos): as contas fechadas de um dia de trabalho (hoje por padrão), com o que foi cobrado,
  * descontos (quem deu e por quê), pagamentos e "Reimprimir".
- * Teclado: Tab percorre as contas; Enter abre/fecha.
+ * Teclado: Tab percorre as contas; Enter abre/fecha; ←/→ no seletor trocam o dia.
  */
 import { useEffect, useMemo, useState } from "react";
-import { LuChevronDown, LuPrinter, LuReceiptText } from "react-icons/lu";
+import { LuChevronDown, LuChevronLeft, LuChevronRight, LuPrinter, LuReceiptText } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { businessDate } from "@/caixa/dates";
 import { WORKDAY_TURN_HOUR } from "@/pedidos/closingRules";
 import { findSector } from "@/pedidos/config";
+import { dayLabel, shiftDay } from "@/pedidos/workday";
 import { billPrintRows, changeCents, type Conta } from "@/pedidos/contas";
 import { formatBRL } from "@/rental/money";
-import type { printConta, subscribeRecentContas } from "@/services/repositories/ContaRepository";
+import type { printConta, subscribeContasOfDay } from "@/services/repositories/ContaRepository";
 
-export type ContasServices = { subscribeRecentContas: typeof subscribeRecentContas; printConta: typeof printConta };
+export type ContasServices = { subscribeContasOfDay: typeof subscribeContasOfDay; printConta: typeof printConta };
 
 const when = (ms: number | null) =>
   ms === null ? "agora" : new Date(ms).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -117,35 +118,71 @@ export default function ContasTab({ services, sectors, billSector }: { services:
   const [contas, setContas] = useState<Conta[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-
-  useEffect(
-    () =>
-      services.subscribeRecentContas(
-        (list) => {
-          setContas(list);
-          setFailed(false);
-        },
-        (e) => {
-          console.error("Erro ao ler as contas:", e);
-          setFailed(true);
-        },
-      ),
-    [services],
-  );
-
   const today = businessDate(new Date(), WORKDAY_TURN_HOUR);
-  const ofToday = useMemo(() => (contas ?? []).filter((c) => c.workday === today), [contas, today]);
+  const [day, setDay] = useState(today);
+  const isToday = day === today;
+
+  useEffect(() => {
+    setContas(null);
+    setOpenId(null);
+    return services.subscribeContasOfDay(
+      day,
+      (list) => {
+        setContas(list);
+        setFailed(false);
+      },
+      (e) => {
+        console.error("Erro ao ler as contas:", e);
+        setFailed(true);
+      },
+    );
+  }, [services, day]);
+
+  const total = useMemo(() => (contas ?? []).reduce((s, c) => s + c.totalCents, 0), [contas]);
+  const go = (delta: number) => setDay((d) => (shiftDay(d, delta) > today ? today : shiftDay(d, delta)));
+  const dayKeys = (e: React.KeyboardEvent) => {
+    if ((e.target as HTMLElement).tagName === "INPUT") return;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      go(-1);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      go(1);
+    }
+  };
+  const arrow = "flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-primary-gold/25 text-primary-gold/80 transition-colors hover:border-primary-gold disabled:cursor-default disabled:opacity-30";
 
   return (
     <div className="flex flex-col gap-3">
+      <div role="group" aria-label="Dia das contas" onKeyDown={dayKeys} className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => go(-1)} aria-label="Dia anterior" title="Dia anterior (←)" className={arrow}>
+          <LuChevronLeft size={16} />
+        </button>
+        <input
+          type="date"
+          value={day}
+          max={today}
+          aria-label="Escolher o dia"
+          onChange={(e) => e.target.value && setDay(e.target.value > today ? today : e.target.value)}
+          className="h-9 rounded-lg border border-primary-gold/25 bg-secondary-black px-2 text-sm text-primary-gold [color-scheme:dark]"
+        />
+        <button type="button" onClick={() => go(1)} disabled={isToday} aria-label="Dia seguinte" title="Dia seguinte (→)" className={arrow}>
+          <LuChevronRight size={16} />
+        </button>
+        {!isToday && (
+          <button type="button" onClick={() => setDay(today)} className="h-9 cursor-pointer rounded-lg border border-primary-gold/25 px-3 text-xs font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold">
+            Voltar para hoje
+          </button>
+        )}
+      </div>
       <span className="flex items-center gap-2 text-sm text-primary-gold/80">
         <LuReceiptText size={15} className="text-primary-gold/60" />
         {contas === null ? (
           "Carregando…"
         ) : (
           <>
-            Hoje: <strong className="text-primary-gold">{ofToday.length}</strong> {ofToday.length === 1 ? "conta" : "contas"} ·{" "}
-            <strong className="text-primary-gold tabular-nums">{formatBRL(ofToday.reduce((s, c) => s + c.totalCents, 0))}</strong>
+            {isToday ? "Hoje" : dayLabel(day).replace(/^./, (ch) => ch.toUpperCase())}: <strong className="text-primary-gold">{contas.length}</strong> {contas.length === 1 ? "conta" : "contas"} ·{" "}
+            <strong className="text-primary-gold tabular-nums">{formatBRL(total)}</strong>
           </>
         )}
       </span>
@@ -153,7 +190,7 @@ export default function ContasTab({ services, sectors, billSector }: { services:
         <p className="rounded-xl border border-orange-300/30 px-3 py-2 text-xs text-orange-200">Não foi possível ler as contas. Confira a internet e se as regras do banco foram publicadas.</p>
       )}
       {contas !== null && !contas.length && (
-        <div className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/50">Nenhuma conta fechada ainda. As contas aparecem aqui ao fechar pela aba Ao vivo.</div>
+        <div className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/50">{isToday ? "Nenhuma conta fechada hoje ainda. As contas aparecem aqui ao fechar pela aba Ao vivo." : "Nenhuma conta fechada neste dia."}</div>
       )}
       <ul className="flex flex-col gap-2">
         {(contas ?? []).map((c) => {

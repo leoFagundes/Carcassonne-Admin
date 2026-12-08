@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { LuPlus, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
-import { findSector, MAX_SECTORS, sanitizePedidosConfig, type PedidosConfig } from "@/pedidos/config";
+import { findSector, MAX_SECTORS, NO_PRINT, resolveSector, sanitizePedidosConfig, type PedidosConfig } from "@/pedidos/config";
 import { savePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
 import type { Catalog } from "./saleCatalog";
 import { inputClass } from "./saleInputs";
@@ -98,7 +98,7 @@ export default function SectorsConfig({ config, catalog, canEdit }: { config: Pe
     }
   };
 
-  const withoutSector = categories.filter((c) => !findSector(draft.sectors, draft.categorySectors[c]) && itemCount(c) > 0);
+  const withoutSector = categories.filter((c) => !resolveSector(draft.sectors, draft.categorySectors[c]) && itemCount(c) > 0);
 
   return (
     <div className="flex flex-col gap-4">
@@ -172,7 +172,11 @@ export default function SectorsConfig({ config, catalog, canEdit }: { config: Pe
         <div className="flex flex-col gap-1">
           <h2 className="text-base font-semibold text-primary-gold">Setor de cada categoria</h2>
           <p className="text-sm leading-relaxed text-primary-gold/55">
-            Vale para todos os itens da categoria. Um item que precise de outro setor (ex.: porção que sai no Bar) escolhe o dele no Cardápio de vendas.
+            Vale para todos os itens da categoria. Um item que precise de outro setor (ex.: porção que sai no Bar) escolhe o dele no Cardápio de vendas:
+            a escolha do item vale mais que a da categoria.
+          </p>
+          <p className="text-sm leading-relaxed text-primary-gold/55">
+            <strong className="font-semibold text-primary-gold/75">Não imprimir</strong>: o item entra na comanda e na conta, só não sai no papel (ex.: refrigerante que o próprio garçom pega).
           </p>
           {withoutSector.length > 0 && (
             <p className="text-xs text-[#ffcf9e]/85">
@@ -183,7 +187,7 @@ export default function SectorsConfig({ config, catalog, canEdit }: { config: Pe
         {catalog === null && <div className="h-24 animate-pulse rounded-xl bg-primary-gold/5" />}
         <ul className="flex flex-col divide-y divide-primary-gold/10">
           {categories.map((c) => {
-            const current = findSector(draft.sectors, draft.categorySectors[c]) ?? "";
+            const current = resolveSector(draft.sectors, draft.categorySectors[c]) ?? "";
             return (
               <li key={c} className="flex items-center justify-between gap-3 py-2">
                 <span className="min-w-0 text-sm text-primary-gold/85">
@@ -202,6 +206,7 @@ export default function SectorsConfig({ config, catalog, canEdit }: { config: Pe
                       {s}
                     </option>
                   ))}
+                  <option value={NO_PRINT}>Não imprimir (o garçom pega)</option>
                 </select>
               </li>
             );

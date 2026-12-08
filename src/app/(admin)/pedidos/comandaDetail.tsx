@@ -8,9 +8,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { LuCheck, LuClock, LuPrinter, LuReceiptText, LuRotateCcw, LuTriangleAlert, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
-import { lineTotalCents, type Comanda, type ComandaOrder } from "@/pedidos/orders";
+import { lineTotalCents, unprintedItems, type Comanda, type ComandaOrder } from "@/pedidos/orders";
 import { canCancelJob, type PrintJob, type PrintJobStatus } from "@/pedidos/printJobs";
 import { formatBRL } from "@/rental/money";
+import LineTagChip from "../lancar/lineTag";
 import type { LiveServices } from "./liveComandas";
 
 const hour = (ms: number | null) => (ms === null ? "agora" : new Date(ms).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }));
@@ -138,21 +139,27 @@ export default function ComandaDetail({ comanda, services, canClose, onClosed, o
               <ul className="flex flex-col gap-0.5 text-[13px] text-primary-gold/85">
                 {o.items.map((l, k) => (
                   <li key={l.key || k} className="flex justify-between gap-3">
-                    <span className="min-w-0">
-                      {l.qty}x {l.name}
+                    <span className={`min-w-0 ${l.tag === "obs" ? "italic text-sky-100/80" : ""}`}>
+                      {l.tag === "obs" ? <LineTagChip tag="obs" /> : `${l.qty}x `}
+                      {l.name}
+                      {l.tag === "avulso" && <LineTagChip tag="avulso" />}
                       {l.kind === "combo" && <span className="text-primary-gold/45"> ({l.parts.map((p) => p.name).join(", ")})</span>}
-                      {l.addons.length > 0 && <span className="text-primary-gold/55"> {l.addons.map((a) => `+ ${a.label}`).join(" ")}</span>}
+                      {l.side && <span className="text-primary-gold/55"> · {l.side}</span>}
+                  {l.addons.length > 0 && <span className="text-primary-gold/55"> {l.addons.map((a) => `+ ${a.label}`).join(" ")}</span>}
                       {l.notes && <span className="italic text-sky-200/70"> · {l.notes}</span>}
                     </span>
-                    <span className="shrink-0 text-primary-gold/55 tabular-nums">{formatBRL(lineTotalCents(l))}</span>
+                    <span className="shrink-0 text-primary-gold/55 tabular-nums">{l.tag === "obs" ? "" : formatBRL(lineTotalCents(l))}</span>
                   </li>
                 ))}
               </ul>
-              {o.printJobIds.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {(o.printJobIds.length > 0 || unprintedItems(o.items).length > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                   {jobsFor(o).map((j) => (
                     <JobChip key={j.id} job={j} services={services} />
                   ))}
+                  {unprintedItems(o.items).length > 0 && (
+                    <span className="rounded-full border border-primary-gold/15 px-2 py-0.5 text-[11px] text-primary-gold/50">sem papel: {unprintedItems(o.items).join(", ")}</span>
+                  )}
                 </div>
               )}
             </li>

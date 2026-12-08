@@ -2,6 +2,7 @@ import { collection, deleteField, doc, getDocs, onSnapshot, setDoc, updateDoc } 
 import { db } from "@/services/firebaseConfig";
 import { sanitizeComboSale, sanitizeMenuSale, type ComboSale, type MenuSale } from "@/pedidos/catalog";
 import { PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC, sanitizePedidosConfig, type PedidosConfig } from "@/pedidos/config";
+import { EXTRAS_DOC, sanitizeExtras, type InternalItem } from "@/pedidos/extras";
 
 // Cardápio de vendas (Pedidos): lê os itens e combos do cardápio e grava SÓ o
 // campo "sale" de cada um. As regras (firestore.rules) não deixam esta
@@ -86,4 +87,17 @@ export function subscribePedidosConfig(onData: (config: PedidosConfig) => void, 
 
 export async function savePedidosConfig(config: PedidosConfig): Promise<void> {
   await setDoc(doc(db, PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC), sanitizePedidosConfig(config));
+}
+
+/** Itens internos (fora do cardápio: embalagem, dose extra…), ao vivo. */
+export function subscribeExtras(onData: (items: InternalItem[]) => void, onError: (e: Error) => void) {
+  return onSnapshot(
+    doc(db, PEDIDOS_CONFIG_COLLECTION, EXTRAS_DOC),
+    (snap) => onData(sanitizeExtras(snap.exists() ? snap.data() : {})),
+    onError,
+  );
+}
+
+export async function saveExtras(items: InternalItem[]): Promise<void> {
+  await setDoc(doc(db, PEDIDOS_CONFIG_COLLECTION, EXTRAS_DOC), { items: sanitizeExtras({ items }) });
 }

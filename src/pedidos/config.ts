@@ -12,9 +12,15 @@ export const PEDIDOS_CONFIG_DOC = "geral";
 export type PedidosConfig = {
   /** Setores de impressão ("Bar", "Cozinha"…): cada impressora atende um ou mais. */
   sectors: string[];
-  /** Categoria do cardápio (tipo do item) → setor. O item pode ter setor próprio. */
+  /** Categoria do cardápio (tipo do item) → setor (ou NO_PRINT). O item pode ter setor próprio. */
   categorySectors: Record<string, string>;
 };
+
+/**
+ * "Não imprimir": no lugar do setor (categoria ou item). O item entra na comanda
+ * e na conta, só não sai no papel (o garçom mesmo pega, ex.: refrigerante).
+ */
+export const NO_PRINT = "-";
 
 export const DEFAULT_PEDIDOS_CONFIG: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: {} };
 export const MAX_SECTORS = 12;
@@ -27,7 +33,7 @@ export function cleanSectorList(raw: unknown): string[] {
   const out: string[] = [];
   for (const v of raw) {
     const s = clean(v, 40);
-    if (s && s !== "*" && !out.some((x) => x.toLowerCase() === s.toLowerCase())) out.push(s);
+    if (s && s !== "*" && s !== NO_PRINT && !out.some((x) => x.toLowerCase() === s.toLowerCase())) out.push(s);
   }
   return out.slice(0, MAX_SECTORS);
 }
@@ -40,13 +46,19 @@ export function sanitizePedidosConfig(raw: unknown): PedidosConfig {
   if (r.categorySectors && typeof r.categorySectors === "object") {
     for (const [category, sector] of Object.entries(r.categorySectors as Record<string, unknown>)) {
       const s = clean(sector, 40);
-      const match = list.find((x) => x.toLowerCase() === s.toLowerCase());
+      const match = s === NO_PRINT ? NO_PRINT : list.find((x) => x.toLowerCase() === s.toLowerCase());
       if (category.trim() && match) categorySectors[category.trim().slice(0, 60)] = match;
     }
   }
   return { sectors: list, categorySectors };
 }
 
-/** Setor que existe na lista (com a grafia da lista), ou null. */
+/** Setor que existe na lista (com a grafia da lista), ou null. NO_PRINT não é setor: ver resolveSector. */
 export const findSector = (sectors: string[], name: string | null | undefined) =>
   name ? (sectors.find((s) => s.toLowerCase() === name.trim().toLowerCase()) ?? null) : null;
+
+/** Setor da lista, NO_PRINT ("Não imprimir") ou null (nenhum escolhido / não existe mais). */
+export const resolveSector = (sectors: string[], name: string | null | undefined) => (name?.trim() === NO_PRINT ? NO_PRINT : findSector(sectors, name));
+
+/** Nome do setor para a tela ("não imprime" no lugar do NO_PRINT). */
+export const sectorLabel = (s: string) => (s === NO_PRINT ? "não imprime" : s);

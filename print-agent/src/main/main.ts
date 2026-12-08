@@ -3,15 +3,28 @@
  * conversa com as impressoras. A fila (Firebase) roda na tela (renderer),
  * que pede a impressão por aqui.
  */
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, Notification, powerSaveBlocker, shell, Tray } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  Notification,
+  powerSaveBlocker,
+  shell,
+  Tray,
+} from "electron";
 import os from "node:os";
 import path from "node:path";
 import type { TicketLine } from "../../../src/pedidos/printJobs";
-import { IPC, type PrintRequest, type WindowsPrinter } from "../shared/ipc";
-import { colsFor, isIp, isPort, printerTarget } from "../shared/settings";
+import { IPC, type PrintRequest, type TrayState, type WindowsPrinter } from "../shared/ipc";
+import { colsFor, isIp, isPort, printerTarget, type PrinterConfig } from "../shared/settings";
 import { encodeTicket } from "./escpos";
+import { createLog, recentStore } from "./localFiles";
 import { printWindowsRaw, sendTcp } from "./printers";
 import { settingsStore } from "./settingsFile";
+import { createStatusMonitor, type StatusMonitor } from "./statusMonitor";
 
 const APP_ID = "br.com.carcassonne.impressao";
 /** Aberto pelo Windows ao ligar: começa escondido na bandeja. */
@@ -21,7 +34,13 @@ let win: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 let hideNoticeShown = false;
-let trayState = { paused: false, status: "Iniciando…" };
+let trayState: TrayState = { paused: false, status: "Iniciando…", alert: false };
+let trayAlertShown = false;
+let monitor: StatusMonitor | null = null;
+let logger: ReturnType<typeof createLog> | null = null;
+const log = (msg: string) => logger?.write(msg);
+let recentFiles: ReturnType<typeof recentStore> | null = null;
+const recent = () => (recentFiles ??= recentStore(app.getPath("userData")));
 
 const icon = (name: string) => path.join(__dirname, name);
 const store = () => settingsStore(app.getPath("userData"));
@@ -55,6 +74,8 @@ function createWindow(show: boolean) {
       // A fila precisa continuar rodando com a janela escondida na bandeja
       backgroundThrottling: false,
       spellcheck: false,
+      // Som de aviso quando uma impressora cai com pedido esperando
+      autoplayPolicy: "no-user-gesture-required",
     },
   });
   win.loadFile(path.join(__dirname, "index.html"));
@@ -67,7 +88,10 @@ function createWindow(show: boolean) {
     win?.hide();
     if (!hideNoticeShown) {
       hideNoticeShown = true;
-      notify("Continua imprimindo", "O programa ficou aberto perto do relógio (bandeja). Para fechar de vez, clique com o botão direito no ícone.");
+      notify(
+        "Continua imprimindo",
+        "O programa continua em segundo plano e imprimindo. Para fechar de vez, clique com o botão direito no ícone e > fechar programa.",
+      );
     }
   });
   win.on("closed", () => (win = null));
@@ -82,7 +106,12 @@ function createWindow(show: boolean) {
 
 function notify(title: string, body: string) {
   if (!Notification.isSupported()) return;
-  new Notification({ title, body, icon: icon("icon.png"), silent: false }).show();
+  new Notification({
+    title,
+    body,
+    icon: icon("icon.png"),
+    silent: false,
+  }).show();
 }
 
 async function confirmQuit() {
@@ -90,7 +119,8 @@ async function confirmQuit() {
     type: "warning",
     title: "Fechar o programa",
     message: "Fechar o programa de impressão?",
-    detail: "Com ele fechado, as comandas do site não saem nas impressoras deste computador.",
+    detail:
+      "Enquanto estiver fechado, nada é impresso neste computador: as comandas do site ficam aguardando até ele abrir de novo.",
     buttons: ["Continuar aberto", "Fechar mesmo assim"],
     defaultId: 0,
     cancelId: 0,
@@ -104,21 +134,30 @@ async function confirmQuit() {
 
 function updateTray() {
   if (!tray) return;
+  if (trayState.alert !== trayAlertShown) {
+    trayAlertShown = trayState.alert;
+    tray.setImage(trayImage(trayState.alert));
+  }
   tray.setToolTip(`Carcassonne Impressão: ${trayState.status}`);
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: trayState.status, enabled: false },
       { type: "separator" },
       { label: "Abrir", click: showWindow },
-      { label: trayState.paused ? "Retomar a impressão" : "Pausar a impressão", click: () => win?.webContents.send(IPC.togglePause) },
+      {
+        label: trayState.paused ? "Retomar a impressão" : "Pausar a impressão",
+        click: () => win?.webContents.send(IPC.togglePause),
+      },
       { type: "separator" },
       { label: "Fechar o programa", click: () => void confirmQuit() },
     ]),
   );
 }
 
+const trayImage = (alert: boolean) => nativeImage.createFromPath(icon(alert ? "tray-alerta.png" : "tray.png")).resize({ width: 16, height: 16 });
+
 function createTray() {
-  tray = new Tray(nativeImage.createFromPath(icon("tray.png")).resize({ width: 16, height: 16 }));
+  tray = new Tray(trayImage(false));
   tray.on("click", showWindow);
   tray.on("double-click", showWindow);
   updateTray();
@@ -126,11 +165,13 @@ function createTray() {
 
 /** Linhas da comanda vindas da tela: confere o formato antes de imprimir. */
 function cleanLines(raw: unknown): TicketLine[] {
-  if (!Array.isArray(raw) || raw.length > 500) throw new Error("Comanda inválida.");
+  if (!Array.isArray(raw) || raw.length > 500)
+    throw new Error("Comanda inválida.");
   return raw.map((l): TicketLine => {
     const o = (l && typeof l === "object" ? l : {}) as Record<string, unknown>;
     if (o.kind === "rule") return { kind: "rule" };
-    if (o.kind === "feed") return { kind: "feed", lines: typeof o.lines === "number" ? o.lines : 1 };
+    if (o.kind === "feed")
+      return { kind: "feed", lines: typeof o.lines === "number" ? o.lines : 1 };
     return {
       kind: "text",
       text: typeof o.text === "string" ? o.text.slice(0, 200) : "",
@@ -141,19 +182,53 @@ function cleanLines(raw: unknown): TicketLine[] {
   });
 }
 
+/** Manda para a impressora e escreve no registro (o teste de rede espera enquanto imprime). */
+async function printOn(printer: PrinterConfig, lines: TicketLine[], docName: string) {
+  const bytes = encodeTicket(lines, { cols: colsFor(printer.width), cut: printer.cut });
+  monitor?.setBusy(printer.id, true);
+  try {
+    if (printer.kind === "rede") await sendTcp(printer.ip, printer.port, bytes);
+    else await printWindowsRaw(printer.windowsName, bytes, docName);
+    log(`Impresso: ${docName} em ${printer.name}`);
+  } catch (e) {
+    log(`Falhou: ${docName} em ${printer.name}: ${e instanceof Error ? e.message : String(e)}`);
+    throw e;
+  } finally {
+    monitor?.setBusy(printer.id, false);
+  }
+}
+
 function registerIpc() {
-  ipcMain.handle(IPC.info, () => ({ version: __APP_VERSION__, computer: os.hostname(), packaged: app.isPackaged }));
+  ipcMain.handle(IPC.info, () => ({
+    version: __APP_VERSION__,
+    computer: os.hostname(),
+    packaged: app.isPackaged,
+  }));
   ipcMain.handle(IPC.getSettings, () => store().load());
-  ipcMain.handle(IPC.saveSettings, (_e, raw: unknown) => store().save(raw));
+  ipcMain.handle(IPC.saveSettings, (_e, raw: unknown) => {
+    const saved = store().save(raw);
+    monitor?.settingsChanged();
+    return saved;
+  });
 
   ipcMain.handle(IPC.listPrinters, async (): Promise<WindowsPrinter[]> => {
     if (!win) return [];
     const list = await win.webContents.getPrintersAsync();
-    return list.map((p) => ({ name: p.name, displayName: p.displayName || p.name, isDefault: !!p.isDefault }));
+    return list.map((p) => ({
+      name: p.name,
+      displayName: p.displayName || p.name,
+      isDefault: !!p.isDefault,
+    }));
   });
 
   ipcMain.handle(IPC.testNetwork, async (_e, ip: unknown, port: unknown) => {
-    if (typeof ip !== "string" || !isIp(ip) || typeof port !== "number" || !isPort(port)) throw new Error("IP ou porta inválidos.");
+    if (
+      typeof ip !== "string" ||
+      !isIp(ip) ||
+      typeof port !== "number" ||
+      !isPort(port)
+    )
+      throw new Error("IP ou porta inválidos.");
     await sendTcp(ip, port, null);
     return "Conectou";
   });
@@ -163,28 +238,73 @@ function registerIpc() {
       .load()
       .printers.find((p) => p.id === req?.printerId);
     if (!printer) throw new Error("Impressora não encontrada na configuração.");
-    const bytes = encodeTicket(cleanLines(req.lines), { cols: colsFor(printer.width), cut: printer.cut });
-    const docName = typeof req.docName === "string" ? req.docName.slice(0, 60) : "Comanda";
-    if (printer.kind === "rede") await sendTcp(printer.ip, printer.port, bytes);
-    else await printWindowsRaw(printer.windowsName, bytes, docName);
+    const lines = cleanLines(req.lines);
+    const docName =
+      typeof req.docName === "string" ? req.docName.slice(0, 60) : "Comanda";
+    await printOn(printer, lines, docName);
+    if (typeof req.recordId === "string" && req.recordId) {
+      const list = recent().add({ id: req.recordId.slice(0, 80), at: Date.now(), docName, printerId: printer.id, printerName: printer.name, lines });
+      win?.webContents.send(IPC.recentChanged, list);
+    }
     return { printer: printer.name, target: printerTarget(printer) };
   });
 
-  ipcMain.handle(IPC.getAutoStart, () => app.isPackaged && app.getLoginItemSettings({ path: exePath(), args: [HIDDEN_ARG] }).openAtLogin);
+  ipcMain.handle(IPC.getLiveHealth, () => monitor?.current() ?? {});
+  ipcMain.handle(IPC.recent, () => recent().load());
+  ipcMain.handle(IPC.reprintRecent, async (_e, id: unknown) => {
+    const item = recent().load().find((r) => r.id === id);
+    if (!item) throw new Error("Essa impressão não está mais na lista.");
+    const printer = store().load().printers.find((p) => p.id === item.printerId);
+    if (!printer) throw new Error(`A impressora ${item.printerName} não está mais cadastrada.`);
+    await printOn(printer, item.lines, `${item.docName} (de novo)`);
+    return printer.name;
+  });
+  ipcMain.on(IPC.log, (_e, msg: unknown) => {
+    if (typeof msg === "string") log(msg);
+  });
+  ipcMain.handle(IPC.openLogs, async () => {
+    if (logger) await shell.openPath(logger.dir);
+  });
+  ipcMain.on(IPC.quit, () => void confirmQuit());
+  ipcMain.on(IPC.openExternal, (_e, url: unknown) => {
+    if (typeof url === "string" && /^https:\/\//.test(url)) void shell.openExternal(url);
+  });
+
+  ipcMain.handle(
+    IPC.getAutoStart,
+    () =>
+      app.isPackaged &&
+      app.getLoginItemSettings({ path: exePath(), args: [HIDDEN_ARG] })
+        .openAtLogin,
+  );
   ipcMain.handle(IPC.setAutoStart, (_e, on: unknown) => {
     // Rodando pelo "npm start" não registra (abriria o Electron vazio)
     if (!app.isPackaged) return false;
-    app.setLoginItemSettings({ openAtLogin: on === true, path: exePath(), args: [HIDDEN_ARG] });
-    return app.getLoginItemSettings({ path: exePath(), args: [HIDDEN_ARG] }).openAtLogin;
+    app.setLoginItemSettings({
+      openAtLogin: on === true,
+      path: exePath(),
+      args: [HIDDEN_ARG],
+    });
+    return app.getLoginItemSettings({ path: exePath(), args: [HIDDEN_ARG] })
+      .openAtLogin;
   });
 
   ipcMain.on(IPC.notify, (_e, title: unknown, body: unknown) => {
-    if (typeof title === "string" && typeof body === "string") notify(title.slice(0, 80), body.slice(0, 240));
+    if (typeof title === "string" && typeof body === "string")
+      notify(title.slice(0, 80), body.slice(0, 240));
   });
-  ipcMain.on(IPC.trayState, (_e, state: { paused?: unknown; status?: unknown }) => {
-    trayState = { paused: state?.paused === true, status: typeof state?.status === "string" ? state.status.slice(0, 60) : "" };
-    updateTray();
-  });
+  ipcMain.on(
+    IPC.trayState,
+    (_e, state: { paused?: unknown; status?: unknown; alert?: unknown }) => {
+      trayState = {
+        paused: state?.paused === true,
+        status:
+          typeof state?.status === "string" ? state.status.slice(0, 60) : "",
+        alert: state?.alert === true,
+      };
+      updateTray();
+    },
+  );
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -193,12 +313,24 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.setAppUserModelId(APP_ID);
   app.on("second-instance", showWindow);
-  app.on("before-quit", () => (quitting = true));
+  app.on("before-quit", () => {
+    if (!quitting || monitor) log("Programa fechado.");
+    quitting = true;
+    monitor?.stop();
+    monitor = null;
+  });
   // Fechar a janela não fecha o programa (fica na bandeja)
   app.on("window-all-closed", () => undefined);
 
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
+    logger = createLog(app.getPath("userData"));
+    log(`Programa aberto (versão ${__APP_VERSION__}, ${os.hostname()}).`);
+    monitor = createStatusMonitor({
+      getPrinters: () => store().load().printers,
+      onChange: (health) => win?.webContents.send(IPC.liveHealth, health),
+      log,
+    });
     registerIpc();
     createTray();
     createWindow(!process.argv.includes(HIDDEN_ARG));

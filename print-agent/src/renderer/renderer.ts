@@ -2,11 +2,15 @@
  * Tela do programa: entrar com a conta do pub, ver as comandas que
  * chegam, cadastrar as impressoras (e os setores de cada uma) e pausar.
  * Tudo funciona pelo teclado (Tab, Enter, Esc, Ctrl+P pausa).
+ * Versão 0.4.0: situação ao vivo das impressoras, aviso com som, últimas 20
+ * impressões, registro em arquivo, aviso de versão nova e "Fechar o programa".
  */
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
 import { doc, onSnapshot, type Unsubscribe } from "firebase/firestore";
+import { getDownloadURL, getMetadata, ref } from "firebase/storage";
 import { DEFAULT_PEDIDOS_CONFIG, PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC, sanitizePedidosConfig } from "../../../src/pedidos/config";
-import { isJobExpired, printerForSector, ticketLayout, ticketText, type PrintJob } from "../../../src/pedidos/printJobs";
+import { isJobExpired, PRINT_AGENT_FILE, printerForSector, ticketLayout, ticketText, type PrintJob } from "../../../src/pedidos/printJobs";
+import type { RecentPrint } from "../shared/history";
 import { ipcErrorMessage, type AgentApi, type AgentInfo, type WindowsPrinter } from "../shared/ipc";
 import {
   ALL_SECTORS,
@@ -18,8 +22,9 @@ import {
   type AgentSettings,
   type PrinterConfig,
 } from "../shared/settings";
+import { isNewerVersion } from "../shared/status";
 import { h, mount } from "./dom";
-import { auth, db } from "./firebase";
+import { auth, db, storage } from "./firebase";
 import { Runner } from "./runner";
 
 declare global {
@@ -43,12 +48,20 @@ let siteSectors: string[] = [...DEFAULT_PEDIDOS_CONFIG.sectors];
 let stopSectors: Unsubscribe | null = null;
 const openJobs = new Set<string>();
 const busy = new Set<string>();
+/** Últimas 20 impressões deste computador (guardadas pelo processo principal). */
+let recentList: RecentPrint[] = [];
+const openRecent = new Set<string>();
+/** Versão nova publicada no site (Pedidos → Impressão). */
+let update: { version: string; url: string } | null = null;
+const UPDATE_CHECK_MS = 6 * 3_600_000;
 
 const el = {
   top: h("header", { class: "top" }),
+  update: h("div", { class: "banner-slot" }),
   banner: h("div", { class: "banner-slot" }),
   jobs: h("section", { class: "card jobs", "aria-label": "Comandas" }),
   printers: h("section", { class: "card printers", "aria-label": "Impressoras" }),
+  recent: h("section", { class: "card recent", "aria-label": "Últimas impressões" }),
   options: h("section", { class: "card options", "aria-label": "Este computador" }),
   toast: h("div", { class: "toast", role: "status", "aria-live": "polite" }),
 };
@@ -57,6 +70,38 @@ const el = {
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
 const sectorLabel = (s: string) => (s === ALL_SECTORS ? "Qualquer outro setor" : s);
+const dayTime = (ms: number) =>
+  new Date(ms).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** Impressoras fora agora (desligada, sem papel, travada…), com o motivo. */
+const downPrinters = () =>
+  settings.printers.flatMap((p) => {
+    const health = runner?.printerHealth(p);
+    return health && !health.ok ? [{ printer: p, error: health.error ?? "Com problema." }] : [];
+  });
+
+/** Três bipes (impressora caiu com pedido esperando). */
+function alarm() {
+  try {
+    const ctx = new AudioContext();
+    const t = ctx.currentTime;
+    [0, 0.35, 0.7].forEach((d, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "square";
+      osc.frequency.value = i === 1 ? 660 : 880;
+      gain.gain.setValueAtTime(0.0001, t + d);
+      gain.gain.exponentialRampToValueAtTime(0.2, t + d + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.28);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t + d);
+      osc.stop(t + d + 0.3);
+    });
+    window.setTimeout(() => void ctx.close(), 1500);
+  } catch (e) {
+    console.warn("Som de aviso:", e);
+  }
+}
 
 let toastTimer: number | undefined;
 function toast(message: string, tone: "ok" | "bad" = "ok") {
@@ -85,7 +130,9 @@ function status(): { tone: Tone; text: string } {
   if (settings.paused) return { tone: "warn", text: "Pausado" };
   if (!settings.printers.length) return { tone: "warn", text: "Sem impressora" };
   if (s.printing) return { tone: "busy", text: "Imprimindo…" };
-  if (settings.printers.some((p) => s.health[p.id] && !s.health[p.id].ok)) return { tone: "bad", text: "Impressora com problema" };
+  const down = downPrinters();
+  if (down.length === 1) return { tone: "bad", text: `Impressora ${down[0].printer.name} com problema` };
+  if (down.length) return { tone: "bad", text: `${down.length} impressoras com problema` };
   return { tone: "ok", text: "Pronto para imprimir" };
 }
 
@@ -112,7 +159,7 @@ async function logout() {
 
 function renderTop() {
   const st = status();
-  api.setTrayState({ paused: settings.paused, status: st.text });
+  api.setTrayState({ paused: settings.paused, status: st.text, alert: st.tone === "bad" });
   if (!changed("top", [st, settings.paused, user?.email])) return;
   mount(
     el.top,
@@ -130,8 +177,44 @@ function renderTop() {
       settings.paused ? "Retomar a impressão" : "Pausar",
       h("kbd", {}, "Ctrl+P"),
     ),
-    h("div", { class: "account" }, h("span", {}, user?.email ?? ""), h("button", { class: "link", onClick: () => void logout() }, "Sair")),
+    h(
+      "div",
+      { class: "account" },
+      h("span", {}, user?.email ?? ""),
+      h("button", { class: "link", onClick: () => void logout() }, "Sair"),
+      h("button", { class: "link danger", onClick: () => api.quit(), title: "Fecha de vez (pergunta antes). Fechado, nada é impresso." }, "Fechar o programa"),
+    ),
   );
+}
+
+function renderUpdate() {
+  if (!changed("update", update)) return;
+  mount(
+    el.update,
+    update &&
+      h(
+        "div",
+        { class: "banner ok", role: "status" },
+        h("span", {}, `Versão nova disponível: ${update.version} (esta é a ${info.version}). Depois de baixar, feche este programa (Fechar o programa) e abra o arquivo novo.`),
+        h("button", { class: "btn small", onClick: () => update && api.openExternal(update.url) }, "Baixar a versão nova"),
+      ),
+  );
+}
+
+/** Confere no site se há versão nova do programa (ao entrar e a cada 6 h). */
+async function checkUpdate() {
+  try {
+    const fileRef = ref(storage, PRINT_AGENT_FILE);
+    const meta = await getMetadata(fileRef);
+    const version = meta.customMetadata?.version ?? "";
+    if (isNewerVersion(version, info.version)) {
+      if (update?.version !== version) api.log(`Versão nova disponível: ${version}`);
+      update = { version, url: await getDownloadURL(fileRef) };
+    } else update = null;
+  } catch (e) {
+    console.warn("Não deu para conferir a versão:", e);
+  }
+  renderUpdate();
 }
 
 /** Setores com comanda esperando que nenhuma impressora deste computador atende. */
@@ -147,10 +230,16 @@ function unattendedSectors(): string[] {
 function renderBanner() {
   const s = runner?.state;
   const orphan = settings.printers.length ? unattendedSectors() : [];
+  const down = downPrinters();
   const msg: [Tone, string] | null = s?.listenError
     ? ["bad", s.listenError]
     : settings.paused
       ? ["warn", "Impressão pausada: as comandas ficam aguardando até retomar."]
+      : down.length
+        ? [
+            "bad",
+            `${down.map((d) => `${d.printer.name}: ${d.error}`).join(" · ")} As comandas ${down.length > 1 ? "delas" : "dela"} ficam aguardando e saem sozinhas quando voltar. Confira cabo, energia, papel e tampa.`,
+          ]
       : !settings.printers.length
         ? ["warn", "Cadastre a impressora ao lado para as comandas começarem a sair."]
         : orphan.length
@@ -284,7 +373,7 @@ async function removePrinter(p: PrinterConfig) {
 }
 
 function printerRow(p: PrinterConfig) {
-  const health = runner?.state.health[p.id];
+  const health = runner?.printerHealth(p) ?? null;
   return h(
     "li",
     { class: "printer" },
@@ -299,7 +388,12 @@ function printerRow(p: PrinterConfig) {
           : h("span", { class: "chip warn", title: "Este setor não está cadastrado no site (Pedidos → Setores): nenhuma comanda vai para ele." }, `${s} (fora do site)`),
       ),
     ),
-    health && h("small", { class: health.ok ? "ok-text" : "job-note bad" }, health.ok ? `Funcionando (último envio às ${hhmm(health.at)})` : health.error ?? "Falhou"),
+    health &&
+      h(
+        "small",
+        { class: health.ok ? "ok-text" : "job-note bad" },
+        health.ok ? (health.at ? `Funcionando (último envio às ${hhmm(health.at)})` : "Ligada e pronta") : (health.error ?? "Falhou"),
+      ),
     h(
       "div",
       { class: "job-actions" },
@@ -312,7 +406,7 @@ function printerRow(p: PrinterConfig) {
 
 function renderPrinters() {
   if (editing) return;
-  if (!changed("printers", [settings.printers, runner?.state.health, [...busy], siteSectors])) return;
+  if (!changed("printers", [settings.printers, runner?.state.health, runner?.state.live, [...busy], siteSectors])) return;
   mount(
     el.printers,
     h("div", { class: "card-head" }, h("h2", {}, "Impressoras"), h("small", {}, `${settings.printers.length} de ${MAX_PRINTERS}`)),
@@ -538,6 +632,68 @@ function renderForm() {
   if (!document.activeElement || document.activeElement === document.body) (form.querySelector("#pf-name") as HTMLInputElement | null)?.focus();
 }
 
+// ── Últimas impressões ──
+
+async function reprintRecent(r: RecentPrint) {
+  const key = `r:${r.id}`;
+  if (busy.has(key)) return;
+  busy.add(key);
+  renderRecent();
+  try {
+    toast(`Enviado para ${await api.reprintRecent(r.id)}.`);
+  } catch (error) {
+    toast(`Não imprimiu: ${ipcErrorMessage(error)}`, "bad");
+  } finally {
+    busy.delete(key);
+    renderRecent();
+  }
+}
+
+function recentRow(r: RecentPrint) {
+  const key = `r:${r.id}`;
+  const open = openRecent.has(r.id);
+  const printer = settings.printers.find((p) => p.id === r.printerId);
+  return h(
+    "li",
+    { class: "job" },
+    h("div", { class: "job-main" }, h("div", { class: "job-text" }, h("strong", {}, r.docName), h("small", {}, `${r.printerName} · ${dayTime(r.at)}`))),
+    h(
+      "div",
+      { class: "job-actions" },
+      h(
+        "button",
+        {
+          class: "link",
+          "aria-expanded": String(open),
+          onClick: () => {
+            if (open) openRecent.delete(r.id);
+            else openRecent.add(r.id);
+            renderRecent();
+          },
+        },
+        open ? "Esconder" : "Ver",
+      ),
+      h(
+        "button",
+        { class: "btn small", disabled: busy.has(key) || !printer, title: printer ? `Imprime em ${printer.name}` : "Essa impressora não está mais cadastrada", onClick: () => void reprintRecent(r) },
+        busy.has(key) ? "Imprimindo…" : "Imprimir de novo",
+      ),
+    ),
+    open && h("pre", { class: "ticket" }, ticketText(r.lines, printer ? colsFor(printer.width) : 48)),
+  );
+}
+
+function renderRecent() {
+  if (!changed("recent", [recentList.map((r) => [r.id, r.at]), [...openRecent], [...busy].filter((k) => k.startsWith("r:")), settings.printers.map((p) => p.id)])) return;
+  mount(
+    el.recent,
+    h("div", { class: "card-head" }, h("h2", {}, "Últimas impressões"), h("small", {}, "deste computador")),
+    recentList.length
+      ? h("ul", { class: "job-list" }, recentList.map(recentRow))
+      : h("p", { class: "empty" }, "As últimas 20 impressões aparecem aqui, para imprimir de novo (papel rasgou, cliente pediu outra via) sem abrir o site."),
+  );
+}
+
 // ── Este computador ──
 
 function renderOptions() {
@@ -560,7 +716,13 @@ function renderOptions() {
       "Abrir junto com o Windows",
     ),
     !info.packaged && h("small", { class: "hint" }, "Só no programa baixado (.exe)."),
-    h("small", { class: "hint" }, "Fechar no X deixa o programa rodando perto do relógio (bandeja). Para fechar de vez: botão direito no ícone → Fechar o programa."),
+    h("small", { class: "hint" }, "Fechar no X deixa o programa rodando perto do relógio (bandeja). Para fechar de vez: botão Fechar o programa, no topo, ou botão direito no ícone → Fechar o programa."),
+    h(
+      "button",
+      { class: "btn small", onClick: () => void api.openLogs() },
+      "Abrir os registros",
+    ),
+    h("small", { class: "hint" }, "Registro do que foi impresso, das falhas e de quando cada impressora caiu ou voltou, um arquivo por dia (14 dias)."),
     h("small", { class: "hint" }, "Deixe o .exe numa pasta fixa (Documentos, por exemplo). Se mudar o arquivo de lugar, desmarque e marque de novo o \"Abrir junto com o Windows\"."),
   );
 }
@@ -583,18 +745,27 @@ function watchSectors() {
 function renderLive() {
   if (!runner) return;
   renderTop();
+  renderUpdate();
   renderBanner();
   renderJobs();
   renderPrinters();
+  renderRecent();
 }
 
 async function startMain() {
   runner?.stop();
   lastDrawn.clear();
   editing = null;
-  mount(root, el.top, el.banner, h("main", { class: "grid" }, el.jobs, h("aside", { class: "side" }, el.printers, el.options)), el.toast);
-  runner = new Runner(db, api, info, () => settings, renderLive);
+  mount(root, el.top, el.update, el.banner, h("main", { class: "grid" }, el.jobs, h("aside", { class: "side" }, el.printers, el.recent, el.options)), el.toast);
+  runner = new Runner(db, api, info, () => settings, renderLive, alarm);
   runner.start();
+  api.log(`Entrou como ${user?.email ?? "?"}.`);
+  void api.getLiveHealth().then((live) => runner?.setLive(live));
+  void api.recentPrints().then((list) => {
+    recentList = list;
+    renderRecent();
+  });
+  void checkUpdate();
   watchSectors();
   renderLive();
   // Na primeira vez, já deixa abrindo junto com o Windows
@@ -620,7 +791,7 @@ function showLogin() {
   runner = null;
   stopSectors?.();
   stopSectors = null;
-  api.setTrayState({ paused: false, status: "Sem login" });
+  api.setTrayState({ paused: false, status: "Sem login", alert: true });
   const errorEl = h("p", { class: "form-error", role: "alert" });
   const email = h("input", { type: "email", id: "login-email", autocomplete: "username", required: true, autofocus: true });
   const password = h("input", { type: "password", id: "login-password", autocomplete: "current-password", required: true });
@@ -668,6 +839,12 @@ function showLogin() {
 async function boot() {
   [info, settings] = await Promise.all([api.info(), api.getSettings()]);
   api.onTogglePause(() => void togglePause());
+  api.onLiveHealth((live) => runner?.setLive(live));
+  api.onRecentPrints((list) => {
+    recentList = list;
+    renderRecent();
+  });
+  window.setInterval(() => runner && void checkUpdate(), UPDATE_CHECK_MS);
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "p") {
       e.preventDefault();

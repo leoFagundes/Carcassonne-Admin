@@ -5,7 +5,8 @@
  * que os pedidos precisam (código, preço, setor). Grava só os dados de venda
  * de cada item; o cardápio do cliente não muda. Pode ser feito aos poucos.
  *
- * Teclado: "/" busca, Enter salva o item, Esc desfaz o item, Ctrl+S salva tudo.
+ * Teclado: "/" busca, Enter salva o item, Esc desfaz o item, Ctrl+S salva tudo
+ * ("/" e Ctrl+S dá para trocar: ajuda "?").
  */
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { LuSearch, LuSparkles } from "react-icons/lu";
@@ -22,11 +23,13 @@ import {
   type MenuSale,
   type SaleStatus,
 } from "@/pedidos/catalog";
-import { findSector, type PedidosConfig } from "@/pedidos/config";
+import { resolveSector, sectorLabel, type PedidosConfig } from "@/pedidos/config";
 import { saveComboSale, saveItemSale, type CategoryOrder, type SaleCombo, type SaleItem } from "@/services/repositories/SaleCatalogRepository";
+import InternalItems, { type ExtrasServices } from "./internalItems";
 import SaleComboRow, { type PickableOption } from "./saleComboRow";
 import { inputClass } from "./saleInputs";
 import SaleItemRow, { STATUS_LOOK } from "./saleItemRow";
+import { useShortcut, useShortcutLabel } from "./shortcuts";
 
 export type Catalog = { items: SaleItem[]; combos: SaleCombo[]; categories: CategoryOrder[] };
 
@@ -38,20 +41,24 @@ const norm = (s: string) =>
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
 
-const isTyping = (el: Element | null) => !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el as HTMLElement).isContentEditable);
-
 export default function SaleCatalog({
   catalog,
   setCatalog,
   config,
   canEdit,
   onGoToSectors,
+  extrasServices,
+  active = true,
 }: {
   catalog: Catalog;
   setCatalog: Dispatch<SetStateAction<Catalog | null>>;
   config: PedidosConfig;
   canEdit: boolean;
   onGoToSectors: () => void;
+  /** Itens internos (fora do cardápio). */
+  extrasServices: ExtrasServices;
+  /** Aba aberta (os atalhos só valem nela). */
+  active?: boolean;
 }) {
   const { addAlert } = useAlert();
   const [drafts, setDrafts] = useState<Record<string, MenuSale>>({});
@@ -239,21 +246,10 @@ export default function SaleCatalog({
   };
 
   // Ctrl+S salva tudo; "/" vai para a busca; aviso ao sair com coisa não salva
-  const saveAllRef = useRef(saveAll);
-  saveAllRef.current = saveAll;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        void saveAllRef.current();
-      } else if (e.key === "/" && !isTyping(document.activeElement)) {
-        e.preventDefault();
-        searchRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  useShortcut("vendas.salvar", () => void saveAll(), active);
+  useShortcut("vendas.busca", () => searchRef.current?.focus(), active);
+  const saveKey = useShortcutLabel("vendas.salvar");
+  const searchKey = useShortcutLabel("vendas.busca");
   useEffect(() => {
     if (!dirtyCount) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -320,7 +316,7 @@ export default function SaleCatalog({
                   disabled={!!bulk}
                   className="cursor-pointer rounded-lg bg-primary-gold px-3 py-1.5 text-xs font-semibold text-primary-black transition hover:brightness-105 disabled:opacity-60"
                 >
-                  {bulk ? `Salvando ${bulk.done} de ${bulk.total}…` : `Salvar tudo (${dirtyCount})`} <span className="font-normal opacity-60">Ctrl+S</span>
+                  {bulk ? `Salvando ${bulk.done} de ${bulk.total}…` : `Salvar tudo (${dirtyCount})`} <span className="font-normal opacity-60">{saveKey}</span>
                 </button>
                 <button
                   type="button"
@@ -347,7 +343,7 @@ export default function SaleCatalog({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())}
-            placeholder="Buscar por nome ou código ( / )"
+            placeholder={`Buscar por nome ou código ( ${searchKey} )`}
             className={`${inputClass} w-full py-2 pl-9`}
           />
         </div>
@@ -364,13 +360,13 @@ export default function SaleCatalog({
       {groups.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/50">Nenhum item com esse filtro.</p>}
 
       {groups.map(({ cat, rows: list }) => {
-        const catSector = findSector(config.sectors, config.categorySectors[cat]);
+        const catSector = resolveSector(config.sectors, config.categorySectors[cat]);
         return (
           <section key={cat} className="flex flex-col gap-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
               <h3 className="text-sm font-semibold text-primary-gold/85">{cat}</h3>
               <button type="button" onClick={onGoToSectors} className="cursor-pointer text-[11px] text-primary-gold/45 hover:text-primary-gold hover:underline">
-                {catSector ? `Setor da categoria: ${catSector}` : "Categoria sem setor (definir em Setores)"}
+                {catSector ? `Setor da categoria: ${sectorLabel(catSector)}` : "Categoria sem setor (definir em Setores)"}
               </button>
             </div>
             <ul className="flex flex-col gap-1.5">
@@ -429,6 +425,8 @@ export default function SaleCatalog({
           </ul>
         </section>
       )}
+
+      <InternalItems services={extrasServices} config={config} usage={usage} canEdit={canEdit} />
     </div>
   );
 }

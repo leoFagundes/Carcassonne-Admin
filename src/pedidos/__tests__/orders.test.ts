@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ComboSale, MenuSale } from "../catalog";
-import type { PedidosConfig } from "../config";
+import { NO_PRINT, type PedidosConfig } from "../config";
 import {
   addEntry,
   buildLaunchIndex,
@@ -18,6 +18,7 @@ import {
   sanitizeComandaOrder,
   slotNeedsPick,
   splitBySector,
+  unprintedItems,
   type LaunchCombo,
   type LaunchItem,
   type OrderLine,
@@ -105,7 +106,7 @@ describe("índice de códigos para lançar", () => {
   const index = buildLaunchIndex(catalog, config);
 
   it("cada variação pronta vira um código, com nome, preço, setor e extras", () => {
-    expect(index.get(102)).toEqual({ kind: "item", code: 102, refId: "chopp", optionId: "g", name: "Chopp (500 ml)", priceCents: 1600, sector: "Bar", addons: [], sides: [] });
+    expect(index.get(102)).toEqual({ kind: "item", code: 102, refId: "chopp", optionId: "g", name: "Chopp (500 ml)", priceCents: 1600, sector: "Bar", addons: [], sides: [], sidesOut: [], soldOut: false });
     expect((index.get(110) as LaunchItem).addons).toEqual([{ id: "a1", label: "Vodka", priceCents: 500 }]);
     expect((index.get(201) as LaunchItem).sector).toBe("Cozinha");
   });
@@ -190,6 +191,50 @@ describe("comandas por setor", () => {
     ]);
   });
 
+  it("não imprimir: fica fora do papel; Bar e Cozinha saem cada um com os seus itens", () => {
+    const cfg: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: { Bebidas: "Bar", Porções: "Cozinha", Geladeira: NO_PRINT } };
+    const cat = {
+      items: [
+        { id: "chopp", name: "Chopp", type: "Bebidas", sale: sale({ options: [{ id: "o0", label: "", code: 101, priceCents: 1600 }] }) },
+        { id: "batata", name: "Batata", type: "Porções", sale: sale({ options: [{ id: "o0", label: "", code: 201, priceCents: 2900 }] }) },
+        { id: "coca", name: "Coca", type: "Geladeira", sale: sale({ options: [{ id: "o0", label: "", code: 301, priceCents: 700 }] }) },
+        { id: "agua", name: "Água", type: "Bebidas", sale: sale({ sector: NO_PRINT, options: [{ id: "o0", label: "", code: 302, priceCents: 500 }] }) },
+      ],
+      combos: [
+        {
+          id: "c",
+          name: "Combo Coca",
+          sale: {
+            active: true,
+            code: 900,
+            priceCents: 3200,
+            slots: [
+              { id: "s1", label: "Bebida", qty: 1, choices: [{ itemId: "coca", optionId: "o0" }] },
+              { id: "s2", label: "Porção", qty: 1, choices: [{ itemId: "batata", optionId: "o0" }] },
+            ],
+          } satisfies ComboSale,
+        },
+      ],
+    };
+    const idx = buildLaunchIndex(cat, cfg);
+    // Itens que não imprimem continuam prontos para lançar (e entram na conta)
+    expect(idx.get(301)).toMatchObject({ sector: NO_PRINT, priceCents: 700 });
+    expect(idx.get(302)).toMatchObject({ sector: NO_PRINT });
+    const mixed = [lineFromEntry(idx.get(101)!), lineFromEntry(idx.get(201)!), lineFromEntry(idx.get(301)!), lineFromEntry(idx.get(302)!)];
+    expect(splitBySector(mixed, cfg.sectors)).toEqual([
+      { sector: "Bar", items: [{ qty: 1, name: "Chopp" }] },
+      { sector: "Cozinha", items: [{ qty: 1, name: "Batata" }] },
+    ]);
+    // Só o que o garçom pega: nenhum papel
+    expect(splitBySector([lineFromEntry(idx.get(301)!), lineFromEntry(idx.get(302)!)], cfg.sectors)).toEqual([]);
+    // Combo: a parte que não imprime fica fora; a outra sai
+    expect(splitBySector([lineFromEntry(idx.get(900)!)], cfg.sectors)).toEqual([{ sector: "Cozinha", items: [{ qty: 1, name: "Batata", notes: "Combo Coca" }] }]);
+    // Aviso na tela: o que o garçom pega (quantidade somada, partes de combo incluídas)
+    const twoCocas = { ...lineFromEntry(idx.get(301)!), qty: 2 };
+    expect(unprintedItems([...mixed, twoCocas, lineFromEntry(idx.get(900)!)])).toEqual(["4x Coca", "1x Água"]);
+    expect(unprintedItems([lineFromEntry(idx.get(101)!)])).toEqual([]);
+  });
+
   it("nada para imprimir: nenhum setor", () => {
     expect(splitBySector([], config.sectors)).toEqual([]);
   });
@@ -238,6 +283,53 @@ describe("acompanhamentos (escolha de um)", () => {
   it("o acompanhamento vai na frente da nota da impressão", () => {
     const line = { ...lineFromEntry(index.get(301)!, undefined, "Pesto"), notes: "bem passado" };
     expect(splitBySector([line], cfg.sectors)[0].items[0]).toEqual({ qty: 1, name: "Abalone", notes: "Pesto · bem passado" });
+  });
+});
+
+describe("acompanhamento em falta", () => {
+  const items = {
+    items: [
+      { id: "abalone", name: "Abalone", type: "Snacks", sideDish: ["Pesto", "Cheddar"], sale: sale({ options: [{ id: "o0", label: "", code: 301, priceCents: 3800 }] }) },
+      { id: "sushi", name: "Sushi go", type: "Snacks", sideDish: ["Doce de Leite"], sale: sale({ options: [{ id: "o0", label: "", code: 302, priceCents: 3800 }] }) },
+      { id: "batata", name: "Batata", type: "Snacks", sale: sale({ options: [{ id: "o0", label: "", code: 303, priceCents: 2000 }] }) },
+    ],
+    combos: [],
+  };
+  const cfg: PedidosConfig = { sectors: ["Cozinha"], categorySectors: { Snacks: "Cozinha" } };
+  const sides = [
+    { id: "p", name: "pesto", available: false, order: 0 },
+    { id: "c", name: "Cheddar", available: true, order: 1 },
+    { id: "d", name: "Doce de leite", available: false, order: 2 },
+  ];
+  const index = buildLaunchIndex(items, cfg, sides);
+  const abalone = index.get(301) as LaunchItem;
+
+  it("marca na escolha o que está em falta (sem diferenciar maiúsculas)", () => {
+    expect(abalone.sides).toEqual(["Pesto", "Cheddar"]);
+    expect(abalone.sidesOut).toEqual(["Pesto"]);
+    expect(abalone.soldOut).toBe(false);
+  });
+
+  it("item com o único acompanhamento em falta fica em falta; item sem acompanhamento não", () => {
+    expect((index.get(302) as LaunchItem).soldOut).toBe(true);
+    expect((index.get(303) as LaunchItem).soldOut).toBe(false);
+  });
+
+  it("todos os acompanhamentos em falta: o item fica em falta", () => {
+    const out = buildLaunchIndex(items, cfg, sides.map((x) => ({ ...x, available: false })));
+    expect((out.get(301) as LaunchItem).soldOut).toBe(true);
+  });
+
+  it("a linha não vai com acompanhamento em falta nem com item em falta", () => {
+    expect(lineProblem(addEntry([], abalone, undefined, "Pesto")[0], index)).toBe("Pesto em falta: escolha outro.");
+    expect(lineProblem(addEntry([], abalone, undefined, "Cheddar")[0], index)).toBeNull();
+    expect(lineProblem(addEntry([], index.get(302)!)[0], index)).toBe("Em falta agora.");
+  });
+
+  it("sem cadastro de acompanhamentos, nada fica em falta", () => {
+    const plain = buildLaunchIndex(items, cfg);
+    expect((plain.get(301) as LaunchItem).sidesOut).toEqual([]);
+    expect((plain.get(302) as LaunchItem).soldOut).toBe(false);
   });
 });
 

@@ -16,6 +16,19 @@ const api: AgentApi = {
   onTogglePause: (cb) => {
     ipcRenderer.on(IPC.togglePause, () => cb());
   },
+  getLiveHealth: () => ipcRenderer.invoke(IPC.getLiveHealth),
+  onLiveHealth: (cb) => {
+    ipcRenderer.on(IPC.liveHealth, (_e, health) => cb(health));
+  },
+  recentPrints: () => ipcRenderer.invoke(IPC.recent),
+  onRecentPrints: (cb) => {
+    ipcRenderer.on(IPC.recentChanged, (_e, list) => cb(list));
+  },
+  reprintRecent: (id) => ipcRenderer.invoke(IPC.reprintRecent, id),
+  log: (msg) => ipcRenderer.send(IPC.log, msg),
+  openLogs: () => ipcRenderer.invoke(IPC.openLogs),
+  quit: () => ipcRenderer.send(IPC.quit),
+  openExternal: (url) => ipcRenderer.send(IPC.openExternal, url),
 };
 
 contextBridge.exposeInMainWorld("agent", api);

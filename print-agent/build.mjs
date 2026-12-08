@@ -5,7 +5,7 @@ import { build } from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeIcon } from "./icon.mjs";
+import { writeIcons } from "./icon.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkg = JSON.parse(fs.readFileSync(path.join(here, "package.json"), "utf8"));
@@ -59,7 +59,7 @@ await Promise.all([
 ]);
 
 for (const file of ["index.html", "style.css"]) fs.copyFileSync(path.join(here, "src/renderer", file), path.join(out, file));
-writeIcon(path.join(out, "icon.png"), 256);
-writeIcon(path.join(out, "tray.png"), 32);
+// Ícone: print-agent/icon.ico (cópia do public/luderia-icon-carcassonne.ico do site)
+writeIcons(path.join(here, "icon.ico"), out);
 
 console.log(`Pronto: dist/ (versão ${pkg.version})`);

@@ -7,7 +7,7 @@
  * item sem "sale" continua funcionando como sempre: a troca é aos poucos.
  */
 import { parseBRL } from "@/rental/money";
-import { findSector, type PedidosConfig } from "./config";
+import { resolveSector, type PedidosConfig } from "./config";
 
 /** Uma forma de vender o item: "350 ml", "Broto", "Dose"… (vazio = preço único). */
 export type SaleOption = { id: string; label: string; code: number | null; priceCents: number | null };
@@ -186,16 +186,19 @@ export function codeUsage(entries: { code: number | null; ref: string }[]): Map<
   return map;
 }
 
-/** Setor que o item usa: o próprio ou o da categoria (null se nenhum existe na lista). */
+/**
+ * Setor que o item usa: o próprio ou, se não escolheu, o da categoria. Pode ser
+ * NO_PRINT ("Não imprimir"). Null = nenhum escolhido (ou não existe mais).
+ */
 export function itemSector(sale: MenuSale | null, category: string, config: PedidosConfig): string | null {
-  return findSector(config.sectors, sale?.sector) ?? findSector(config.sectors, config.categorySectors[category]);
+  return resolveSector(config.sectors, sale?.sector) ?? resolveSector(config.sectors, config.categorySectors[category]);
 }
 
 /** O que falta no item para lançar (vazio = pronto). */
 export function menuSaleProblems(sale: MenuSale, category: string, config: PedidosConfig, usage: Map<number, string[]>): string[] {
   const problems: string[] = [];
   const name = (o: SaleOption) => (sale.options.length > 1 ? ` (${o.label || "sem nome"})` : "");
-  if (sale.sector && !findSector(config.sectors, sale.sector)) problems.push(`A impressora (setor) ${sale.sector} não existe mais.`);
+  if (sale.sector && !resolveSector(config.sectors, sale.sector)) problems.push(`A impressora (setor) ${sale.sector} não existe mais.`);
   else if (!itemSector(sale, category, config)) problems.push("Falta escolher a impressora.");
   if (sale.options.length > 1 && sale.options.some((o) => !o.label)) problems.push("Dê nome a cada opção (ex.: 350 ml, Broto).");
   for (const o of sale.options) {

@@ -7,6 +7,7 @@
 import { LuChevronRight, LuTriangleAlert } from "react-icons/lu";
 import { lineProblem, lineTotalCents, type LaunchEntry, type OrderLine } from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
+import LineTagChip from "./lineTag";
 
 type Props = {
   lines: OrderLine[];
@@ -36,9 +37,13 @@ export default function ComandaLines({ lines, index, onEdit }: Props) {
                 problem ? "border-orange-300/40 bg-orange-300/[0.05]" : "border-primary-gold/12 bg-secondary-black/50"
               }`}
             >
-              <span className="mt-px w-8 shrink-0 text-right text-base font-bold text-primary-gold tabular-nums">{l.qty}x</span>
+              <span className="mt-px w-8 shrink-0 text-right text-base font-bold text-primary-gold tabular-nums">{l.tag === "obs" ? "" : `${l.qty}x`}</span>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-snug">
-                <span className="text-sm font-medium text-primary-gold/95">{l.name}</span>
+                <span className={`text-sm font-medium ${l.tag === "obs" ? "italic text-sky-100/90" : "text-primary-gold/95"}`}>
+                  {l.tag === "obs" && <LineTagChip tag="obs" />}
+                  {l.name}
+                  {l.tag === "avulso" && <LineTagChip tag="avulso" />}
+                </span>
                 {details.length > 0 && <span className="text-xs text-primary-gold/55">{details.join(" · ")}</span>}
                 {l.notes && <span className="text-xs italic text-sky-200/80">“{l.notes}”</span>}
                 {problem && (
@@ -47,7 +52,7 @@ export default function ComandaLines({ lines, index, onEdit }: Props) {
                   </span>
                 )}
               </span>
-              <span className="shrink-0 text-sm font-semibold text-primary-gold tabular-nums">{formatBRL(lineTotalCents(l))}</span>
+              <span className="shrink-0 text-sm font-semibold text-primary-gold tabular-nums">{l.tag === "obs" ? "" : formatBRL(lineTotalCents(l))}</span>
               <LuChevronRight size={16} className="mt-0.5 shrink-0 text-primary-gold/30" />
             </button>
           </li>

@@ -1,51 +1,53 @@
 "use client";
 
-/** O que já foi lançado na comanda (envios anteriores), para conferir antes de mandar mais. */
-import { useEffect, useState } from "react";
-import type { ComandaOrder } from "@/pedidos/orders";
+/** Os envios de uma comanda (quem lançou, que horas, o quê), na consulta da comanda. */
+import { LuRepeat } from "react-icons/lu";
+import { unprintedItems, type ComandaOrder } from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
-import { subscribeComandaOrders } from "@/services/repositories/ComandaRepository";
+import LineTagChip from "./lineTag";
 
 const hour = (ms: number | null) => (ms === null ? "agora" : new Date(ms).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }));
 
-export default function LaunchedList({ comandaId }: { comandaId: string }) {
-  const [orders, setOrders] = useState<ComandaOrder[] | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(
-    () =>
-      subscribeComandaOrders(comandaId, setOrders, (e) => {
-        console.error("Erro ao ler os pedidos da comanda:", e);
-        setFailed(true);
-      }),
-    [comandaId],
-  );
-
-  if (failed) return <p className="text-xs text-orange-300/90">Não deu para carregar o que já foi lançado.</p>;
-  if (!orders) return <div className="h-10 animate-pulse rounded-lg bg-primary-gold/5" />;
+export default function LaunchedList({ orders, onRepeat }: { orders: ComandaOrder[]; /** "Pedir de novo" (copia o envio para a comanda). */ onRepeat?: (order: ComandaOrder) => void }) {
   if (!orders.length) return <p className="text-xs text-primary-gold/45">Nada lançado ainda.</p>;
-
   return (
     <ol className="flex flex-col gap-2">
-      {orders.map((o) => (
-        <li key={o.id} className="rounded-lg border border-primary-gold/10 bg-primary-black/30 px-2.5 py-2">
-          <div className="flex items-baseline justify-between gap-2 text-[11px] text-primary-gold/50">
-            <span>
-              {hour(o.createdAt)} · mesa {o.table} · {o.waiterName || "garçom"}
-            </span>
-            <span className="tabular-nums">{formatBRL(o.totalCents)}</span>
-          </div>
-          <ul className="mt-1 flex flex-col gap-0.5 text-[13px] text-primary-gold/80">
-            {o.items.map((l, i) => (
-              <li key={l.key || i}>
-                {l.qty}x {l.name}
-                {l.addons.length > 0 && <span className="text-primary-gold/50"> {l.addons.map((a) => `+ ${a.label}`).join(" ")}</span>}
-                {l.notes && <span className="italic text-sky-200/70"> · {l.notes}</span>}
-              </li>
-            ))}
-          </ul>
-        </li>
-      ))}
+      {orders.map((o) => {
+        const unprinted = unprintedItems(o.items);
+        return (
+          <li key={o.id} className="rounded-lg border border-primary-gold/10 bg-primary-black/30 px-2.5 py-2">
+            <div className="flex items-baseline justify-between gap-2 text-[11px] text-primary-gold/50">
+              <span>
+                {hour(o.createdAt)} · mesa {o.table} · {o.waiterName || "garçom"}
+              </span>
+              <span className="tabular-nums">{formatBRL(o.totalCents)}</span>
+            </div>
+            <ul className="mt-1 flex flex-col gap-0.5 text-[13px] text-primary-gold/80">
+              {o.items.map((l, i) => (
+                <li key={l.key || i} className={l.tag === "obs" ? "italic text-sky-100/80" : undefined}>
+                  {l.tag === "obs" ? <LineTagChip tag="obs" /> : `${l.qty}x `}
+                  {l.name}
+                  {l.tag === "avulso" && <LineTagChip tag="avulso" />}
+                  {l.kind === "combo" && <span className="text-primary-gold/45"> ({l.parts.map((p) => p.name).join(", ")})</span>}
+                  {l.side && <span className="text-primary-gold/50"> · {l.side}</span>}
+                  {l.addons.length > 0 && <span className="text-primary-gold/50"> {l.addons.map((a) => `+ ${a.label}`).join(" ")}</span>}
+                  {l.notes && <span className="italic text-sky-200/70"> · {l.notes}</span>}
+                </li>
+              ))}
+            </ul>
+            {unprinted.length > 0 && <p className="mt-1 text-[11px] text-primary-gold/45">Sem papel (o garçom pega): {unprinted.join(", ")}</p>}
+            {onRepeat && (
+              <button
+                type="button"
+                onClick={() => onRepeat(o)}
+                className="mt-1.5 flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/20 px-2.5 text-xs font-semibold text-primary-gold/75 transition-colors hover:border-primary-gold/50 hover:text-primary-gold"
+              >
+                <LuRepeat size={13} /> Pedir de novo
+              </button>
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }

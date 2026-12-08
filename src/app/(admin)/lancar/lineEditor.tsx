@@ -4,6 +4,8 @@
  * Detalhes de um item da comanda (abre ao tocar no item, ou sozinho quando ele
  * tem acompanhamento ou extras): quantidade, acompanhamento, extras e
  * observação. Tudo muda na hora; "Pronto" só fecha.
+ * Item que acabou de entrar e só pede o acompanhamento: um toque (ou o número
+ * no teclado) escolhe e fecha.
  */
 import { LuCheck, LuMinus, LuPlus, LuTrash2 } from "react-icons/lu";
 import { lineProblem, lineTotalCents, type LaunchEntry, type OrderLine } from "@/pedidos/orders";
@@ -39,9 +41,17 @@ function Section({ title, hint, children }: { title: string; hint?: React.ReactN
 export default function LineEditor({ line, index, justAdded, onChange, onRemove, onClose }: Props) {
   const entry = index.get(line.code);
   const sides = entry?.kind === "item" ? entry.sides : [];
+  const sidesOut = entry?.kind === "item" ? entry.sidesOut : [];
   const addons = entry?.kind === "item" ? entry.addons : [];
   const problem = lineProblem(line, index);
   const set = (patch: Partial<OrderLine>) => onChange({ ...line, ...patch });
+  // Só falta o acompanhamento: escolher já fecha
+  const quickPick = !!justAdded && addons.length === 0;
+  const pickSide = (s: string) => {
+    if (sidesOut.includes(s)) return;
+    set({ side: s });
+    if (quickPick) onClose();
+  };
   const addNote = (note: string) => set({ notes: line.notes ? (line.notes.toLowerCase().includes(note) ? line.notes : `${line.notes}, ${note}`) : note });
 
   return (
@@ -78,22 +88,42 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
       <div className="flex flex-col gap-5 pb-1">
         {sides.length > 0 && (
           <Section title="Acompanhamento" hint={!line.side && <span className="text-[11px] font-semibold text-orange-300">escolha um</span>}>
-            <div role="radiogroup" aria-label="Acompanhamento" className="grid grid-cols-2 gap-2">
+            <div
+              role="radiogroup"
+              aria-label="Acompanhamento"
+              onKeyDown={(e) => {
+                if (e.ctrlKey || e.altKey || e.metaKey || !/^[1-9]$/.test(e.key)) return;
+                const s = sides[Number(e.key) - 1];
+                if (!s) return;
+                e.preventDefault();
+                pickSide(s);
+              }}
+              className="grid grid-cols-2 gap-2"
+            >
               {sides.map((s, i) => {
                 const on = line.side === s;
+                const out = sidesOut.includes(s);
                 return (
                   <button
                     key={s}
                     type="button"
                     role="radio"
                     aria-checked={on}
-                    data-side={i === 0 ? "" : undefined}
-                    onClick={() => set({ side: s })}
+                    disabled={out}
+                    aria-label={out ? `${s}: em falta` : undefined}
+                    data-side={s === sides.find((x) => !sidesOut.includes(x)) ? "" : undefined}
+                    onClick={() => pickSide(s)}
                     className={`min-h-12 cursor-pointer rounded-xl border px-3 py-2 text-left text-sm leading-snug transition-colors ${
-                      on ? "border-primary-gold bg-primary-gold text-primary-black font-semibold" : "border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/60"
-                    }`}
+                      on
+                        ? out
+                          ? "border-orange-300 bg-orange-300/15 text-orange-200 font-semibold"
+                          : "border-primary-gold bg-primary-gold text-primary-black font-semibold"
+                        : "border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/60"
+                    } disabled:cursor-default disabled:opacity-40`}
                   >
+                    {i < 9 && <span className="mr-1.5 hidden font-mono text-[11px] opacity-50 lg:inline">{i + 1}</span>}
                     {s}
+                    {out && <span className="block text-[11px] font-semibold text-orange-300">em falta</span>}
                   </button>
                 );
               })}

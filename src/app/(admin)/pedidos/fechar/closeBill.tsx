@@ -4,18 +4,19 @@
  * Fechar a conta (Pedidos → Ao vivo), em tela cheia por cima da página: a conta
  * já com entrada, combos automáticos, desconto por consumo e serviço; juntar
  * comandas; ajustes do gerente; dividir; pagamentos; imprimir e fechar.
- * Teclado: Esc sai (duas vezes se já tem ajuste ou pagamento); Alt+J juntar
- * comanda; Alt+S serviço; Alt+C combos; Alt+O desconto na conta (Alt+D é do navegador); Alt+V valor do
- * pagamento; Alt+P imprimir a conta; Ctrl+Enter fechar.
+ * Teclado: Esc sai (duas vezes se já tem ajuste ou pagamento). Atalhos que dá
+ * para trocar (ajuda: "?"): Alt+J juntar comanda; Alt+S serviço; Alt+C combos;
+ * Alt+O desconto na conta (Alt+D é do navegador); Alt+V valor do pagamento;
+ * Alt+P imprimir a conta; Ctrl+Enter fechar.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuLoaderCircle, LuPlus, LuPrinter, LuReceiptText, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
-import { businessDate } from "@/caixa/dates";
 import { DEFAULT_METHODS } from "@/caixa/defaults";
 import type { CashMethod } from "@/caixa/types";
 import { billLinesFromOrders, computeBill, splitByOwners, splitEqual, type AdjustMode, type Adjustment, type BillComanda, type BillRow } from "@/pedidos/bill";
-import { WORKDAY_TURN_HOUR, type ClosingRules } from "@/pedidos/closingRules";
+import type { ClosingRules } from "@/pedidos/closingRules";
+import { contaWorkday, dayLabel, sameWorkday, workdayDate } from "@/pedidos/workday";
 import { findSector } from "@/pedidos/config";
 import { billPrintRows, contaDocFrom, MAX_COMANDAS_PER_CONTA, paidCents, printableFromBill, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
 import { parseComandaInput, type Comanda, type ComandaOrder } from "@/pedidos/orders";
@@ -26,6 +27,7 @@ import AdjustSheet from "./adjustSheet";
 import BillLines from "./billLines";
 import PaymentsPanel from "./paymentsPanel";
 import SplitPanel from "./splitPanel";
+import { useShortcut, useShortcutLabel } from "../shortcuts";
 
 /** O que a tela usa do banco (a página passa o de verdade). */
 export type CloseServices = {
@@ -209,7 +211,8 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
         bill,
         treino: selected.every((c) => c.treino),
         comandas: selected,
-        workday: businessDate(new Date(), WORKDAY_TURN_HOUR),
+        // Dia de trabalho da comanda (fechar no dia seguinte não muda o dia da conta)
+        workday: contaWorkday(selected, Date.now()),
         options,
         rules,
         adjustments,
@@ -244,6 +247,8 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
     if (!c) return setJoinError(`Nenhuma comanda aberta com o número ${parsed.number}.`);
     if (ids.includes(c.id)) return setJoinError(`A comanda ${c.number} já está na conta.`);
     if (ids.length >= MAX_COMANDAS_PER_CONTA) return setJoinError(`No máximo ${MAX_COMANDAS_PER_CONTA} comandas numa conta.`);
+    if (!sameWorkday([...selected, c]) && c.openedAt !== null)
+      return setJoinError(`A comanda ${c.number} é de ${dayLabel(workdayDate(c.openedAt))}: não junta com comandas de outro dia.`);
     setIds((list) => [...list, c.id]);
     setJoin("");
     setJoinError("");
@@ -266,32 +271,32 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
     setEditing(null);
   }
 
-  // Atalhos (fora das gavetas)
+  // Esc (fixo) sai; os atalhos valem fora das gavetas
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e: KeyboardEvent) => {
-    if (editing) return;
-    if (e.key === "Escape") {
-      e.preventDefault();
-      if (dirty && !confirmExit) return setConfirmExit(true);
-      return onClose();
-    }
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-      e.preventDefault();
-      return void finish();
-    }
-    if (!e.altKey || e.ctrlKey || e.metaKey) return;
-    const k = e.code;
-    if (k === "KeyJ") joinRef.current?.focus();
-    else if (k === "KeyS") setOptions((o) => ({ ...o, service: !o.service }));
-    else if (k === "KeyC") setOptions((o) => ({ ...o, autoCombos: !o.autoCombos }));
-    else if (k === "KeyO" && canDiscount) setEditing({ kind: "conta" });
-    else if (k === "KeyV") {
+    if (editing || e.key !== "Escape") return;
+    e.preventDefault();
+    if (dirty && !confirmExit) return setConfirmExit(true);
+    return onClose();
+  };
+  const free = !editing;
+  useShortcut("fechar.fechar", () => void finish(), free);
+  useShortcut("fechar.juntar", () => joinRef.current?.focus(), free);
+  useShortcut("fechar.servico", () => setOptions((o) => ({ ...o, service: !o.service })), free);
+  useShortcut("fechar.combos", () => setOptions((o) => ({ ...o, autoCombos: !o.autoCombos })), free);
+  useShortcut("fechar.desconto", () => setEditing({ kind: "conta" }), free && canDiscount);
+  useShortcut(
+    "fechar.valor",
+    () => {
       amountRef.current?.focus();
       amountRef.current?.select();
-    } else if (k === "KeyP") void print();
-    else return;
-    e.preventDefault();
-  };
+    },
+    free,
+  );
+  useShortcut("fechar.imprimir", () => void print(), free);
+  const joinKey = useShortcutLabel("fechar.juntar");
+  const printKey = useShortcutLabel("fechar.imprimir");
+  const finishKey = useShortcutLabel("fechar.fechar");
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => keys.current(e);
     window.addEventListener("keydown", onKey);
@@ -350,7 +355,7 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
               aria-label="Juntar outra comanda (número)"
               className="w-28 bg-transparent text-sm text-primary-gold outline-none placeholder:text-primary-gold/35"
             />
-            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">Alt+J</kbd>
+            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">{joinKey}</kbd>
           </form>
           <button
             type="button"
@@ -472,7 +477,7 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
                 className="flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-primary-gold/30 px-3 text-sm text-primary-gold/85 transition-colors hover:border-primary-gold disabled:opacity-40"
               >
                 {busy === "print" ? <LuLoaderCircle size={15} className="animate-spin" /> : <LuPrinter size={15} />} Imprimir conta
-                <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">Alt+P</kbd>
+                <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">{printKey}</kbd>
               </button>
               <label className="flex h-11 cursor-pointer items-center gap-2 px-1 text-xs text-primary-gold/65">
                 <input type="checkbox" checked={printOnClose} onChange={(e) => setPrintOnClose(e.target.checked)} className="h-4 w-4 accent-[#e6c56b]" />
@@ -486,7 +491,7 @@ export default function CloseBill({ first, openComandas, sectors, services, canD
               className="order-1 ml-auto flex h-11 cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-b from-[#f0d382] to-primary-gold px-5 text-sm font-semibold text-primary-black shadow-[0_10px_26px_-12px_rgba(230,197,107,0.6)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 sm:order-none sm:ml-0"
             >
               {busy === "close" ? <LuLoaderCircle size={15} className="animate-spin" /> : null}
-              Fechar conta <span className="hidden font-normal opacity-60 sm:inline">Ctrl+Enter</span>
+              Fechar conta <span className="hidden font-normal opacity-60 sm:inline">{finishKey}</span>
             </button>
           </div>
         </footer>

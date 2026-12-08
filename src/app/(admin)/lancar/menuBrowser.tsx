@@ -4,13 +4,17 @@
  * O cardápio para tocar: categorias (faixa que rola de lado) e os itens da
  * categoria. Tocar num item põe na comanda. A busca acha por nome (sem
  * acento) ou pelo código; no computador, código + Enter lança direto.
+ * "3*101" (ou "3x chopp") lança 3 de uma vez. "Mais pedidos" (primeira aba):
+ * o que mais sai neste computador.
  */
 import { forwardRef, useMemo, useState } from "react";
-import { LuPackage, LuSearch, LuX } from "react-icons/lu";
+import { LuPackage, LuSearch, LuStar, LuX } from "react-icons/lu";
 import { matchesSearch, type LaunchCombo, type LaunchGroup, type LaunchItem, type LaunchMenu } from "@/pedidos/orders";
+import { parseQtyTerm } from "@/pedidos/quick";
 import { formatBRL } from "@/rental/money";
 
 const COMBOS = "__combos";
+const FAVORITES = "__mais";
 
 type Props = {
   menu: LaunchMenu;
@@ -18,11 +22,15 @@ type Props = {
   counts: Map<number, number>;
   onAddItem: (entry: LaunchItem) => void;
   onAddCombo: (entry: LaunchCombo) => void;
-  /** Enter na busca: lança pelo código ou o único resultado. Devolve a mensagem de erro, se houver. */
-  onSubmitSearch: (term: string, single: LaunchItem | LaunchCombo | null) => string | null;
+  /** Enter na busca: lança pelo código ou o único resultado (`qty` de "3*101"). Devolve a mensagem de erro, se houver. */
+  onSubmitSearch: (term: string, single: LaunchItem | LaunchCombo | null, qty: number) => string | null;
+  /** Os mais pedidos neste computador (primeira aba, se houver). */
+  favorites?: (LaunchItem | LaunchCombo)[];
   /** Esc com a busca vazia. */
   onEscape: () => void;
   disabled?: boolean;
+  /** Botões no fim da faixa de categorias (item avulso, observação). */
+  actions?: React.ReactNode;
 };
 
 function Count({ n }: { n: number | undefined }) {
@@ -43,16 +51,17 @@ function ItemRow({ group, counts, onAdd, disabled }: { group: LaunchGroup; count
       <li>
         <button
           type="button"
-          disabled={disabled}
+          disabled={disabled || single.soldOut}
+          aria-label={single.soldOut ? `${group.name}: em falta` : undefined}
           onClick={() => onAdd(single)}
-          className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] active:bg-primary-gold/10 hover:border-primary-gold/35 disabled:opacity-50"
+          className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] active:bg-primary-gold/10 hover:border-primary-gold/35 disabled:cursor-default disabled:opacity-40"
         >
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="text-[15px] font-medium text-primary-gold/95">{group.name}</span>
             <span className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-primary-gold/40">
               <span className="font-mono">{single.code}</span>
               {group.subtype && <span>{group.subtype}</span>}
-              {extrasHint(single) && <span className="text-sky-300/70">{extrasHint(single)}</span>}
+              {single.soldOut ? <span className="font-semibold text-orange-300">em falta</span> : extrasHint(single) && <span className="text-sky-300/70">{extrasHint(single)}</span>}
             </span>
           </span>
           <Count n={counts.get(single.code)} />
@@ -75,13 +84,14 @@ function ItemRow({ group, counts, onAdd, disabled }: { group: LaunchGroup; count
             <button
               key={o.code}
               type="button"
-              disabled={disabled}
+              disabled={disabled || o.soldOut}
+              aria-label={o.soldOut ? `${o.name}: em falta` : undefined}
               onClick={() => onAdd(o)}
-              className="relative flex min-h-12 cursor-pointer flex-col items-start justify-center rounded-lg border border-primary-gold/25 px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] active:bg-primary-gold/10 hover:border-primary-gold/60 disabled:opacity-50"
+              className="relative flex min-h-12 cursor-pointer flex-col items-start justify-center rounded-lg border border-primary-gold/25 px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] active:bg-primary-gold/10 hover:border-primary-gold/60 disabled:cursor-default disabled:opacity-40"
             >
               <span className="text-sm font-medium leading-tight text-primary-gold/90">{label}</span>
               <span className="text-xs text-primary-gold/60 tabular-nums">
-                <span className="font-mono text-primary-gold/35">{o.code}</span> · {formatBRL(o.priceCents)}
+                <span className="font-mono text-primary-gold/35">{o.code}</span> · {o.soldOut ? <span className="font-semibold text-orange-300">em falta</span> : formatBRL(o.priceCents)}
               </span>
               {!!counts.get(o.code) && (
                 <span className="absolute -right-1.5 -top-1.5">
@@ -101,15 +111,16 @@ function ComboRow({ combo, count, onAdd, disabled }: { combo: LaunchCombo; count
     <li>
       <button
         type="button"
-        disabled={disabled}
+        disabled={disabled || combo.soldOut}
+        aria-label={combo.soldOut ? `${combo.name}: em falta` : undefined}
         onClick={onAdd}
-        className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] active:bg-primary-gold/10 hover:border-primary-gold/35 disabled:opacity-50"
+        className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] active:bg-primary-gold/10 hover:border-primary-gold/35 disabled:cursor-default disabled:opacity-40"
       >
         <LuPackage size={18} className="shrink-0 text-primary-gold/45" />
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="text-[15px] font-medium text-primary-gold/95">{combo.name}</span>
           <span className="mt-0.5 text-[11px] text-primary-gold/40">
-            <span className="font-mono">{combo.code}</span> · {combo.slots.map((s) => (s.qty > 1 ? `${s.qty}x ${s.label}` : s.label)).join(" + ")}
+            <span className="font-mono">{combo.code}</span> · {combo.soldOut ? <span className="font-semibold text-orange-300">em falta</span> : combo.slots.map((s) => (s.qty > 1 ? `${s.qty}x ${s.label}` : s.label)).join(" + ")}
           </span>
         </span>
         <Count n={count} />
@@ -119,13 +130,16 @@ function ComboRow({ combo, count, onAdd, disabled }: { combo: LaunchCombo; count
   );
 }
 
-const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ menu, counts, onAddItem, onAddCombo, onSubmitSearch, onEscape, disabled }, searchRef) {
-  const tabs = useMemo(() => [...menu.categories.map((c) => c.name), ...(menu.combos.length ? [COMBOS] : [])], [menu]);
+const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ menu, counts, onAddItem, onAddCombo, onSubmitSearch, onEscape, disabled, actions, favorites = [] }, searchRef) {
+  const hasFavorites = favorites.length > 0;
+  const tabs = useMemo(() => [...(hasFavorites ? [FAVORITES] : []), ...menu.categories.map((c) => c.name), ...(menu.combos.length ? [COMBOS] : [])], [menu, hasFavorites]);
   const [chosen, setChosen] = useState<string | null>(null);
-  const [term, setTerm] = useState("");
+  const [rawTerm, setTerm] = useState("");
   const [error, setError] = useState("");
   const active = chosen && tabs.includes(chosen) ? chosen : tabs[0];
-  const searching = term.trim().length > 0;
+  // "3*101": quantidade + o que buscar
+  const { qty, term } = parseQtyTerm(rawTerm);
+  const searching = term.length > 0 && rawTerm.trim().length > 0;
 
   // Busca: grupos de todas as categorias com alguma variação que bate
   const found = useMemo(() => {
@@ -150,7 +164,7 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
             if (!t) return;
             const list = found ? [...found.groups.flatMap((g) => g.options), ...found.combos] : [];
             const exact = /^\d+$/.test(t) ? list.find((o) => String(o.code) === t) : undefined;
-            const msg = onSubmitSearch(t, exact ?? (list.length === 1 ? list[0] : null));
+            const msg = onSubmitSearch(t, exact ?? (list.length === 1 ? list[0] : null), qty);
             if (msg) setError(msg);
             else {
               setTerm("");
@@ -164,7 +178,7 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
             <input
               ref={searchRef}
               id="lancar-busca"
-              value={term}
+              value={rawTerm}
               onChange={(e) => {
                 setTerm(e.target.value);
                 setError("");
@@ -172,7 +186,7 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
               onKeyDown={(e) => {
                 if (e.key !== "Escape") return;
                 e.preventDefault();
-                if (term) {
+                if (rawTerm) {
                   setTerm("");
                   setError("");
                 } else onEscape();
@@ -184,7 +198,8 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
               aria-label="Buscar item ou código"
               className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/30"
             />
-            {term && (
+            {qty > 1 && searching && <span className="shrink-0 rounded-md bg-primary-gold/15 px-1.5 py-0.5 text-xs font-bold text-primary-gold tabular-nums">{qty}×</span>}
+            {rawTerm && (
               <button
                 type="button"
                 onClick={() => {
@@ -201,22 +216,35 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
           {error && <span className="text-xs text-orange-300">{error}</span>}
         </form>
 
-        {!searching && tabs.length > 1 && (
-          <div role="tablist" aria-label="Categorias" className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
-            {tabs.map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="tab"
-                aria-selected={t === active}
-                onClick={() => setChosen(t)}
-                className={`h-10 shrink-0 cursor-pointer rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors ${
-                  t === active ? "border-primary-gold bg-primary-gold text-primary-black" : "border-primary-gold/20 text-primary-gold/70 hover:border-primary-gold/50"
-                }`}
-              >
-                {t === COMBOS ? "Combos" : t}
-              </button>
-            ))}
+        {!searching && (tabs.length > 1 || actions) && (
+          <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap">
+            {tabs.length > 1 && (
+              <div role="tablist" aria-label="Categorias" className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] sm:contents">
+                {tabs.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="tab"
+                    aria-selected={t === active}
+                    onClick={() => setChosen(t)}
+                    className={`h-10 shrink-0 cursor-pointer rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors ${
+                      t === active ? "border-primary-gold bg-primary-gold text-primary-black" : "border-primary-gold/20 text-primary-gold/70 hover:border-primary-gold/50"
+                    }`}
+                  >
+                    {t === COMBOS ? (
+                      "Combos"
+                    ) : t === FAVORITES ? (
+                      <span className="flex items-center gap-1.5">
+                        <LuStar size={13} /> Mais pedidos
+                      </span>
+                    ) : (
+                      t
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+            {actions && <div className="flex gap-1.5 sm:contents">{actions}</div>}
           </div>
         )}
       </div>
@@ -234,6 +262,16 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
             ))}
           </ul>
         )
+      ) : active === FAVORITES ? (
+        <ul className="flex flex-col gap-2">
+          {favorites.map((f) =>
+            f.kind === "combo" ? (
+              <ComboRow key={f.code} combo={f} count={counts.get(f.code)} onAdd={() => onAddCombo(f)} disabled={disabled} />
+            ) : (
+              <ItemRow key={f.code} group={{ itemId: f.refId, name: f.name, subtype: "", options: [f] }} counts={counts} onAdd={onAddItem} disabled={disabled} />
+            ),
+          )}
+        </ul>
       ) : active === COMBOS ? (
         <ul className="flex flex-col gap-2">
           {menu.combos.map((c) => (

@@ -9,6 +9,7 @@
 import { LuPackage, LuPercent, LuTicket, LuX } from "react-icons/lu";
 import type { Adjustment, BillResult, BillRow } from "@/pedidos/bill";
 import { formatBRL } from "@/rental/money";
+import { useShortcutLabel } from "../shortcuts";
 
 const pct = (bps: number) => `${String(bps / 100).replace(".", ",")}%`;
 
@@ -100,6 +101,9 @@ type Props = {
 };
 
 export default function BillLines({ bill, numberOf, canAdjust, onAdjust, serviceOn, onToggleService, combosOn, hasCombos, onToggleCombos, onContaDiscount, onRemoveContaAdjustment }: Props) {
+  const serviceKey = useShortcutLabel("fechar.servico");
+  const combosKey = useShortcutLabel("fechar.combos");
+  const discountKey = useShortcutLabel("fechar.desconto");
   return (
     <div className="flex flex-col gap-3">
       {bill.rows.length ? (
@@ -158,8 +162,8 @@ export default function BillLines({ bill, numberOf, canAdjust, onAdjust, service
       </div>
 
       <div className="flex flex-col gap-0.5 rounded-2xl border border-primary-gold/10 px-2 py-1.5">
-        <Switch on={serviceOn} label={`Taxa de serviço (${pct(bill.serviceBps)})`} hint="O cliente pode recusar" onToggle={onToggleService} kbd="Alt+S" />
-        {hasCombos && <Switch on={combosOn} label="Combos automáticos" hint="Junta sozinho quando sai mais barato" onToggle={onToggleCombos} kbd="Alt+C" />}
+        <Switch on={serviceOn} label={`Taxa de serviço (${pct(bill.serviceBps)})`} hint="O cliente pode recusar" onToggle={onToggleService} kbd={serviceKey} />
+        {hasCombos && <Switch on={combosOn} label="Combos automáticos" hint="Junta sozinho quando sai mais barato" onToggle={onToggleCombos} kbd={combosKey} />}
         {canAdjust && (
           <button
             type="button"
@@ -170,7 +174,7 @@ export default function BillLines({ bill, numberOf, canAdjust, onAdjust, service
               <LuPercent size={13} />
             </span>
             <span className="flex-1">Desconto na conta toda</span>
-            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">Alt+O</kbd>
+            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">{discountKey}</kbd>
           </button>
         )}
       </div>

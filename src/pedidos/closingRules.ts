@@ -128,6 +128,9 @@ export function sanitizeClosingRules(raw: unknown): ClosingRules {
   };
 }
 
+/** Quando começa (ms) o dia de trabalho "AAAA-MM-DD": às 6h em Brasília (UTC−3, sem horário de verão). */
+export const workdayStartMs = (date: string) => Date.parse(`${date}T${String(WORKDAY_TURN_HOUR).padStart(2, "0")}:00:00-03:00`);
+
 /** Dia da semana (0 = domingo) do dia de trabalho em Brasília. */
 export const workdayOf = (ms: number) => weekdayOf(businessDate(new Date(ms), WORKDAY_TURN_HOUR));
 

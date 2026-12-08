@@ -19,7 +19,8 @@ export const DEFAULT_SECTORS = ["Bar", "Cozinha"] as const;
 export type PrintJobStatus = "pendente" | "imprimindo" | "impresso" | "erro" | "cancelado";
 export type PrintJobKind = "teste" | "comanda";
 
-export type PrintJobItem = { qty: number; name: string; notes?: string };
+/** `obs`: observação ("OBS: …"), sai sem a quantidade na frente. */
+export type PrintJobItem = { qty: number; name: string; notes?: string; obs?: boolean };
 
 /**
  * Linha da conta impressa (fechar conta): texto à esquerda e valor à direita.
@@ -88,7 +89,7 @@ export function sanitizePrintJob(id: string, raw: unknown): PrintJob {
           const o = (it && typeof it === "object" ? it : {}) as Record<string, unknown>;
           const qty = typeof o.qty === "number" && Number.isFinite(o.qty) && o.qty > 0 ? Math.round(o.qty) : 1;
           const notes = text(o.notes);
-          return { qty, name: text(o.name) || "Item", ...(notes ? { notes } : {}) };
+          return { qty, name: text(o.name) || "Item", ...(notes ? { notes } : {}), ...(o.obs === true ? { obs: true } : {}) };
         })
     : [];
   const bill = Array.isArray(r.bill)
@@ -243,6 +244,10 @@ export function ticketLayout(job: PrintJob, cols: number, now = Date.now()): Tic
   lines.push({ kind: "rule" });
 
   for (const item of job.items) {
+    if (item.obs) {
+      for (const l of wrap(item.name, cols)) add(l, { bold: true });
+      continue;
+    }
     const head = `${item.qty}x `;
     wrap(item.name, cols - head.length).forEach((l, i) => add(i === 0 ? head + l : " ".repeat(head.length) + l, { bold: true }));
     if (item.notes) for (const l of wrap(`> ${item.notes}`, cols - 2, "  ")) add(`  ${l}`);
@@ -314,6 +319,8 @@ export function ticketText(lines: TicketLine[], cols: number): string {
 // ── Computadores com o programa (sinal de vida) ──
 
 export const PRINT_AGENTS_COLLECTION = "printAgents";
+/** O .exe do programa no Storage (Pedidos → Impressão envia; o programa lê a versão para avisar de versão nova). */
+export const PRINT_AGENT_FILE = "downloads/carcassonne-impressao.exe";
 /** O programa avisa que está ligado a cada minuto. */
 export const HEARTBEAT_MS = 60_000;
 /** Sem sinal por mais que isso: considerado desligado. */

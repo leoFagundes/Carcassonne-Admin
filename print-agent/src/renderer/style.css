@@ -219,6 +219,18 @@ small {
   background: rgba(255, 255, 255, 0.02);
   font-weight: 500;
 }
+.banner:has(.btn) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.banner:has(.btn) span {
+  flex: 1 1 320px;
+}
+.banner .btn {
+  color: var(--text);
+}
 
 /* ── Corpo ── */
 

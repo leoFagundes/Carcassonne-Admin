@@ -66,10 +66,10 @@ export type BillResult = {
 
 // ── Linhas a partir dos pedidos lançados ──
 
-/** Uma linha por item lançado (preço com os extras). Observação da cozinha não vai para a conta. */
+/** Uma linha por item lançado (preço com os extras). Observação (da linha ou como item) não vai para a conta. */
 export function billLinesFromOrders(orders: ComandaOrder[]): BillLine[] {
   return orders.flatMap((o) =>
-    o.items.map((l) => ({
+    o.items.filter((l) => l.tag !== "obs").map((l) => ({
       id: `${o.id}:${l.key}`,
       kind: l.kind,
       code: l.code,
@@ -77,7 +77,7 @@ export function billLinesFromOrders(orders: ComandaOrder[]): BillLine[] {
       detail:
         l.kind === "combo"
           ? l.parts.map((p) => (p.qty > 1 ? `${p.qty}x ${p.name}` : p.name)).join(" · ")
-          : [l.side ?? "", ...l.addons.map((a) => `+ ${a.label}`)].filter(Boolean).join(" · "),
+          : [l.tag === "avulso" ? "avulso" : "", l.side ?? "", ...l.addons.map((a) => `+ ${a.label}`)].filter(Boolean).join(" · "),
       qty: l.qty,
       unitCents: l.unitCents + l.addons.reduce((s, a) => s + a.priceCents, 0),
     })),

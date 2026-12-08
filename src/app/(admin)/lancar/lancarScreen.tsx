@@ -7,13 +7,15 @@
  *      Item com acompanhamento ou extras abre os detalhes na hora; os outros
  *      entram direto (com "Desfazer" e "Detalhes").
  *   3. Confere a comanda (tocar num item muda ou tira) e Envia (Ctrl+Enter).
- * Cada item sai na impressora do seu setor.
+ * Atalhos (dá para trocar; "?" mostra todos): ver @/pedidos/shortcuts.
+ * Cada item sai na impressora do seu setor (ou em nenhuma: "Não imprimir").
+ * Consultar (Shift+Enter no número): a comanda só para ler, com a prévia da conta.
  *
  * Nesta etapa é só TREINO: a impressão sai como TESTE e nada conta no Caixa.
  */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LuChevronDown, LuChevronUp, LuGraduationCap, LuPencil, LuReceiptText, LuSend, LuSmartphone, LuTrash2 } from "react-icons/lu";
+import { LuChevronUp, LuGraduationCap, LuMessageSquareText, LuPencil, LuPlus, LuReceiptText, LuSearch, LuSend, LuSmartphone, LuTrash2 } from "react-icons/lu";
 import AdminNameEditor from "@/components/adminNameEditor";
 import { useAlert } from "@/contexts/alertProvider";
 import { DEFAULT_PEDIDOS_CONFIG, type PedidosConfig } from "@/pedidos/config";
@@ -33,17 +35,28 @@ import {
   type LaunchCombo,
   type LaunchEntry,
   type LaunchItem,
+  type ComandaOrder,
+  type LineTag,
   type OrderLine,
-} from "@/pedidos/orders";
+  unprintedItems, splitBySector } from "@/pedidos/orders";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import { formatBRL } from "@/rental/money";
 import AdminRepository from "@/services/repositories/AdminRepository";
 import { TREINO, type launchOrder, type subscribeOpenComanda } from "@/services/repositories/ComandaRepository";
-import type { loadSaleCatalog, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
+import type { loadSaleCatalog, subscribeExtras, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
+import type { InternalItem } from "@/pedidos/extras";
+import { bumpFavorites, favoriteEntries, repeatOrder, sanitizeFavorites, type Favorites } from "@/pedidos/quick";
+import PrintStatusPill, { usePrintStatus, type PrintStatusServices } from "../pedidos/printStatusPill";
+import ShortcutsHelp, { useShortcut, useShortcutLabel } from "../pedidos/shortcuts";
+import { sectorWarning } from "@/pedidos/printStatus";
+import type { subscribeSideDishes } from "@/services/repositories/SideDishRepository";
+import type { SideDish } from "@/utils/sideDishes";
 import BottomSheet from "./bottomSheet";
 import ComandaLines from "./comandaLines";
 import ComboPicker from "./comboPicker";
-import LaunchedList from "./launchedList";
+import ComandaLookup, { type LookupServices } from "./comandaLookup";
+import FreeLineSheet from "./freeLineSheet";
+import { isFromPreviousDay, staleComandaMessage } from "@/pedidos/workday";
 import LineEditor from "./lineEditor";
 import MenuBrowser from "./menuBrowser";
 import SentStatus, { type SentOrder } from "./sentStatus";
@@ -52,9 +65,14 @@ type Target = { number: number; table: number | null };
 type Catalog = Awaited<ReturnType<typeof loadSaleCatalog>>;
 
 /** O que a tela usa do banco (a página passa o de verdade). */
-export type LancarServices = {
+export type LancarServices = LookupServices & {
   loadSaleCatalog: typeof loadSaleCatalog;
   subscribePedidosConfig: typeof subscribePedidosConfig;
+  subscribeAgents: PrintStatusServices["subscribeAgents"];
+  /** Acompanhamentos (em falta). */
+  subscribeSideDishes: typeof subscribeSideDishes;
+  /** Itens internos (fora do cardápio). */
+  subscribeExtras: typeof subscribeExtras;
   subscribeOpenComanda: typeof subscribeOpenComanda;
   launchOrder: typeof launchOrder;
 };
@@ -63,13 +81,23 @@ export type LancarServices = {
 function sendError(e: unknown): string {
   const code = (e as { code?: string })?.code;
   const message = e instanceof Error ? e.message : "";
-  if (message.startsWith("Comanda nova")) return message;
+  if (message.startsWith("Comanda nova") || message.startsWith("A comanda")) return message;
   if (code === "permission-denied") return "Sem permissão para lançar. Confira o perfil (Lançar pedidos) e se as regras do banco foram publicadas.";
   return "Não enviado. Confira a internet e tente de novo (nada foi gravado).";
 }
 
 /** Item que pede detalhes na hora de lançar (acompanhamento para escolher ou extras). */
 const wantsDetails = (e: LaunchItem) => e.sides.length > 0 || e.addons.length > 0;
+
+/** "Mais pedidos": guardado neste computador. */
+const FAVORITES_KEY = "carcassonne.maisPedidos";
+function readFavorites(): Favorites {
+  try {
+    return sanitizeFavorites(JSON.parse(window.localStorage.getItem(FAVORITES_KEY) ?? "{}"));
+  } catch {
+    return {};
+  }
+}
 
 export default function LancarScreen({ services }: { services: LancarServices }) {
   const { loadSaleCatalog, subscribePedidosConfig, subscribeOpenComanda, launchOrder } = services;
@@ -80,7 +108,10 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [config, setConfig] = useState<PedidosConfig>(DEFAULT_PEDIDOS_CONFIG);
-  const index = useMemo(() => (catalog ? buildLaunchIndex(catalog, config) : new Map<number, LaunchEntry>()), [catalog, config]);
+  const [sideCatalog, setSideCatalog] = useState<SideDish[]>([]);
+  const [extras, setExtras] = useState<InternalItem[]>([]);
+  const index = useMemo(() => (catalog ? buildLaunchIndex(catalog, config, sideCatalog, extras) : new Map<number, LaunchEntry>()), [catalog, config, sideCatalog, extras]);
+  const print = usePrintStatus(services.subscribeAgents, config.sectors);
   const menu = useMemo(() => (catalog ? buildLaunchMenu(catalog, index, catalog.categories) : { categories: [], combos: [] }), [catalog, index]);
 
   const loadCatalog = useCallback(() => {
@@ -106,6 +137,23 @@ export default function LancarScreen({ services }: { services: LancarServices })
       }),
     [subscribePedidosConfig],
   );
+  // Em falta muda no meio do movimento (Cardápio ou Ao vivo → Em falta): ao vivo
+  useEffect(
+    () =>
+      services.subscribeSideDishes(setSideCatalog, (e) => {
+        console.warn("Acompanhamentos (em falta) indisponíveis:", e.message);
+        setSideCatalog([]);
+      }),
+    [services],
+  );
+  useEffect(
+    () =>
+      services.subscribeExtras(setExtras, (e) => {
+        console.warn("Itens internos indisponíveis:", e.message);
+        setExtras([]);
+      }),
+    [services],
+  );
 
   // ── Comanda ──
   const comandaInput = useRef<HTMLInputElement>(null);
@@ -117,7 +165,8 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const [editingTarget, setEditingTarget] = useState(true);
   // undefined = carregando; null = comanda nova
   const [open, setOpen] = useState<Comanda | null | undefined>(undefined);
-  const [showLaunched, setShowLaunched] = useState(false);
+  // Consulta rápida (só leitura) da comanda com esse número
+  const [lookup, setLookup] = useState<number | null>(null);
 
   useEffect(() => {
     if (!target) return;
@@ -133,6 +182,13 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const [lines, setLines] = useState<OrderLine[]>([]);
   const [editing, setEditing] = useState<{ key: string; justAdded: boolean } | null>(null);
   const [picker, setPicker] = useState<LaunchCombo | null>(null);
+  // Quantidade do combo que espera a escolha ("2*900")
+  const [pickerQty, setPickerQty] = useState(1);
+  const [favorites, setFavorites] = useState<Favorites>({});
+  useEffect(() => setFavorites(readFavorites()), []);
+  const favoriteList = useMemo(() => favoriteEntries(favorites, index, 8), [favorites, index]);
+  // Item avulso / observação: nova (key null) ou mudando uma da comanda
+  const [free, setFree] = useState<{ tag: LineTag; key: string | null } | null>(null);
   const [showComanda, setShowComanda] = useState(false);
   const [toast, setToast] = useState<{ text: string; key: string; before: OrderLine[] } | null>(null);
   const [sending, setSending] = useState(false);
@@ -149,6 +205,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
     return m;
   }, [lines]);
   const editingLine = editing ? lines.find((l) => l.key === editing.key) ?? null : null;
+  const freeLine = free?.key ? lines.find((l) => l.key === free.key) ?? null : null;
 
   const later = (fn: () => void) => setTimeout(fn, 0);
   useEffect(() => {
@@ -171,13 +228,45 @@ export default function LancarScreen({ services }: { services: LancarServices })
       setComandaError("Digite a comanda e a mesa, ex.: 1001,5 (ou só 1001 se ela já estiver aberta).");
       return;
     }
+    goTo(parsed);
+  }
+
+  function goTo(parsed: Target) {
     setComandaError("");
     setSendErr("");
-    if (parsed.number !== target?.number) setShowLaunched(false);
     setTarget(parsed);
     setEditingTarget(false);
     setComandaText(parsed.table === null ? String(parsed.number) : `${parsed.number},${parsed.table}`);
     later(() => searchInput.current?.focus({ preventScroll: true }));
+  }
+
+  function consult() {
+    const parsed = parseComandaInput(comandaText);
+    if (!parsed) {
+      setComandaError("Digite o número da comanda para consultar, ex.: 1001.");
+      return;
+    }
+    setComandaError("");
+    setLookup(parsed.number);
+  }
+
+  /** "Lançar nesta comanda" na consulta. */
+  function launchFromLookup(number: number, isOpen: boolean) {
+    setLookup(null);
+    if (target?.number === number && !editingTarget) return later(() => searchInput.current?.focus({ preventScroll: true }));
+    if (isOpen) {
+      setComandaText(String(number));
+      return goTo({ number, table: null });
+    }
+    // Nova (ou fechou): falta a mesa
+    setComandaText(`${number},`);
+    setComandaError("Comanda nova: digite a mesa depois da vírgula.");
+    setEditingTarget(true);
+    later(() => {
+      const el = comandaInput.current;
+      el?.focus();
+      el?.setSelectionRange(el.value.length, el.value.length);
+    });
   }
 
   function editTarget() {
@@ -194,11 +283,11 @@ export default function LancarScreen({ services }: { services: LancarServices })
     setLines([]);
     setEditing(null);
     setPicker(null);
+    setFree(null);
     setShowComanda(false);
     setToast(null);
     setSendErr("");
     setComandaText("");
-    setShowLaunched(false);
     setConfirmClear(false);
     setEditingTarget(true);
     later(() => comandaInput.current?.focus());
@@ -213,38 +302,70 @@ export default function LancarScreen({ services }: { services: LancarServices })
     return false;
   }
 
-  function addItem(entry: LaunchItem) {
+  function addItem(entry: LaunchItem, qty = 1) {
+    if (entry.soldOut) return setSendErr(`${entry.name} está em falta agora.`);
     if (tooMany(entry)) return;
     setSendErr("");
     if (wantsDetails(entry)) {
       // Entra já e abre os detalhes (acompanhamento, extras, observação)
-      const line = lineFromEntry(entry);
+      const line = { ...lineFromEntry(entry), qty };
       setLines((ls) => [...ls, line]);
       setEditing({ key: line.key, justAdded: true });
       return;
     }
     const before = lines;
-    const next = addEntry(lines, entry);
-    const changed = next.find((l) => l.code === entry.code && l.side === null && !l.notes && !l.addons.length) ?? next[next.length - 1];
+    const next = addEntry(lines, entry, undefined, null, qty);
+    const changed = next.find((l) => !l.tag && l.code === entry.code && l.side === null && !l.notes && !l.addons.length) ?? next[next.length - 1];
     setLines(next);
-    setToast({ text: `+1 ${entry.name}`, key: changed.key, before });
+    setToast({ text: `+${qty} ${entry.name}`, key: changed.key, before });
   }
 
-  function addCombo(entry: LaunchCombo, picks?: Record<string, number>) {
+  function addCombo(entry: LaunchCombo, picks?: Record<string, number>, qty = 1) {
+    if (entry.soldOut) return setSendErr(`${entry.name} está em falta agora.`);
     if (tooMany(entry)) return;
     setSendErr("");
-    if (!picks && entry.slots.some(slotNeedsPick)) return setPicker(entry);
+    if (!picks && entry.slots.some(slotNeedsPick)) {
+      setPickerQty(qty);
+      return setPicker(entry);
+    }
     const before = lines;
-    const next = addEntry(lines, entry, picks);
+    const next = addEntry(lines, entry, picks, null, qty);
     const line = next[next.length - 1];
     setLines(next);
-    setToast({ text: `+1 ${entry.name}`, key: line.key, before });
+    setToast({ text: `+${qty} ${entry.name}`, key: line.key, before });
   }
 
-  function submitSearch(term: string, single: LaunchItem | LaunchCombo | null): string | null {
+  /** "Pedir de novo" na consulta: o envio volta para a comanda com o cardápio de agora. */
+  function repeat(number: number, order: ComandaOrder) {
+    const { lines: copy, skipped } = repeatOrder(order.items, index);
+    if (lines.length && target && target.number !== number) return addAlert(`A comanda ${target.number} tem itens não enviados: envie ou limpe antes de pedir de novo na ${number}.`);
+    if (lines.length + copy.length > MAX_ORDER_LINES) return addAlert(`No máximo ${MAX_ORDER_LINES} itens diferentes por envio. Envie os que estão na comanda e repita.`);
+    launchFromLookup(number, true);
+    setLines((ls) => [...ls, ...copy]);
+    if (skipped.length) setSendErr(`Ficou de fora: ${skipped.join(", ")}.`);
+    if (copy.length) setToast({ text: `Pedido de novo: ${copy.length} ${copy.length === 1 ? "item" : "itens"}`, key: copy[0].key, before: lines });
+  }
+
+  /** Item avulso ou observação nova (Alt+A / Alt+B). */
+  function openFree(tag: LineTag) {
+    if (sending || !target || editingTarget) return;
+    if (lines.length >= MAX_ORDER_LINES) return addAlert(`No máximo ${MAX_ORDER_LINES} itens diferentes por envio. Envie estes e continue.`);
+    setSendErr("");
+    setEditing(null);
+    setFree({ tag, key: null });
+  }
+
+  function editLine(key: string) {
+    const line = lines.find((l) => l.key === key);
+    if (line?.tag) setFree({ tag: line.tag, key });
+    else setEditing({ key, justAdded: false });
+  }
+
+  function submitSearch(term: string, single: LaunchItem | LaunchCombo | null, qty = 1): string | null {
     if (single) {
-      if (single.kind === "item") addItem(single);
-      else addCombo(single);
+      if (single.soldOut) return `${single.name}: em falta agora.`;
+      if (single.kind === "item") addItem(single, qty);
+      else addCombo(single, undefined, qty);
       return null;
     }
     if (/^\d+$/.test(term)) return `Código ${term} não existe ou está fora dos pedidos.`;
@@ -263,6 +384,11 @@ export default function LancarScreen({ services }: { services: LancarServices })
       setAskName(true);
       return;
     }
+    if (open && isFromPreviousDay(open, Date.now())) {
+      setSendErr(staleComandaMessage(open));
+      setShowComanda(false);
+      return;
+    }
     if (open === null && target.table === null) {
       setSendErr("Comanda nova: informe a mesa (ex.: 1001,5).");
       setShowComanda(false);
@@ -272,8 +398,17 @@ export default function LancarScreen({ services }: { services: LancarServices })
     setSending(true);
     setSendErr("");
     try {
+      const printWarning = sectorWarning(print.status, splitBySector(lines, config.sectors).map((s) => s.sector));
       const result = await launchOrder({ number: target.number, table: target.table, lines, waiterName: me.name, sectorOrder: config.sectors });
-      setSent({ number: target.number, table: result.table, totalCents: total, printJobIds: result.printJobIds });
+      setSent({ number: target.number, table: result.table, totalCents: total, printJobIds: result.printJobIds, unprinted: unprintedItems(lines), printWarning });
+      // Mais pedidos neste computador
+      const next = bumpFavorites(readFavorites(), lines.filter((l) => !l.tag).map((l) => l.code));
+      setFavorites(next);
+      try {
+        window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
+      } catch {
+        // Sem espaço no navegador: só não guarda
+      }
       resetAll();
     } catch (e) {
       console.error("Erro ao lançar o pedido:", e);
@@ -283,23 +418,26 @@ export default function LancarScreen({ services }: { services: LancarServices })
     }
   }
 
-  // Ctrl+Enter envia de qualquer lugar da tela
-  const sendRef = useRef(send);
-  sendRef.current = send;
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        sendRef.current();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  // Atalhos (com o foco em qualquer lugar da tela)
+  const onMenu = !!target && !editingTarget;
+  useShortcut("lancar.enviar", () => void send());
+  useShortcut("lancar.avulso", () => openFree("avulso"), onMenu);
+  useShortcut("lancar.obs", () => openFree("obs"), onMenu);
+  // Sem janela aberta por cima (detalhes do item, combo, consulta)
+  const bare = onMenu && !editingLine && !free && !picker && lookup === null && !showComanda;
+  useShortcut("lancar.busca", () => searchInput.current?.focus(), bare);
+  useShortcut("lancar.trocar", editTarget, bare && !sending);
+  useShortcut("lancar.consultar", () => (onMenu && target ? setLookup(target.number) : consult()));
+  const keyLabel = {
+    send: useShortcutLabel("lancar.enviar"),
+    avulso: useShortcutLabel("lancar.avulso"),
+    obs: useShortcutLabel("lancar.obs"),
+  };
 
   const tableNote = (() => {
     if (!target) return null;
     if (open === undefined) return <span className="text-primary-gold/45">procurando…</span>;
+    if (open && isFromPreviousDay(open, Date.now())) return <span className="font-semibold text-invalid-color">de um dia anterior · o caixa precisa fechar</span>;
     if (open === null)
       return target.table === null ? (
         <span className="font-semibold text-orange-300">nova · falta a mesa</span>
@@ -320,7 +458,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
 
   const comandaList = (
     <div className="flex flex-col gap-3">
-      <ComandaLines lines={lines} index={index} onEdit={(key) => setEditing({ key, justAdded: false })} />
+      <ComandaLines lines={lines} index={index} onEdit={editLine} />
       {lines.length > 0 && (
         <button
           type="button"
@@ -340,6 +478,29 @@ export default function LancarScreen({ services }: { services: LancarServices })
     setToast(null);
   }
 
+  const freeButtons = (
+    <>
+      <button
+        type="button"
+        onClick={() => openFree("avulso")}
+        disabled={sending}
+        title={`Item fora do cardápio (${keyLabel.avulso})`}
+        className="flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-primary-gold/30 px-3.5 text-sm whitespace-nowrap text-primary-gold/70 transition-colors hover:border-primary-gold/60 hover:text-primary-gold disabled:opacity-50"
+      >
+        <LuPlus size={14} /> Avulso
+      </button>
+      <button
+        type="button"
+        onClick={() => openFree("obs")}
+        disabled={sending}
+        title={`Observação que sai no papel (${keyLabel.obs})`}
+        className="flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-dashed border-sky-300/30 px-3.5 text-sm whitespace-nowrap text-sky-200/75 transition-colors hover:border-sky-300/60 hover:text-sky-100 disabled:opacity-50"
+      >
+        <LuMessageSquareText size={14} /> Observação
+      </button>
+    </>
+  );
+
   const sendButton = (full?: boolean) => (
     <button
       type="button"
@@ -348,7 +509,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
       className={`flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary-gold px-5 text-base font-bold text-primary-black transition hover:brightness-105 disabled:opacity-50 ${full ? "w-full" : ""}`}
     >
       <LuSend size={17} /> {sending ? "Enviando…" : full ? `Enviar · ${formatBRL(total)}` : "Enviar"}
-      <span className="hidden text-xs font-normal opacity-60 lg:inline">Ctrl+Enter</span>
+      <span className="hidden text-xs font-normal opacity-60 lg:inline">{keyLabel.send}</span>
     </button>
   );
 
@@ -358,6 +519,10 @@ export default function LancarScreen({ services }: { services: LancarServices })
         <div className="flex w-full items-center justify-center gap-2">
           <LuSmartphone size={26} className="shrink-0 text-primary-gold/70" />
           <h1 className="text-2xl font-semibold text-primary-gold sm:text-3xl">Lançar pedidos</h1>
+        </div>
+        <div className="flex items-center justify-center gap-2">
+          <PrintStatusPill status={print.status} agents={print.agents} />
+          <ShortcutsHelp areas={["lancar"]} />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>
@@ -405,6 +570,11 @@ export default function LancarScreen({ services }: { services: LancarServices })
                   setComandaError("");
                 }}
                 onKeyDown={(e) => {
+                  if (e.key === "Enter" && e.shiftKey) {
+                    e.preventDefault();
+                    consult();
+                    return;
+                  }
                   if (e.key === "Escape" && target) {
                     e.preventDefault();
                     setEditingTarget(false);
@@ -425,11 +595,24 @@ export default function LancarScreen({ services }: { services: LancarServices })
               >
                 OK
               </button>
+              <button
+                type="button"
+                onClick={consult}
+                disabled={sending}
+                aria-label="Consultar a comanda (Shift+Enter)"
+                title="Consultar a comanda (Shift+Enter)"
+                className="flex h-14 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-primary-gold/35 px-3.5 text-sm font-semibold text-primary-gold/85 transition-colors hover:bg-primary-gold/10 disabled:opacity-50"
+              >
+                <LuSearch size={17} /> <span className="hidden sm:inline">Consultar</span>
+              </button>
             </div>
             {comandaError ? (
               <span className="text-xs text-orange-300">{comandaError}</span>
             ) : (
-              <span className="text-xs text-primary-gold/40">Comanda nova precisa da mesa. Depois, só a comanda já usa a última mesa.</span>
+              <span className="text-xs text-primary-gold/40">
+                Comanda nova precisa da mesa. Depois, só a comanda já usa a última mesa. Para só olhar a comanda: <LuSearch size={11} className="inline" /> Consultar
+                <span className="hidden lg:inline"> (Shift+Enter)</span>.
+              </span>
             )}
             {catalog && index.size === 0 && (
               <div className="mt-2 rounded-xl border border-dashed border-primary-gold/25 px-3 py-2.5 text-xs leading-relaxed text-primary-gold/60">
@@ -461,11 +644,10 @@ export default function LancarScreen({ services }: { services: LancarServices })
               {open && open.orderCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setShowLaunched((v) => !v)}
-                  aria-expanded={showLaunched}
+                  onClick={() => setLookup(target.number)}
                   className="flex h-10 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs text-primary-gold/60 hover:text-primary-gold"
                 >
-                  <LuReceiptText size={14} /> Lançado <LuChevronDown size={13} className={`transition-transform ${showLaunched ? "rotate-180" : ""}`} />
+                  <LuReceiptText size={14} /> Ver comanda
                 </button>
               )}
               <button
@@ -476,8 +658,13 @@ export default function LancarScreen({ services }: { services: LancarServices })
                 <LuPencil size={12} /> Trocar
               </button>
             </div>
-            {showLaunched && open && <LaunchedList comandaId={open.id} />}
           </div>
+        )}
+
+        {target && !editingTarget && open && isFromPreviousDay(open, Date.now()) && (
+          <p role="alert" className="rounded-xl border border-invalid-color/40 bg-invalid-color/10 px-3.5 py-2.5 text-sm leading-relaxed text-invalid-color">
+            {staleComandaMessage(open)}
+          </p>
         )}
 
         {/* 2. Cardápio + comanda (lado a lado no computador) */}
@@ -487,11 +674,13 @@ export default function LancarScreen({ services }: { services: LancarServices })
               ref={searchInput}
               menu={menu}
               counts={counts}
-              onAddItem={addItem}
+              onAddItem={(e) => addItem(e)}
               onAddCombo={(c) => addCombo(c)}
+              favorites={favoriteList}
               onSubmitSearch={submitSearch}
               onEscape={editTarget}
               disabled={sending}
+              actions={freeButtons}
             />
             <aside className="hidden lg:block">
               <div className="sticky top-2 flex max-h-[calc(100dvh-1rem)] flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/40 p-3">
@@ -516,7 +705,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
           {toast && (
             <div role="status" className="mb-2 flex items-center gap-2 rounded-xl bg-primary-gold/10 px-3 py-2 text-[13px] text-primary-gold/90">
               <span className="min-w-0 flex-1 truncate">✓ {toast.text}</span>
-              <button type="button" onClick={() => (setEditing({ key: toast.key, justAdded: false }), setToast(null))} className="h-8 shrink-0 cursor-pointer rounded-lg px-2 text-xs font-semibold text-primary-gold underline-offset-2 hover:underline">
+              <button type="button" onClick={() => (editLine(toast.key), setToast(null))} className="h-8 shrink-0 cursor-pointer rounded-lg px-2 text-xs font-semibold text-primary-gold underline-offset-2 hover:underline">
                 Detalhes
               </button>
               <button type="button" onClick={() => (setLines(toast.before), setToast(null))} className="h-8 shrink-0 cursor-pointer rounded-lg px-2 text-xs text-primary-gold/60 hover:text-primary-gold">
@@ -548,7 +737,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
       {toast && (
         <div role="status" className="fixed bottom-5 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-2 rounded-xl border border-primary-gold/25 bg-[#17130f] px-4 py-2.5 text-sm text-primary-gold/90 shadow-lg lg:flex">
           ✓ {toast.text}
-          <button type="button" onClick={() => (setEditing({ key: toast.key, justAdded: false }), setToast(null))} className="cursor-pointer px-1 text-xs font-semibold text-primary-gold hover:underline">
+          <button type="button" onClick={() => (editLine(toast.key), setToast(null))} className="cursor-pointer px-1 text-xs font-semibold text-primary-gold hover:underline">
             Detalhes
           </button>
           <button type="button" onClick={() => (setLines(toast.before), setToast(null))} className="cursor-pointer px-1 text-xs text-primary-gold/60 hover:text-primary-gold">
@@ -558,7 +747,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
       )}
 
       {/* ── Gavetas ── */}
-      {showComanda && target && !editingLine && (
+      {showComanda && target && !editingLine && !free && (
         <BottomSheet
           tall
           title={`Comanda ${target.number}`}
@@ -593,6 +782,26 @@ export default function LancarScreen({ services }: { services: LancarServices })
         />
       )}
 
+      {free && (free.key === null || freeLine) && (
+        <FreeLineSheet
+          key={free.key ?? "novo"}
+          tag={free.tag}
+          line={freeLine}
+          sectors={config.sectors}
+          onSave={(l) => {
+            setLines((ls) => (ls.some((x) => x.key === l.key) ? ls.map((x) => (x.key === l.key ? l : x)) : [...ls, l]));
+            if (!freeLine) setToast({ text: l.tag === "obs" ? "Observação na comanda" : `+${l.qty} ${l.name} (avulso)`, key: l.key, before: lines });
+            setFree(null);
+            later(() => searchInput.current?.focus({ preventScroll: true }));
+          }}
+          onRemove={() => {
+            setLines((ls) => ls.filter((x) => x.key !== free.key));
+            setFree(null);
+          }}
+          onClose={() => setFree(null)}
+        />
+      )}
+
       {picker && (
         <BottomSheet title={picker.name} subtitle={`Código ${picker.code} · ${formatBRL(picker.priceCents)}`} onClose={() => setPicker(null)} autoFocus="[data-combo-picker]">
           <ComboPicker
@@ -600,12 +809,14 @@ export default function LancarScreen({ services }: { services: LancarServices })
             onConfirm={(picks) => {
               const combo = picker;
               setPicker(null);
-              addCombo(combo, picks);
+              addCombo(combo, picks, pickerQty);
             }}
             onCancel={() => setPicker(null)}
           />
         </BottomSheet>
       )}
+
+      {lookup !== null && <ComandaLookup number={lookup} services={services} onLaunch={launchFromLookup} onRepeat={(o) => repeat(lookup, o)} onClose={() => setLookup(null)} />}
 
       {askName && uid && (
         <BottomSheet title="Nome na comanda" subtitle="Sai impresso como o garçom que lançou. Dá para trocar depois no menu lateral." onClose={() => setAskName(false)} autoFocus="input">

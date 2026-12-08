@@ -16,12 +16,12 @@ import { usePermissions } from "@/permissions/PermissionsProvider";
 import type { ClosingRules } from "@/pedidos/closingRules";
 import { DEFAULT_PEDIDOS_CONFIG, type PedidosConfig } from "@/pedidos/config";
 import { formatBytes } from "@/rental/videos";
-import { loadSaleCatalog, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
+import { loadSaleCatalog, saveExtras, subscribeExtras, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
 import { UploadProgress } from "../aluguel-admin/videoLibrary";
 import { agentFileProblem, loadAgentFile, uploadAgentFile, type AgentFile } from "./printAgent";
 import { closeComandas, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
-import { closeConta, printConta, saveClosingRules, subscribeClosingRules, subscribePaymentMethods, subscribeRecentContas } from "@/services/repositories/ContaRepository";
-import { cancelJob, resendJob } from "@/services/repositories/PrintJobRepository";
+import { closeConta, printConta, saveClosingRules, subscribeClosingRules, subscribeContasOfDay, subscribePaymentMethods } from "@/services/repositories/ContaRepository";
+import { cancelJob, resendJob, subscribeAgents } from "@/services/repositories/PrintJobRepository";
 import ClosingRulesTab from "./closingRulesTab";
 import ContasTab, { type ContasServices } from "./contasTab";
 import type { CloseServices } from "./fechar/closeBill";
@@ -29,10 +29,17 @@ import LiveComandas, { type LiveServices } from "./liveComandas";
 import PrintQueue from "./printQueue";
 import SaleCatalog, { type Catalog } from "./saleCatalog";
 import SectorsConfig from "./sectorsConfig";
+import PrintStatusPill, { usePrintStatus } from "./printStatusPill";
+import ShortcutsHelp from "./shortcuts";
+import SoldOutPanel, { type SoldOutServices } from "./soldOutPanel";
+import { setSideDishAvailable, subscribeSideDishes } from "@/services/repositories/SideDishRepository";
+
+const SOLD_OUT_SERVICES: SoldOutServices = { subscribeSideDishes, setSideDishAvailable };
+const EXTRAS_SERVICES = { subscribeExtras, saveExtras };
 
 const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, closeComandas, resendJob, cancelJob };
 const CLOSE_SERVICES: CloseServices = { subscribeComandaOrders, subscribeClosingRules, subscribePaymentMethods, closeConta, printConta };
-const CONTAS_SERVICES: ContasServices = { subscribeRecentContas, printConta };
+const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta };
 
 const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
@@ -208,6 +215,8 @@ function PedidosPage() {
   };
   useEffect(loadCatalog, []);
 
+  const print = usePrintStatus(subscribeAgents, config.sectors);
+
   const go = (t: Tab) => router.replace(t === defaultTab ? pathname : `${pathname}?aba=${t}`, { scroll: false });
   const onTabKey = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -224,6 +233,10 @@ function PedidosPage() {
         <div className="flex w-full items-center justify-center gap-2">
           <LuReceiptText size={32} className="shrink-0 text-primary-gold/70" />
           <h1 className="text-2xl font-semibold text-primary-gold sm:text-3xl">Pedidos</h1>
+        </div>
+        <div className="flex items-center justify-center gap-2">
+          <PrintStatusPill status={print.status} agents={print.agents} />
+          <ShortcutsHelp areas={["aovivo", "fechar", "contas", "vendas"]} />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>
@@ -260,7 +273,13 @@ function PedidosPage() {
         {/* As abas ficam montadas: o que foi digitado e não salvo não se perde ao trocar de aba */}
         {canLive && (
           <div id="pedidos-panel-aovivo" role="tabpanel" aria-labelledby="pedidos-tab-aovivo" hidden={tab !== "aovivo"}>
+            {(can("cardapio.editar") || can("pedidos.cardapio")) && (
+              <div className="mb-3">
+                <SoldOutPanel services={SOLD_OUT_SERVICES} active={tab === "aovivo"} />
+              </div>
+            )}
             <LiveComandas
+              active={tab === "aovivo"}
               services={LIVE_SERVICES}
               canClose={canLive}
               billing={canBill ? { services: CLOSE_SERVICES, canDiscount: can("pedidos.desconto"), sectors: config.sectors, myName: me.name || me.email || "Admin" } : undefined}
@@ -274,7 +293,7 @@ function PedidosPage() {
         )}
         <div id="pedidos-panel-vendas" role="tabpanel" aria-labelledby="pedidos-tab-vendas" hidden={tab !== "vendas"}>
           {catalog ? (
-            <SaleCatalog catalog={catalog} setCatalog={setCatalog} config={config} canEdit={canEditCatalog} onGoToSectors={() => go("setores")} />
+            <SaleCatalog catalog={catalog} setCatalog={setCatalog} config={config} canEdit={canEditCatalog} onGoToSectors={() => go("setores")} extrasServices={EXTRAS_SERVICES} active={tab === "vendas"} />
           ) : catalogFailed ? (
             <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/55">
               Não foi possível ler o cardápio.

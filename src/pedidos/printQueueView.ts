@@ -4,7 +4,7 @@
  */
 import { businessDate } from "@/caixa/dates";
 import { addDays } from "@/rental/dates";
-import { WORKDAY_TURN_HOUR } from "./closingRules";
+import { WORKDAY_TURN_HOUR, workdayStartMs } from "./closingRules";
 import { canCancelJob, isJobExpired, type PrintJob } from "./printJobs";
 
 export type QueuePeriod = "hoje" | "ontem" | "7dias";
@@ -12,9 +12,6 @@ export type QueuePeriod = "hoje" | "ontem" | "7dias";
 export type JobState = "aguardando" | "imprimindo" | "erro" | "antigo" | "impresso" | "cancelado";
 export type JobType = "pedido" | "conta" | "teste";
 export type JobFilter = { state: JobState | ""; sector: string; type: JobType | ""; search: string };
-
-/** Início (ms) do dia de trabalho: a virada é às 6h em Brasília (UTC−3, sem horário de verão). */
-const workdayStartMs = (date: string) => Date.parse(`${date}T${String(WORKDAY_TURN_HOUR).padStart(2, "0")}:00:00-03:00`);
 
 export function periodRange(period: QueuePeriod, now: number): { startMs: number; endMs: number | null } {
   const today = businessDate(new Date(now), WORKDAY_TURN_HOUR);
