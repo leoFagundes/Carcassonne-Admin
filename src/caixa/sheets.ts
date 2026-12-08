@@ -25,6 +25,9 @@ const COL_WEEKDAY = "Dia da semana";
 const COL_REPIQUE = "Repique";
 const COL_CUSTOMERS = "Clientes";
 const COL_STAFF = "Equipe";
+/** Só apresentação na planilha formatada (fórmulas): não são importados. */
+export const COL_DAY_TOTAL = "Total do dia";
+export const ROW_TOTAL = "Total";
 
 const reais = (cents: number) => Math.round(cents) / 100;
 const brDate = (date: string) => `${date.slice(8)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
@@ -74,10 +77,11 @@ export function templateSheets(ym: string, settings: CashSettings, days: CashDay
         ["Mês", ym],
         ["", ""],
         ["Como preencher", ""],
-        ["Valores", "Em reais, com vírgula ou ponto (1012,51). Duas vendas na mesma forma: 100+52,30. Vazio = nada."],
+        ["Valores", "Em reais, com vírgula ou ponto (1012,51). Duas vendas na mesma forma: =100+52,30 (também vale 100+52,30 como texto, mas aí os totais da planilha não somam). Vazio = nada."],
         ["Formas", "Cada coluna é uma forma de pagamento; o número entre parênteses é o código da forma."],
         ["Equipe", "Nomes separados por vírgula. Vazio = a equipe do dia da semana (Caixa → Configurações)."],
         ["Dias", "Linha sem valor, sem repique e sem clientes não é importada."],
+        ["Totais", "A coluna Total do dia e a linha Total são calculadas pela planilha e não entram na importação."],
         ["Importar", "Caixa → Mês → Planilhas → Importar planilha. Nada é gravado antes da prévia."],
       ],
     },
@@ -201,7 +205,7 @@ function parseTemplate(sheet: InSheet, headerRow: number, settings: CashSettings
   const repCol = col(COL_REPIQUE);
   const custCol = col(COL_CUSTOMERS);
   const staffCol = col(COL_STAFF);
-  const fixed = new Set([COL_DATE, COL_WEEKDAY, COL_REPIQUE, COL_CUSTOMERS, COL_STAFF].map(normalizeName));
+  const fixed = new Set([COL_DATE, COL_WEEKDAY, COL_REPIQUE, COL_CUSTOMERS, COL_STAFF, COL_DAY_TOTAL].map(normalizeName));
 
   // Colunas de forma: pelo código entre parênteses; sem código, pelo nome
   const methodCols: { col: number; method: CashMethod }[] = [];
@@ -219,7 +223,7 @@ function parseTemplate(sheet: InSheet, headerRow: number, settings: CashSettings
   for (let r = headerRow + 1; r < sheet.rows.length; r++) {
     const row = sheet.rows[r] ?? [];
     const rawDate = row[dateCol];
-    if (plainCell(rawDate) === null || text(rawDate) === "") continue;
+    if (plainCell(rawDate) === null || text(rawDate) === "" || normalizeName(text(rawDate)) === normalizeName(ROW_TOTAL)) continue;
     const date = cellDate(rawDate);
     if (!date) {
       warnings.push(`Linha ${r + 1}: data "${text(rawDate)}" não reconhecida.`);

@@ -7,9 +7,9 @@ import { usePermissions } from "@/permissions/PermissionsProvider";
 import CashRepository from "@/services/repositories/CashRepository";
 import { dayTotals } from "@/caixa/calc";
 import { monthLabel, monthOf } from "@/caixa/dates";
-import { mainMonth, monthFromFileName, parseCashWorkbook, sameAsSaved, templateSheets, type ImportedDay, type InSheet } from "@/caixa/sheets";
+import { mainMonth, monthFromFileName, parseCashWorkbook, sameAsSaved, type ImportedDay, type InSheet } from "@/caixa/sheets";
+import { buildCashWorkbook, workbookToSheets, type ExtraSheet } from "@/caixa/workbook";
 import type { CashDay, CashSettings } from "@/caixa/types";
-import { downloadXlsx, type ExportSheet } from "../carcassonne/stats-export";
 import { Btn } from "../mapa/ui";
 import { brl, dayLabel, MonthPicker, Notice, useCashMonth, useMonthAttendance, useMonthDays } from "./cashShared";
 
@@ -18,17 +18,19 @@ async function readWorkbook(file: File): Promise<InSheet[]> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await file.arrayBuffer());
-  return wb.worksheets.map((ws) => {
-    const rows: unknown[][] = [];
-    ws.eachRow({ includeEmpty: false }, (row, r) => {
-      const values: unknown[] = [];
-      row.eachCell({ includeEmpty: false }, (cell, c) => {
-        values[c - 1] = cell.value;
-      });
-      rows[r - 1] = values;
-    });
-    return { name: ws.name, rows: Array.from(rows, (r) => r ?? []) };
-  });
+  return workbookToSheets(wb);
+}
+
+/** Planilha formatada do Caixa → download. */
+async function downloadCash(args: { ym: string; settings: CashSettings; days: CashDay[]; extra?: ExtraSheet[] }, filename: string) {
+  const ExcelJS = (await import("exceljs")).default;
+  const buffer = await buildCashWorkbook(ExcelJS, args).xlsx.writeBuffer();
+  const url = URL.createObjectURL(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**
@@ -49,7 +51,7 @@ export default function CashSheets({
   days: CashDay[];
   locked: boolean;
   /** Abas de resumo do mês (vão junto na exportação). */
-  summarySheets: () => ExportSheet[];
+  summarySheets: () => ExtraSheet[];
 }) {
   const { addAlert } = useAlert();
   const { can } = usePermissions();
@@ -59,8 +61,8 @@ export default function CashSheets({
 
   const download = async (kind: "modelo" | "export") => {
     try {
-      if (kind === "modelo") await downloadXlsx(templateSheets(ym, settings), `modelo-caixa-${ym}.xlsx`);
-      else await downloadXlsx([...templateSheets(ym, settings, days), ...summarySheets()], `caixa-${ym}.xlsx`);
+      if (kind === "modelo") await downloadCash({ ym, settings, days: [] }, `modelo-caixa-${ym}.xlsx`);
+      else await downloadCash({ ym, settings, days, extra: summarySheets() }, `caixa-${ym}.xlsx`);
     } catch (error) {
       console.error(error);
       addAlert("Não foi possível gerar a planilha. Tente novamente.", { tone: "error" });

@@ -11,7 +11,7 @@ import { goalPace, monthSummary, resolveGoal, splitRepique, type GoalSource, typ
 import { businessDate, monthLabel, monthOf, shiftMonth, WEEKDAY_LONG } from "@/caixa/dates";
 import { CASH_KINDS, type CashDay } from "@/caixa/types";
 import { weekdayOf } from "@/rental/dates";
-import type { ExportSheet } from "../carcassonne/stats-export";
+import type { ExtraSheet } from "@/caixa/workbook";
 import CashSheets from "./cashSheets";
 import CashResetDialog from "./cashReset";
 import { CASH_TIPS } from "./cashTips";
@@ -507,7 +507,7 @@ function PaceItem({ label, value, hint, tone }: { label: string; value: string; 
 }
 
 /** Abas do Excel do mês: resumo, dias, formas, semanas e repique por pessoa. */
-function monthSheets(s: MonthSummary, days: CashDay[]): ExportSheet[] {
+function monthSheets(s: MonthSummary, days: CashDay[]): ExtraSheet[] {
   const repique = splitRepique(days.filter((d) => monthOf(d.date) === s.month));
   return [
     {
@@ -528,6 +528,9 @@ function monthSheets(s: MonthSummary, days: CashDay[]): ExportSheet[] {
         ["Meta alcançada (%)", s.goalRatio === null ? "" : Math.round(s.goalRatio * 1000) / 10],
         ...s.participations.map((p): (string | number)[] => [`${p.name} (${formatPercent(p.bps)})`, reais(p.amount)]),
       ],
+      money: [1],
+      // Clientes, Dias com fechamento, Dias com clientes, Meta alcançada (%)
+      plain: [6, 9, 10, 12],
     },
     {
       name: "Resumo por dia",
@@ -548,14 +551,17 @@ function monthSheets(s: MonthSummary, days: CashDay[]): ExportSheet[] {
           d.staff.map((p) => p.name).join(", "),
         ]),
       ],
+      money: [2, 3, 4, 5, 6, 8, 9, ...CASH_KINDS.map((_, i) => 10 + i)],
     },
     {
       name: "Formas de pagamento",
       rows: [["Forma", "Tipo", "Bruto", "Taxa", "Líquido"], ...s.byMethod.map((m) => [m.name, CASH_KINDS.find((k) => k.id === m.kind)?.label ?? "", reais(m.gross), reais(m.fee), reais(m.gross - m.fee)])],
+      money: [2, 3, 4],
     },
     {
       name: "Semanas",
       rows: [["Início", "Fim", "Dias", "Total", "Venda", "Repique"], ...s.weeks.map((w) => [shortDate(w.start), shortDate(w.end), w.days, reais(w.total), reais(w.sales), reais(w.repique)])],
+      money: [3, 4, 5],
     },
     {
       name: "Repique por pessoa",
@@ -564,6 +570,7 @@ function monthSheets(s: MonthSummary, days: CashDay[]): ExportSheet[] {
         ...repique.staff.map((p) => [p.name, p.days, reais(p.amount)]),
         ...(repique.unassigned ? [["Sem divisão (dias sem equipe)", "", reais(repique.unassigned)]] : []),
       ],
+      money: [2],
     },
   ];
 }
