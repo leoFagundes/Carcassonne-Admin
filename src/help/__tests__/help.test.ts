@@ -66,6 +66,16 @@ describe("busca da Ajuda", () => {
     expect(top("qr code")).toContain("pdf-qr-code");
   });
 
+  it("Pedidos e Lançar: lançar, fechar conta, cancelar item e estatísticas", () => {
+    expect(top("lançar pedido")).toContain("lancar-pedido");
+    expect(top("fechar a conta")).toContain("fechar-conta-pedidos");
+    expect(top("cancelar item da comanda")).toContain("cancelar-transferir-item");
+    expect(top("transferir item")).toContain("cancelar-transferir-item");
+    expect(top("comanda esquecida")).toContain("aovivo-comandas");
+    expect(top("estatisticas do caixa")).toContain("estatisticas-caixa");
+    expect(top("estatisticas de pedidos")).toContain("estatisticas-pedidos");
+  });
+
   it("começo de palavra também acha; busca vazia não acha nada", () => {
     expect(top("reemb")).toContain("reembolsar-pedido");
     expect(searchGuides(GUIDES, "  ")).toEqual([]);

@@ -9,6 +9,7 @@ export type AreaId =
   | "colecao"
   | "aluguel"
   | "caixa"
+  | "pedidos"
   | "cardapio"
   | "eventos"
   | "musicas"

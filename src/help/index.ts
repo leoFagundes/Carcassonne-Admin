@@ -4,6 +4,7 @@ import { reservasGuides } from "./guides/reservas";
 import { mapaGuides } from "./guides/mapa";
 import { aluguelGuides } from "./guides/aluguel";
 import { caixaGuides } from "./guides/caixa";
+import { pedidosGuides } from "./guides/pedidos";
 import { cardapioGuides } from "./guides/cardapio";
 import { colecaoGuides } from "./guides/colecao";
 import { eventosGuides } from "./guides/eventos";
@@ -18,6 +19,7 @@ export const GUIDES: Guide[] = [
   ...reservasGuides,
   ...mapaGuides,
   ...aluguelGuides,
+  ...pedidosGuides,
   ...caixaGuides,
   ...cardapioGuides,
   ...colecaoGuides,
