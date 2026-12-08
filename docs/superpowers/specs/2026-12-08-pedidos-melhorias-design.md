@@ -495,3 +495,32 @@ Aprovadas pelo dono ("0" é dele; as outras, sugestões minhas aceitas):
 - 5 — Ao vivo em Lista ou Mesas (lembrado no computador): cada mesa com as
   comandas, total e "Fechar a mesa".
 - Regras novas no firestore.rules (publicar junto com o site).
+
+## Oitava rodada (pedido do dono, 2026-12-08)
+
+- Regras de Pedidos também em **Configurações → Pedidos** (mesmo painel, aviso
+  "Também disponível em" nos dois sentidos). Minha: o espelho de manutenção
+  vale para as três abas que repetem uma página (Reservas, Aluguel, Pedidos):
+  com a página em manutenção, a aba pede a mesma senha e a mesma chave da
+  sessão libera as duas.
+- Planilhas do Caixa formatadas (modelo e exportação): título, cabeçalho
+  fixo, moeda, fins de semana destacados, "Total do dia" e linha "Total" por
+  fórmula, aba Sobre organizada e resumos com moeda. A importação ignora o
+  que é só apresentação; continua lendo as planilhas antigas.
+- Estatísticas: abas **Caixa** (3/6/12 meses; precisa de `caixa.ver`) e
+  **Pedidos** (7/30/90 dias; precisa de `pedidos.fechar`, que lê contas e
+  envios). Leitura única por período, um campo só por consulta (sem índice
+  composto); acima de 5000 contas ou 8000 envios mostra aviso de incompleto.
+- Ajuda: área **Pedidos e Lançar** (lançar, consultar, Ao vivo, cancelar e
+  transferir item, cancelar comanda, fechar conta, contas do dia, cardápio
+  de vendas, regras, impressão, atalhos) e guias das estatísticas.
+- Barra lateral em **categorias** (Configurações → Geral → Menu do admin):
+  nome, ordem, "Pode fechar" e "Começa aberta"; páginas movem entre elas.
+  Padrão (sem nada salvo): Dia a dia, Site, Administração, na ordem antiga.
+  Minhas: categoria sem página liberada some; sobrando uma só, sem
+  cabeçalho; quem começa no Lançar tem ele no topo, fora das categorias;
+  aberta/fechada guardado no aparelho; entrar numa página de categoria
+  fechada abre a categoria; ponto laranja na categoria fechada com aviso;
+  até 12 categorias.
+- Pendentes com o dono: ferramenta de limpeza de comandas de teste (proposta
+  feita, sem aprovação) e a regra de preço da pizza meio a meio.
