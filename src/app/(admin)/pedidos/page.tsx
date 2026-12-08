@@ -39,6 +39,8 @@ import {
 } from "@/services/repositories/ContaRepository";
 import { cancelJob, resendJob, subscribeAgents } from "@/services/repositories/PrintJobRepository";
 import ClosingRulesTab from "./closingRulesTab";
+import { AlsoInNote } from "../carcassonne/settings-ui";
+import { canOpenRoute } from "@/permissions/catalog";
 import ContasTab, { type ContasServices } from "./contasTab";
 import type { CloseServices } from "./fechar/closeBill";
 import LiveComandas, { type LiveServices } from "./liveComandas";
@@ -350,6 +352,11 @@ function PedidosPage() {
           )}
         </div>
         <div id="pedidos-panel-regras" role="tabpanel" aria-labelledby="pedidos-tab-regras" hidden={tab !== "regras"}>
+          {canOpenRoute("/carcassonne", can) && (
+            <div className="mb-3">
+              <AlsoInNote alsoIn={{ label: "Configurações → Pedidos", href: "/carcassonne?tab=configuracoes&section=pedidos" }} />
+            </div>
+          )}
           <ClosingRulesTab rules={rules} failed={rulesFailed} canEdit={canEditCatalog} sectors={config.sectors} catalog={catalog} onSave={saveClosingRules} />
         </div>
         <div id="pedidos-panel-setores" role="tabpanel" aria-labelledby="pedidos-tab-setores" hidden={tab !== "setores"}>

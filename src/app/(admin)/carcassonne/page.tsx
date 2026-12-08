@@ -51,6 +51,8 @@ import DatabaseStats from "./database-stats";
 import ReserveSettings from "./reserve-settings";
 import GeneralSettings from "./general-settings";
 import RentalSettingsPanel from "./rental-settings-panel";
+import PedidosRulesPanel from "./pedidos-rules-panel";
+import MaintenanceMirror from "./maintenance-mirror";
 import { useSiteThemeReminders } from "@/components/siteTheme/siteThemeContext";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 
@@ -58,7 +60,7 @@ import { usePermissions } from "@/permissions/PermissionsProvider";
  * Abre uma aba pela URL — o aviso do menu lateral usa ?tab=temas e a página
  * Adicionar usa ?tab=emails — inclusive quando a página já está aberta.
  */
-type SettingsSection = "reservas" | "aluguel" | "geral";
+type SettingsSection = "reservas" | "aluguel" | "pedidos" | "geral";
 
 function TabFromQuery({
   onTab,
@@ -73,7 +75,7 @@ function TabFromQuery({
   useEffect(() => {
     if (tab === "temas" || tab === "emails") onTab(tab);
     else if (tab === "configuracoes")
-      onSettings(section === "aluguel" || section === "reservas" ? section : "geral");
+      onSettings(section === "aluguel" || section === "reservas" || section === "pedidos" ? section : "geral");
   }, [tab, section, onTab, onSettings]);
   return null;
 }
@@ -183,7 +185,7 @@ export default function SettingsPage() {
   const { can, canAny } = usePermissions();
   const tabOk: Record<typeof activeTab, boolean> = {
     stats: can("config.estatisticas"),
-    settings: canAny(["config.geral", "reservas.config", "aluguel.regras"]),
+    settings: canAny(["config.geral", "reservas.config", "aluguel.regras", "pedidos.cardapio"]),
     temas: can("config.temas"),
     emails: can("config.emails"),
     mural: can("config.mural") || can("aluguel.jogos"),
@@ -194,6 +196,7 @@ export default function SettingsPage() {
     geral: can("config.geral"),
     reservas: can("reservas.config"),
     aluguel: can("aluguel.regras"),
+    pedidos: can("pedidos.cardapio"),
   };
   const shownTab = tabOk[activeTab] ? activeTab : ((Object.keys(tabOk) as (typeof activeTab)[]).find((k) => tabOk[k]) ?? activeTab);
   const shownSettings = settingsOk[settingsTab] ? settingsTab : ((Object.keys(settingsOk) as SettingsSection[]).find((k) => settingsOk[k]) ?? settingsTab);
@@ -923,6 +926,7 @@ export default function SettingsPage() {
                 { key: "geral", label: "Geral" },
                 { key: "reservas", label: "Reservas" },
                 { key: "aluguel", label: "Aluguel" },
+                { key: "pedidos", label: "Pedidos" },
               ] as const
             ).filter((t) => settingsOk[t.key]).map((t) => (
               <button
@@ -939,9 +943,20 @@ export default function SettingsPage() {
             ))}
           </div>
           {shownSettings === "reservas" && (
-            <ReserveSettings alsoIn={{ label: "Reservas (botão de engrenagem)", href: "/myreserves?config=1" }} />
+            <MaintenanceMirror path="/myreserves">
+              <ReserveSettings alsoIn={{ label: "Reservas (botão de engrenagem)", href: "/myreserves?config=1" }} />
+            </MaintenanceMirror>
           )}
-          {shownSettings === "aluguel" && <RentalSettingsPanel />}
+          {shownSettings === "aluguel" && (
+            <MaintenanceMirror path="/aluguel-admin">
+              <RentalSettingsPanel />
+            </MaintenanceMirror>
+          )}
+          {shownSettings === "pedidos" && (
+            <MaintenanceMirror path="/pedidos">
+              <PedidosRulesPanel />
+            </MaintenanceMirror>
+          )}
           {shownSettings === "geral" && <GeneralSettings />}
         </div>
       )}
