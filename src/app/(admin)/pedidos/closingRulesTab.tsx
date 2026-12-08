@@ -15,6 +15,8 @@ import { WEEKDAY_LONG, WEEKDAY_SHORT } from "@/caixa/dates";
 import { saleItemName } from "@/pedidos/catalog";
 import { DEFAULT_CLOSING_RULES, type AutoCombo, type AutoComboSlot, type ClosingRules, type ConsumoRule } from "@/pedidos/closingRules";
 import { parseBRL } from "@/rental/money";
+import { pickItemsFrom, type PickItem } from "@/pedidos/itemPicker";
+import ItemPicker from "./itemPicker";
 import type { Catalog } from "./saleCatalog";
 
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -137,27 +139,21 @@ function ConsumoSentence({ rule, onChange, disabled, prefix = "" }: { rule: Cons
 function SlotEditor({
   slot,
   names,
+  pick,
+  categories,
   disabled,
   onChange,
   onRemove,
 }: {
   slot: AutoComboSlot;
   names: Map<number, string>;
+  pick: PickItem[];
+  categories: string[];
   disabled: boolean;
   onChange: (s: AutoComboSlot) => void;
   onRemove?: () => void;
 }) {
-  const [code, setCode] = useState("");
-  const [error, setError] = useState("");
-  const add = () => {
-    const n = Number(code.trim());
-    if (!Number.isInteger(n) || n < 1) return setError("Digite o código do item.");
-    if (!names.has(n)) return setError(`O código ${n} não existe no cardápio de vendas.`);
-    if (slot.codes.includes(n)) return setError("Esse código já está nesta parte.");
-    onChange({ ...slot, codes: [...slot.codes, n] });
-    setCode("");
-    setError("");
-  };
+  const toggleCode = (c: number) => onChange({ ...slot, codes: slot.codes.includes(c) ? slot.codes.filter((x) => x !== c) : [...slot.codes, c] });
   return (
     <li className="flex flex-col gap-2 rounded-xl border border-primary-gold/12 bg-primary-black/30 p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -189,42 +185,14 @@ function SlotEditor({
             ))}
             {!slot.codes.length && <li className="text-xs text-orange-200/80">Nenhum item ainda.</li>}
           </ul>
-          {!disabled && (
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-2">
-                <input
-                  value={code}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  placeholder="Código do item"
-                  aria-label="Código do item para esta parte"
-                  onChange={(e) => {
-                    setCode(e.target.value.replace(/\D/g, ""));
-                    setError("");
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      add();
-                    }
-                  }}
-                  className={`${inputCls} w-36 border-primary-gold/25`}
-                />
-                <button type="button" onClick={add} className="h-10 cursor-pointer rounded-lg border border-primary-gold/30 px-3 text-xs font-semibold text-primary-gold/85 hover:border-primary-gold">
-                  Adicionar
-                </button>
-                {code && names.has(Number(code)) && <span className="truncate text-xs text-primary-gold/55">{names.get(Number(code))}</span>}
-              </div>
-              {error && <span className="text-xs text-orange-300">{error}</span>}
-            </div>
-          )}
+          {!disabled && <ItemPicker items={pick} categories={categories} selected={slot.codes} onToggle={toggleCode} label={`Itens da parte ${slot.label || ""}`.trim()} />}
         </>
       )}
     </li>
   );
 }
 
-function ComboEditor({ combo, names, disabled, onChange, onRemove }: { combo: AutoCombo; names: Map<number, string>; disabled: boolean; onChange: (c: AutoCombo) => void; onRemove: () => void }) {
+function ComboEditor({ combo, names, pick, categories, disabled, onChange, onRemove }: { combo: AutoCombo; names: Map<number, string>; pick: PickItem[]; categories: string[]; disabled: boolean; onChange: (c: AutoCombo) => void; onRemove: () => void }) {
   return (
     <li className="flex flex-col gap-3 rounded-2xl border border-emerald-400/15 bg-emerald-400/[0.03] p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -245,6 +213,8 @@ function ComboEditor({ combo, names, disabled, onChange, onRemove }: { combo: Au
             key={s.id}
             slot={s}
             names={names}
+            pick={pick}
+            categories={categories}
             disabled={disabled}
             onChange={(next) => onChange({ ...combo, slots: combo.slots.map((x, j) => (j === i ? next : x)) })}
             onRemove={combo.slots.length > 1 ? () => onChange({ ...combo, slots: combo.slots.filter((_, j) => j !== i) }) : undefined}
@@ -267,6 +237,7 @@ function ComboEditor({ combo, names, disabled, onChange, onRemove }: { combo: Au
 function DiscountEditor({
   t,
   names,
+  pick,
   categories,
   disabled,
   onChange,
@@ -274,22 +245,13 @@ function DiscountEditor({
 }: {
   t: DiscountTemplate;
   names: Map<number, string>;
+  pick: PickItem[];
   categories: string[];
   disabled: boolean;
   onChange: (t: DiscountTemplate) => void;
   onRemove: () => void;
 }) {
-  const [code, setCode] = useState("");
-  const [error, setError] = useState("");
-  const add = () => {
-    const n = Number(code.trim());
-    if (!Number.isInteger(n) || n < 1) return setError("Digite o código do item.");
-    if (!names.has(n)) return setError(`O código ${n} não existe no cardápio de vendas.`);
-    if (t.codes.includes(n)) return setError("Esse código já está no modelo.");
-    onChange({ ...t, codes: [...t.codes, n] });
-    setCode("");
-    setError("");
-  };
+  const toggleCode = (c: number) => onChange({ ...t, codes: t.codes.includes(c) ? t.codes.filter((x) => x !== c) : [...t.codes, c] });
   const toggleCat = (c: string) => onChange({ ...t, categories: t.categories.includes(c) ? t.categories.filter((x) => x !== c) : [...t.categories, c] });
   // Categoria que saiu do cardápio continua aparecendo (para poder tirar)
   const shownCats = [...categories, ...t.categories.filter((c) => !categories.includes(c))];
@@ -328,7 +290,7 @@ function DiscountEditor({
         </div>
       )}
       <div className="flex flex-col gap-1.5">
-        <span className="text-xs text-primary-gold/55">Itens específicos (código)</span>
+        <span className="text-xs text-primary-gold/55">Itens específicos {t.categories.length > 0 && "(além das categorias marcadas)"}</span>
         {t.codes.length > 0 && (
           <ul className="flex flex-wrap gap-1.5" aria-label="Itens do modelo">
             {t.codes.map((c) => (
@@ -343,33 +305,7 @@ function DiscountEditor({
             ))}
           </ul>
         )}
-        {!disabled && (
-          <div className="flex items-center gap-2">
-            <input
-              value={code}
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="Código do item"
-              aria-label={`Código do item para o modelo ${t.name}`}
-              onChange={(e) => {
-                setCode(e.target.value.replace(/\D/g, ""));
-                setError("");
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  add();
-                }
-              }}
-              className={`${inputCls} w-36 border-primary-gold/25`}
-            />
-            <button type="button" onClick={add} className="h-10 cursor-pointer rounded-lg border border-primary-gold/30 px-3 text-xs font-semibold text-primary-gold/85 hover:border-primary-gold">
-              Adicionar
-            </button>
-            {code && names.has(Number(code)) && <span className="truncate text-xs text-primary-gold/55">{names.get(Number(code))}</span>}
-          </div>
-        )}
-        {error && <span className="text-xs text-orange-300">{error}</span>}
+        {!disabled && <ItemPicker items={pick} categories={categories} selected={t.codes} onToggle={toggleCode} label={`Itens do modelo ${t.name || "de desconto"}`} />}
       </div>
       <p className="text-xs text-sky-100/70">
         Vale para: <strong className="font-semibold">{templateScope(t)}</strong>
@@ -430,6 +366,7 @@ export default function ClosingRulesTab({ rules, failed, canEdit, sectors, catal
     for (const it of catalog?.items ?? []) for (const o of it.sale?.options ?? []) if (o.code !== null) m.set(o.code, saleItemName(it.name, o));
     return m;
   }, [catalog]);
+  const pick = useMemo(() => pickItemsFrom(catalog?.items ?? []), [catalog]);
   // Categorias do cardápio de vendas, na ordem do cardápio
   const categories = useMemo(() => {
     const types = new Set((catalog?.items ?? []).filter((it) => it.sale).map((it) => it.type));
@@ -557,6 +494,8 @@ export default function ClosingRulesTab({ rules, failed, canEdit, sectors, catal
               key={c.id}
               combo={c}
               names={names}
+              pick={pick}
+              categories={categories}
               disabled={disabled}
               onChange={(next) => set({ combos: draft.combos.map((x, j) => (j === i ? next : x)) })}
               onRemove={() => set({ combos: draft.combos.filter((_, j) => j !== i) })}
@@ -576,6 +515,7 @@ export default function ClosingRulesTab({ rules, failed, canEdit, sectors, catal
               key={t.id}
               t={t}
               names={names}
+              pick={pick}
               categories={categories}
               disabled={disabled}
               onChange={(next) => set({ discounts: draft.discounts.map((x, j) => (j === i ? next : x)) })}
