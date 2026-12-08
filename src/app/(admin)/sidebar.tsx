@@ -32,7 +32,7 @@ import EventRepository from "@/services/repositories/EventRepository";
 import AdminRepository from "@/services/repositories/AdminRepository";
 import { useAlert } from "@/contexts/alertProvider";
 import { useSiteConfig, useSiteLogo } from "@/contexts/siteConfigProvider";
-import { cleanAdminMenu, visibleAdminPages } from "@/utils/adminMenu";
+import { cleanAdminMenu, sidebarSections, type AdminPage } from "@/utils/adminMenu";
 import { SITE_LOGOS } from "@/utils/siteLogo";
 import { useLogoEasterEgg } from "@/hooks/useLogoEasterEgg";
 import ThemeLogoAccessory from "@/components/siteTheme/ThemeLogoAccessory";
@@ -44,8 +44,9 @@ import RentalOrderRepository from "@/services/repositories/RentalOrderRepository
 import { rentalAttention } from "@/rental/attention";
 import { todaySP } from "@/rental/dates";
 import { usePermissions } from "@/permissions/PermissionsProvider";
-import { canOpenRoute, withLaunchFirst } from "@/permissions/catalog";
+import { canOpenRoute, landingAfterLogin } from "@/permissions/catalog";
 import SidebarAccount from "./sidebarAccount";
+import MenuSections from "./menuSections";
 
 interface ItemProps {
   message: string;
@@ -82,17 +83,26 @@ function Item({
 }: ItemProps) {
   const pathname = usePathname();
   const isActive = pathname === path;
+  const open = () => {
+    if (path === "/musicRecommendation" && setSongsToNotify) {
+      localStorage.setItem("songsToNotify", JSON.stringify([]));
+      setSongsToNotify([]);
+    }
+    onClick();
+  };
 
   return (
     <div
-      onClick={() => {
-        if (path === "/musicRecommendation" && setSongsToNotify) {
-          localStorage.setItem("songsToNotify", JSON.stringify([]));
-          setSongsToNotify([]);
-        }
-        onClick();
+      role="link"
+      tabIndex={0}
+      aria-current={isActive ? "page" : undefined}
+      onClick={open}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        open();
       }}
-      className={`relative flex items-center gap-3 w-full px-3 py-2.5 rounded-lg cursor-pointer transition-all duration-200 select-none ${
+      className={`relative flex items-center gap-3 w-full px-3 py-2.5 rounded-lg cursor-pointer transition-all duration-200 select-none outline-none focus-visible:ring-1 focus-visible:ring-primary-gold/50 ${
         isActive
           ? "bg-primary-gold/10 border border-primary-gold/25 text-primary-gold"
           : "text-primary-gold/55 border border-transparent hover:text-primary-gold/90 hover:bg-primary-gold/5"
@@ -327,14 +337,44 @@ export default function Sidebar() {
 
   const { ready: permissionsReady, can } = usePermissions();
 
-  // Ordem e itens visíveis: Configurações → Geral → Menu do admin
-  const menuConfig = useSiteConfig()?.adminMenu;
+  // Categorias, ordem e itens visíveis: Configurações → Geral → Menu do admin.
+  // Só as páginas que o perfil de permissão abre; categoria vazia some.
+  const siteConfig = useSiteConfig();
+  const menuConfig = siteConfig?.adminMenu;
+  const menuConfigLoaded = siteConfig !== null;
   const inMaintenance = new Set(cleanAdminMenu(menuConfig).maintenance);
-  const menuItems = withLaunchFirst(visibleAdminPages(menuConfig), can).map((page) => ({
-    path: page.path,
-    message: page.label,
-    icon: MENU_ICONS[page.path],
-  }));
+  const sections = permissionsReady
+    ? sidebarSections(menuConfig, (path) => canOpenRoute(path, can), !!landingAfterLogin(can))
+    : { top: [], groups: [] };
+
+  // Aviso (bolinha) na categoria fechada quando uma página dela pede atenção
+  const rentalTotal = rentalCounts.pickups + rentalCounts.returns + rentalCounts.overdue + rentalCounts.toCheck + rentalCounts.refunds;
+  const needsAttention = (path: string) =>
+    (path === "/musicRecommendation" && songsToNotify.length > 0) ||
+    (path === "/carcassonne" && themeReminderNames.length > 0) ||
+    (path === "/usuarios" && pendingRequestsCount > 0) ||
+    (path === "/aluguel-admin" && rentalTotal > 0);
+
+  const renderItem = (page: AdminPage) => (
+    <Item
+      key={page.path}
+      onClick={() => {
+        // Com aviso de tema, Configurações abre direto na aba Temas
+        router.push(page.path === "/carcassonne" && themeReminderNames.length > 0 ? "/carcassonne?tab=temas" : page.path);
+        setIsOpen(false);
+      }}
+      message={page.label}
+      icon={MENU_ICONS[page.path]}
+      path={page.path}
+      maintenance={inMaintenance.has(page.path)}
+      notify={songsToNotify}
+      setSongsToNotify={setSongsToNotify}
+      activeCount={page.path === "/eventos" ? activeEventsCount : undefined}
+      themeReminders={themeReminderNames}
+      pendingRequests={page.path === "/usuarios" ? pendingRequestsCount : undefined}
+      rentalCounts={page.path === "/aluguel-admin" ? rentalCounts : undefined}
+    />
+  );
 
   async function handleLogout() {
     try {
@@ -415,39 +455,8 @@ export default function Sidebar() {
           </div>
 
           {/* Nav items */}
-          <nav className="flex flex-col gap-1 p-3 flex-1">
-            {/* Só as páginas que o perfil de permissão abre */}
-            {menuItems.filter((item) => permissionsReady && canOpenRoute(item.path, can)).map((item) => (
-              <Item
-                key={item.path}
-                onClick={() => {
-                  // Com aviso de tema, Configurações abre direto na aba Temas
-                  router.push(
-                    item.path === "/carcassonne" &&
-                      themeReminderNames.length > 0
-                      ? "/carcassonne?tab=temas"
-                      : item.path,
-                  );
-                  setIsOpen(false);
-                }}
-                message={item.message}
-                icon={item.icon}
-                path={item.path}
-                maintenance={inMaintenance.has(item.path)}
-                notify={songsToNotify}
-                setSongsToNotify={setSongsToNotify}
-                activeCount={
-                  item.path === "/eventos" ? activeEventsCount : undefined
-                }
-                themeReminders={themeReminderNames}
-                pendingRequests={
-                  item.path === "/usuarios" ? pendingRequestsCount : undefined
-                }
-                rentalCounts={
-                  item.path === "/aluguel-admin" ? rentalCounts : undefined
-                }
-              />
-            ))}
+          <nav className="flex flex-col gap-1 p-3 flex-1" aria-label="Menu do admin">
+            <MenuSections sections={sections} pathname={pathname} ready={permissionsReady && !!menuConfigLoaded} renderItem={renderItem} needsAttention={needsAttention} />
           </nav>
 
           {/* Bottom actions */}

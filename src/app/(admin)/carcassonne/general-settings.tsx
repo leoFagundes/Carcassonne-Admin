@@ -2,8 +2,23 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { LuChevronDown, LuChevronUp, LuConstruction, LuEye, LuEyeOff, LuImagePlus, LuLock } from "react-icons/lu";
-import { LOCKED_PAGE, cleanAdminMenu, orderedAdminPages, toggleMaintenance } from "@/utils/adminMenu";
+import { LuChevronDown, LuChevronsUpDown, LuChevronUp, LuConstruction, LuEye, LuEyeOff, LuFolder, LuFolderOpen, LuImagePlus, LuLock, LuPlus, LuRotateCcw, LuTrash2 } from "react-icons/lu";
+import {
+  ADMIN_PAGES,
+  LOCKED_PAGE,
+  MAX_MENU_GROUPS,
+  MENU_GROUP_NAME_MAX,
+  addMenuGroup,
+  cleanAdminMenu,
+  menuGroups,
+  moveMenuGroup,
+  moveMenuPage,
+  movePageToGroup,
+  removeMenuGroup,
+  toggleMaintenance,
+  type AdminMenuGroup,
+} from "@/utils/adminMenu";
+import { ConfirmDialog } from "../mapa/ui";
 import Checkbox from "@/components/checkbox";
 import ConstructionGate from "@/components/constructionGate";
 import { NoticeBarView } from "@/components/siteNoticeBar";
@@ -92,8 +107,13 @@ const INFO = {
   menu: (
     <>
       <p>
-        <strong>O que é:</strong> escolhe a ordem dos itens do menu lateral do admin, quais aparecem e quais páginas ficam
-        em manutenção.
+        <strong>O que é:</strong> separa o menu lateral do admin em categorias e escolhe a ordem dos itens, quais aparecem e
+        quais páginas ficam em manutenção.
+      </p>
+      <p>
+        <strong>Categorias:</strong> cada uma tem nome, ordem e duas escolhas: se dá para fechar pelo cabeçalho e se começa
+        aberta. Aberta ou fechada fica guardado em cada aparelho. Quem não pode abrir nenhuma página de uma categoria não
+        vê a categoria.
       </p>
       <p>
         <strong>Oculto:</strong> o item sai do menu de todos, mas a página continua abrindo pelo endereço e pelos atalhos.
@@ -517,80 +537,201 @@ function AdminMenuSettings() {
   const s = useGeneralConfigSection(MENU_FIELDS);
   // Pôr ou tirar da manutenção pede a senha de testes (toda vez)
   const [asking, setAsking] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   if (!s.loaded) return <Loading />;
   const menu = cleanAdminMenu(s.configs.adminMenu);
-  const pages = orderedAdminPages(menu);
-  const save = (patch: Partial<typeof menu>) => s.set({ adminMenu: { ...menu, order: pages.map((p) => p.path), ...patch } });
-  const toggle = (list: string[], path: string) => (list.includes(path) ? list.filter((p) => p !== path) : [...list, path]);
-  const move = (index: number, delta: number) => {
-    const order = pages.map((p) => p.path);
-    const [item] = order.splice(index, 1);
-    order.splice(index + delta, 0, item);
-    save({ order });
+  const groups = menuGroups(s.configs.adminMenu);
+  const save = (patch: Partial<typeof menu> & { groups?: AdminMenuGroup[] }) => {
+    const nextGroups = patch.groups ?? groups;
+    s.set({ adminMenu: { ...menu, ...patch, groups: nextGroups, order: nextGroups.flatMap((g) => g.paths) } });
   };
+  const setGroups = (next: AdminMenuGroup[]) => save({ groups: next });
+  const patchGroup = (id: string, patch: Partial<AdminMenuGroup>) => setGroups(groups.map((g) => (g.id === id ? { ...g, ...patch } : g)));
+  const toggle = (list: string[], path: string) => (list.includes(path) ? list.filter((p) => p !== path) : [...list, path]);
+  const pageLabel = (path: string) => ADMIN_PAGES.find((p) => p.path === path)?.label ?? path;
+  const allPaths = groups.flatMap((g) => g.paths);
   const arrow = "flex h-[18px] w-7 items-center justify-center rounded text-primary-gold/45 hover:bg-primary-gold/10 hover:text-primary-gold disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer";
+  const pill = (on: boolean) =>
+    `flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 ${
+      on ? "border-primary-gold/40 bg-primary-gold/10 text-primary-gold" : "border-primary-gold/15 text-primary-gold/45 hover:text-primary-gold/80"
+    }`;
 
   return (
     <SettingsPanel title="Menu do admin" info={INFO.menu} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
-      <ul className="flex flex-col gap-1">
-        {pages.map((page, index) => {
-          const locked = page.path === LOCKED_PAGE;
-          const hidden = menu.hidden.includes(page.path);
-          const maintenance = menu.maintenance.includes(page.path);
-          return (
-            <li key={page.path} className={`flex items-center gap-1.5 rounded-lg bg-primary-black/30 py-0.5 pl-1 pr-1.5 ${hidden ? "opacity-60" : ""}`}>
+      <ol className="flex flex-col gap-3" aria-label="Categorias do menu">
+        {groups.map((group, gi) => (
+          <li key={group.id} className="flex flex-col gap-2 rounded-xl border border-primary-gold/15 bg-primary-black/25 p-2.5">
+            <div className="flex items-center gap-1.5">
               <span className="flex flex-col">
-                <button type="button" onClick={() => move(index, -1)} disabled={index === 0} aria-label={`Subir ${page.label}`} className={arrow}>
+                <button type="button" onClick={() => setGroups(moveMenuGroup(groups, group.id, -1))} disabled={gi === 0} aria-label={`Subir a categoria ${group.name}`} className={arrow}>
                   <LuChevronUp size={14} />
                 </button>
-                <button type="button" onClick={() => move(index, 1)} disabled={index === pages.length - 1} aria-label={`Descer ${page.label}`} className={arrow}>
+                <button type="button" onClick={() => setGroups(moveMenuGroup(groups, group.id, 1))} disabled={gi === groups.length - 1} aria-label={`Descer a categoria ${group.name}`} className={arrow}>
                   <LuChevronDown size={14} />
                 </button>
               </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className={`truncate text-sm ${hidden ? "text-primary-gold/50 line-through" : "text-primary-gold/85"}`}>{page.label}</span>
-                {maintenance && <span className="text-[10.5px] text-[#ff9a3c]/80">Em manutenção: abre só com a senha de testes</span>}
-              </span>
-              {locked ? (
-                <span title="Sempre visível e fora da manutenção" className="flex items-center gap-1 text-[10.5px] text-primary-gold/40">
-                  <LuLock size={12} /> fixo
-                </span>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setAsking(page.path)}
-                    aria-pressed={maintenance}
-                    title={maintenance ? "Tirar da manutenção" : "Pôr em manutenção"}
-                    className={`flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] transition-colors cursor-pointer ${
-                      maintenance ? "border-[#ff9a3c]/50 bg-[#ff9a3c]/10 text-[#ff9a3c]" : "border-primary-gold/15 text-primary-gold/45 hover:text-primary-gold/80"
-                    }`}
-                  >
-                    <LuConstruction size={13} /> <span className="hidden sm:inline">Manutenção</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => save({ hidden: toggle(menu.hidden, page.path) })}
-                    aria-pressed={!hidden}
-                    title={hidden ? "Mostrar no menu" : "Ocultar do menu"}
-                    className={`flex h-8 w-[86px] items-center justify-center gap-1 rounded-lg border text-[11px] transition-colors cursor-pointer ${
-                      hidden ? "border-primary-gold/15 text-primary-gold/45 hover:text-primary-gold/80" : "border-primary-gold/35 text-primary-gold/85"
-                    }`}
-                  >
-                    {hidden ? <LuEyeOff size={13} /> : <LuEye size={13} />} {hidden ? "Oculto" : "Visível"}
-                  </button>
-                </>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+              <input
+                value={group.name}
+                maxLength={MENU_GROUP_NAME_MAX}
+                onChange={(e) => patchGroup(group.id, { name: e.target.value })}
+                onBlur={(e) => !e.target.value.trim() && patchGroup(group.id, { name: "Sem nome" })}
+                aria-label="Nome da categoria"
+                className="h-9 min-w-0 flex-1 rounded-lg border border-primary-gold/15 bg-transparent px-2.5 text-[12px] font-semibold uppercase tracking-[0.14em] text-primary-gold/85 outline-none focus:border-primary-gold/45"
+              />
+              <button
+                type="button"
+                onClick={() => setRemoving(group.id)}
+                disabled={groups.length <= 1}
+                aria-label={`Apagar a categoria ${group.name}`}
+                title={groups.length <= 1 ? "Precisa de pelo menos uma categoria" : "Apagar a categoria"}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary-gold/15 text-primary-gold/45 transition-colors hover:border-invalid-color/40 hover:text-invalid-color disabled:opacity-25 disabled:hover:border-primary-gold/15 disabled:hover:text-primary-gold/45 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <LuTrash2 size={14} />
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 pl-9">
+              <button type="button" aria-pressed={group.collapsible} onClick={() => patchGroup(group.id, { collapsible: !group.collapsible })} className={pill(group.collapsible)}>
+                <LuChevronsUpDown size={12} /> Pode fechar
+              </button>
+              <button
+                type="button"
+                aria-pressed={group.collapsible ? group.startOpen : true}
+                disabled={!group.collapsible}
+                title={group.collapsible ? undefined : "Sem fechar, a categoria fica sempre aberta"}
+                onClick={() => patchGroup(group.id, { startOpen: !group.startOpen })}
+                className={pill(group.collapsible ? group.startOpen : true)}
+              >
+                {!group.collapsible || group.startOpen ? <LuFolderOpen size={12} /> : <LuFolder size={12} />} {!group.collapsible || group.startOpen ? "Começa aberta" : "Começa fechada"}
+              </button>
+            </div>
+            {group.paths.length === 0 ? (
+              <p className="pl-9 text-[11px] text-primary-gold/35">Sem páginas: some do menu até receber alguma.</p>
+            ) : (
+              <ul className="flex flex-col gap-1">
+                {group.paths.map((path) => {
+                  const index = allPaths.indexOf(path);
+                  const locked = path === LOCKED_PAGE;
+                  const hidden = menu.hidden.includes(path);
+                  const maintenance = menu.maintenance.includes(path);
+                  const label = pageLabel(path);
+                  return (
+                    <li key={path} className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-lg bg-primary-black/30 py-1 pl-1 pr-1.5 ${hidden ? "opacity-60" : ""}`}>
+                      <span className="flex flex-col">
+                        <button type="button" onClick={() => setGroups(moveMenuPage(groups, path, -1))} disabled={index === 0} aria-label={`Subir ${label}`} className={arrow}>
+                          <LuChevronUp size={14} />
+                        </button>
+                        <button type="button" onClick={() => setGroups(moveMenuPage(groups, path, 1))} disabled={index === allPaths.length - 1} aria-label={`Descer ${label}`} className={arrow}>
+                          <LuChevronDown size={14} />
+                        </button>
+                      </span>
+                      <span className="flex min-w-[120px] flex-1 flex-col">
+                        <span className={`truncate text-sm ${hidden ? "text-primary-gold/50 line-through" : "text-primary-gold/85"}`}>{label}</span>
+                        {maintenance && <span className="text-[10.5px] text-[#ff9a3c]/80">Em manutenção: abre só com a senha de testes</span>}
+                      </span>
+                      <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                      {groups.length > 1 && (
+                        <select
+                          value={group.id}
+                          onChange={(e) => setGroups(movePageToGroup(groups, path, e.target.value))}
+                          aria-label={`Categoria de ${label}`}
+                          className="h-8 max-w-[120px] cursor-pointer rounded-lg border border-primary-gold/15 bg-secondary-black px-1.5 text-[11px] text-primary-gold/70 outline-none focus:border-primary-gold/45"
+                        >
+                          {groups.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {locked ? (
+                        <span title="Sempre visível e fora da manutenção" className="flex items-center gap-1 text-[10.5px] text-primary-gold/40">
+                          <LuLock size={12} /> fixo
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setAsking(path)}
+                            aria-pressed={maintenance}
+                            aria-label={maintenance ? `Tirar ${label} da manutenção` : `Pôr ${label} em manutenção`}
+                            title={maintenance ? "Tirar da manutenção" : "Pôr em manutenção"}
+                            className={`flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] transition-colors cursor-pointer ${
+                              maintenance ? "border-[#ff9a3c]/50 bg-[#ff9a3c]/10 text-[#ff9a3c]" : "border-primary-gold/15 text-primary-gold/45 hover:text-primary-gold/80"
+                            }`}
+                          >
+                            <LuConstruction size={13} /> <span className="hidden sm:inline">Manutenção</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => save({ hidden: toggle(menu.hidden, path) })}
+                            aria-pressed={!hidden}
+                            aria-label={hidden ? `Mostrar ${label} no menu` : `Ocultar ${label} do menu`}
+                            title={hidden ? "Mostrar no menu" : "Ocultar do menu"}
+                            className={`flex h-8 w-[86px] items-center justify-center gap-1 rounded-lg border text-[11px] transition-colors cursor-pointer ${
+                              hidden ? "border-primary-gold/15 text-primary-gold/45 hover:text-primary-gold/80" : "border-primary-gold/35 text-primary-gold/85"
+                            }`}
+                          >
+                            {hidden ? <LuEyeOff size={13} /> : <LuEye size={13} />} {hidden ? "Oculto" : "Visível"}
+                          </button>
+                        </>
+                      )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ol>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setGroups(addMenuGroup(groups, "Nova categoria"))}
+          disabled={groups.length >= MAX_MENU_GROUPS}
+          className="flex h-9 items-center gap-1.5 rounded-lg border border-primary-gold/25 px-3 text-xs text-primary-gold/80 transition-colors hover:border-primary-gold/50 hover:text-primary-gold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+        >
+          <LuPlus size={14} /> Nova categoria
+        </button>
+        <button
+          type="button"
+          onClick={() => setGroups(menuGroups({ ...menu, order: [] }))}
+          className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs text-primary-gold/45 transition-colors hover:text-primary-gold/80 cursor-pointer"
+        >
+          <LuRotateCcw size={13} /> Categorias do padrão
+        </button>
+      </div>
+      {removing && (() => {
+        const i = groups.findIndex((g) => g.id === removing);
+        const group = groups[i];
+        if (!group) return null;
+        const target = groups[i > 0 ? i - 1 : 1];
+        return (
+          <ConfirmDialog
+            open
+            title={`Apagar a categoria ${group.name}?`}
+            onClose={() => setRemoving(null)}
+            actions={[
+              { label: "Cancelar", onClick: () => setRemoving(null) },
+              {
+                label: "Apagar",
+                tone: "danger",
+                onClick: () => {
+                  setGroups(removeMenuGroup(groups, group.id));
+                  setRemoving(null);
+                },
+              },
+            ]}
+          >
+            {group.paths.length ? `As páginas dela (${group.paths.map(pageLabel).join(", ")}) vão para ${target.name}.` : "Ela está vazia."} Só vale depois de salvar.
+          </ConfirmDialog>
+        );
+      })()}
       {asking && (() => {
-        const page = pages.find((p) => p.path === asking);
         const on = menu.maintenance.includes(asking);
         return (
           <ConstructionGate
-            title={on ? `Tirar ${page?.label} da manutenção` : `Pôr ${page?.label} em manutenção`}
+            title={on ? `Tirar ${pageLabel(asking)} da manutenção` : `Pôr ${pageLabel(asking)} em manutenção`}
             description={
               on
                 ? "A página volta a abrir normalmente para todos (depois de salvar)."
@@ -607,7 +748,8 @@ function AdminMenuSettings() {
         );
       })()}
       <p className="text-[11px] leading-relaxed text-primary-gold/45">
-        Ajuda e Sair ficam sempre no rodapé do menu. Quem não tem permissão para uma página continua sem vê-la, mesmo visível aqui.
+        Ajuda e Sair ficam sempre no rodapé do menu. Quem não tem permissão para uma página continua sem vê-la; categoria sem nenhuma página liberada some, e com uma só categoria
+        sobrando o menu fica sem cabeçalho. Aberta ou fechada fica guardado em cada aparelho.
       </p>
     </SettingsPanel>
   );
