@@ -471,3 +471,27 @@ Caixa fica para depois ("por enquanto deixa à mão, até testarmos de verdade")
   1 conta, 1 conta pendente, o ponteiro T1001 e 18 impressões de teste.
 - Ordem de publicar: site → firestore.rules (juntos: site velho grava
   treino == true e a regra nova recusa) → programa 0.4.1.
+
+## Sétima rodada (depois do treino)
+
+Aprovadas pelo dono ("0" é dele; as outras, sugestões minhas aceitas):
+
+- 0 — Modelo de desconto: os itens se escolhem numa lista com busca (nome ou
+  código) e filtro de categoria, marcando vários (↑↓, Enter, Esc). O mesmo
+  seletor vale para os combos antigos de Regras.
+- 1 — Transferir item (quem fecha conta) para outra comanda **aberta**: o
+  envio de origem ganha `moved`, nasce um envio no destino com `transfer`
+  (sem impressão) e os totais das duas mudam na mesma transação.
+- 2 — Cancelar item (gerente) com motivo: `canceled` no envio; conta, Ao
+  vivo e garçom contam só o que sobrou. Regra "Aviso de item cancelado"
+  (desligada por padrão) imprime "*** CANCELAR ***" no setor; usa só campos
+  que o programa já imprime (funciona com o exe atual).
+- 3 — Resumo do dia em Contas: total, comandas, ticket médio, serviço; formas
+  de pagamento; mais pedidos; descontos e cortesias por motivo e por quem
+  deu; cancelamentos. Minha: item cancelado no Ao vivo antes de fechar não
+  aparece no resumo (some da conta); comanda e item cancelados na conta, sim.
+- 4 — Regra "Alerta de comanda esquecida" (desligada; 120 min, de 15 a 720):
+  selo "sem pedido há 2h10" e botão que mostra só as paradas.
+- 5 — Ao vivo em Lista ou Mesas (lembrado no computador): cada mesa com as
+  comandas, total e "Fechar a mesa".
+- Regras novas no firestore.rules (publicar junto com o site).

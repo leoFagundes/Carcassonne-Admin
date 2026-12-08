@@ -13,6 +13,7 @@ import { businessDate } from "@/caixa/dates";
 import { WORKDAY_TURN_HOUR } from "@/pedidos/closingRules";
 import { findSector } from "@/pedidos/config";
 import { dayLabel, shiftDay } from "@/pedidos/workday";
+import DaySummaryPanel from "./daySummaryPanel";
 import { billPrintRows, changeCents, dayTotalCents, filterContas, reopenProblem, type Conta } from "@/pedidos/contas";
 import { formatBRL } from "@/rental/money";
 import type { findContasByNumber, printConta, reopenConta, subscribeContasOfDay } from "@/services/repositories/ContaRepository";
@@ -344,6 +345,7 @@ export default function ContasTab({
           </>
         )}
       </span>
+      {contas !== null && contas.length > 0 && !everywhere && !search.trim() && <DaySummaryPanel contas={contas} isToday={isToday} />}
       {failed && (
         <p className="rounded-xl border border-orange-300/30 px-3 py-2 text-xs text-orange-200">Não foi possível ler as contas. Confira a internet e se as regras do banco foram publicadas.</p>
       )}
