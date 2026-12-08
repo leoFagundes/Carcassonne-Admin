@@ -194,6 +194,14 @@ export async function findClosedSince(startMs: number, max = 300): Promise<Coman
   return snap.docs.map((d) => sanitizeComanda(d.id, d.data()));
 }
 
+/** Envios do Lançar num intervalo de tempo, uma vez (Estatísticas). Um campo só: sem índice composto. */
+export async function loadOrdersBetween(startMs: number, endMs: number, max = 8000): Promise<{ orders: ComandaOrder[]; truncated: boolean }> {
+  const snap = await getDocs(
+    query(collection(db, COMANDA_PEDIDOS), where("createdAt", ">=", Timestamp.fromMillis(startMs)), where("createdAt", "<", Timestamp.fromMillis(endMs)), limit(max)),
+  );
+  return { orders: snap.docs.map((d) => sanitizeComandaOrder(d.id, d.data())), truncated: snap.size >= max };
+}
+
 /** Comandas abertas, ao vivo (último pedido primeiro). */
 export function subscribeOpenComandas(onData: (c: Comanda[]) => void, onError: (e: Error) => void): () => void {
   const q = query(collection(db, COMANDAS), where("status", "==", "aberta"));

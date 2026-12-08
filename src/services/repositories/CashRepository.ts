@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   documentId,
+  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
@@ -63,6 +64,12 @@ const CashRepository = {
       (snap) => onData(snap.docs.map((d) => sanitizeCashDay(d.id, d.data())).filter((d): d is CashDay => d !== null)),
       (e) => onError?.(e),
     );
+  },
+
+  /** Dias fechados entre duas datas ("AAAA-MM-DD", inclusive), uma vez (Estatísticas). */
+  async loadDaysBetween(from: string, to: string): Promise<CashDay[]> {
+    const snap = await getDocs(query(collection(db, CASH_COLLECTIONS.days), where(documentId(), ">=", from), where(documentId(), "<=", to)));
+    return snap.docs.map((d) => sanitizeCashDay(d.id, d.data())).filter((d): d is CashDay => d !== null);
   },
 
   subscribeMonth(ym: string, onData: (m: CashMonth) => void, onError?: (e: Error) => void) {

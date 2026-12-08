@@ -46,11 +46,14 @@ function RegisterSheets({ id, sheets }: { id: string; sheets: ExportSheet[] }) {
   return null;
 }
 
-const STATS_TAB_LABEL = { reservas: "Reservas", aluguel: "Aluguel", emails: "E-mails", links: "Links", banco: "Banco de dados" } as const;
+const STATS_TAB_LABEL = { reservas: "Reservas", aluguel: "Aluguel", caixa: "Caixa", pedidos: "Pedidos", emails: "E-mails", links: "Links", banco: "Banco de dados" } as const;
+type StatsTab = keyof typeof STATS_TAB_LABEL;
 import DatabaseStats from "./database-stats";
 import ReserveSettings from "./reserve-settings";
 import GeneralSettings from "./general-settings";
 import RentalSettingsPanel from "./rental-settings-panel";
+import CashStats from "./cash-stats";
+import PedidosStats from "./pedidos-stats";
 import PedidosRulesPanel from "./pedidos-rules-panel";
 import MaintenanceMirror from "./maintenance-mirror";
 import { useSiteThemeReminders } from "@/components/siteTheme/siteThemeContext";
@@ -164,7 +167,7 @@ export default function SettingsPage() {
     "stats" | "settings" | "temas" | "emails" | "mural"
   >("stats");
   const statsRef = React.useRef<HTMLDivElement>(null);
-  const [statsTab, setStatsTab] = useState<"reservas" | "aluguel" | "emails" | "links" | "banco">("reservas");
+  const [statsTab, setStatsTab] = useState<StatsTab>("reservas");
   const { pending: pendingThemeReminders } = useSiteThemeReminders();
   // Vindo da página Adicionar (?tab=emails), o editor do e-mail já abre.
   const [openEmailEditor, setOpenEmailEditor] = useState(false);
@@ -199,6 +202,9 @@ export default function SettingsPage() {
     pedidos: can("pedidos.cardapio"),
   };
   const shownTab = tabOk[activeTab] ? activeTab : ((Object.keys(tabOk) as (typeof activeTab)[]).find((k) => tabOk[k]) ?? activeTab);
+  // Caixa e Pedidos leem dados que pedem a permissão da própria área
+  const statsOk: Record<StatsTab, boolean> = { reservas: true, aluguel: true, caixa: can("caixa.ver"), pedidos: can("pedidos.fechar"), emails: true, links: true, banco: true };
+  const shownStats: StatsTab = statsOk[statsTab] ? statsTab : "reservas";
   const shownSettings = settingsOk[settingsTab] ? settingsTab : ((Object.keys(settingsOk) as SettingsSection[]).find((k) => settingsOk[k]) ?? settingsTab);
 
   const [currentUserEmail, setCurrentUserEmail] = useState("");
@@ -692,16 +698,18 @@ export default function SettingsPage() {
               [
                 { key: "reservas", label: "Reservas" },
                 { key: "aluguel", label: "Aluguel" },
+                { key: "caixa", label: "Caixa" },
+                { key: "pedidos", label: "Pedidos" },
                 { key: "emails", label: "E-mails" },
                 { key: "links", label: "Links" },
                 { key: "banco", label: "Banco de dados" },
               ] as const
-            ).map((t) => (
+            ).filter((t) => statsOk[t.key]).map((t) => (
               <button
                 key={t.key}
                 onClick={() => setStatsTab(t.key)}
                 className={`text-[11px] px-3 py-1 rounded-lg border transition-all cursor-pointer ${
-                  statsTab === t.key
+                  shownStats === t.key
                     ? "border-primary-gold/50 text-primary-gold bg-primary-gold/10 font-semibold"
                     : "border-primary-gold/15 text-primary-gold/40 hover:border-primary-gold/35 hover:text-primary-gold/70"
                 }`}
@@ -711,7 +719,7 @@ export default function SettingsPage() {
             ))}
           </div>
           <StatsExportProvider>
-          <ExportButtons targetRef={statsRef} label={STATS_TAB_LABEL[statsTab]} />
+          <ExportButtons targetRef={statsRef} label={STATS_TAB_LABEL[shownStats]} />
           <div ref={statsRef} className="flex flex-col gap-5">
           {statsTab === "reservas" && (
             <>
@@ -823,6 +831,10 @@ export default function SettingsPage() {
           )}
 
           {statsTab === "aluguel" && <RentalStats />}
+
+          {shownStats === "caixa" && <CashStats />}
+
+          {shownStats === "pedidos" && <PedidosStats />}
 
           {statsTab === "emails" && <EmailStats />}
 

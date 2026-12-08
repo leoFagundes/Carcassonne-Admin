@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   LuBadgeDollarSign,
@@ -11,7 +11,7 @@ import {
   LuTrophy,
   LuUsers,
 } from "react-icons/lu";
-import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { collection, onSnapshot } from "firebase/firestore";
 import type { RentalCustomerType, RentalGameType, RentalOrderType, RentalType, VideoPurchase } from "@/types";
 import { db } from "@/services/firebaseConfig";
@@ -44,9 +44,8 @@ import {
 import { useVideoLibrary } from "../aluguel-admin/videoLibrary";
 import { unitStatus } from "../aluguel-admin/unitsEditor";
 import { useExportSheets } from "./stats-export";
+import { barFill, Donut, GOLD, Kpi, Panel, plural } from "./stats-ui";
 
-const GOLD = "#e6c56b";
-const GOLD_DIM = "#d4af37";
 const RED = "#cc5826";
 const GREEN = "#6ee7b7";
 const SKY = "#7dd3fc";
@@ -59,34 +58,6 @@ const PERIODS: { key: RentalStatsPeriod; label: string }[] = [
   { key: "1y", label: "1 ano" },
   { key: "all", label: "Total" },
 ];
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-function Panel({ icon, title, children, aside }: { icon?: ReactNode; title: string; children: ReactNode; aside?: ReactNode }) {
-  return (
-    <div className="bg-secondary-black/40 border border-primary-gold/15 rounded-xl p-4 flex flex-col gap-3 min-w-0">
-      <div className="flex items-center gap-2">
-        {icon && <span className="text-primary-gold/50">{icon}</span>}
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/45">{title}</span>
-        {aside && <span className="ml-auto">{aside}</span>}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function Kpi({ icon, label, value, sub, red }: { icon: ReactNode; label: string; value: ReactNode; sub: string; red?: boolean }) {
-  return (
-    <div className="flex flex-col gap-1 bg-secondary-black/40 border border-primary-gold/15 rounded-xl p-3 min-w-0">
-      <div className={`flex items-center gap-1.5 text-[10px] uppercase tracking-widest ${red ? "text-invalid-color/60" : "text-primary-gold/40"}`}>
-        {icon}
-        {label}
-      </div>
-      <span className={`text-2xl font-bold truncate ${red ? "text-invalid-color" : "text-primary-gold"}`}>{value}</span>
-      <span className="text-[11px] text-primary-gold/35">{sub}</span>
-    </div>
-  );
-}
 
 const percent = (part: number, whole: number) =>
   whole > 0 ? `${((part / whole) * 100).toFixed(1).replace(".", ",")}%` : "—";
@@ -210,52 +181,6 @@ function CountTooltip({ active, payload, label, unit }: { active?: boolean; payl
     </div>
   );
 }
-
-/** Rosca com legenda (valor e %) ao lado. */
-function Donut({ data }: { data: { name: string; value: number; fill: string }[] }) {
-  const total = data.reduce((s, d) => s + d.value, 0);
-  if (total === 0) return <p className="text-xs text-primary-gold/40 py-6 text-center">Sem dados no período.</p>;
-  return (
-    <div className="flex items-center gap-4">
-      <ResponsiveContainer width="55%" height={170}>
-        <PieChart>
-          <Pie data={data} cx="50%" cy="50%" innerRadius={48} outerRadius={72} paddingAngle={3} dataKey="value" strokeWidth={0}>
-            {data.map((d) => (
-              <Cell key={d.name} fill={d.fill} />
-            ))}
-          </Pie>
-          <Tooltip
-            content={({ active, payload }) =>
-              active && payload?.length ? (
-                <div className="bg-primary-black border border-primary-gold/20 rounded-lg px-3 py-2 text-xs shadow-lg">
-                  <p style={{ color: (payload[0].payload as { fill: string }).fill }} className="font-semibold">
-                    {payload[0].name}: {payload[0].value}
-                  </p>
-                </div>
-              ) : null
-            }
-          />
-        </PieChart>
-      </ResponsiveContainer>
-      <div className="flex flex-col gap-2.5 min-w-0">
-        {data.map((d) => (
-          <div key={d.name} className="flex flex-col">
-            <span className="flex items-center gap-2 text-xs text-primary-gold/60">
-              <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: d.fill }} />
-              {d.name}
-            </span>
-            <span className="ml-[18px] text-base font-bold" style={{ color: d.fill }}>
-              {d.value}
-              <span className="ml-1.5 text-[10px] font-normal text-primary-gold/30">{Math.round((d.value / total) * 100)}%</span>
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-const barFill = (value: number, max: number) => (value === max && max > 0 ? GOLD : GOLD_DIM + "60");
 
 export default function RentalStats() {
   const [rentals, setRentals] = useState<(RentalType & { id: string })[] | null>(null);

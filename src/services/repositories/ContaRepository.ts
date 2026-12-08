@@ -196,6 +196,12 @@ export function subscribeContasOfDay(date: string, onData: (c: Conta[]) => void,
   );
 }
 
+/** Contas entre dois dias de trabalho (inclusive), uma vez (Estatísticas). Um campo só: sem índice composto. */
+export async function loadContasBetween(from: string, to: string, max = 5000): Promise<{ contas: Conta[]; truncated: boolean }> {
+  const snap = await getDocs(query(collection(db, CONTAS), where("workday", ">=", from), where("workday", "<=", to), limit(max)));
+  return { contas: snap.docs.map((d) => sanitizeConta(d.id, d.data())), truncated: snap.size >= max };
+}
+
 /** Formas de pagamento ativas do Caixa (mesmos ids, para o Caixa somar depois), ao vivo. */
 export function subscribePaymentMethods(onData: (m: CashMethod[]) => void, onError: (e: Error) => void): () => void {
   return CashRepository.subscribeSettings((s) => onData(s.methods.filter((m) => m.active).sort((a, b) => a.order - b.order)), onError);
