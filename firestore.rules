@@ -621,6 +621,32 @@ service cloud.firestore {
       allow delete: if can('pedidos.fechar');
     }
 
+    // Divisão da mesa (Calculadora → fechamento): o garçom manda a divisão e o
+    // que já foi pago na mesa; quem fecha usa (ou não) e apaga ao fechar.
+    // Quem mandou também pode apagar.
+    match /divisoesMesa/{splitId} {
+      allow read: if canAny(['pedidos.lancar', 'pedidos.fechar']);
+      allow create, update: if canAny(['pedidos.lancar', 'pedidos.fechar'])
+        && request.resource.data.keys().hasOnly(['comandaIds', 'emptyNumbers', 'numbers', 'mode', 'people', 'owners', 'moves',
+                                                 'contributions', 'payments', 'totalCents', 'byUid', 'byName', 'sentAt'])
+        && request.resource.data.comandaIds is list
+        && request.resource.data.comandaIds.size() >= 1 && request.resource.data.comandaIds.size() <= 10
+        && request.resource.data.emptyNumbers is list && request.resource.data.emptyNumbers.size() <= 10
+        && request.resource.data.numbers is list && request.resource.data.numbers.size() <= 10
+        && request.resource.data.mode in ['igual', 'itens', 'comanda']
+        && request.resource.data.people is int
+        && request.resource.data.owners is list && request.resource.data.owners.size() <= 200
+        && request.resource.data.moves is list && request.resource.data.moves.size() <= 200
+        && request.resource.data.contributions is list && request.resource.data.contributions.size() <= 20
+        && request.resource.data.payments is list && request.resource.data.payments.size() <= 30
+        && request.resource.data.totalCents is int
+        && request.resource.data.byUid == request.auth.uid
+        && request.resource.data.byName is string && request.resource.data.byName.size() <= 60
+        && request.resource.data.sentAt == request.time;
+      allow delete: if can('pedidos.fechar')
+        || (canAny(['pedidos.lancar']) && resource.data.byUid == request.auth.uid);
+    }
+
     match /comandasAbertas/{key} {
       allow read: if canAny(['pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
       // Aponta para a comanda aberta com esse número (criada na mesma escrita).
@@ -780,9 +806,11 @@ service cloud.firestore {
       // - 'rentalVideos': onde estão os vídeos do aluguel; só o admin lê (regra própria lá em cima)
       // - videoShareLinks: o id é o segredo do link
       // - Caixa: cash-config, cash-days, cash-months (financeiro)
-      // - Pedidos: printJobs (fila de impressão), printAgents (computadores do pub), pedidosConfig (setores e regras), comandas, comandasAbertas, comandaPedidos, contas e contasPendentes
+      // - Pedidos: printJobs (fila de impressão), printAgents (computadores do pub), pedidosConfig (setores e regras), comandas, comandasAbertas, comandaPedidos, contas, contasPendentes e divisoesMesa
+      // - adminPresence: quando cada admin mexeu no admin (só Usuários lê)
       allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle', 'rentalVideos', 'videoShareLinks', 'videoPurchases',
-                                       'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes']);
+                                       'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes',
+                                       'divisoesMesa', 'adminPresence']);
       // Escrita bloqueada aqui para TODAS as coleções que têm regra própria acima
       // (senão esta regra, mais solta, somaria e liberaria o que lá é proibido).
       // Ao criar uma regra própria para uma coleção nova, incluir o nome nesta lista.
@@ -791,7 +819,8 @@ service cloud.firestore {
                             'quiz-participants', 'bolao-participants', 'voting-votes', 'voting-entries',
                             'rentalGames', 'rental-config', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle',
                             'rentalVideos', 'videoShareLinks', 'videoPurchases',
-                            'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes'])
+                            'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes',
+                            'divisoesMesa', 'adminPresence'])
         && canWriteCollection(collection);
     }
 

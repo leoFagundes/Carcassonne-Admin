@@ -2,12 +2,17 @@
 
 /**
  * Calculadora do garçom: divide a conta na mesa, com a maquininha na mão.
- * Só calcula (não lança, não fecha, não grava nada). Três passos na tela:
+ * Não lança nem fecha nada. Passos na tela:
  *   1. O que dividir: comandas (1001 · 1001,1002 · m42) ou um valor digitado.
  *   2. A conta: itens, descontos do computador (se ele já montou a conta) e
  *      a taxa de serviço, que dá para tirar se o cliente não quiser.
- *   3. Como dividir: igual, por item ou por comanda (com meia pizza etc.);
- *      cada parte vira um cartão para marcar "passou" ao cobrar.
+ *   3. Como dividir: igual, por item ou por comanda (com meia pizza etc.) e
+ *      valores fixos ("Ana paga R$ 50", "R$ 30 da parte da 1002").
+ *   4. Cada um paga: pagamentos de cada parte (dinheiro com troco, cartão,
+ *      Pix…) e redividir o que falta.
+ * O estado fica guardado no aparelho por 6 h (calcStore.ts). "Levar para o
+ * fechamento" grava a divisão e os pagamentos para quem fecha usar
+ * (tableSplit.ts); é a única escrita no banco desta tela.
  * Tudo por teclado: Enter põe a comanda, Tab passa pelos botões.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -18,6 +23,7 @@ import {
   LuInfo,
   LuLink,
   LuRotateCcw,
+  LuSend,
   LuX,
 } from "react-icons/lu";
 import { amountToInput, parseAmountExpr } from "@/caixa/amounts";
@@ -43,9 +49,12 @@ import {
   missingNumbers,
   parseLiveQuery,
 } from "@/pedidos/liveSearch";
+import { CALC_STORE_KEY, parseCalcSaved, type CalcSaved } from "@/pedidos/calcStore";
 import { closingCombos, type ComboCatalog } from "@/pedidos/manualCombo";
 import type { Comanda, ComandaOrder } from "@/pedidos/orders";
 import { pendingChanges, type PendingConta } from "@/pedidos/pendingConta";
+import { redivide, sharesWithContributions, tableParts, type Contribution, type TablePayment } from "@/pedidos/tablePay";
+import { tableSplitDocFrom } from "@/pedidos/tableSplit";
 import { formatBRL } from "@/rental/money";
 import type {
   subscribeComandaOrders,
@@ -56,8 +65,10 @@ import type {
   subscribePendingContas,
 } from "@/services/repositories/ContaRepository";
 import type { loadSaleCatalog } from "@/services/repositories/SaleCatalogRepository";
+import type { sendTableSplit } from "@/services/repositories/TableSplitRepository";
 import ComandaMovesEditor from "../pedidos/fechar/comandaMoves";
 import { ItemOwners, People, radioKeys } from "../pedidos/fechar/splitParts";
+import { FixedValues, PartsPay, Redivide } from "./tablePayments";
 
 export type CalculatorServices = {
   subscribeOpenComandas: typeof subscribeOpenComandas;
@@ -65,6 +76,7 @@ export type CalculatorServices = {
   subscribeClosingRules: typeof subscribeClosingRules;
   subscribePendingContas: typeof subscribePendingContas;
   loadSaleCatalog: typeof loadSaleCatalog;
+  sendTableSplit: typeof sendTableSplit;
 };
 
 type Source = "comandas" | "valor";
@@ -82,6 +94,7 @@ const hour = (ms: number | null) =>
         hour: "2-digit",
         minute: "2-digit",
       });
+const newId = () => Math.random().toString(36).slice(2, 10);
 const DEFAULT_OPTIONS: BillOptions = {
   service: true,
   autoCombos: true,
@@ -148,9 +161,12 @@ function Segmented<T extends string>({
 export default function CalculatorScreen({
   services,
   initialNumbers = [],
+  sender = null,
 }: {
   services: CalculatorServices;
   initialNumbers?: number[];
+  /** Quem está usando (vai na divisão levada para o fechamento). */
+  sender?: { uid: string; name: string } | null;
 }) {
   // ── Dados (só leitura) ──
   const [open, setOpen] = useState<Comanda[] | null>(null);
@@ -265,12 +281,13 @@ export default function CalculatorScreen({
   };
   // Veio da consulta do Lançar (?c=12): põe quando a lista chegar
   const seeded = useRef(false);
+  const [restored, setRestored] = useState(false);
   useEffect(() => {
-    if (seeded.current || !open || !initialNumbers.length) return;
+    if (!restored || seeded.current || !open || !initialNumbers.length) return;
     seeded.current = true;
     addNumbers(initialNumbers.join(","));
     // addNumbers lê o estado atual; roda uma vez, quando a lista chega
-  }, [open]);
+  }, [open, restored]);
 
   // Comandas da conta: as abertas e as que só pagam a entrada (não pediram nada)
   const { ids: liveIds, members } = useMemo(
@@ -372,9 +389,12 @@ export default function CalculatorScreen({
   const [moves, setMoves] = useState<ComandaMoves>({});
   // Conta montada no computador já dividida: começa como lá
   const prefilled = useRef<string | null>(null);
+  const restoredSplit = useRef(false);
   useEffect(() => {
     if (!pending || prefilled.current === pending.id) return;
     prefilled.current = pending.id;
+    // Voltou do aparelho: a divisão de lá vale
+    if (restoredSplit.current) return;
     const s = pending.split;
     if (
       s.mode === "igual" ||
@@ -402,7 +422,7 @@ export default function CalculatorScreen({
     [bill, moves, liveIds],
   );
 
-  const shares: SplitShare[] = useMemo(() => {
+  const baseShares: SplitShare[] = useMemo(() => {
     if (total <= 0) return [];
     if (effMode === "igual")
       return calcShares({ mode: "igual", totalCents: total, people });
@@ -417,22 +437,151 @@ export default function CalculatorScreen({
     });
   }, [total, effMode, people, bill, owners, comandaRefs, liveMoves]);
 
-  // Marcar "passou" (só nesta tela). Mudou o valor da parte: desmarca sozinho.
-  const [passed, setPassed] = useState<Set<string>>(new Set());
-  const keyOf = (s: SplitShare) => `${s.label}|${s.cents}`;
-  const passedCents = shares
-    .filter((s) => passed.has(keyOf(s)))
-    .reduce((a, s) => a + s.cents, 0);
-  const left = Math.max(0, total - passedCents);
-  const togglePassed = (s: SplitShare) =>
-    setPassed((set) => {
-      const next = new Set(set);
-      if (next.has(keyOf(s))) next.delete(keyOf(s));
-      else next.add(keyOf(s));
-      return next;
-    });
+  // Valores fixos e pagamentos na mesa (tablePay.ts)
+  const [contributions, setContributions] = useState<Contribution[]>([]);
+  const [payments, setPayments] = useState<TablePayment[]>([]);
+  const shares = useMemo(
+    () => sharesWithContributions(baseShares, contributions),
+    [baseShares, contributions],
+  );
+  const { parts, loose, paidCents } = useMemo(
+    () => tableParts(shares, payments),
+    [shares, payments],
+  );
+  const left = Math.max(0, total - paidCents);
+  const applyRedivide = (n: number) => {
+    const r = redivide(shares, payments, n, () => newId());
+    setContributions(r.contributions);
+    setMode("igual");
+    setPeople(n);
+    setOwners({});
+    setMoves({});
+  };
+
+  // ── Guardado no aparelho (6 h): recarregar não perde nada ──
+  const seed = initialNumbers.join(",");
+  const seedRef = useRef(seed);
+  useEffect(() => {
+    try {
+      const saved = parseCalcSaved(
+        localStorage.getItem(CALC_STORE_KEY),
+        Date.now(),
+      );
+      // Veio por um link com outras comandas: começa do zero
+      if (saved && (!seed || saved.seed === seed)) {
+        seedRef.current = saved.seed;
+        setSource(saved.source);
+        setIds(saved.ids);
+        setValueText(saved.valueText);
+        setServiceOn(saved.serviceOn);
+        setMode(saved.mode);
+        setPeople(saved.people);
+        setOwners(saved.owners);
+        setMoves(saved.moves);
+        setContributions(saved.contributions);
+        setPayments(saved.payments);
+        if (saved.ids.length) seeded.current = true;
+        restoredSplit.current = true;
+      }
+    } catch {
+      // Sem localStorage (aba anônima etc.): segue sem guardar
+    }
+    setRestored(true);
+    // Só ao abrir a tela
+  }, []);
+  useEffect(() => {
+    if (!restored) return;
+    try {
+      if (!ids.length && !valueText && !payments.length) {
+        localStorage.removeItem(CALC_STORE_KEY);
+        return;
+      }
+      const data: CalcSaved = {
+        v: 1,
+        savedAt: Date.now(),
+        seed: seedRef.current,
+        source,
+        ids,
+        valueText,
+        serviceOn,
+        mode,
+        people,
+        owners,
+        moves,
+        contributions,
+        payments,
+      };
+      localStorage.setItem(CALC_STORE_KEY, JSON.stringify(data));
+    } catch {
+      // Cheio ou bloqueado: só não guarda
+    }
+  }, [
+    restored,
+    source,
+    ids,
+    valueText,
+    serviceOn,
+    mode,
+    people,
+    owners,
+    moves,
+    contributions,
+    payments,
+  ]);
+
+  // ── Levar para o fechamento ──
+  const splitDoc = useMemo(
+    () =>
+      source === "comandas" && selected.length && sender && bill && shares.length
+        ? tableSplitDocFrom({
+            comandas: members.map((m) => ({ id: m.id, number: m.number })),
+            mode: effMode,
+            people,
+            owners: effMode === "itens" ? owners : {},
+            moves: effMode === "comanda" ? liveMoves : {},
+            contributions,
+            payments,
+            totalCents: total,
+            byUid: sender.uid,
+            byName: sender.name,
+          })
+        : null,
+    [source, selected, sender, bill, shares, members, effMode, people, owners, liveMoves, contributions, payments, total],
+  );
+  const splitKey = splitDoc ? JSON.stringify(splitDoc) : "";
+  const [sent, setSent] = useState<{ key: string; at: number } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sendErr, setSendErr] = useState("");
+  const send = async () => {
+    if (!splitDoc || sending) return;
+    setSending(true);
+    setSendErr("");
+    try {
+      await services.sendTableSplit(splitDoc);
+      setSent({ key: splitKey, at: Date.now() });
+    } catch (e) {
+      console.error("Erro ao levar a divisão para o fechamento:", e);
+      setSendErr(
+        (e as { code?: string })?.code === "permission-denied"
+          ? "Sem permissão para levar a divisão (precisa de Lançar pedidos ou Fechar contas)."
+          : "Não foi possível mandar. Confira a internet e tente de novo.",
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+
+  // Recomeçar com pagamentos lançados: pede para tocar de novo
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  useEffect(() => {
+    if (!confirmRestart) return;
+    const t = setTimeout(() => setConfirmRestart(false), 3500);
+    return () => clearTimeout(t);
+  }, [confirmRestart]);
 
   const restart = () => {
+    if (payments.length && !confirmRestart) return setConfirmRestart(true);
+    setConfirmRestart(false);
     setIds([]);
     setQuery("");
     setQueryErr("");
@@ -444,7 +593,12 @@ export default function CalculatorScreen({
     setPeople(2);
     setOwners({});
     setMoves({});
-    setPassed(new Set());
+    setContributions([]);
+    setPayments([]);
+    setSent(null);
+    setSendErr("");
+    seedRef.current = "";
+    restoredSplit.current = false;
     prefilled.current = null;
     requestAnimationFrame(() => inputRef.current?.focus());
   };
@@ -463,7 +617,7 @@ export default function CalculatorScreen({
         <div className="flex flex-col">
           <h1 className="text-xl font-bold text-primary-gold">Calculadora</h1>
           <p className="text-sm text-primary-gold/60">
-            Para dividir a conta na mesa. Só calcula: não lança nem fecha nada.
+            Para dividir e receber na mesa. Não lança nem fecha nada.
           </p>
         </div>
       </header>
@@ -484,7 +638,6 @@ export default function CalculatorScreen({
           value={source}
           onChange={(v) => {
             setSource(v);
-            setPassed(new Set());
           }}
           options={[
             { id: "comandas", label: "Comandas" },
@@ -631,7 +784,6 @@ export default function CalculatorScreen({
                   setValueText(
                     e.target.value.replace(/[^\d.,+\-*/ ]/g, "").slice(0, 30),
                   );
-                  setPassed(new Set());
                 }}
                 onBlur={() =>
                   valueCents > 0 && setValueText(amountToInput(valueCents))
@@ -753,7 +905,6 @@ export default function CalculatorScreen({
                 aria-checked={service}
                 onClick={() => {
                   setServiceOn(!service);
-                  setPassed(new Set());
                 }}
                 className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/15 px-3 py-2 text-left transition-colors hover:border-primary-gold/40"
               >
@@ -806,7 +957,6 @@ export default function CalculatorScreen({
               value={effMode}
               onChange={(v) => {
                 setMode(v);
-                setPassed(new Set());
               }}
               options={[
                 { id: "igual", label: "Igual" },
@@ -825,8 +975,8 @@ export default function CalculatorScreen({
               value={people}
               onChange={(n) => {
                 setPeople(n);
-                setPassed(new Set());
               }}
+              min={contributions.length ? 1 : 2}
             />
           )}
           {effMode === "itens" && bill && (
@@ -843,7 +993,15 @@ export default function CalculatorScreen({
               comandas={comandaRefs}
               moves={liveMoves}
               onMoves={setMoves}
-              totals={shares.map((s) => s.cents)}
+              totals={baseShares.map((s) => s.cents)}
+            />
+          )}
+          {baseShares.length > 0 && (
+            <FixedValues
+              base={baseShares}
+              contributions={contributions}
+              onChange={setContributions}
+              newId={newId}
             />
           )}
         </section>
@@ -855,61 +1013,85 @@ export default function CalculatorScreen({
           <div id="calc-4" className="flex items-center justify-between gap-2">
             <Step n={source === "valor" ? 3 : 4}>Cada um paga</Step>
             <span className="text-xs text-primary-gold/45">
-              Toque quando passar na maquininha
+              Receba de cada parte aqui
             </span>
           </div>
-          <ul className="grid grid-cols-2 gap-2">
-            {shares.map((s) => {
-              const done = passed.has(keyOf(s));
-              return (
-                <li key={s.label}>
-                  <button
-                    type="button"
-                    aria-pressed={done}
-                    onClick={() => togglePassed(s)}
-                    className={`flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-xl border px-3 py-2.5 text-left transition-colors ${
-                      done
-                        ? "border-emerald-400/35 bg-emerald-400/[0.08]"
-                        : "border-primary-gold/25 hover:border-primary-gold/60"
-                    }`}
-                  >
-                    <span
-                      className={`text-xs ${done ? "text-emerald-200/80" : "text-primary-gold/65"}`}
-                    >
-                      {s.label}
-                    </span>
-                    <span
-                      className={`text-2xl font-bold tabular-nums ${done ? "text-emerald-200/70 line-through decoration-1" : "text-primary-gold"}`}
-                    >
-                      {formatBRL(s.cents)}
-                    </span>
-                    <span
-                      className={`flex items-center gap-1 text-[11px] ${done ? "text-emerald-300" : "text-primary-gold/40"}`}
-                    >
-                      {done ? (
-                        <>
-                          <LuCheck size={12} /> passou
-                        </>
-                      ) : (
-                        "a passar"
-                      )}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          {shares.length > 1 &&
-            new Set(shares.map((s) => s.cents)).size > 1 &&
-            effMode === "igual" && (
+          <PartsPay
+            parts={parts}
+            loose={loose}
+            count={payments.length}
+            newId={newId}
+            onAdd={(p) => setPayments((list) => [...list, p])}
+            onRemove={(id) =>
+              setPayments((list) => list.filter((p) => p.id !== id))
+            }
+          />
+          {baseShares.length > 1 &&
+            new Set(baseShares.map((s) => s.cents)).size > 1 &&
+            effMode === "igual" &&
+            !contributions.length && (
               <p className="text-[11px] text-primary-gold/45">
                 Os centavos que sobram da divisão ficam nas primeiras partes.
               </p>
             )}
+          {payments.length > 0 && left > 0 && (
+            <Redivide leftCents={left} onApply={applyRedivide} />
+          )}
         </section>
       )}
 
-      {/* Barra de baixo: total e quanto falta passar */}
+      {/* 5. Levar para o fechamento */}
+      {source === "comandas" && shares.length > 0 && (
+        <section className={card} aria-labelledby="calc-5">
+          <div id="calc-5">
+            <Step n={5}>Levar para o fechamento</Step>
+          </div>
+          <p className="text-xs leading-relaxed text-primary-gold/60">
+            Quem fecha a conta vê esta divisão e os pagamentos e usa com um
+            toque. Nada fecha sozinho.
+          </p>
+          {!selected.length ? (
+            <p className="text-xs text-amber-200/80">
+              Só com comandas abertas (a &ldquo;só entrada&rdquo; vai junto
+              delas).
+            </p>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => void send()}
+                disabled={!splitDoc || sending || (!!sent && sent.key === splitKey)}
+                className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary-gold px-4 text-base font-bold text-primary-black hover:brightness-105 disabled:cursor-default disabled:opacity-40"
+              >
+                <LuSend size={16} />
+                {sending
+                  ? "Mandando…"
+                  : sent && sent.key === splitKey
+                    ? `Mandada às ${hour(sent.at)}`
+                    : sent
+                      ? "Mudou: mandar de novo"
+                      : "Levar para o fechamento"}
+              </button>
+              {sent && sent.key === splitKey && (
+                <p
+                  className="flex items-center gap-1.5 text-xs text-emerald-300/90"
+                  aria-live="polite"
+                >
+                  <LuCheck size={13} /> No fechamento destas comandas aparece
+                  &ldquo;Divisão da mesa&rdquo; para usar.
+                </p>
+              )}
+              {sendErr && (
+                <p role="alert" className="text-sm text-orange-200">
+                  {sendErr}
+                </p>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {/* Barra de baixo: total e quanto falta receber */}
       {total > 0 && hasSomething && (
         <div
           className="sticky bottom-0 z-30 -mx-3 mt-auto border-t border-primary-gold/15 bg-secondary-black/95 px-3 pt-2.5 backdrop-blur sm:-mx-4 sm:px-4"
@@ -922,7 +1104,9 @@ export default function CalculatorScreen({
               <span className="text-xs text-primary-gold/55">
                 {left === 0 && shares.length
                   ? `Total ${formatBRL(total)}`
-                  : `Falta passar (de ${formatBRL(total)})`}
+                  : paidCents > 0
+                    ? `Falta receber (pago ${formatBRL(paidCents)} de ${formatBRL(total)})`
+                    : `Falta receber (de ${formatBRL(total)})`}
               </span>
               <span
                 className={`flex items-center gap-1.5 text-xl font-bold tabular-nums ${left === 0 && shares.length ? "text-emerald-300" : "text-primary-gold"}`}
@@ -930,7 +1114,7 @@ export default function CalculatorScreen({
               >
                 {left === 0 && shares.length ? (
                   <>
-                    <LuCheck size={18} /> Tudo passado
+                    <LuCheck size={18} /> Tudo recebido
                   </>
                 ) : (
                   formatBRL(left)
@@ -940,9 +1124,15 @@ export default function CalculatorScreen({
             <button
               type="button"
               onClick={restart}
-              className="flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-primary-gold/30 px-3 text-sm text-primary-gold/80 hover:border-primary-gold"
+              aria-label={
+                confirmRestart
+                  ? "Tocar de novo apaga a conta e os pagamentos desta tela"
+                  : undefined
+              }
+              className={`flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-sm ${confirmRestart ? "border-orange-300/60 text-orange-200" : "border-primary-gold/30 text-primary-gold/80 hover:border-primary-gold"}`}
             >
-              <LuRotateCcw size={15} /> Recomeçar
+              <LuRotateCcw size={15} />{" "}
+              {confirmRestart ? "Apagar tudo?" : "Recomeçar"}
             </button>
           </div>
         </div>

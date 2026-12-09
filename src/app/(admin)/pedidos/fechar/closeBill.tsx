@@ -8,6 +8,8 @@
  * para trocar (ajuda: "?"): Alt+J juntar comanda; Alt+S serviço; Alt+C combos;
  * Alt+M montar combo; Alt+U desconto por consumo; Alt+O desconto na conta (Alt+D é do navegador); Alt+V valor do pagamento;
  * Alt+P imprimir a conta; Ctrl+Enter fechar.
+ * Divisão levada da Calculadora (garçom na mesa): aviso "Divisão da mesa…
+ * Usar", que preenche a divisão e os pagamentos; ao fechar, ela é apagada.
  */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { LuLoaderCircle, LuPlus, LuPrinter, LuReceiptText, LuX } from "react-icons/lu";
@@ -51,6 +53,9 @@ import type {
 } from "@/services/repositories/ContaRepository";
 import { cleanMoves, movesToList, splitByComanda, type ComandaMoves } from "@/pedidos/comandaSplit";
 import { ownersToList, pendingDocFrom, splitSourceFrom, type PendingConta } from "@/pedidos/pendingConta";
+import { importTableSplit, type TableSplit } from "@/pedidos/tableSplit";
+import type { deleteTableSplit, subscribeTableSplits } from "@/services/repositories/TableSplitRepository";
+import { CASH_KINDS } from "@/caixa/types";
 import { applyTemplate, freeUnits as looseUnits, isFromTemplate, templateScope, type DiscountTemplate } from "@/pedidos/discountTemplates";
 import AddToBill, { type MenuPick } from "./addToBill";
 import AdjustSheet from "./adjustSheet";
@@ -58,6 +63,7 @@ import BillLines from "./billLines";
 import ComboBuilder from "./comboBuilder";
 import { LayerContext, useLayerKeys } from "../../lancar/layers";
 import PaymentArea from "./paymentArea";
+import TableSplitBanner from "./tableSplitBanner";
 import { useShortcut, useShortcutLabel } from "../shortcuts";
 
 /** O que a tela usa do banco (a página passa o de verdade). */
@@ -73,6 +79,8 @@ export type CloseServices = {
   updatePendingConta: typeof updatePendingConta;
   deletePendingConta: typeof deletePendingConta;
   openEmptyComanda: typeof openEmptyComanda;
+  subscribeTableSplits: typeof subscribeTableSplits;
+  deleteTableSplit: typeof deleteTableSplit;
 };
 
 type Props = {
@@ -186,6 +194,25 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
     return () => stops.forEach((s) => s());
     // Só quando a lista de comandas muda de verdade (idKey)
   }, [idKey, services]);
+
+  // Divisões da mesa (Calculadora) que citam alguma comanda desta conta
+  const [splitsBy, setSplitsBy] = useState<Record<string, TableSplit[]>>({});
+  useEffect(() => {
+    const stops = ids.map((id) =>
+      services.subscribeTableSplits(
+        id,
+        (list) => setSplitsBy((p) => ({ ...p, [id]: list })),
+        (e) => console.error("Erro ao ler a divisão da mesa:", e),
+      ),
+    );
+    return () => stops.forEach((s) => s());
+    // Só quando a lista de comandas muda de verdade (idKey)
+  }, [idKey, services]);
+  const tableSplits = useMemo(() => {
+    const byId = new Map<string, TableSplit>();
+    for (const id of ids) for (const s of splitsBy[id] ?? []) byId.set(s.id, s);
+    return [...byId.values()].sort((a, b) => (b.sentAt ?? 0) - (a.sentAt ?? 0));
+  }, [ids, splitsBy]);
 
   useEffect(
     () =>
@@ -479,6 +506,8 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
         closedByName: "",
       });
       const contaId = await services.closeConta({ comandas: selected.map((c) => ({ ...c, orderCount: orders[c.id]?.length ?? c.orderCount })), doc, pendingId });
+      // A divisão da mesa destas comandas já não serve (se falhar, só fica sobrando)
+      for (const t of tableSplits) void services.deleteTableSplit(t.id).catch((e) => console.error("Erro ao apagar a divisão da mesa:", e));
       if (printOnClose) {
         await services
           .printConta({ sector: printSector, numbers: selected.map((c) => c.number), tables: selected.map((c) => c.table), rows: printRows(true), contaId })
@@ -535,6 +564,35 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
     } finally {
       setOpeningEmpty(false);
     }
+  }
+
+  function applyTableSplit(split: TableSplit) {
+    if (!methods) return;
+    const r = importTableSplit(
+      split,
+      methods,
+      selected.map((c) => ({ id: c.id, number: c.number })),
+      newId,
+    );
+    setMode(r.mode === "comanda" && selected.length < 2 ? "livre" : r.mode);
+    setPeople(Math.max(2, r.people));
+    setOwners(r.owners);
+    setMoves(r.moves);
+    setPayments(r.payments);
+    setError("");
+    if (r.unmatched.length)
+      addAlert(
+        `Sem forma de pagamento ativa no Caixa para ${[...new Set(r.unmatched.map((u) => CASH_KINDS.find((k) => k.id === u.kind)?.label ?? u.kind))].join(", ")}: lance na mão (${r.unmatched.map((u) => `${formatBRL(u.amountCents)} de ${u.person}`).join("; ")}).`,
+      );
+  }
+
+  function joinNumber(number: number) {
+    const c = openComandas.find((x) => x.number === number);
+    if (!c) return void openEmpty(number);
+    if (ids.includes(c.id)) return;
+    if (ids.length >= MAX_COMANDAS_PER_CONTA) return addAlert(`No máximo ${MAX_COMANDAS_PER_CONTA} comandas numa conta.`);
+    if (!sameWorkday([...selected, c]) && c.openedAt !== null) return addAlert(`A comanda ${c.number} é de ${dayLabel(workdayDate(c.openedAt))}: não junta com comandas de outro dia.`);
+    setIds((list) => [...list, c.id]);
   }
 
   function removeComanda(id: string) {
@@ -738,6 +796,18 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
             </div>
 
             <div className="flex flex-col gap-3">
+              {tableSplits.length > 0 && (
+                <TableSplitBanner
+                  splits={tableSplits}
+                  comandas={selected.map((c) => ({ id: c.id, number: c.number }))}
+                  billTotal={bill?.totalCents ?? null}
+                  ready={!!bill && !!methods && !loading}
+                  hasPayments={payments.length > 0}
+                  onUse={applyTableSplit}
+                  onJoin={joinNumber}
+                  joining={openingEmpty}
+                />
+              )}
               {bill && methods ? (
                 <PaymentArea
                   ref={amountRef}

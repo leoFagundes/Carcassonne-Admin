@@ -1,0 +1,164 @@
+/**
+ * Divisão da mesa (coleção divisoesMesa): o garçom divide e recebe na mesa pela
+ * Calculadora e leva o resultado para quem fecha. No fechamento daquelas
+ * comandas aparece "Divisão da mesa… Usar", que preenche a divisão e os
+ * pagamentos; quem fecha confere e fecha. Nada fecha sozinho.
+ */
+import type { CashKind, CashMethod } from "@/caixa/types";
+import { isEmptyId } from "./calculator";
+import type { CalcMode } from "./calcStore";
+import { sanitizeContributions, sanitizeTablePayments } from "./calcStore";
+import { movesFromList, movesToList, type ComandaMoves } from "./comandaSplit";
+import { MAX_COMANDAS_PER_CONTA, type Payment, type SplitMode } from "./contas";
+import { MAX_SPLIT_PEOPLE, ownersFrom, ownersToList } from "./pendingConta";
+import type { Contribution, TablePayment } from "./tablePay";
+
+export const DIVISOES_MESA = "divisoesMesa";
+
+/** Como vai ao banco (o repositório põe `sentAt` com a hora do servidor). */
+export type TableSplitDoc = {
+  comandaIds: string[];
+  /** Comandas "só entrada" (não abertas ainda): só o número. */
+  emptyNumbers: number[];
+  numbers: number[];
+  mode: CalcMode;
+  people: number;
+  owners: { key: string; who: number[] }[];
+  moves: { key: string; by: { id: string; w: number }[] }[];
+  contributions: Contribution[];
+  payments: TablePayment[];
+  totalCents: number;
+  byUid: string;
+  byName: string;
+};
+
+export type TableSplit = Omit<TableSplitDoc, "owners" | "moves"> & { id: string; owners: Record<string, number[]>; moves: ComandaMoves; sentAt: number | null };
+
+/** Um por conjunto de comandas: mandar de novo substitui o anterior. */
+export function tableSplitId(realIds: string[], emptyNumbers: number[]): string {
+  return [...[...realIds].sort(), ...[...emptyNumbers].sort((a, b) => a - b).map((n) => `v${n}`)].join("_");
+}
+
+export function tableSplitDocFrom(input: {
+  comandas: { id: string; number: number }[];
+  mode: CalcMode;
+  people: number;
+  owners: Record<string, number[]>;
+  moves: ComandaMoves;
+  contributions: Contribution[];
+  payments: TablePayment[];
+  totalCents: number;
+  byUid: string;
+  byName: string;
+}): TableSplitDoc {
+  return {
+    comandaIds: input.comandas.filter((c) => !isEmptyId(c.id)).map((c) => c.id),
+    emptyNumbers: input.comandas.filter((c) => isEmptyId(c.id)).map((c) => c.number),
+    numbers: input.comandas.map((c) => c.number),
+    mode: input.mode,
+    people: input.people,
+    owners: ownersToList(input.owners),
+    moves: movesToList(input.moves),
+    contributions: input.contributions,
+    payments: input.payments,
+    totalCents: input.totalCents,
+    byUid: input.byUid,
+    byName: input.byName.slice(0, 60),
+  };
+}
+
+const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const list = (v: unknown) => (Array.isArray(v) ? v : []);
+const int = (v: unknown) => (typeof v === "number" && Number.isInteger(v) ? v : 0);
+const ms = (v: unknown): number | null => {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (v && typeof v === "object" && typeof (v as { toMillis?: unknown }).toMillis === "function") return (v as { toMillis: () => number }).toMillis();
+  return null;
+};
+
+export function sanitizeTableSplit(id: string, raw: unknown): TableSplit {
+  const r = obj(raw);
+  const people = Math.min(MAX_SPLIT_PEOPLE, Math.max(1, int(r.people) || 2));
+  return {
+    id,
+    comandaIds: list(r.comandaIds)
+      .filter((x): x is string => typeof x === "string" && !!x)
+      .slice(0, MAX_COMANDAS_PER_CONTA)
+      .map((x) => x.slice(0, 64)),
+    emptyNumbers: list(r.emptyNumbers).map(int).filter((n) => n > 0).slice(0, MAX_COMANDAS_PER_CONTA),
+    numbers: list(r.numbers).map(int).filter((n) => n > 0).slice(0, MAX_COMANDAS_PER_CONTA),
+    mode: r.mode === "itens" || r.mode === "comanda" ? r.mode : "igual",
+    people,
+    owners: ownersFrom(r.owners, people),
+    moves: movesFromList(r.moves),
+    contributions: sanitizeContributions(r.contributions),
+    payments: sanitizeTablePayments(r.payments),
+    totalCents: Math.max(0, int(r.totalCents)),
+    byUid: typeof r.byUid === "string" ? r.byUid.slice(0, 128) : "",
+    byName: typeof r.byName === "string" ? r.byName.slice(0, 60) : "",
+    sentAt: ms(r.sentAt),
+  };
+}
+
+export type TableSplitMatch = {
+  /** Alguma comanda da divisão está nesta conta. */
+  related: boolean;
+  /** As comandas são exatamente as mesmas. */
+  exact: boolean;
+  /** Números da divisão que faltam juntar na conta. */
+  missing: number[];
+  /** Números na conta que não estavam na divisão. */
+  extra: number[];
+};
+
+/** A divisão da mesa serve para esta conta? (comanda "só entrada" vale pelo número). */
+export function matchTableSplit(split: Pick<TableSplit, "comandaIds" | "emptyNumbers" | "numbers">, closing: { id: string; number: number }[]): TableSplitMatch {
+  const inSplit = (c: { id: string; number: number }) => split.comandaIds.includes(c.id) || split.emptyNumbers.includes(c.number);
+  const related = closing.some(inSplit);
+  // Números das comandas reais na mesma ordem dos ids
+  const realNumbers = split.numbers.filter((n) => !split.emptyNumbers.includes(n));
+  const missing = [
+    ...split.comandaIds.filter((id) => !closing.some((c) => c.id === id)).map((id) => realNumbers[split.comandaIds.indexOf(id)] ?? 0),
+    ...split.emptyNumbers.filter((n) => !closing.some((c) => c.number === n)),
+  ].sort((a, b) => a - b);
+  const extra = closing.filter((c) => !inSplit(c)).map((c) => c.number);
+  return { related, exact: related && !missing.length && !extra.length, missing, extra };
+}
+
+export type ImportedTableSplit = {
+  mode: SplitMode;
+  people: number;
+  owners: Record<string, number[]>;
+  moves: ComandaMoves;
+  payments: Payment[];
+  /** Pagamentos de um tipo sem forma ativa no Caixa (lançar na mão). */
+  unmatched: { kind: CashKind; amountCents: number; person: string }[];
+};
+
+/** "vazia:1003" (só entrada na calculadora) vira o id da comanda aberta no fechamento. */
+function realIdFor(byNumber: Map<number, string>) {
+  return (s: string) => s.replace(/vazia:(\d+)(?=$|:)/g, (m, n: string) => byNumber.get(Number(n)) ?? m);
+}
+
+/**
+ * O que o fechamento preenche: sem valor fixo, a divisão como estava; com valor
+ * fixo, divisão "Não" (as partes não batem com nenhum modo) e só os pagamentos.
+ */
+export function importTableSplit(split: TableSplit, methods: CashMethod[], closing: { id: string; number: number }[], newId: () => string): ImportedTableSplit {
+  const active = methods.filter((m) => m.active).sort((a, b) => a.order - b.order);
+  const payments: Payment[] = [];
+  const unmatched: ImportedTableSplit["unmatched"] = [];
+  for (const p of split.payments) {
+    const m = active.find((x) => x.kind === p.kind);
+    if (!m) {
+      unmatched.push({ kind: p.kind, amountCents: p.amountCents, person: p.person });
+      continue;
+    }
+    payments.push({ id: newId(), methodId: m.id, methodName: m.name, kind: m.kind, amountCents: p.amountCents, receivedCents: p.kind === "dinheiro" ? p.receivedCents : null, person: p.person });
+  }
+  if (split.contributions.length) return { mode: "livre", people: split.people, owners: {}, moves: {}, payments, unmatched };
+  const real = realIdFor(new Map(closing.filter((c) => split.emptyNumbers.includes(c.number)).map((c) => [c.number, c.id])));
+  const owners = Object.fromEntries(Object.entries(split.owners).map(([k, v]) => [real(k), v]));
+  const moves: ComandaMoves = Object.fromEntries(Object.entries(split.moves).map(([k, by]) => [real(k), Object.fromEntries(Object.entries(by).map(([id, w]) => [real(id), w]))]));
+  return { mode: split.mode, people: split.mode === "igual" ? Math.max(2, split.people) : split.people, owners, moves, payments, unmatched };
+}

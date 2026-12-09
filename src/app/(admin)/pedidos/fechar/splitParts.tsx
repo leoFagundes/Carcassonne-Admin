@@ -9,13 +9,13 @@ import { LuMinus, LuPlus } from "react-icons/lu";
 import { MAX_SPLIT_PEOPLE } from "@/pedidos/pendingConta";
 import { formatBRL } from "@/rental/money";
 
-export function People({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+export function People({ value, onChange, min = 2, label = "Quantas pessoas?" }: { value: number; onChange: (n: number) => void; min?: number; label?: string }) {
   const btn = "flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-primary-gold/25 text-primary-gold hover:border-primary-gold/60";
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className="text-sm text-primary-gold/75">Quantas pessoas?</span>
+      <span className="text-sm text-primary-gold/75">{label}</span>
       <div className="flex items-center gap-1">
-        <button type="button" aria-label="Uma pessoa a menos" onClick={() => onChange(Math.max(2, value - 1))} className={btn}>
+        <button type="button" aria-label="Uma pessoa a menos" onClick={() => onChange(Math.max(min, value - 1))} className={btn}>
           <LuMinus size={15} />
         </button>
         <span className="w-10 text-center text-lg font-bold text-primary-gold tabular-nums" aria-live="polite">

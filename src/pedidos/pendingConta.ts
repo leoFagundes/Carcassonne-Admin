@@ -87,7 +87,7 @@ const ms = (v: unknown): number | null => {
 /** Quem consumiu o quê: no banco vai como lista ({ key, who }), aqui como mapa. */
 export const ownersToList = (owners: Record<string, number[]>) => Object.entries(owners).map(([key, who]) => ({ key, who }));
 
-function ownersFrom(raw: unknown, people: number): Record<string, number[]> {
+export function ownersFrom(raw: unknown, people: number): Record<string, number[]> {
   const out: Record<string, number[]> = {};
   for (const e of list(raw).slice(0, MAX_ROWS)) {
     const x = obj(e);
