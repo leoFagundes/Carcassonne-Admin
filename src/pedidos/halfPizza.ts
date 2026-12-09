@@ -8,14 +8,21 @@ import { lineFromEntry, MAX_QTY, unavailableWord, type LaunchEntry, type LaunchI
 
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
-/** As pizzas que podem ser a outra metade, pelo sabor. */
-export function halfPartners(index: Map<number, LaunchEntry>, entry: LaunchItem): LaunchItem[] {
+/**
+ * Lista para o garçom: as pizzas que dividem com esta, pelo sabor; as em falta
+ * e as invisíveis no cardápio vão no fim, marcadas (`out`), para ele saber.
+ */
+export function halfChoices(index: Map<number, LaunchEntry>, entry: LaunchItem): { entry: LaunchItem; out: string | null }[] {
   if (!entry.half) return [];
   const label = fold(entry.half.label);
   return [...index.values()]
-    .filter((e): e is LaunchItem => e.kind === "item" && !!e.half && e.refId !== entry.refId && !e.soldOut && fold(e.half.label) === label)
-    .sort((a, b) => flavorOf(a).localeCompare(flavorOf(b), "pt-BR") || a.code - b.code);
+    .filter((e): e is LaunchItem => e.kind === "item" && !!e.half && e.refId !== entry.refId && fold(e.half.label) === label)
+    .map((e) => ({ entry: e, out: e.soldOut ? unavailableWord(e) : null }))
+    .sort((a, b) => Number(!!a.out) - Number(!!b.out) || flavorOf(a.entry).localeCompare(flavorOf(b.entry), "pt-BR") || a.entry.code - b.entry.code);
 }
+
+/** As pizzas que podem ser a outra metade agora (visíveis e não em falta), pelo sabor. */
+export const halfPartners = (index: Map<number, LaunchEntry>, entry: LaunchItem): LaunchItem[] => halfChoices(index, entry).flatMap((c) => (c.out ? [] : [c.entry]));
 
 /** "Pizza de Calabresa" → "Calabresa"; sem "Pizza" no começo, o nome fica. */
 const flavor = (name: string) => name.trim().replace(/^pizza\s+(?:(?:de|da|do|dos|das)\s+)?/i, "");

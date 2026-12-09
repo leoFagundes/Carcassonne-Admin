@@ -47,6 +47,8 @@ export function favoriteEntries(counts: Favorites, index: Map<number, LaunchEntr
   return Object.entries(counts)
     .sort((a, b) => b[1] - a[1] || Number(a[0]) - Number(b[0]))
     .flatMap(([code]) => index.get(Number(code)) ?? [])
+    // Invisível no cardápio por último
+    .sort((a, b) => Number(a.kind === "item" && !!a.offMenu) - Number(b.kind === "item" && !!b.offMenu))
     .slice(0, max);
 }
 

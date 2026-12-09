@@ -9,7 +9,7 @@
  * ("/" e Ctrl+S dá para trocar: ajuda "?").
  */
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { LuEye, LuEyeOff, LuSearch, LuSparkles } from "react-icons/lu";
+import { LuEye, LuEyeOff, LuSearch, LuSparkles, LuTextCursorInput } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import {
   bulkActive,
@@ -32,6 +32,7 @@ import { resolveSector, sectorLabel, type CodeRange, type PedidosConfig } from "
 import { saveCodeRange, saveComboSale, saveItemSale, type CategoryOrder, type SaleCombo, type SaleItem } from "@/services/repositories/SaleCatalogRepository";
 import InternalItems, { type ExtrasServices } from "./internalItems";
 import NumberCodes from "./numberCodes";
+import OptionLabelsPanel from "./optionLabelsPanel";
 import SaleComboRow, { type PickableOption } from "./saleComboRow";
 import { inputClass } from "./saleInputs";
 import SaleItemRow, { STATUS_LOOK } from "./saleItemRow";
@@ -311,6 +312,9 @@ export default function SaleCatalog({
   const offShown = visible.filter((r) => r.sale && !r.sale.active);
   const onShown = visible.filter((r) => r.sale?.active);
   const [confirmOff, setConfirmOff] = useState(false);
+  // Nomes das opções em massa (com as mudanças não salvas)
+  const [showLabels, setShowLabels] = useState(false);
+  const labelItems = useMemo(() => catalog.items.map((it) => ({ id: it.id, sale: drafts[it.id] ?? it.sale })), [catalog, drafts]);
   useEffect(() => setConfirmOff(false), [filter, q, category]);
   const setShownActive = (on: boolean) => {
     const changed = bulkActive((on ? offShown : onShown).map((r) => ({ id: r.item.id, sale: r.sale })), on);
@@ -412,6 +416,17 @@ export default function SaleCatalog({
             >
               <LuEyeOff size={13} /> {confirmOff ? `Confirmar: tirar ${onShown.length} dos pedidos` : `Tirar dos pedidos (${onShown.length} da lista)`}
             </button>
+            <button
+              type="button"
+              onClick={() => setShowLabels((v) => !v)}
+              aria-expanded={showLabels}
+              className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                showLabels ? "border-primary-gold/60 bg-primary-gold/10 text-primary-gold" : "border-primary-gold/20 text-primary-gold/60 hover:bg-primary-gold/10"
+              }`}
+              title="Troca o nome de uma opção (ex.: “Broto (4 pedaços)” → “Broto”) em todos os itens"
+            >
+              <LuTextCursorInput size={13} /> Nomes das opções
+            </button>
             {dirtyCount > 0 && (
               <>
                 <button
@@ -439,6 +454,20 @@ export default function SaleCatalog({
           </div>
         )}
       </section>
+
+      {canEdit && showLabels && (
+        <OptionLabelsPanel
+          items={labelItems}
+          onClose={() => setShowLabels(false)}
+          onApply={(changed, renamed) => {
+            const n = Object.keys(changed).length;
+            setDrafts((prev) => ({ ...prev, ...changed }));
+            setShowLabels(false);
+            if (n) setFilter("nao-salvo");
+            addAlert(n ? `${renamed} ${renamed === 1 ? "nome trocado" : "nomes trocados"} em ${n} ${n === 1 ? "item" : "itens"}. Falta salvar.` : "Nenhum item mudou.");
+          }}
+        />
+      )}
 
       <div className="flex flex-wrap gap-2">
         <div className="relative min-w-[12rem] flex-1">

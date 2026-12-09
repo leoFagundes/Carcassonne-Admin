@@ -328,6 +328,41 @@ const foldText = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "
 /** A escolha "Meio a meio" aparece só em item com "pizza" no nome. */
 export const offersHalf = (itemName: string) => foldText(itemName).includes("pizza");
 
+// ── Nomes das opções em massa ("Broto (4 pedaços)" → "Broto" em todos os itens) ──
+
+/** Cada nome de opção em uso (sem o vazio), do mais usado para o menos. */
+export function optionLabelCounts(items: { sale: MenuSale | null }[]): { label: string; count: number }[] {
+  const map = new Map<string, number>();
+  for (const it of items) for (const o of it.sale?.options ?? []) {
+    const label = o.label.trim();
+    if (label) map.set(label, (map.get(label) ?? 0) + 1);
+  }
+  return [...map.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "pt-BR"));
+}
+
+/** Sugestão: o nome sem o que está entre parênteses ("Broto (4 pedaços)" → "Broto"). */
+export function shortOptionLabel(label: string): string {
+  const short = label.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+  return short || label.trim();
+}
+
+/** Troca os nomes das opções (nome atual → novo) em todos os itens; devolve só os itens que mudaram. */
+export function renameOptionLabels(items: { id: string; sale: MenuSale | null }[], renames: Record<string, string>): Record<string, MenuSale> {
+  const out: Record<string, MenuSale> = {};
+  for (const { id, sale } of items) {
+    if (!sale) continue;
+    let changed = false;
+    const options = sale.options.map((o) => {
+      const next = renames[o.label.trim()]?.trim().replace(/\s+/g, " ").slice(0, 40);
+      if (!next || next === o.label) return o;
+      changed = true;
+      return { ...o, label: next };
+    });
+    if (changed) out[id] = { ...sale, options };
+  }
+  return out;
+}
+
 /** Nome para a comanda: "Chopp Pilsen (500 ml)". */
 export const saleItemName = (itemName: string, option: SaleOption) => (option.label ? `${itemName.trim()} (${option.label})` : itemName.trim());
 

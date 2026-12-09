@@ -11,7 +11,7 @@
  */
 import { useState } from "react";
 import { LuCheck, LuMinus, LuPlus, LuTrash2 } from "react-icons/lu";
-import { flavorOf, halfPartners, withHalf, withoutHalf } from "@/pedidos/halfPizza";
+import { flavorOf, halfChoices, withHalf, withoutHalf } from "@/pedidos/halfPizza";
 import { EXTRA_PREFIX, lineProblem, lineTotalCents, matchesSearch, MAX_ADDON_NOTE, type LaunchEntry, type LaunchItem, type OrderLine } from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
 import BottomSheet from "./bottomSheet";
@@ -71,9 +71,11 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
   };
   // Pizza meio a meio
   const halfEntry = entry?.kind === "item" && entry.half ? entry : null;
-  const partners = halfEntry ? halfPartners(index, halfEntry) : [];
+  // Em falta e invisíveis aparecem no fim, apagadas: o garçom sabe que não tem
+  const choices = halfEntry ? halfChoices(index, halfEntry) : [];
   const [halfTerm, setHalfTerm] = useState("");
-  const shownPartners = partners.filter((p) => matchesSearch(`${flavorOf(p)} ${p.name}`, p.code, halfTerm));
+  const shownChoices = choices.filter((c) => matchesSearch(`${flavorOf(c.entry)} ${c.entry.name}`, c.entry.code, halfTerm));
+  const shownOpen = shownChoices.flatMap((c) => (c.out ? [] : [c.entry]));
   const pickHalf = (p: LaunchItem) => {
     if (!halfEntry) return;
     onChange(withHalf(line, halfEntry, p));
@@ -158,7 +160,7 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
           </Section>
         )}
 
-        {halfEntry && (partners.length > 0 || line.half) && (
+        {halfEntry && (choices.length > 0 || line.half) && (
           <Section title="Meio a meio" hint={!line.half && <span className="text-[11px] text-primary-gold/40">opcional</span>}>
             <input
               value={halfTerm}
@@ -168,8 +170,8 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
                 e.preventDefault();
                 const t = halfTerm.trim();
                 if (!t) return onClose();
-                const exact = /^d+$/.test(t) ? shownPartners.find((p) => String(p.code) === t) : undefined;
-                const pick = exact ?? shownPartners[0];
+                const exact = /^\d+$/.test(t) ? shownOpen.find((p) => String(p.code) === t) : undefined;
+                const pick = exact ?? shownOpen[0];
                 if (pick) pickHalf(pick);
               }}
               enterKeyHint="done"
@@ -192,7 +194,7 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
                   Inteira
                 </button>
               )}
-              {shownPartners.map((p) => {
+              {shownChoices.map(({ entry: p, out }) => {
                 const on = line.half?.code === p.code;
                 return (
                   <button
@@ -200,18 +202,28 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
                     type="button"
                     role="radio"
                     aria-checked={on}
-                    aria-label={`Metade ${flavorOf(p)}, código ${p.code}`}
+                    disabled={!!out}
+                    aria-label={`Metade ${flavorOf(p)}, código ${p.code}${out ? `: ${out}` : ""}`}
                     onClick={() => pickHalf(p)}
-                    className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm leading-snug transition-colors ${
-                      on ? "border-primary-gold bg-primary-gold font-semibold text-primary-black" : "border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/60"
+                    className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm leading-snug transition-colors disabled:cursor-default ${
+                      on
+                        ? out
+                          ? "border-orange-300 bg-orange-300/15 font-semibold text-orange-200"
+                          : "border-primary-gold bg-primary-gold font-semibold text-primary-black"
+                        : out
+                          ? "border-primary-gold/10 text-primary-gold/40"
+                          : "border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/60"
                     }`}
                   >
                     <span className={`shrink-0 font-mono text-[11px] ${on ? "opacity-70" : "opacity-50"}`}>{p.code}</span>
-                    <span className="min-w-0">½ {flavorOf(p)}</span>
+                    <span className="min-w-0">
+                      ½ {flavorOf(p)}
+                      {out && <span className="block text-[11px] font-semibold text-orange-300/80">{out}</span>}
+                    </span>
                   </button>
                 );
               })}
-              {halfTerm.trim() && shownPartners.length === 0 && <p className="col-span-2 py-2 text-xs text-primary-gold/45">Nenhuma pizza que divide com “{halfTerm.trim()}”.</p>}
+              {halfTerm.trim() && shownChoices.length === 0 && <p className="col-span-2 py-2 text-xs text-primary-gold/45">Nenhuma pizza que divide com “{halfTerm.trim()}”.</p>}
             </div>
           </Section>
         )}

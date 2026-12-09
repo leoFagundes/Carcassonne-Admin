@@ -5,10 +5,10 @@ import { slotFits } from "../closingRules";
 import type { PedidosConfig } from "../config";
 import { billPrintRows, sanitizeConta } from "../contas";
 import { daySummary } from "../daySummary";
-import { addHalf, halfName, halfPartners, parseHalfTerm, resolveHalf, withHalf, withoutHalf } from "../halfPizza";
-import { addEntry, buildLaunchIndex, lineFromEntry, lineProblem, sanitizeComandaOrder, splitBySector, type LaunchItem, type OrderLine } from "../orders";
+import { addHalf, halfChoices, halfName, halfPartners, parseHalfTerm, resolveHalf, withHalf, withoutHalf } from "../halfPizza";
+import { addEntry, buildLaunchIndex, buildLaunchMenu, lineFromEntry, lineProblem, sanitizeComandaOrder, splitBySector, type LaunchItem, type OrderLine } from "../orders";
 import { plainText } from "../printJobs";
-import { repeatOrder } from "../quick";
+import { favoriteEntries, repeatOrder } from "../quick";
 
 const config: PedidosConfig = { sectors: ["Cozinha"], categorySectors: { Pizzas: "Cozinha", Porções: "Cozinha" }, codeRanges: {} };
 
@@ -199,5 +199,28 @@ describe("pizza meio a meio: papel", () => {
   it("a conta impressa também", () => {
     const rows = billPrintRows({ rows: [{ key: "k", type: "item", label: line.name, detail: "", qty: 1, grossCents: 7900, discountCents: 0, netCents: 7900, adjust: null, adjustAmount: 0, reason: "", auto: null, comandaId: "c" }], subtotalCents: 7900, contaAdjustments: [], serviceBps: 0, serviceCents: 0, totalCents: 7900 }, { serviceOn: true });
     expect((rows[0] as { left: string }).left).toBe("1x Pizza 1/2 Cinco Queijos + 1/2 Calabresa (Grande (8 pedaços))");
+  });
+});
+
+describe("pizza meio a meio: lista para o garçom", () => {
+  it("mostra também as em falta e as invisíveis, no fim e marcadas", () => {
+    const idx = new Map(index);
+    idx.set(47, { ...item(47), soldOut: true });
+    expect(halfChoices(idx, item(43)).map((c) => [c.entry.code, c.out])).toEqual([
+      [51, null],
+      [55, "indisponível"],
+      [47, "em falta"],
+    ]);
+  });
+});
+
+describe("Lançar: invisível sempre por último", () => {
+  it("na categoria, o item invisível vai para o fim", () => {
+    const cats = [{ name: "Pizzas", order: 1, subtypes: [] }, { name: "Porções", order: 2, subtypes: [] }];
+    const menu = buildLaunchMenu(catalog, index, cats);
+    expect(menu.categories[0].groups.map((g) => g.name)).toEqual(["Pizza de Calabresa", "Pizza de Cinco Queijos", "Pizza Doce", "Pizza Portuguesa", "Pizza de Atum"]);
+  });
+  it("nos mais pedidos também", () => {
+    expect(favoriteEntries({ "55": 9, "43": 5, "47": 1 }, index).map((e) => e.code)).toEqual([43, 47, 55]);
   });
 });

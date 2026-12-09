@@ -186,6 +186,7 @@ export const pedidosGuides: Guide[] = [
     points: [
       "Item sem código, ou com algum problema, não aparece para lançar.",
       "Pizza: marque **Meio a meio** nas opções que podem ser divididas (ex.: só a Grande). Ela divide com a mesma opção das outras pizzas marcadas e visíveis.",
+      "**Nomes das opções** troca o nome de uma opção em todos os itens de uma vez (ex.: “Broto (4 pedaços)” → “Broto”, que sai na comanda como “Pizza de Calabresa (Broto)”). O cardápio do cliente não muda.",
       "Exige a permissão **Editar o cardápio de vendas**.",
     ],
     keywords: ["cardápio de vendas", "código", "preço", "combo", "setor", "impressora", "pôr nos pedidos"],

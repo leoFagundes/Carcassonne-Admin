@@ -527,6 +527,7 @@ export type LaunchGroup = { itemId: string; name: string; subtype: string; optio
 export type LaunchMenu = { categories: { name: string; groups: LaunchGroup[] }[]; combos: LaunchCombo[] };
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "pt-BR");
+const allOff = (g: LaunchGroup) => g.options.every((o) => o.offMenu);
 
 /** Os itens prontos agrupados por categoria (ordem do cardápio) e subcategoria, com as variações juntas. */
 export function buildLaunchMenu(
@@ -553,7 +554,8 @@ export function buildLaunchMenu(
     .sort(byName);
   const result = [...map.entries()]
     .sort((a, b) => catOrder(a[0]) - catOrder(b[0]) || a[0].localeCompare(b[0], "pt-BR"))
-    .map(([name, groups]) => ({ name, groups: groups.sort((a, b) => subOrder(name, a.subtype) - subOrder(name, b.subtype) || byName(a, b)) }));
+    // Invisível no cardápio sempre no fim da categoria
+    .map(([name, groups]) => ({ name, groups: groups.sort((a, b) => Number(allOff(a)) - Number(allOff(b)) || subOrder(name, a.subtype) - subOrder(name, b.subtype) || byName(a, b)) }));
   if (internal.length) result.push({ name: INTERNAL_CATEGORY, groups: internal });
   const combos = entries.filter((e): e is LaunchCombo => e.kind === "combo").sort(byName);
   return { categories: result, combos };
