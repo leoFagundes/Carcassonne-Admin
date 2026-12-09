@@ -187,9 +187,12 @@ export type TicketLine =
   | { kind: "rule" }
   | { kind: "feed"; lines: number };
 
+/** Símbolos que a impressora não tem, escritos com letras simples ("½" → "1/2"). */
+export const paperText = (s: string) => s.replace(/½/g, "1/2");
+
 /** Tira os acentos ("Garçom" → "Garcom"); o que não for letra simples vira "?". */
 export const plainText = (s: string) =>
-  s
+  paperText(s)
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/[ªº°]/g, "o")

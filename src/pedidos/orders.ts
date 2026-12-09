@@ -14,13 +14,14 @@ import {
   menuSaleProblems,
   menuSaleStatus,
   newSaleId,
+  offersHalf,
   saleItemName,
   type ComboSale,
   type MenuSale,
 } from "./catalog";
 import { NO_PRINT, resolveSector, type PedidosConfig } from "./config";
 import { extraProblems, type InternalItem } from "./extras";
-import type { PrintJobItem } from "./printJobs";
+import { paperText, type PrintJobItem } from "./printJobs";
 import { availableSides, itemSoldOutBySides, type SideDish } from "@/utils/sideDishes";
 
 export const MAX_COMANDA = 99_999;
@@ -71,6 +72,8 @@ export type LaunchItem = {
   soldOut: boolean;
   /** Invisível no cardápio: aparece "Indisponível" (e soldOut fica true). */
   offMenu?: boolean;
+  /** Pode ser meio a meio (pizza marcada): o nome do item e da opção, para achar o par e montar o nome. */
+  half?: { itemName: string; label: string };
 };
 export type LaunchSlot = { id: string; label: string; qty: number; choices: { itemId: string; optionId: string; name: string; sector: string }[] };
 export type LaunchCombo = { kind: "combo"; code: number; refId: string; name: string; priceCents: number; slots: LaunchSlot[]; soldOut?: boolean };
@@ -124,7 +127,8 @@ export function buildLaunchIndex(
       if (o.code === null || o.priceCents === null) continue;
       const name = saleItemName(item.name, o);
       ready.set(`${item.id}:${o.id}`, { name, sector, soldOut });
-      index.set(o.code, { kind: "item", code: o.code, refId: item.id, optionId: o.id, name, priceCents: o.priceCents, sector, addons, sides, sidesOut, soldOut, ...(offMenu ? { offMenu } : {}) });
+      const half = o.half && offersHalf(item.name) ? { half: { itemName: item.name.trim(), label: o.label } } : {};
+      index.set(o.code, { kind: "item", code: o.code, refId: item.id, optionId: o.id, name, priceCents: o.priceCents, sector, addons, sides, sidesOut, soldOut, ...(offMenu ? { offMenu } : {}), ...half });
     }
   }
 
@@ -193,7 +197,12 @@ export type OrderLine = {
   parts: OrderPart[];
   /** "avulso": digitado na hora (nome e preço); "obs": observação que só vai para o papel. */
   tag?: LineTag;
+  /** Pizza meio a meio: a outra metade (o item da linha é a primeira). */
+  half?: HalfRef;
 };
+
+/** A outra metade da pizza e os nomes inteiros dos dois sabores (para as estatísticas). */
+export type HalfRef = { refId: string; optionId: string; code: number; names: [string, string] };
 
 export type LineTag = "avulso" | "obs";
 export const MAX_ADDON_NOTE = 60;
@@ -256,7 +265,7 @@ export function addEntry(lines: OrderLine[], entry: LaunchEntry, picks?: Record<
   const n = Math.min(Math.max(1, Math.round(qty) || 1), MAX_QTY);
   const line = { ...lineFromEntry(entry, picks, side), qty: n };
   if (entry.kind === "item") {
-    const same = lines.findIndex((l) => l.kind === "item" && !l.tag && l.code === entry.code && l.side === line.side && !l.notes && !l.addons.length && !l.addonNote && l.qty < MAX_QTY);
+    const same = lines.findIndex((l) => l.kind === "item" && !l.tag && !l.half && l.code === entry.code && l.side === line.side && !l.notes && !l.addons.length && !l.addonNote && l.qty < MAX_QTY);
     if (same >= 0) return lines.map((l, i) => (i === same ? { ...l, qty: Math.min(MAX_QTY, l.qty + n) } : l));
   }
   return [...lines, line];
@@ -269,6 +278,11 @@ export function lineProblem(line: OrderLine, index: Map<number, LaunchEntry>): s
   if (entry?.soldOut) return "Em falta agora.";
   if (entry?.kind === "item" && line.side && entry.sidesOut.includes(line.side)) return `${line.side} em falta: escolha outro.`;
   if (entry?.kind === "item" && entry.sides.length > 0 && !line.side) return "Escolha o acompanhamento.";
+  if (line.half) {
+    const other = index.get(line.half.code);
+    if (other?.kind !== "item" || other.refId !== line.half.refId || other.optionId !== line.half.optionId || !other.half) return "Outra metade saiu do cardápio: escolha outra.";
+    if (other.soldOut) return "Outra metade em falta: escolha outra.";
+  }
   return null;
 }
 
@@ -285,7 +299,8 @@ export function splitBySector(lines: OrderLine[], sectorOrder: string[]): { sect
   const push = (sector: string, item: PrintJobItem) => groups.set(sector, [...(groups.get(sector) ?? []), item]);
   const withNotes = (qty: number, name: string, notes: string[]): PrintJobItem => {
     const text = notes.filter(Boolean).join(" · ");
-    return text ? { qty, name, notes: text } : { qty, name };
+    // "½" vira "1/2" já aqui: o programa de impressão instalado não conhece o símbolo
+    return text ? { qty, name: paperText(name), notes: text } : { qty, name: paperText(name) };
   };
 
   for (const l of lines) {
@@ -434,7 +449,17 @@ function sanitizeLine(raw: unknown): OrderLine {
     sector: str(r.sector, 40) || null,
     parts,
     ...(r.tag === "avulso" || r.tag === "obs" ? { tag: r.tag } : {}),
+    ...sanitizeHalf(r.half),
   };
+}
+
+function sanitizeHalf(raw: unknown): { half?: HalfRef } {
+  const x = obj(raw);
+  const refId = str(x.refId, 64);
+  const code = int(x.code, 1, 99_999);
+  const names = Array.isArray(x.names) ? x.names.map((n) => str(n)) : [];
+  if (!refId || code === null || names.length !== 2 || !names[0] || !names[1]) return {};
+  return { half: { refId, optionId: str(x.optionId, 24), code, names: [names[0], names[1]] } };
 }
 
 export function sanitizeComandaOrder(id: string, raw: unknown): ComandaOrder {

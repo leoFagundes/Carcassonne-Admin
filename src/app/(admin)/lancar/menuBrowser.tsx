@@ -10,6 +10,7 @@
 import { forwardRef, useMemo, useState } from "react";
 import { LuPackage, LuSearch, LuStar, LuX } from "react-icons/lu";
 import { EXTRA_PREFIX, matchesSearch, unavailableWord, type LaunchCombo, type LaunchGroup, type LaunchItem, type LaunchMenu } from "@/pedidos/orders";
+import { parseHalfTerm } from "@/pedidos/halfPizza";
 import { parseQtyTerm } from "@/pedidos/quick";
 import { formatBRL } from "@/rental/money";
 
@@ -24,6 +25,10 @@ type Props = {
   onAddCombo: (entry: LaunchCombo) => void;
   /** Enter na busca: lança pelo código ou o único resultado (`qty` de "3*101"). Devolve a mensagem de erro, se houver. */
   onSubmitSearch: (term: string, single: LaunchItem | LaunchCombo | null, qty: number) => string | null;
+  /** Pizza meio a meio pela busca ("43/47"): o nome que vai entrar ou o motivo de não dar. */
+  halfPreview?: (a: number, b: number) => { ok: true; name: string } | { ok: false; error: string };
+  /** Enter com "43/47": lança a meio a meio. Devolve a mensagem de erro, se houver. */
+  onSubmitHalf?: (a: number, b: number, qty: number) => string | null;
   /** Os mais pedidos neste computador (primeira aba, se houver). */
   favorites?: (LaunchItem | LaunchCombo)[];
   /** Esc com a busca vazia. */
@@ -130,7 +135,7 @@ function ComboRow({ combo, count, onAdd, disabled }: { combo: LaunchCombo; count
   );
 }
 
-const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ menu, counts, onAddItem, onAddCombo, onSubmitSearch, onEscape, disabled, actions, favorites = [] }, searchRef) {
+const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ menu, counts, onAddItem, onAddCombo, onSubmitSearch, halfPreview, onSubmitHalf, onEscape, disabled, actions, favorites = [] }, searchRef) {
   const hasFavorites = favorites.length > 0;
   const tabs = useMemo(() => [...(hasFavorites ? [FAVORITES] : []), ...menu.categories.map((c) => c.name), ...(menu.combos.length ? [COMBOS] : [])], [menu, hasFavorites]);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -140,6 +145,9 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
   // "3*101": quantidade + o que buscar
   const { qty, term } = parseQtyTerm(rawTerm);
   const searching = term.length > 0 && rawTerm.trim().length > 0;
+  // "43/47": pizza meio a meio
+  const pair = onSubmitHalf ? parseHalfTerm(term) : null;
+  const half = pair && halfPreview ? halfPreview(pair[0], pair[1]) : null;
 
   // Busca: grupos de todas as categorias com alguma variação que bate
   const found = useMemo(() => {
@@ -162,6 +170,15 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
             e.preventDefault();
             const t = term.trim();
             if (!t) return;
+            if (pair && onSubmitHalf) {
+              const msg = onSubmitHalf(pair[0], pair[1], qty);
+              if (msg) setError(msg);
+              else {
+                setTerm("");
+                setError("");
+              }
+              return;
+            }
             const list = found ? [...found.groups.flatMap((g) => g.options), ...found.combos] : [];
             const exact = /^\d+$/.test(t) ? list.find((o) => String(o.code) === t) : undefined;
             const msg = onSubmitSearch(t, exact ?? (list.length === 1 ? list[0] : null), qty);
@@ -213,7 +230,21 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
               </button>
             )}
           </label>
-          {error && <span className="text-xs text-orange-300">{error}</span>}
+          {error ? (
+            <span className="text-xs text-orange-300">{error}</span>
+          ) : (
+            half && (
+              <span className={`text-xs ${half.ok ? "text-primary-gold/70" : "text-orange-300"}`} aria-live="polite">
+                {half.ok ? (
+                  <>
+                    Enter lança <strong className="font-semibold text-primary-gold">{half.name}</strong>
+                  </>
+                ) : (
+                  half.error
+                )}
+              </span>
+            )
+          )}
         </form>
 
         {!searching && (tabs.length > 1 || actions) && (
@@ -249,7 +280,7 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
         )}
       </div>
 
-      {found ? (
+      {pair ? null : found ? (
         found.groups.length + found.combos.length === 0 ? (
           <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/50">Nada encontrado para “{term.trim()}”.</p>
         ) : (

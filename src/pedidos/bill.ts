@@ -17,8 +17,12 @@ import { consumoRuleFor, entradaPriceFor, slotFits, type AutoCombo, type Closing
 import type { ManualCombo } from "./manualCombo";
 import { addonLabels, liveLines, type ComandaOrder } from "./orders";
 
-/** `ref`: o item do cardápio ("itemId:optionId"), para os combos acharem o item mesmo com o código trocado. */
-export type BillLine = { id: string; kind: "item" | "combo"; code: number; name: string; detail: string; qty: number; unitCents: number; ref?: string };
+/**
+ * `ref`: o item do cardápio ("itemId:optionId"), para os combos acharem o item mesmo com o código trocado.
+ * `half`: pizza meio a meio, a outra metade (e os nomes inteiros dos dois sabores).
+ */
+export type BillLine = { id: string; kind: "item" | "combo"; code: number; name: string; detail: string; qty: number; unitCents: number; ref?: string; half?: BillHalf };
+export type BillHalf = { code: number; ref: string; names: [string, string] };
 export type BillComanda = { id: string; number: number; table: number; openedAt: number; lines: BillLine[] };
 
 export type AdjustMode = "valor" | "percentual" | "cortesia" | "cancelar";
@@ -109,6 +113,8 @@ export type BillRow = {
   /** Para quem vai o valor (combo: cada parte para a sua comanda). */
   parts: BillPart[];
   serviceBaseCents: number;
+  /** Pizza meio a meio: os dois sabores (cada um conta meia nas estatísticas). */
+  halves?: [string, string];
 };
 
 export type BillResult = {
@@ -150,6 +156,7 @@ export function billLinesFromOrders(orders: ComandaOrder[]): BillLine[] {
       qty: l.qty,
       unitCents: l.unitCents + l.addons.reduce((s, a) => s + a.priceCents, 0),
       ...(l.kind === "item" && !l.tag && l.refId ? { ref: `${l.refId}:${l.optionId ?? ""}` } : {}),
+      ...(l.kind === "item" && l.half ? { half: { code: l.half.code, ref: `${l.half.refId}:${l.half.optionId}`, names: l.half.names } } : {}),
     })),
   );
 }
@@ -328,6 +335,7 @@ export function computeBill(launched: BillComanda[], rules: ClosingRules, adjust
       comandaId,
       parts: [{ comandaId, label: line.name, cents: net, serviceBaseCents: net }],
       serviceBaseCents: net,
+      ...(line.half ? { halves: line.half.names } : {}),
     };
   };
   for (const c of comandas) {

@@ -9,8 +9,11 @@
 import { formatBRL, parseBRL } from "@/rental/money";
 import { resolveSector, type CodeRange, type PedidosConfig } from "./config";
 
-/** Uma forma de vender o item: "350 ml", "Broto", "Dose"… (vazio = preço único). */
-export type SaleOption = { id: string; label: string; code: number | null; priceCents: number | null };
+/**
+ * Uma forma de vender o item: "350 ml", "Broto", "Dose"… (vazio = preço único).
+ * `half`: pode ser meio a meio (só em pizza; divide com a mesma opção de outra pizza marcada).
+ */
+export type SaleOption = { id: string; label: string; code: number | null; priceCents: number | null; half?: true };
 /** Adicional cobrado à parte ("Vodka" + R$ 5,00). */
 export type SaleAddon = { id: string; label: string; priceCents: number | null };
 
@@ -87,7 +90,7 @@ export function sanitizeMenuSale(raw: unknown): MenuSale | null {
   const r = raw as Record<string, unknown>;
   const options = (Array.isArray(r.options) ? r.options : []).slice(0, MAX_OPTIONS).map((o, i) => {
     const x = (o && typeof o === "object" ? o : {}) as Record<string, unknown>;
-    return { id: id(x.id, `o${i}`), label: text(x.label, 40), code: code(x.code), priceCents: cents(x.priceCents) };
+    return { id: id(x.id, `o${i}`), label: text(x.label, 40), code: code(x.code), priceCents: cents(x.priceCents), ...(x.half === true ? { half: true as const } : {}) };
   });
   const addons = (Array.isArray(r.addons) ? r.addons : []).slice(0, MAX_ADDONS).map((a, i) => {
     const x = (a && typeof a === "object" ? a : {}) as Record<string, unknown>;
@@ -320,6 +323,10 @@ export function nextFreeCode(used: Iterable<number>, from = 1): number | null {
   for (let c = Math.max(1, from); c <= MAX_CODE; c++) if (!set.has(c)) return c;
   return null;
 }
+
+const foldText = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+/** A escolha "Meio a meio" aparece só em item com "pizza" no nome. */
+export const offersHalf = (itemName: string) => foldText(itemName).includes("pizza");
 
 /** Nome para a comanda: "Chopp Pilsen (500 ml)". */
 export const saleItemName = (itemName: string, option: SaleOption) => (option.label ? `${itemName.trim()} (${option.label})` : itemName.trim());

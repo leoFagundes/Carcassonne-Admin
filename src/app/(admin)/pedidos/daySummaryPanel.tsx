@@ -109,7 +109,7 @@ export default function DaySummaryPanel({ contas, isToday }: { contas: Conta[]; 
                         <span className="block truncate text-primary-gold/85">{t.label}</span>
                         <span className="mt-0.5 block h-1 rounded-full bg-primary-gold/35" style={{ width: `${Math.max((t.qty / topMax) * 100, 4)}%` }} aria-hidden />
                       </span>
-                      <span className="w-10 text-right font-semibold text-primary-gold tabular-nums">{t.qty}×</span>
+                      <span className="w-10 text-right font-semibold text-primary-gold tabular-nums">{t.qty.toLocaleString("pt-BR")}×</span>
                     </li>
                   ))}
                 </ol>

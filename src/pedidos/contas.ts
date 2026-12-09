@@ -6,7 +6,7 @@ import type { CashKind } from "@/caixa/types";
 import { sanitizeAddedLines, type Adjustment, type BillOptions, type BillResult } from "./bill";
 import { sanitizeManualCombos } from "./manualCombo";
 import { sanitizeClosingRules, type ClosingRules } from "./closingRules";
-import type { BillPrintRow, PrintJobItem } from "./printJobs";
+import { paperText, type BillPrintRow, type PrintJobItem } from "./printJobs";
 import { workdayDate } from "./workday";
 
 export const CONTAS = "contas";
@@ -69,6 +69,8 @@ export type ContaRow = {
   reason: string;
   auto: "consumo" | null;
   comandaId: string | null;
+  /** Pizza meio a meio: os dois sabores. */
+  halves?: [string, string];
 };
 export type ContaDiscount = { mode: Adjustment["mode"]; amount: number; reason: string; cents: number };
 
@@ -98,6 +100,7 @@ export function printableFromBill(bill: BillResult): PrintableBill {
       reason: r.adjustment?.reason ?? "",
       auto: r.auto,
       comandaId: r.comandaId,
+      ...(r.halves ? { halves: r.halves } : {}),
     })),
     subtotalCents: bill.subtotalCents,
     contaAdjustments: bill.contaAdjustments.map((c) => ({ mode: c.adjustment.mode, amount: c.adjustment.amount, reason: c.adjustment.reason, cents: c.cents })),
@@ -176,7 +179,8 @@ export function billPrintRows(bill: PrintableBill, opts: { serviceOn: boolean; s
       if (changeCents(p) > 0) rows.push({ left: `troco de ${printMoney(p.receivedCents ?? 0)}`, right: printMoney(changeCents(p)), sub: true });
     }
   }
-  return rows;
+  // "½" da pizza meio a meio: o programa de impressão já instalado só manda ASCII
+  return rows.map((r) => ("left" in r && r.left ? { ...r, left: paperText(r.left) } : r));
 }
 
 /** Para o programa de impressão antigo (v0.2.0), que só sabe imprimir itens. */
@@ -320,6 +324,11 @@ export function sanitizePayments(raw: unknown): Payment[] {
 
 export const sanitizeSplitMode = (v: unknown): SplitMode => ((["igual", "comanda", "itens", "livre"] as SplitMode[]).includes(v as SplitMode) ? (v as SplitMode) : "livre");
 
+function halvesOf(raw: unknown): { halves?: [string, string] } {
+  const list = Array.isArray(raw) ? raw.map((n) => str(n)) : [];
+  return list.length === 2 && list[0] && list[1] ? { halves: [list[0], list[1]] } : {};
+}
+
 export function sanitizeConta(id: string, raw: unknown): Conta {
   const r = obj(raw);
   const split = obj(r.split);
@@ -349,6 +358,7 @@ export function sanitizeConta(id: string, raw: unknown): Conta {
         reason: str(x.reason, 80),
         auto: x.auto === "consumo" ? "consumo" : null,
         comandaId: str(x.comandaId, 64) || null,
+        ...halvesOf(x.halves),
       };
     }),
     subtotalCents: cents(r.subtotalCents),

@@ -14,7 +14,7 @@
  */
 import { LuCheck, LuCircleAlert, LuPlus, LuPrinter, LuX } from "react-icons/lu";
 import { formatBRL } from "@/rental/money";
-import { MAX_ADDONS, MAX_OPTIONS, newSaleId, nextFreeCode, salePreview, usedCodes, withActive, type MenuSale, type SaleAddon, type SaleOption } from "@/pedidos/catalog";
+import { MAX_ADDONS, MAX_OPTIONS, newSaleId, nextFreeCode, offersHalf, salePreview, usedCodes, withActive, type MenuSale, type SaleAddon, type SaleOption } from "@/pedidos/catalog";
 import { NO_PRINT, sectorLabel } from "@/pedidos/config";
 import { CodeInput, inputClass, MoneyInput } from "./saleInputs";
 
@@ -57,6 +57,16 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
   const setOption = (i: number, patch: Partial<SaleOption>) => update({ options: sale.options.map((o, j) => (j === i ? { ...o, ...patch } : o)) });
   const setAddon = (i: number, patch: Partial<SaleAddon>) => update({ addons: sale.addons.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
   const multi = sale.options.length > 1;
+  // Sem a chave quando desmarca (o banco não aceita campo vazio)
+  const toggleHalf = (i: number, on: boolean) =>
+    update({
+      options: sale.options.map((o, j) => {
+        if (j !== i) return o;
+        const { half: _half, ...rest } = o;
+        void _half;
+        return on ? { ...rest, half: true as const } : rest;
+      }),
+    });
   const repeated = (code: number | null) => code !== null && (usage.get(code)?.length ?? 0) > 1;
   /** Próximo código livre, sem repetir os já digitados neste item. */
   const freeCode = () => nextFreeCode([...usedCodes(usage), ...sale.options.map((o) => o.code).filter((c): c is number => c !== null)], suggestFrom);
@@ -147,6 +157,7 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
               )}
             </div>
           )}
+          {offersHalf(itemName) && <HalfPicker options={sale.options} onToggle={toggleHalf} />}
         </Step>
 
         <Step n={2} title="Sai em qual impressora?">
@@ -220,6 +231,45 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
   );
 }
 
+/** Pizza: quais opções podem ser meio a meio (cada uma divide com a mesma opção das outras pizzas marcadas). */
+function HalfPicker({ options, onToggle }: { options: SaleOption[]; onToggle: (i: number, on: boolean) => void }) {
+  const multi = options.length > 1;
+  return (
+    <div className="mt-3 flex flex-col gap-1.5 rounded-lg border border-primary-gold/10 bg-primary-gold/[0.03] px-3 py-2.5">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-xs font-semibold text-primary-gold/85">Meio a meio</span>
+        <span className="text-[11px] text-primary-gold/40">
+          {multi ? "divide com a mesma opção das outras pizzas marcadas" : "divide com as outras pizzas marcadas"}
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((o, i) => {
+          const on = !!o.half;
+          const label = multi ? o.label || "opção sem nome" : "Pode ser meio a meio";
+          return (
+            <button
+              key={o.id}
+              type="button"
+              role="checkbox"
+              aria-checked={on}
+              aria-label={multi ? `${label}: pode ser meio a meio` : label}
+              onClick={() => onToggle(i, !on)}
+              className={`flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors ${
+                on ? "border-primary-gold/70 bg-primary-gold/15 text-primary-gold" : "border-primary-gold/20 text-primary-gold/60 hover:border-primary-gold/45 hover:text-primary-gold/85"
+              }`}
+            >
+              <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${on ? "border-primary-gold bg-primary-gold text-primary-black" : "border-primary-gold/40"}`}>
+                {on && <LuCheck size={11} strokeWidth={3} />}
+              </span>
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** Prévia em forma de comanda: o que aparece ao lançar, onde imprime e o que falta. */
 export function SalePreviewCard({
   itemName,
@@ -245,6 +295,11 @@ export function SalePreviewCard({
           <div key={l.id} className="flex gap-2">
             <span className="w-10 shrink-0 font-semibold">{l.code ?? "???"}</span>
             <span className="min-w-0 flex-1 truncate">{l.name || itemName}</span>
+            {offersHalf(itemName) && sale.options.find((o) => o.id === l.id)?.half && (
+              <span className="shrink-0 font-semibold" title="Pode ser meio a meio">
+                ½
+              </span>
+            )}
             <span className="shrink-0">{l.priceCents === null ? "R$ ?" : formatBRL(l.priceCents)}</span>
           </div>
         ))}

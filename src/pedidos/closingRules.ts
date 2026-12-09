@@ -121,10 +121,11 @@ function sanitizeSlot(raw: unknown): AutoComboSlot | null {
 /**
  * A linha da conta serve nesta parte do combo? Com referência dos dois lados,
  * vale a referência (o código pode ter mudado depois do lançamento); senão, o código.
+ * Pizza meio a meio: os dois sabores precisam caber.
  */
-export function slotFits(slot: AutoComboSlot, line: { code: number; ref?: string }): boolean {
-  if (line.ref && slot.refs?.length) return slot.refs.includes(line.ref);
-  return slot.codes.includes(line.code);
+export function slotFits(slot: AutoComboSlot, line: { code: number; ref?: string; half?: { code: number; ref: string } }): boolean {
+  const fits = (code: number, ref?: string) => (ref && slot.refs?.length ? slot.refs.includes(ref) : slot.codes.includes(code));
+  return fits(line.code, line.ref) && (!line.half || fits(line.half.code, line.half.ref));
 }
 
 export function sanitizeCombo(raw: unknown): AutoCombo | null {

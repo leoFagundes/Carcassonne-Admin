@@ -45,6 +45,7 @@ import AdminRepository from "@/services/repositories/AdminRepository";
 import { TREINO, type launchOrder, type subscribeOpenComanda } from "@/services/repositories/ComandaRepository";
 import type { loadSaleCatalog, subscribeExtras, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
 import type { InternalItem } from "@/pedidos/extras";
+import { addHalf, halfName, resolveHalf } from "@/pedidos/halfPizza";
 import { bumpFavorites, favoriteEntries, repeatOrder, sanitizeFavorites, type Favorites } from "@/pedidos/quick";
 import PrintStatusPill, { usePrintStatus, type PrintStatusServices } from "../pedidos/printStatusPill";
 import ShortcutsHelp, { useShortcut, useShortcutLabel } from "../pedidos/shortcuts";
@@ -329,7 +330,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
   }
 
   function tooMany(entry: LaunchEntry) {
-    const merges = entry.kind === "item" && !wantsDetails(entry) && lines.some((l) => l.code === entry.code && l.side === null && !l.notes && !l.addons.length);
+    const merges = entry.kind === "item" && !wantsDetails(entry) && lines.some((l) => l.code === entry.code && !l.half && l.side === null && !l.notes && !l.addons.length);
     if (lines.length >= MAX_ORDER_LINES && !merges) {
       addAlert(`No máximo ${MAX_ORDER_LINES} itens diferentes por envio. Envie estes e continue.`);
       return true;
@@ -353,6 +354,24 @@ export default function LancarScreen({ services }: { services: LancarServices })
     const changed = next.find((l) => !l.tag && l.code === entry.code && l.side === null && !l.notes && !l.addons.length) ?? next[next.length - 1];
     setLines(next);
     setToast({ text: `+${qty} ${entry.name}`, key: changed.key, before });
+  }
+
+  /** Pizza meio a meio pela busca ("43/47"). */
+  function addHalfPizza(a: number, b: number, qty = 1): string | null {
+    const pair = resolveHalf(index, a, b);
+    if (typeof pair === "string") return pair;
+    const { entry, partner } = pair;
+    const merges = lines.some((l) => l.code === entry.code && l.half?.code === partner.code && !l.notes && !l.addons.length && !l.side);
+    if (lines.length >= MAX_ORDER_LINES && !merges) return `No máximo ${MAX_ORDER_LINES} itens diferentes por envio. Envie estes e continue.`;
+    setSendErr("");
+    const before = lines;
+    const next = addHalf(lines, entry, partner, qty);
+    const changed = next.find((l) => l.code === entry.code && l.half?.code === partner.code && !l.notes && !l.addons.length && !l.side) ?? next[next.length - 1];
+    setLines(next);
+    // Com acompanhamento ou extras, abre os detalhes como o item inteiro
+    if (wantsDetails(entry) && !merges) setEditing({ key: changed.key, justAdded: true });
+    else setToast({ text: `+${qty} ${changed.name}`, key: changed.key, before });
+    return null;
   }
 
   function addCombo(entry: LaunchCombo, picks?: Record<string, number>, qty = 1) {
@@ -709,6 +728,11 @@ export default function LancarScreen({ services }: { services: LancarServices })
               onAddCombo={(c) => addCombo(c)}
               favorites={favoriteList}
               onSubmitSearch={submitSearch}
+              halfPreview={(a, b) => {
+                const pair = resolveHalf(index, a, b);
+                return typeof pair === "string" ? { ok: false, error: pair } : { ok: true, name: halfName(pair.entry, pair.partner) };
+              }}
+              onSubmitHalf={addHalfPizza}
               onEscape={editTarget}
               disabled={sending}
               actions={freeButtons}

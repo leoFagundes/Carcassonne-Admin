@@ -55,8 +55,16 @@ export function daySummary(contas: Conta[]): DaySummary {
       else if (r.adjust === "cortesia") addDisc(c, r.reason, "cortesia", r.discountCents);
       else if (r.adjust === "valor" || r.adjust === "percentual") addDisc(c, r.reason, "desconto", r.discountCents);
       if (r.type !== "entrada" && r.adjust !== "cancelar") {
-        const x = top.get(r.label) ?? { qty: 0, cents: 0 };
-        top.set(r.label, { qty: x.qty + r.qty, cents: x.cents + r.netCents });
+        const add = (label: string, qty: number, cents: number) => {
+          const x = top.get(label) ?? { qty: 0, cents: 0 };
+          top.set(label, { qty: x.qty + qty, cents: x.cents + cents });
+        };
+        // Meio a meio: cada sabor conta meia pizza e metade do valor
+        if (r.halves) {
+          const first = Math.ceil(r.netCents / 2);
+          add(r.halves[0], r.qty / 2, first);
+          add(r.halves[1], r.qty / 2, r.netCents - first);
+        } else add(r.label, r.qty, r.netCents);
       }
     }
     for (const a of c.contaAdjustments) addDisc(c, a.reason, a.mode === "cortesia" ? "cortesia" : "desconto", a.cents);

@@ -524,3 +524,24 @@ Aprovadas pelo dono ("0" é dele; as outras, sugestões minhas aceitas):
   até 12 categorias.
 - Pendentes com o dono: ferramenta de limpeza de comandas de teste (proposta
   feita, sem aprovação) e a regra de preço da pizza meio a meio.
+
+## Nona rodada: pizza meio a meio (2026-12-08)
+
+**Por quê:** a pizza grande pode ser metade de um sabor e metade de outro; hoje só dá para escrever na observação, e as estatísticas contam a pizza inteira para um sabor só.
+
+**Decidido com o dono:**
+- No Cardápio de vendas, item com "pizza" no nome mostra a escolha **"Meio a meio"** por opção (Broto, Grande…). Desligada por padrão.
+- Uma opção marcada divide com qualquer outra opção marcada **visível e não em falta** — chamada aqui de "par". Todas as pizzas têm o mesmo preço.
+- No Lançar: no editor do item, seção "Meio a meio" (outra metade por código ou nome, Enter escolhe); na busca, `43/47` lança direto.
+
+**Chamadas minhas (corrigíveis):**
+- Par = mesma opção pelo nome (Grande com Grande, Broto com Broto; sem diferenciar maiúsculas/acentos/espaços). Evita meia broto + meia grande.
+- Preço = o maior dos dois sabores (hoje dá o mesmo; não deixa furo se um dia mudar).
+- Nome da linha: `Pizza ½ Cinco Queijos + ½ Calabresa (Grande)` — sai assim na comanda, no papel e na conta.
+- Linha guarda a outra metade (`half`: item, opção, código e os dois nomes inteiros). Outra metade que saiu do cardápio ou entrou em falta trava o envio ("escolha outra"), como o acompanhamento.
+- Combo automático/montado: a pizza meio a meio cabe na parte do combo só se os dois sabores cabem.
+- Estatísticas (mais pedidos): cada sabor conta meia pizza e metade do valor.
+- "Pedir de novo" repete a meio a meio se a outra metade ainda vale; senão fica de fora com o motivo.
+- Não abre o editor sozinho ao lançar pizza (a maioria é inteira).
+- No papel (cozinha e conta) o "½" sai como "1/2": o programa de impressão instalado só manda ASCII, então a troca é feita no site ao montar o papel (e também no programa, para as próximas versões).
+- Lista da outra metade em ordem de sabor ("Calabresa", "Margherita"…), não do nome inteiro.

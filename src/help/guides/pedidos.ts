@@ -48,6 +48,28 @@ export const pedidosGuides: Guide[] = [
     link: LANCAR,
     related: ["lancar-pedido"],
   },
+  {
+    id: "pizza-meio-a-meio",
+    area: "pedidos",
+    section: "Lançar (garçons)",
+    title: "Lançar pizza meio a meio",
+    summary: "Metade de um sabor e metade de outro, na mesma pizza: sai assim na cozinha, na conta e nas estatísticas.",
+    steps: [
+      "Na busca, digite os dois códigos separados por barra: **43/47** + Enter. Antes do Enter, a tela mostra o nome que vai entrar (ex.: **Pizza ½ Cinco Queijos + ½ Calabresa (Grande)**).",
+      "Ou lance a pizza normalmente, toque nela na comanda e, em **Meio a meio**, escolha a outra metade (código ou sabor + Enter, ou um toque).",
+      "Para desfazer, escolha **Inteira** no mesmo lugar.",
+    ],
+    points: [
+      "Divide com a **mesma opção** de outra pizza: Grande com Grande, Broto com Broto.",
+      "O preço é o do sabor mais caro (hoje todos custam igual).",
+      "Outra metade em falta ou fora do cardápio impede o envio até trocar.",
+      "Nas estatísticas, cada sabor conta meia pizza.",
+      "Quais pizzas dividem é escolhido no **Cardápio de vendas**: em item com \"pizza\" no nome aparece **Meio a meio**, opção por opção.",
+    ],
+    keywords: ["meio a meio", "meia pizza", "dois sabores", "metade", "pizza grande", "sabores"],
+    link: LANCAR,
+    related: ["lancar-pedido", "cardapio-de-vendas"],
+  },
 
   // ── Ao vivo ──
   {
@@ -161,7 +183,11 @@ export const pedidosGuides: Guide[] = [
       "Nos combos, marque **Juntar sozinho no fechamento** para o combo se formar sozinho na conta quando os itens aparecem juntos.",
       "Use **Salvar tudo** (Ctrl+S) no fim.",
     ],
-    points: ["Item sem código, ou com algum problema, não aparece para lançar.", "Exige a permissão **Editar o cardápio de vendas**."],
+    points: [
+      "Item sem código, ou com algum problema, não aparece para lançar.",
+      "Pizza: marque **Meio a meio** nas opções que podem ser divididas (ex.: só a Grande). Ela divide com a mesma opção das outras pizzas marcadas e visíveis.",
+      "Exige a permissão **Editar o cardápio de vendas**.",
+    ],
     keywords: ["cardápio de vendas", "código", "preço", "combo", "setor", "impressora", "pôr nos pedidos"],
     link: VENDAS,
     related: ["regras-pedidos", "impressao-pedidos"],

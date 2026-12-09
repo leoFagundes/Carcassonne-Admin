@@ -7,9 +7,12 @@
  * Tudo muda na hora; "Pronto" só fecha.
  * Item que acabou de entrar e só pede o acompanhamento: um toque (ou o número
  * no teclado) escolhe e fecha.
+ * Pizza que divide: "Meio a meio" escolhe a outra metade (código ou sabor + Enter).
  */
+import { useState } from "react";
 import { LuCheck, LuMinus, LuPlus, LuTrash2 } from "react-icons/lu";
-import { EXTRA_PREFIX, lineProblem, lineTotalCents, MAX_ADDON_NOTE, type LaunchEntry, type OrderLine } from "@/pedidos/orders";
+import { flavorOf, halfPartners, withHalf, withoutHalf } from "@/pedidos/halfPizza";
+import { EXTRA_PREFIX, lineProblem, lineTotalCents, matchesSearch, MAX_ADDON_NOTE, type LaunchEntry, type LaunchItem, type OrderLine } from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
 import BottomSheet from "./bottomSheet";
 
@@ -65,6 +68,16 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
       e.preventDefault();
       onClose();
     }
+  };
+  // Pizza meio a meio
+  const halfEntry = entry?.kind === "item" && entry.half ? entry : null;
+  const partners = halfEntry ? halfPartners(index, halfEntry) : [];
+  const [halfTerm, setHalfTerm] = useState("");
+  const shownPartners = partners.filter((p) => matchesSearch(`${flavorOf(p)} ${p.name}`, p.code, halfTerm));
+  const pickHalf = (p: LaunchItem) => {
+    if (!halfEntry) return;
+    onChange(withHalf(line, halfEntry, p));
+    setHalfTerm("");
   };
   const addNote = (note: string) => set({ notes: line.notes ? (line.notes.toLowerCase().includes(note) ? line.notes : `${line.notes}, ${note}`) : note });
 
@@ -141,6 +154,64 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
                   </button>
                 );
               })}
+            </div>
+          </Section>
+        )}
+
+        {halfEntry && (partners.length > 0 || line.half) && (
+          <Section title="Meio a meio" hint={!line.half && <span className="text-[11px] text-primary-gold/40">opcional</span>}>
+            <input
+              value={halfTerm}
+              onChange={(e) => setHalfTerm(e.target.value.slice(0, 40))}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey) return;
+                e.preventDefault();
+                const t = halfTerm.trim();
+                if (!t) return onClose();
+                const exact = /^d+$/.test(t) ? shownPartners.find((p) => String(p.code) === t) : undefined;
+                const pick = exact ?? shownPartners[0];
+                if (pick) pickHalf(pick);
+              }}
+              enterKeyHint="done"
+              autoComplete="off"
+              placeholder="Outra metade: código ou sabor"
+              aria-label="Outra metade: código ou sabor"
+              className="h-11 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/30 focus:border-primary-gold sm:text-sm"
+            />
+            <div role="radiogroup" aria-label="Outra metade" className="grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
+              {!halfTerm.trim() && (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!line.half}
+                  onClick={() => halfEntry && line.half && onChange(withoutHalf(line, halfEntry))}
+                  className={`min-h-11 cursor-pointer rounded-xl border px-3 py-2 text-left text-sm transition-colors ${
+                    !line.half ? "border-primary-gold bg-primary-gold font-semibold text-primary-black" : "border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/60"
+                  }`}
+                >
+                  Inteira
+                </button>
+              )}
+              {shownPartners.map((p) => {
+                const on = line.half?.code === p.code;
+                return (
+                  <button
+                    key={p.code}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-label={`Metade ${flavorOf(p)}, código ${p.code}`}
+                    onClick={() => pickHalf(p)}
+                    className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm leading-snug transition-colors ${
+                      on ? "border-primary-gold bg-primary-gold font-semibold text-primary-black" : "border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/60"
+                    }`}
+                  >
+                    <span className={`shrink-0 font-mono text-[11px] ${on ? "opacity-70" : "opacity-50"}`}>{p.code}</span>
+                    <span className="min-w-0">½ {flavorOf(p)}</span>
+                  </button>
+                );
+              })}
+              {halfTerm.trim() && shownPartners.length === 0 && <p className="col-span-2 py-2 text-xs text-primary-gold/45">Nenhuma pizza que divide com “{halfTerm.trim()}”.</p>}
             </div>
           </Section>
         )}

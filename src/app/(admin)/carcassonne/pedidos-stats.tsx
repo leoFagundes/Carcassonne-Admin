@@ -201,7 +201,7 @@ export default function PedidosStats({ load = loadPeriod }: { load?: (from: stri
                     <li key={i.label} className="flex items-center gap-3 text-xs">
                       <span className="w-5 text-right text-primary-gold/35 tabular-nums">{n + 1}</span>
                       <span className="min-w-0 truncate text-primary-gold/75">{i.label}</span>
-                      <span className="ml-auto text-primary-gold/40 tabular-nums">{i.qty}×</span>
+                      <span className="ml-auto text-primary-gold/40 tabular-nums">{i.qty.toLocaleString("pt-BR")}×</span>
                       <span className="w-24 text-right font-semibold text-primary-gold tabular-nums">{formatBRL(i.cents)}</span>
                     </li>
                   ))}

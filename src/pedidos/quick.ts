@@ -5,6 +5,7 @@
  *   - "Pedir de novo": copia um envio da comanda com o cardápio de agora.
  */
 import { newSaleId } from "./catalog";
+import { halfPartners, withHalf } from "./halfPizza";
 import { lineFromEntry, MAX_QTY, unavailableWord, type LaunchEntry, type OrderLine } from "./orders";
 
 /** "3*101" / "2x chopp" → quantidade e o que buscar. Sem quantidade válida: 1 e o texto todo. */
@@ -77,7 +78,19 @@ export function repeatOrder(old: OrderLine[], index: Map<number, LaunchEntry>): 
       const side = l.side && entry.sides.includes(l.side) && !entry.sidesOut.includes(l.side) ? l.side : null;
       const addons = l.addons.flatMap((a) => entry.addons.find((x) => x.id === a.id) ?? []);
       const note = addons.length && l.addonNote ? { addonNote: l.addonNote } : {};
-      lines.push({ ...lineFromEntry(entry, {}, side), qty: l.qty, notes: l.notes, addons, ...note });
+      const line: OrderLine = { ...lineFromEntry(entry, {}, side), qty: l.qty, notes: l.notes, addons, ...note };
+      if (!l.half) {
+        lines.push(line);
+        continue;
+      }
+      // Meio a meio: a outra metade precisa ainda valer
+      const other = index.get(l.half.code);
+      const partner = other?.kind === "item" && other.refId === l.half.refId && other.optionId === l.half.optionId ? other : null;
+      if (!partner || partner.soldOut || !halfPartners(index, entry).some((p) => p.code === partner.code)) {
+        skipped.push(`${l.name} (outra metade ${partner?.soldOut ? "em falta" : "saiu do cardápio"})`);
+        continue;
+      }
+      lines.push(withHalf(line, entry, partner));
       continue;
     }
     const picks: Record<string, number> = {};
