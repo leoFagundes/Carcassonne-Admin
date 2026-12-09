@@ -4,7 +4,7 @@
  */
 import type { TicketLine } from "../../../src/pedidos/printJobs";
 import type { RecentPrint } from "./history";
-import type { AgentSettings } from "./settings";
+import type { AgentSettings, PrinterConfig } from "./settings";
 import type { LiveHealth } from "./status";
 
 export type WindowsPrinter = { name: string; displayName: string; isDefault: boolean };
@@ -18,7 +18,8 @@ export type AgentInfo = {
 };
 
 /** recordId: guarda nas últimas 20 impressões (o id do pedido); sem ele (teste), não guarda. */
-export type PrintRequest = { printerId: string; lines: TicketLine[]; docName: string; recordId?: string };
+/** draft: impressora da tela de edição, ainda sem salvar (teste dos ajustes). */
+export type PrintRequest = { printerId: string; lines: TicketLine[]; docName: string; recordId?: string; draft?: PrinterConfig };
 
 export type TrayState = { paused: boolean; status: string; alert: boolean };
 

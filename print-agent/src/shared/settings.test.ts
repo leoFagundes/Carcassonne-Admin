@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_TICKET_STYLE } from "../../../src/pedidos/printJobs";
 import { isIp, printerProblem, sanitizePrinter, sanitizeSettings, type PrinterConfig } from "./settings";
 
 const printer = (over: Partial<PrinterConfig> = {}): PrinterConfig => ({
@@ -11,6 +12,7 @@ const printer = (over: Partial<PrinterConfig> = {}): PrinterConfig => ({
   width: 80,
   sectors: ["Bar"],
   cut: true,
+  style: DEFAULT_TICKET_STYLE,
   ...over,
 });
 
@@ -38,6 +40,11 @@ describe("configuração do programa", () => {
     expect(printerProblem(printer({ kind: "rede", ip: "192.168.0.300" }))).toMatch(/IP/);
     expect(printerProblem(printer({ kind: "rede", ip: "192.168.0.50" }))).toBeNull();
     expect(printerProblem(printer({ sectors: [] }))).toMatch(/setor/);
+  });
+
+  it("impressora de antes (sem ajustes do papel) sai como sempre saiu", () => {
+    expect(sanitizePrinter({ id: "p", name: "Bar" })?.style).toEqual(DEFAULT_TICKET_STYLE);
+    expect(sanitizePrinter({ id: "p", style: { bigItems: true, itemGap: 1, feed: 9 } })?.style).toEqual({ ...DEFAULT_TICKET_STYLE, bigItems: true, itemGap: 1, feed: 6 });
   });
 
   it("IP", () => {

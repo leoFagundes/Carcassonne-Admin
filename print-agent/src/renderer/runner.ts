@@ -32,13 +32,14 @@ import {
   printerForSector,
   sanitizePrintJob,
   shouldPrintNow,
-  testJobItems,
   ticketLayout,
   type PrintJob,
+  type TicketLine,
 } from "../../../src/pedidos/printJobs";
 import { ipcErrorMessage, type AgentApi, type AgentInfo } from "../shared/ipc";
 import { ALL_SECTORS, colsFor, type AgentSettings, type PrinterConfig } from "../shared/settings";
 import { printersDownWithJobs, type LiveHealth } from "../shared/status";
+import { curiosityLayout, jobLines, pickCuriosity, sampleJob } from "../shared/testPrints";
 
 /** Repete o aviso de impressora fora (com pedido esperando) a cada 3 min. */
 const ALERT_REPEAT_MS = 3 * 60_000;
@@ -248,7 +249,7 @@ export class Runner {
     const printer = printerForSector(this.getSettings().printers, claimed.sector);
     try {
       if (!printer) throw new Error(`Nenhuma impressora atende o setor ${claimed.sector}.`);
-      await this.api.print({ printerId: printer.id, lines: ticketLayout(claimed, colsFor(printer.width)), docName: docName(claimed), recordId: claimed.id });
+      await this.api.print({ printerId: printer.id, lines: jobLines(claimed, printer), docName: docName(claimed), recordId: claimed.id });
       this.setHealth(printer, true);
       // 3. Marca como impresso (sem internet, fica guardado e sobe depois)
       this.jobs.set(job.id, { ...claimed, status: "impresso", printer: printer.name, printedAt: Date.now() });
@@ -310,7 +311,7 @@ export class Runner {
     const printer = printerForSector(this.getSettings().printers, job.sector);
     if (!printer) throw new Error(`Nenhuma impressora atende o setor ${job.sector}.`);
     try {
-      await this.api.print({ printerId: printer.id, lines: ticketLayout(job, colsFor(printer.width)), docName: docName(job), recordId: job.id });
+      await this.api.print({ printerId: printer.id, lines: jobLines(job, printer), docName: docName(job), recordId: job.id });
       this.setHealth(printer, true);
       return printer.name;
     } catch (error) {
@@ -321,28 +322,34 @@ export class Runner {
     }
   }
 
-  /** Cupom de teste numa impressora (botão "Imprimir teste"). */
+  /** Botão "Imprimir teste": uma curiosidade sobre Carcassonne (só confere se a impressora funciona). */
   async testPrint(printer: PrinterConfig): Promise<void> {
+    const lines = curiosityLayout({
+      title: printer.name,
+      subtitle: `Teste do programa, papel ${printer.width} mm`,
+      text: pickCuriosity(),
+      cols: colsFor(printer.width),
+      now: Date.now(),
+      feed: printer.style.feed,
+    });
+    await this.printTest(printer, lines);
+  }
+
+  /** Teste dentro da edição: comanda de exemplo com os ajustes da tela (mesmo sem salvar). */
+  async testStyle(printer: PrinterConfig): Promise<void> {
     const sector = printer.sectors.find((s) => s !== ALL_SECTORS) ?? printer.name;
-    const job: PrintJob = {
-      id: "teste-programa",
-      kind: "teste",
-      sector,
-      comanda: "000",
-      table: "Teste",
-      waiter: "Programa",
-      items: testJobItems(sector),
-      notes: `Impressora ${printer.name}, papel ${printer.width} mm`,
-      status: "imprimindo",
-      createdAt: Date.now(),
-      createdBy: "",
-      attempts: 0,
-    };
+    const now = Date.now();
+    await this.printTest(printer, ticketLayout(sampleJob(sector, now), colsFor(printer.width), now, printer.style), true);
+  }
+
+  private async printTest(printer: PrinterConfig, lines: TicketLine[], draft = false): Promise<void> {
+    // Impressora ainda não salva: não entra na situação mostrada na lista
+    const saved = this.getSettings().printers.some((p) => p.id === printer.id);
     try {
-      await this.api.print({ printerId: printer.id, lines: ticketLayout(job, colsFor(printer.width)), docName: "Teste" });
-      this.setHealth(printer, true);
+      await this.api.print({ printerId: printer.id, lines, docName: "Teste", ...(draft ? { draft: printer } : {}) });
+      if (saved) this.setHealth(printer, true);
     } catch (error) {
-      this.setHealth(printer, false, ipcErrorMessage(error));
+      if (saved) this.setHealth(printer, false, ipcErrorMessage(error));
       throw error;
     } finally {
       this.emit();

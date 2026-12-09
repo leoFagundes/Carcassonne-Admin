@@ -4,12 +4,14 @@
  * Tudo funciona pelo teclado (Tab, Enter, Esc, Ctrl+P pausa).
  * Versão 0.4.0: situação ao vivo das impressoras, aviso com som, últimas 20
  * impressões, registro em arquivo, aviso de versão nova e "Fechar o programa".
+ * Versão 0.5.0: como sai o papel em cada impressora (letra, espaços, o que
+ * aparece), com prévia e teste; "Imprimir teste" sai como curiosidade.
  */
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
 import { doc, onSnapshot, type Unsubscribe } from "firebase/firestore";
 import { getDownloadURL, getMetadata, ref } from "firebase/storage";
 import { DEFAULT_PEDIDOS_CONFIG, PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC, sanitizePedidosConfig } from "../../../src/pedidos/config";
-import { isJobExpired, PRINT_AGENT_FILE, printerForSector, ticketLayout, ticketText, type PrintJob } from "../../../src/pedidos/printJobs";
+import { DEFAULT_TICKET_STYLE, isJobExpired, MAX_FEED, MAX_ITEM_GAP, PRINT_AGENT_FILE, printerForSector, ticketLayout, type PrintJob, type TicketLine, type TicketStyle } from "../../../src/pedidos/printJobs";
 import type { RecentPrint } from "../shared/history";
 import { ipcErrorMessage, type AgentApi, type AgentInfo, type WindowsPrinter } from "../shared/ipc";
 import {
@@ -26,6 +28,7 @@ import { isNewerVersion } from "../shared/status";
 import { h, mount } from "./dom";
 import { auth, db, storage } from "./firebase";
 import { Runner } from "./runner";
+import { jobLines, sampleJob } from "../shared/testPrints";
 
 declare global {
   interface Window {
@@ -325,7 +328,7 @@ function jobRow(job: PrintJob, now: number) {
         busy.has(job.id) ? "Imprimindo…" : job.status === "impresso" ? "Imprimir de novo" : "Imprimir agora",
       ),
     ),
-    open && h("pre", { class: "ticket" }, ticketText(ticketLayout(job, cols, now), cols)),
+    open && ticketPreview(jobLines(job, printer, now), cols),
   );
 }
 
@@ -344,6 +347,23 @@ function renderJobs() {
           jobs.map((j) => jobRow(j, now)),
         )
       : h("p", { class: "empty" }, "Nenhuma comanda nas últimas horas. As que chegarem do site aparecem aqui e saem na impressora na hora."),
+  );
+}
+
+// ── Prévia do papel ──
+
+/** O papel como vai sair: letra grande desenhada grande (mesma largura do papel). */
+function ticketPreview(lines: TicketLine[], cols: number) {
+  return h(
+    "div",
+    { class: cols > 40 ? "ticket w80" : "ticket", role: "img", "aria-label": "Prévia do papel" },
+    lines.flatMap((l) => {
+      if (l.kind === "rule") return [h("div", {}, "-".repeat(cols))];
+      if (l.kind === "feed") return Array.from({ length: Math.max(1, l.lines) }, () => h("div", {}, " "));
+      const width = l.big ? Math.floor(cols / 2) : cols;
+      const text = l.align === "center" ? " ".repeat(Math.max(0, Math.floor((width - l.text.length) / 2))) + l.text : l.text;
+      return [h("div", { class: [l.big ? "big" : "", l.bold ? "bold" : ""].join(" ").trim() || false }, text || " ")];
+    }),
   );
 }
 
@@ -427,7 +447,7 @@ const looksThermal = (name: string) => /pos|t[ée]rmic|therm|epson|tm-|knup|elgi
 
 function openForm(p: PrinterConfig | null) {
   editing = p
-    ? { ...p, sectors: [...p.sectors] }
+    ? { ...p, sectors: [...p.sectors], style: { ...p.style } }
     : {
         id: crypto.randomUUID(),
         name: "",
@@ -438,6 +458,7 @@ function openForm(p: PrinterConfig | null) {
         width: 80,
         sectors: settings.printers.length ? [] : [...siteSectors],
         cut: true,
+        style: { ...DEFAULT_TICKET_STYLE },
       };
   renderForm();
   void loadWindowsPrinters();
@@ -485,7 +506,10 @@ function renderForm() {
   const errorEl = h("p", { class: "form-error", role: "alert" });
   const isSite = (s: string) => siteSectors.some((x) => x.toLowerCase() === s.toLowerCase());
   const extras = p.sectors.filter((s) => s !== ALL_SECTORS && !isSite(s));
-  const setSectors = (list: string[]) => (p.sectors = cleanSectors(list));
+  const setSectors = (list: string[]) => {
+    p.sectors = cleanSectors(list);
+    updatePreview();
+  };
   const rerender = () => {
     const focused = document.activeElement?.id;
     renderForm();
@@ -526,7 +550,96 @@ function renderForm() {
     );
 
   const widthRadio = (value: 58 | 80) =>
-    h("label", { class: "check" }, h("input", { type: "radio", name: "width", id: `width-${value}`, checked: p.width === value, onChange: () => (p.width = value) }), `${value} mm`);
+    h(
+      "label",
+      { class: "check" },
+      h("input", {
+        type: "radio",
+        name: "width",
+        id: `width-${value}`,
+        checked: p.width === value,
+        onChange: () => {
+          p.width = value;
+          updatePreview();
+        },
+      }),
+      `${value} mm`,
+    );
+
+  // ── Como sai o papel (prévia ao vivo) ──
+  const preview = h("div", { class: "preview-slot" });
+  const updatePreview = () => {
+    const sector = p.sectors.find((s) => s !== ALL_SECTORS) ?? (p.name.trim() || "Cozinha");
+    const cols = colsFor(p.width);
+    mount(preview, ticketPreview(ticketLayout(sampleJob(sector, Date.now()), cols, Date.now(), p.style), cols));
+  };
+  const setStyle = (patch: Partial<TicketStyle>) => {
+    p.style = { ...p.style, ...patch };
+    updatePreview();
+  };
+  const styleCheck = (key: "bigSector" | "showTable" | "showWaiter" | "showTime" | "showCode", text: string) =>
+    h(
+      "label",
+      { class: "check" },
+      h("input", { type: "checkbox", id: `ps-${key}`, checked: p.style[key], onChange: (e: Event) => setStyle({ [key]: (e.target as HTMLInputElement).checked }) }),
+      text,
+    );
+  const sizeRadio = (big: boolean, text: string) =>
+    h(
+      "label",
+      { class: "check" },
+      h("input", { type: "radio", name: "item-size", id: `ps-size-${big ? "big" : "normal"}`, checked: p.style.bigItems === big, onChange: () => setStyle({ bigItems: big }) }),
+      text,
+    );
+  const numberSelect = (id: string, label: string, value: number, max: number, text: (n: number) => string, onPick: (n: number) => void) =>
+    h(
+      "label",
+      { class: "field" },
+      label,
+      h(
+        "select",
+        { id, onChange: (e: Event) => onPick(Number((e.target as HTMLSelectElement).value)) },
+        Array.from({ length: max + 1 }, (_, n) => h("option", { value: String(n), selected: n === value }, text(n))),
+      ),
+    );
+  const testStyle = async (button: HTMLButtonElement) => {
+    if (!runner) return;
+    if (p.kind === "windows" && !p.windowsName) return void (errorEl.textContent = "Escolha a impressora do Windows para imprimir o teste.");
+    if (p.kind === "rede" && printerProblem({ ...p, name: p.name || "x", sectors: ["x"] })) return void (errorEl.textContent = printerProblem({ ...p, name: p.name || "x", sectors: ["x"] }));
+    errorEl.textContent = "";
+    button.disabled = true;
+    button.textContent = "Imprimindo…";
+    try {
+      await runner.testStyle(p);
+      toast("Comanda de teste enviada. Se ficou bom, é só salvar.");
+    } catch (error) {
+      toast(ipcErrorMessage(error), "bad");
+    } finally {
+      button.disabled = false;
+      button.textContent = "Imprimir teste com estes ajustes";
+    }
+  };
+  const paperSection = h(
+    "fieldset",
+    {},
+    h("legend", {}, "Como sai o papel"),
+    h("div", { class: "row wrap" }, h("span", { class: "muted" }, "Letra dos itens:"), sizeRadio(false, "Normal"), sizeRadio(true, "Grande")),
+    h(
+      "div",
+      { class: "row" },
+      numberSelect("ps-gap", "Espaço entre os itens", p.style.itemGap, MAX_ITEM_GAP, (n) => (n === 0 ? "Nenhum" : n === 1 ? "1 linha" : `${n} linhas`), (n) => setStyle({ itemGap: n })),
+      numberSelect("ps-feed", "Linhas em branco no fim", p.style.feed, MAX_FEED, (n) => (n === 0 ? "Nenhuma" : n === 1 ? "1 linha" : `${n} linhas`), (n) => setStyle({ feed: n })),
+    ),
+    styleCheck("bigSector", "Setor em letra grande no topo"),
+    styleCheck("showTable", "Mesa"),
+    styleCheck("showWaiter", "Garçom"),
+    styleCheck("showTime", "Data e horário"),
+    styleCheck("showCode", "Código no fim (#), para achar o papel nas últimas impressões"),
+    h("small", { class: "hint" }, "Na conta do cliente valem só as linhas em branco do fim e o código. Prévia com uma comanda de exemplo:"),
+    preview,
+    h("button", { type: "button", class: "btn small", onClick: (e: Event) => void testStyle(e.currentTarget as HTMLButtonElement) }, "Imprimir teste com estes ajustes"),
+  );
+  updatePreview();
 
   const form = h(
     "form",
@@ -625,6 +738,7 @@ function renderForm() {
       ),
     ),
     h("label", { class: "check" }, h("input", { type: "checkbox", id: "pf-cut", checked: p.cut, onChange: (e: Event) => (p.cut = (e.target as HTMLInputElement).checked) }), "Cortar o papel no fim (impressora com guilhotina)"),
+    paperSection,
     errorEl,
     h("div", { class: "form-actions" }, h("button", { type: "submit", class: "btn primary" }, "Salvar"), h("button", { type: "button", class: "btn", onClick: closeForm }, "Cancelar")),
   );
@@ -679,7 +793,7 @@ function recentRow(r: RecentPrint) {
         busy.has(key) ? "Imprimindo…" : "Imprimir de novo",
       ),
     ),
-    open && h("pre", { class: "ticket" }, ticketText(r.lines, printer ? colsFor(printer.width) : 48)),
+    open && ticketPreview(r.lines, printer ? colsFor(printer.width) : 48),
   );
 }
 

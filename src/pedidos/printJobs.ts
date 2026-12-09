@@ -187,8 +187,8 @@ export type TicketLine =
   | { kind: "rule" }
   | { kind: "feed"; lines: number };
 
-/** Símbolos que a impressora não tem, escritos com letras simples ("½" → "1/2"). */
-export const paperText = (s: string) => s.replace(/½/g, "1/2");
+/** Símbolos que a impressora não tem, escritos com letras simples ("½" → "1/2", "·" → "-"). */
+export const paperText = (s: string) => s.replace(/½/g, "1/2").replace(/·/g, "-");
 
 /** Tira os acentos ("Garçom" → "Garcom"); o que não for letra simples vira "?". */
 export const plainText = (s: string) =>
@@ -224,55 +224,126 @@ export function wrap(value: string, cols: number, indent = ""): string[] {
 const timeSP = (value: number) =>
   new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
+// ── Ajustes do papel (cada impressora no programa, v0.5.0) ──
+
+export type TicketStyle = {
+  /** Itens (e "OBS:") em letra grande; as observações do item ficam na normal. */
+  bigItems: boolean;
+  /** Linhas em branco entre um item e outro (0 a 2). */
+  itemGap: number;
+  /** Linhas em branco no fim, antes do corte (0 a 6). */
+  feed: number;
+  /** Setor em cima em letra grande (desligado: normal, em negrito). */
+  bigSector: boolean;
+  showTable: boolean;
+  showWaiter: boolean;
+  showTime: boolean;
+  /** O código "#abc123" no fim (acha o papel no histórico). */
+  showCode: boolean;
+};
+
+/** O papel como sempre saiu (impressora sem ajustes). */
+export const DEFAULT_TICKET_STYLE: TicketStyle = {
+  bigItems: false,
+  itemGap: 0,
+  feed: 3,
+  bigSector: true,
+  showTable: true,
+  showWaiter: true,
+  showTime: true,
+  showCode: true,
+};
+export const MAX_ITEM_GAP = 2;
+export const MAX_FEED = 6;
+
+export function sanitizeTicketStyle(raw: unknown): TicketStyle {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const num = (v: unknown, max: number, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.round(v))) : fallback);
+  const flag = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback);
+  const d = DEFAULT_TICKET_STYLE;
+  return {
+    bigItems: flag(r.bigItems, d.bigItems),
+    itemGap: num(r.itemGap, MAX_ITEM_GAP, d.itemGap),
+    feed: num(r.feed, MAX_FEED, d.feed),
+    bigSector: flag(r.bigSector, d.bigSector),
+    showTable: flag(r.showTable, d.showTable),
+    showWaiter: flag(r.showWaiter, d.showWaiter),
+    showTime: flag(r.showTime, d.showTime),
+    showCode: flag(r.showCode, d.showCode),
+  };
+}
+
+/** Observações do item chegam juntas por " · " (acompanhamento · extras · observação). */
+export const noteParts = (notes: string) =>
+  notes
+    .split("·")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+type TextOpts = Omit<Extract<TicketLine, { kind: "text" }>, "kind" | "text">;
+
+/** O fim do papel: código (ou só o aviso de nova tentativa) e as linhas antes do corte. */
+function ticketEnd(job: PrintJob, style: TicketStyle, add: (t: string, o?: TextOpts) => void, lines: TicketLine[]) {
+  lines.push({ kind: "rule" });
+  const retry = job.attempts > 1 ? `(tentativa ${job.attempts})` : "";
+  const end = style.showCode ? `#${job.id.slice(0, 6)}${retry ? `  ${retry}` : ""}` : retry;
+  if (end) add(end, { align: "center" });
+  if (style.feed > 0) lines.push({ kind: "feed", lines: style.feed });
+}
+
 /**
  * As linhas da comanda impressa. `cols`: letras por linha na letra normal
  * (58 mm = 32, 80 mm = 48); a letra grande ocupa o dobro.
  */
-export function ticketLayout(job: PrintJob, cols: number, now = Date.now()): TicketLine[] {
+export function ticketLayout(job: PrintJob, cols: number, now = Date.now(), style: TicketStyle = DEFAULT_TICKET_STYLE): TicketLine[] {
   const big = Math.floor(cols / 2);
   const lines: TicketLine[] = [];
   // A comanda sai sem acentos (todas as impressoras entendem, sem configurar nada)
-  const add = (t: string, opts: Omit<Extract<TicketLine, { kind: "text" }>, "kind" | "text"> = {}) => lines.push({ kind: "text", text: plainText(t), ...opts });
+  const add = (t: string, opts: TextOpts = {}) => lines.push({ kind: "text", text: plainText(t), ...opts });
 
-  if (job.bill) return billLayout(job, job.bill, cols, now);
-  for (const l of wrap(job.sector.toUpperCase(), big)) add(l, { align: "center", big: true, bold: true });
+  if (job.bill) return billLayout(job, job.bill, cols, now, style);
+  const sectorCols = style.bigSector ? big : cols;
+  for (const l of wrap(job.sector.toUpperCase(), sectorCols)) add(l, { align: "center", big: style.bigSector, bold: true });
   if (job.kind === "teste") add("*** TESTE ***", { align: "center", bold: true });
   if (job.resentFrom) add("*** REENVIO ***", { align: "center", bold: true });
   lines.push({ kind: "rule" });
 
   if (job.comanda) add(`COMANDA ${job.comanda}`.slice(0, big), { big: true, bold: true });
-  const who = [job.table ? `Mesa ${job.table}` : "", job.waiter ? `Garçom: ${job.waiter}` : ""].filter(Boolean).join("  ");
+  const who = [style.showTable && job.table ? `Mesa ${job.table}` : "", style.showWaiter && job.waiter ? `Garçom: ${job.waiter}` : ""].filter(Boolean).join("  ");
   if (who) for (const l of wrap(who, cols)) add(l);
-  add(timeSP(job.createdAt ?? now));
+  if (style.showTime) add(timeSP(job.createdAt ?? now));
   lines.push({ kind: "rule" });
 
-  for (const item of job.items) {
+  const itemCols = style.bigItems ? big : cols;
+  const itemOpts: TextOpts = style.bigItems ? { bold: true, big: true } : { bold: true };
+  job.items.forEach((item, i) => {
+    if (i > 0 && style.itemGap > 0) lines.push({ kind: "feed", lines: style.itemGap });
     if (item.obs) {
-      for (const l of wrap(item.name, cols)) add(l, { bold: true });
-      continue;
+      for (const l of wrap(item.name, itemCols)) add(l, itemOpts);
+      return;
     }
     const head = `${item.qty}x `;
-    wrap(item.name, cols - head.length).forEach((l, i) => add(i === 0 ? head + l : " ".repeat(head.length) + l, { bold: true }));
-    if (item.notes) for (const l of wrap(`> ${item.notes}`, cols - 2, "  ")) add(`  ${l}`);
-  }
+    wrap(item.name, itemCols - head.length).forEach((l, j) => add(j === 0 ? head + l : " ".repeat(head.length) + l, itemOpts));
+    // Cada observação numa linha: "  > Batata frita", a continuação alinhada depois do ">"
+    for (const part of noteParts(item.notes ?? "")) for (const l of wrap(`> ${part}`, cols - 2, "  ")) add(`  ${l}`);
+  });
   if (!job.items.length) add("(sem itens)");
 
   if (job.notes) {
     lines.push({ kind: "rule" });
     for (const l of wrap(`Obs: ${job.notes}`, cols)) add(l);
   }
-  lines.push({ kind: "rule" });
-  add(`#${job.id.slice(0, 6)}${job.attempts > 1 ? `  (tentativa ${job.attempts})` : ""}`, { align: "center" });
-  lines.push({ kind: "feed", lines: 3 });
+  ticketEnd(job, style, add, lines);
   return lines;
 }
 
-/** A conta do cliente: cabeçalho, linhas com o valor à direita e o total. */
-function billLayout(job: PrintJob, rows: BillPrintRow[], cols: number, now: number): TicketLine[] {
+/** A conta do cliente: cabeçalho, linhas com o valor à direita e o total. Dos ajustes, só o fim do papel e o código. */
+function billLayout(job: PrintJob, rows: BillPrintRow[], cols: number, now: number, style: TicketStyle): TicketLine[] {
   const lines: TicketLine[] = [];
-  const add = (t: string, opts: Omit<Extract<TicketLine, { kind: "text" }>, "kind" | "text"> = {}) => lines.push({ kind: "text", text: plainText(t), ...opts });
+  const add = (t: string, opts: TextOpts = {}) => lines.push({ kind: "text", text: plainText(t), ...opts });
 
   add("CONTA", { align: "center", big: true, bold: true });
+  add("Carcassonne Pub", { align: "center" });
   if (job.kind === "teste") add("*** TESTE ***", { align: "center", bold: true });
   lines.push({ kind: "rule" });
   if (job.comanda) for (const l of wrap(`${job.comanda.includes(",") ? "Comandas" : "Comanda"} ${job.comanda}`, cols)) add(l, { bold: true });
@@ -284,11 +355,12 @@ function billLayout(job: PrintJob, rows: BillPrintRow[], cols: number, now: numb
       lines.push({ kind: "rule" });
       continue;
     }
-    // Detalhe recuado em 1 letra (58 mm tem só 32 por linha)
+    // Detalhe recuado em 1 letra (58 mm tem só 32 por linha); "> parte do combo" continua alinhada depois do ">"
     const indent = row.sub ? " " : "";
+    const left = plainText(row.left);
     const right = plainText(row.right ?? "");
     const opts = row.bold ? { bold: true } : {};
-    const parts = wrap(plainText(row.left), cols - indent.length).map((p) => indent + p);
+    const parts = wrap(left, cols - indent.length, row.sub && left.startsWith("> ") ? "  " : "").map((p) => indent + p);
     const last = parts.pop() ?? "";
     for (const p of parts) add(p, opts);
     if (!right) add(last, opts);
@@ -300,9 +372,7 @@ function billLayout(job: PrintJob, rows: BillPrintRow[], cols: number, now: numb
     }
   }
 
-  lines.push({ kind: "rule" });
-  add(`#${job.id.slice(0, 6)}${job.attempts > 1 ? `  (tentativa ${job.attempts})` : ""}`, { align: "center" });
-  lines.push({ kind: "feed", lines: 3 });
+  ticketEnd(job, style, add, lines);
   return lines;
 }
 
@@ -311,7 +381,7 @@ export function ticketText(lines: TicketLine[], cols: number): string {
   return lines
     .map((l) => {
       if (l.kind === "rule") return "-".repeat(cols);
-      if (l.kind === "feed") return "";
+      if (l.kind === "feed") return Array(Math.max(1, l.lines)).fill("").join("\n");
       const width = l.big ? Math.floor(cols / 2) : cols;
       const t = l.align === "center" ? " ".repeat(Math.max(0, Math.floor((width - l.text.length) / 2))) + l.text : l.text;
       return l.big ? t.split("").join(" ") : t;

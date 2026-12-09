@@ -545,3 +545,25 @@ Aprovadas pelo dono ("0" é dele; as outras, sugestões minhas aceitas):
 - Não abre o editor sozinho ao lançar pizza (a maioria é inteira).
 - No papel (cozinha e conta) o "½" sai como "1/2": o programa de impressão instalado só manda ASCII, então a troca é feita no site ao montar o papel (e também no programa, para as próximas versões).
 - Lista da outra metade em ordem de sabor ("Calabresa", "Margherita"…), não do nome inteiro.
+
+## Décima rodada: ajustes da impressora e conta mais clara (2026-12-09)
+
+**Por quê:** cada impressora pede um papel diferente (cozinha lê de longe, bar quer papel curto) e hoje nada disso se ajusta; na conta, o serviço de 10% parece errado quando a entrada não paga serviço, e as partes do combo saem emendadas numa linha só.
+
+**Decidido com o dono:**
+- Programa 0.5.0, na edição de cada impressora: letra dos itens (normal/grande), espaço entre itens (nenhum, 1 ou 2 linhas), linhas em branco antes do corte (0 a 6), liga/desliga de setor em letra grande, mesa, garçom, horário e código "#"; prévia ao vivo do papel.
+- Observações de item (acompanhamento, extras, combo, observação) cada uma numa linha própria começando com ">".
+- Na conta, cada parte do combo numa linha com ">"; "economia de" continua sem ">".
+- "Carcassonne Pub" embaixo de "CONTA".
+- "Imprimir teste" (lista de impressoras) imprime uma curiosidade aleatória sobre a cidade ou o jogo Carcassonne; o teste dentro da edição imprime uma comanda de exemplo com os ajustes da tela, para avaliar o papel.
+- Conta: quando a entrada não paga serviço, mostra quanto foi o consumo (o que paga serviço) separado da entrada.
+- Fora: QR Code de Pix, logo, rodapé, vias, bipe e aviso de versão nova.
+
+**Chamadas minhas (corrigíveis):**
+- Totais da conta com entrada sem serviço: `Consumo`, `Entrada`, `Subtotal`, descontos, `Serviço 10% (sem entrada)`, `TOTAL` — consumo + entrada = subtotal, e o serviço lê como "10% do consumo". Cabe em 58 mm (32 letras). Sem entrada fora do serviço, fica como hoje. Contas gravadas antes não têm o valor da entrada separado e saem como antes.
+- As observações já chegam ao programa juntas por " · "; o programa novo separa em linhas. O programa antigo continua imprimindo numa linha só.
+- Letra grande vale para os itens e as observações "OBS:"; as observações de item ficam na letra normal (cabem mais letras).
+- A conta usa das configurações só as linhas antes do corte e o código "#"; letra e espaço entre itens são só da comanda.
+- Sem o código "#", a "(tentativa N)" continua saindo (avisa que pode ter saído duas vezes).
+- Teste enviado pelo site (Pedidos → Enviar comanda de teste) também sai como curiosidade no programa novo, com o setor em cima e quem enviou.
+- Teste dentro da edição imprime mesmo sem salvar (usa a impressora da tela) e sai marcado "*** TESTE ***" para a cozinha não preparar.

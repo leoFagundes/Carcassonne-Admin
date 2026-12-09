@@ -19,7 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import type { TicketLine } from "../../../src/pedidos/printJobs";
 import { IPC, type PrintRequest, type TrayState, type WindowsPrinter } from "../shared/ipc";
-import { colsFor, isIp, isPort, printerTarget, type PrinterConfig } from "../shared/settings";
+import { colsFor, isIp, isPort, printerProblem, printerTarget, sanitizePrinter, type PrinterConfig } from "../shared/settings";
 import { encodeTicket } from "./escpos";
 import { createLog, recentStore } from "./localFiles";
 import { printWindowsRaw, sendTcp } from "./printers";
@@ -182,6 +182,15 @@ function cleanLines(raw: unknown): TicketLine[] {
   });
 }
 
+/** Impressora da tela de edição (teste antes de salvar): precisa dizer onde imprimir. */
+function draftPrinter(raw: unknown): PrinterConfig | null {
+  const p = sanitizePrinter(raw);
+  if (!p) return null;
+  const problem = printerProblem({ ...p, name: p.name || "x", sectors: ["x"] });
+  if (problem) throw new Error(problem);
+  return p;
+}
+
 /** Manda para a impressora e escreve no registro (o teste de rede espera enquanto imprime). */
 async function printOn(printer: PrinterConfig, lines: TicketLine[], docName: string) {
   const bytes = encodeTicket(lines, { cols: colsFor(printer.width), cut: printer.cut });
@@ -234,9 +243,7 @@ function registerIpc() {
   });
 
   ipcMain.handle(IPC.print, async (_e, req: PrintRequest) => {
-    const printer = store()
-      .load()
-      .printers.find((p) => p.id === req?.printerId);
+    const printer = req?.draft && !req.recordId ? draftPrinter(req.draft) : store().load().printers.find((p) => p.id === req?.printerId);
     if (!printer) throw new Error("Impressora não encontrada na configuração.");
     const lines = cleanLines(req.lines);
     const docName =

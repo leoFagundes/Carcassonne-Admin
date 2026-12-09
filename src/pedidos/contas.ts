@@ -82,6 +82,8 @@ export type PrintableBill = {
   serviceBps: number;
   serviceCents: number;
   totalCents: number;
+  /** Parte do subtotal que não paga serviço (entradas). Contas gravadas antes não têm. */
+  noServiceCents?: number;
 };
 
 export function printableFromBill(bill: BillResult): PrintableBill {
@@ -107,6 +109,7 @@ export function printableFromBill(bill: BillResult): PrintableBill {
     serviceBps: bill.serviceBps,
     serviceCents: bill.serviceCents,
     totalCents: bill.totalCents,
+    noServiceCents: bill.subtotalCents - bill.rows.reduce((s, r) => s + r.serviceBaseCents, 0),
   };
 }
 
@@ -125,6 +128,19 @@ const pct = (bps: number) => `${String(bps / 100).replace(".", ",")}%`;
 function adjustLabel(r: ContaRow): string {
   const what = r.adjust === "cortesia" ? "cortesia" : r.adjust === "percentual" ? `desconto ${pct(r.adjustAmount)}` : "desconto";
   return r.reason ? `${what}: ${r.reason}` : what;
+}
+
+/**
+ * Partes do combo ("A + B + Entrada"), uma por linha. A pizza meio a meio
+ * ("Pizza ½ A + ½ B (Grande)") também tem " + ": a metade continua junto.
+ */
+export function comboParts(detail: string): string[] {
+  const out: string[] = [];
+  for (const piece of detail.split(" + ").map((s) => s.trim()).filter(Boolean)) {
+    if (out.length && /^(½|1\/2)\s/.test(piece)) out[out.length - 1] += ` + ${piece}`;
+    else out.push(piece);
+  }
+  return out;
 }
 
 /**
@@ -152,7 +168,7 @@ export function billPrintRows(bill: PrintableBill, opts: { serviceOn: boolean; s
     }
     if (r.type === "combo") {
       rows.push({ left: `1x ${r.label}`, right: printMoney(r.netCents) });
-      rows.push({ left: r.detail, sub: true });
+      for (const part of comboParts(r.detail)) rows.push({ left: `> ${part}`, sub: true });
       if (r.discountCents > 0) rows.push({ left: `economia de ${printMoney(r.discountCents)}`, sub: true });
       continue;
     }
@@ -162,9 +178,16 @@ export function billPrintRows(bill: PrintableBill, opts: { serviceOn: boolean; s
   }
 
   rows.push({ rule: true });
+  // Entrada sem serviço: mostra o consumo (o que paga serviço) separado, senão os 10% parecem errados
+  const noService = Math.max(0, Math.min(bill.subtotalCents, bill.noServiceCents ?? 0));
+  const splitService = opts.serviceOn && bill.serviceCents > 0 && noService > 0;
+  if (splitService) {
+    rows.push({ left: "Consumo", right: printMoney(bill.subtotalCents - noService) });
+    rows.push({ left: "Entrada", right: printMoney(noService) });
+  }
   rows.push({ left: "Subtotal", right: printMoney(bill.subtotalCents) });
   for (const c of bill.contaAdjustments) if (c.cents > 0) rows.push({ left: c.reason ? `Desconto: ${c.reason}` : "Desconto", right: printMoney(-c.cents) });
-  if (opts.serviceOn && bill.serviceCents > 0) rows.push({ left: `Serviço ${pct(bill.serviceBps)}`, right: printMoney(bill.serviceCents) });
+  if (opts.serviceOn && bill.serviceCents > 0) rows.push({ left: `Serviço ${pct(bill.serviceBps)}${splitService ? " (sem entrada)" : ""}`, right: printMoney(bill.serviceCents) });
   else if (!opts.serviceOn) rows.push({ left: "Serviço retirado", sub: true });
   rows.push({ left: "TOTAL", right: `R$ ${printMoney(bill.totalCents)}`, bold: true });
 
@@ -370,6 +393,7 @@ export function sanitizeConta(id: string, raw: unknown): Conta {
     serviceBps: cents(r.serviceBps),
     serviceCents: cents(r.serviceCents),
     totalCents: cents(r.totalCents),
+    ...(typeof r.noServiceCents === "number" ? { noServiceCents: cents(r.noServiceCents) } : {}),
     savingsCents: cents(r.savingsCents),
     byComanda: list(r.byComanda).map((b) => {
       const x = obj(b);

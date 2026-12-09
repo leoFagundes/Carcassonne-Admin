@@ -54,8 +54,10 @@ describe("conta impressa", () => {
       { left: "cortesia: Aniversariante", right: "-30,00", sub: true },
       { left: "1x Entrada", right: "25,00" },
       { rule: true },
+      { left: "Consumo", right: "36,00" },
+      { left: "Entrada", right: "25,00" },
       { left: "Subtotal", right: "61,00" },
-      { left: "Serviço 10%", right: "3,60" },
+      { left: "Serviço 10% (sem entrada)", right: "3,60" },
       { left: "TOTAL", right: "R$ 64,60", bold: true },
     ]);
   });
@@ -94,7 +96,7 @@ describe("conta impressa", () => {
       status: "pendente",
       createdAt: THU,
     });
-    expect(job.bill).toHaveLength(8);
+    expect(job.bill).toHaveLength(10);
     const text = ticketText(ticketLayout(job, 32, THU), 32);
     expect(text).toContain("C O N T A");
     expect(text).toContain("*** TESTE ***");

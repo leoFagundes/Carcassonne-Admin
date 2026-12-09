@@ -3,6 +3,7 @@
  * programa no Windows): as impressoras, os setores de cada uma e a pausa.
  * Fica só no computador do pub; o site vê um resumo pelo sinal de vida.
  */
+import { sanitizeTicketStyle, type TicketStyle } from "../../../src/pedidos/printJobs";
 
 export type PrinterKind = "windows" | "rede";
 
@@ -22,6 +23,8 @@ export type PrinterConfig = {
   sectors: string[];
   /** Cortar o papel no fim (impressora com guilhotina). */
   cut: boolean;
+  /** Como sai o papel (letra, espaços, o que aparece). v0.5.0. */
+  style: TicketStyle;
 };
 
 export type AgentSettings = {
@@ -74,6 +77,7 @@ export function sanitizePrinter(raw: unknown): PrinterConfig | null {
     width: r.width === 80 ? 80 : 58,
     sectors: cleanSectors(r.sectors),
     cut: r.cut !== false,
+    style: sanitizeTicketStyle(r.style),
   };
 }
 
