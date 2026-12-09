@@ -74,7 +74,7 @@ const CLOSE_SERVICES: CloseServices = {
   deletePendingConta,
   openEmptyComanda,
 };
-const NIGHT_SERVICES: NightCloseServices = { subscribeOpenComandas, subscribePendingContas, subscribeOpenJobs, subscribeContasOfDay };
+const NIGHT_SERVICES: NightCloseServices = { subscribeOpenComandas, subscribePendingContas, subscribeOpenJobs, subscribeContasOfDay, subscribePaymentMethods };
 const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta, findContasByNumber, reopenConta, setContaTeste, setContaCpf, loadTestContas, deleteTestContas };
 
 const dateTime = (iso: string) =>
@@ -310,6 +310,7 @@ function PedidosPage() {
         {nightOpen && (
           <NightCloseModal
             services={NIGHT_SERVICES}
+            canCash={can("caixa.lancar")}
             onClose={() => setNightOpen(false)}
             onGoLive={() => {
               setNightOpen(false);

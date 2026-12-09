@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { LuCheck, LuChevronLeft, LuChevronRight, LuLock, LuRefreshCw, LuSave, LuRotateCcw, LuUsers, LuZap } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
@@ -8,6 +8,7 @@ import CashRepository from "@/services/repositories/CashRepository";
 import { amountToInput, formatPercent, parseAmountExpr } from "@/caixa/amounts";
 import { dayTotals, dayTurn, splitByShares, staffForDate } from "@/caixa/calc";
 import { businessDate, monthDates, monthLabel, monthOf, shiftMonth, WEEKDAY_LONG, WEEKDAY_SHORT } from "@/caixa/dates";
+import { clearPrefill, readPrefill, type CashPrefill } from "@/pedidos/cashPrefill";
 import { CASH_KINDS, type CashDay, type CashMethodSnap, type CashSettings, type CashStaffSnap } from "@/caixa/types";
 import { weekdayOf } from "@/rental/dates";
 import { Btn } from "../mapa/ui";
@@ -39,6 +40,81 @@ function nextOnEnter(e: KeyboardEvent<HTMLInputElement>) {
   all[i + 1]?.select();
 }
 
+/** Aviso dos valores trazidos de Pedidos (Fechamento da noite). */
+function PedidosNotice({ prefill, existing, readOnly, onUse, onDismiss }: { prefill: CashPrefill; existing: CashDay | null; readOnly: boolean; onUse: () => void; onDismiss: () => void }) {
+  const [used, setUsed] = useState(false);
+  // Total das contas (inclui forma que o Caixa não tem, que vai à mão)
+  const pedidosTotal = prefill.totalCents;
+  const caixaTotal = existing ? Object.values(existing.amounts).reduce((s, c) => s + c, 0) : 0;
+  const same = !!existing && caixaTotal === pedidosTotal && existing.repique === prefill.repique && existing.customers === prefill.customers && !prefill.unmatched.length;
+  const link = "cursor-pointer font-semibold underline underline-offset-2";
+  const extra = (
+    <>
+      {prefill.unmatched.length > 0 && (
+        <span className="mt-1 block">
+          Formas que o Caixa não tem: {prefill.unmatched.map((u) => `${u.name} ${brl(u.cents)}`).join(", ")}. Lance à mão na forma certa.
+        </span>
+      )}
+      {prefill.openComandas > 0 && (
+        <span className="mt-1 block">
+          {prefill.openComandas === 1 ? "Ainda havia 1 comanda aberta em Pedidos: o que ela vai pagar não está aqui." : `Ainda havia ${prefill.openComandas} comandas abertas em Pedidos: o que elas vão pagar não está aqui.`}
+        </span>
+      )}
+    </>
+  );
+  if (!existing)
+    return (
+      <Notice tone={prefill.unmatched.length || prefill.openComandas ? "warn" : "info"}>
+        <strong>Preenchido com os valores de Pedidos</strong> ({prefill.contas} {prefill.contas === 1 ? "conta" : "contas"}, {brl(prefill.totalCents)}): cada forma de pagamento, repique = serviço das contas, clientes = comandas. Confira e toque em Salvar.
+        {extra}
+        {!readOnly && (
+          <button type="button" onClick={onDismiss} className={`${link} mt-1 block`}>
+            Descartar e lançar à mão
+          </button>
+        )}
+      </Notice>
+    );
+  if (same)
+    return (
+      <Notice>
+        Os valores deste dia batem com os de Pedidos ({brl(pedidosTotal)}, repique {brl(prefill.repique)}, {prefill.customers} clientes).{" "}
+        <button type="button" onClick={onDismiss} className={link}>
+          Ok
+        </button>
+      </Notice>
+    );
+  return (
+    <Notice tone="warn">
+      {used ? (
+        <>Valores de Pedidos colocados no formulário. Confira e toque em Salvar para trocar o fechamento.</>
+      ) : (
+        <>
+          Este dia já foi fechado no Caixa com <strong>{brl(caixaTotal)}</strong> (repique {brl(existing.repique)}, {existing.customers} clientes). Pedidos tem <strong>{brl(pedidosTotal)}</strong> (repique {brl(prefill.repique)},{" "}
+          {prefill.customers} clientes).
+        </>
+      )}
+      {extra}
+      {!readOnly && !used && (
+        <span className="mt-1.5 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              onUse();
+              setUsed(true);
+            }}
+            className={link}
+          >
+            Trocar pelos valores de Pedidos
+          </button>
+          <button type="button" onClick={onDismiss} className={link}>
+            Manter o do Caixa
+          </button>
+        </span>
+      )}
+    </Notice>
+  );
+}
+
 export default function CloseDayTab({ date: asked, onDate }: { date: string | null; onDate: (date: string) => void }) {
   const { can } = usePermissions();
   const settings = useCashSettings();
@@ -53,6 +129,13 @@ export default function CloseDayTab({ date: asked, onDate }: { date: string | nu
   const locked = month.data.locked === true;
   const canWrite = can("caixa.lancar");
   const loading = settings.loading || days.loading || month.loading || attendance.loading || reserved.loading;
+  // Valores trazidos do Fechamento da noite (Pedidos), para este dia
+  const [prefill, setPrefill] = useState<CashPrefill | null>(null);
+  useEffect(() => setPrefill(readPrefill(date)), [date]);
+  const prefillDone = () => {
+    clearPrefill();
+    setPrefill(null);
+  };
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start">
@@ -65,7 +148,7 @@ export default function CloseDayTab({ date: asked, onDate }: { date: string | nu
         ) : (
           <DayForm
             // Recomeça ao trocar de dia ou quando o dia salvo muda no banco
-            key={`${date}:${existing ? (existing.updatedAt ?? "salvando") : "novo"}`}
+            key={`${date}:${existing ? (existing.updatedAt ?? "salvando") : "novo"}:${prefill ? "pedidos" : ""}`}
             date={date}
             existing={existing}
             attendance={attendance.data.get(date) ?? null}
@@ -73,6 +156,8 @@ export default function CloseDayTab({ date: asked, onDate }: { date: string | nu
             settings={settings.data}
             locked={locked}
             canWrite={canWrite}
+            prefill={prefill}
+            onPrefillDone={prefillDone}
           />
         )}
       </div>
@@ -202,6 +287,8 @@ function DayForm({
   settings,
   locked,
   canWrite,
+  prefill,
+  onPrefillDone,
 }: {
   date: string;
   existing: CashDay | null;
@@ -212,23 +299,29 @@ function DayForm({
   settings: CashSettings;
   locked: boolean;
   canWrite: boolean;
+  /** Valores trazidos de Pedidos (Fechamento da noite): preenchem o dia novo; num dia já fechado, só comparam. */
+  prefill: CashPrefill | null;
+  onPrefillDone: () => void;
 }) {
   const { addAlert } = useAlert();
   const readOnly = locked || !canWrite;
+  const fromPedidos = prefill && !existing ? prefill : null;
   const [amounts, setAmounts] = useState<Record<string, string>>(() =>
-    Object.fromEntries(Object.entries(existing?.amounts ?? {}).map(([id, c]) => [id, amountToInput(c)])),
+    Object.fromEntries(Object.entries(fromPedidos?.amounts ?? existing?.amounts ?? {}).map(([id, c]) => [id, amountToInput(c)])),
   );
-  const [repique, setRepique] = useState(amountToInput(existing?.repique ?? 0));
+  const [repique, setRepique] = useState(amountToInput(fromPedidos?.repique ?? existing?.repique ?? 0));
   // Clientes começa pelo que já existe; num dia novo, pelas pessoas das reservas confirmadas
-  const customersFrom: "salvo" | "anotado" | "reservas" | null = existing?.customers
+  const customersFrom: "salvo" | "pedidos" | "anotado" | "reservas" | null = existing?.customers
     ? "salvo"
+    : fromPedidos?.customers
+      ? "pedidos"
     : attendance
       ? "anotado"
       : reserved
         ? "reservas"
         : null;
   const [customers, setCustomers] = useState(() => {
-    const start = existing?.customers || attendance || reserved;
+    const start = existing?.customers || fromPedidos?.customers || attendance || reserved;
     return start ? String(start) : "";
   });
   const [staff, setStaff] = useState<CashStaffSnap[]>(() => existing?.staff ?? staffForDate(settings.staff, date));
@@ -308,6 +401,7 @@ function DayForm({
     try {
       await CashRepository.saveDay(draft, existing);
       addAlert(existing ? "Fechamento atualizado." : "Dia fechado.", { tone: "success" });
+      if (prefill) onPrefillDone();
     } catch (error) {
       console.error(error);
       addAlert("Não foi possível salvar o fechamento.", { tone: "error" });
@@ -378,6 +472,19 @@ function DayForm({
         </Notice>
       )}
       {!canWrite && !locked && <Notice>Somente leitura: o perfil não tem a permissão &quot;Fechar o dia&quot;.</Notice>}
+      {prefill && (
+        <PedidosNotice
+          prefill={prefill}
+          existing={existing}
+          readOnly={readOnly}
+          onUse={() => {
+            setAmounts(Object.fromEntries(Object.entries(prefill.amounts).map(([id, c]) => [id, amountToInput(c)])));
+            setRepique(amountToInput(prefill.repique));
+            setCustomers(prefill.customers ? String(prefill.customers) : "");
+          }}
+          onDismiss={onPrefillDone}
+        />
+      )}
 
       {!readOnly && (
         <div className="flex flex-col gap-1.5 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-3">
@@ -496,7 +603,9 @@ function DayForm({
           <span className={`text-[11px] ${customersN === null ? "text-invalid-color" : "text-primary-gold/40"}`}>
             {customersN === null
               ? "Só números inteiros."
-              : customersFrom === "reservas" && !existing && customersN === reserved
+              : customersFrom === "pedidos" && !existing && customersN === prefill?.customers
+                ? `Comandas fechadas em Pedidos (uma por pessoa). Reservas confirmadas: ${reserved} ${reserved === 1 ? "pessoa" : "pessoas"}.`
+                : customersFrom === "reservas" && !existing && customersN === reserved
                 ? `Veio das reservas confirmadas (${reserved} pessoas). No fim do dia, ajuste para quem veio de fato, com e sem reserva.`
                 : customersFrom === "anotado" && !existing && customersN === attendance
                   ? `Número já anotado para este dia. Reservas confirmadas: ${reserved} pessoas.`

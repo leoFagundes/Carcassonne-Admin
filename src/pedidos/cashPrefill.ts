@@ -1,0 +1,93 @@
+/**
+ * Levar para o Caixa (Fechamento da noite → Caixa → Fechar dia): os valores do
+ * dia vindos das contas, para preencher o formulário do Caixa sem salvar.
+ * Cada forma pelo id do Caixa (as formas do fechamento são as do Caixa); se o id
+ * não bate (lista padrão), pelo nome; o que não achar fica separado.
+ * Repique = serviço das contas; clientes = comandas (uma por pessoa).
+ */
+import type { Conta } from "./contas";
+import { listingContas } from "./dayListing";
+
+export type CashPrefill = {
+  date: string;
+  /** Id da forma do Caixa → centavos. */
+  amounts: Record<string, number>;
+  repique: number;
+  customers: number;
+  contas: number;
+  totalCents: number;
+  /** Pagamentos em formas que o Caixa não tem (ativas). */
+  unmatched: { name: string; cents: number }[];
+  /** Comandas ainda abertas quando os valores foram trazidos. */
+  openComandas: number;
+};
+
+const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+
+export function cashPrefill(date: string, all: Conta[], methods: { id: string; name: string }[], openComandas: number): CashPrefill {
+  const contas = listingContas(all);
+  const byId = new Map(methods.map((m) => [m.id, m.id]));
+  const byName = new Map(methods.map((m) => [norm(m.name), m.id]));
+  const amounts: Record<string, number> = {};
+  const unmatched = new Map<string, number>();
+  for (const c of contas)
+    for (const p of c.payments) {
+      if (p.amountCents <= 0) continue;
+      const id = byId.get(p.methodId) ?? byName.get(norm(p.methodName));
+      if (id) amounts[id] = (amounts[id] ?? 0) + p.amountCents;
+      else unmatched.set(p.methodName || "Sem nome", (unmatched.get(p.methodName || "Sem nome") ?? 0) + p.amountCents);
+    }
+  return {
+    date,
+    amounts,
+    repique: contas.reduce((s, c) => s + c.serviceCents, 0),
+    customers: contas.reduce((s, c) => s + c.numbers.length, 0),
+    contas: contas.length,
+    totalCents: contas.reduce((s, c) => s + c.totalCents, 0),
+    unmatched: [...unmatched].map(([name, cents]) => ({ name, cents })),
+    openComandas,
+  };
+}
+
+const KEY = "caixa-de-pedidos";
+const int = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+/** Lê o que veio de Pedidos (null = nada, outro dia ou formato errado). */
+export function parsePrefill(raw: string | null, date: string): CashPrefill | null {
+  if (!raw) return null;
+  try {
+    const x = JSON.parse(raw) as CashPrefill;
+    if (!x || x.date !== date || !x.amounts || typeof x.amounts !== "object") return null;
+    if (!Object.values(x.amounts).every(int)) return null;
+    if (![x.repique, x.customers, x.contas, x.totalCents, x.openComandas].every(int)) return null;
+    if (!Array.isArray(x.unmatched) || !x.unmatched.every((u) => u && typeof u.name === "string" && int(u.cents))) return null;
+    return x;
+  } catch {
+    return null;
+  }
+}
+
+/** Guarda para o Caixa ler (nesta aba do navegador). */
+export function storePrefill(p: CashPrefill) {
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(p));
+  } catch {
+    // Navegador bloqueado: o Caixa abre sem preencher
+  }
+}
+
+export function readPrefill(date: string): CashPrefill | null {
+  try {
+    return parsePrefill(sessionStorage.getItem(KEY), date);
+  } catch {
+    return null;
+  }
+}
+
+export function clearPrefill() {
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    // nada a fazer
+  }
+}

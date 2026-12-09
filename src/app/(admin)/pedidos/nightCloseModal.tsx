@@ -7,7 +7,10 @@
  * lugar; não fecha nada sozinho.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { LuCircleAlert, LuCircleCheck, LuClipboardList, LuPrinter, LuRadio, LuWallet } from "react-icons/lu";
+import { useRouter } from "next/navigation";
+import { LuArrowRight, LuCircleAlert, LuCircleCheck, LuClipboardList, LuPrinter, LuRadio, LuWallet } from "react-icons/lu";
+import type { CashMethod } from "@/caixa/types";
+import { cashPrefill, storePrefill } from "@/pedidos/cashPrefill";
 import BottomSheet from "../lancar/bottomSheet";
 import { businessDate } from "@/caixa/dates";
 import { WORKDAY_TURN_HOUR } from "@/pedidos/closingRules";
@@ -19,7 +22,7 @@ import type { PrintJob } from "@/pedidos/printJobs";
 import { dayLabel } from "@/pedidos/workday";
 import { formatBRL } from "@/rental/money";
 import type { subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
-import type { subscribeContasOfDay, subscribePendingContas } from "@/services/repositories/ContaRepository";
+import type { subscribeContasOfDay, subscribePaymentMethods, subscribePendingContas } from "@/services/repositories/ContaRepository";
 import type { subscribeOpenJobs } from "@/services/repositories/PrintJobRepository";
 import DayListingModal, { readDoneIds } from "./dayListingModal";
 
@@ -28,6 +31,7 @@ export type NightCloseServices = {
   subscribePendingContas: typeof subscribePendingContas;
   subscribeOpenJobs: typeof subscribeOpenJobs;
   subscribeContasOfDay: typeof subscribeContasOfDay;
+  subscribePaymentMethods: typeof subscribePaymentMethods;
 };
 
 const JOBS_MAX = 200;
@@ -58,8 +62,23 @@ function Check({ ok, icon, title, children, action }: { ok: boolean | null; icon
 const actionBtn =
   "flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/35 px-3 text-xs font-semibold text-primary-gold transition-colors hover:border-primary-gold";
 
-export default function NightCloseModal({ services, onClose, onGoLive, onGoQueue }: { services: NightCloseServices; onClose: () => void; onGoLive: () => void; onGoQueue: () => void }) {
+export default function NightCloseModal({
+  services,
+  onClose,
+  onGoLive,
+  onGoQueue,
+  canCash = false,
+}: {
+  services: NightCloseServices;
+  onClose: () => void;
+  onGoLive: () => void;
+  onGoQueue: () => void;
+  /** Pode lançar no Caixa (Fechar o dia): mostra "Levar para o Caixa". */
+  canCash?: boolean;
+}) {
+  const router = useRouter();
   const today = businessDate(new Date(), WORKDAY_TURN_HOUR);
+  const [methods, setMethods] = useState<CashMethod[] | null>(null);
   const [open, setOpen] = useState<Comanda[] | null>(null);
   const [pending, setPending] = useState<PendingConta[] | null>(null);
   const [jobs, setJobs] = useState<PrintJob[] | null>(null);
@@ -79,9 +98,10 @@ export default function NightCloseModal({ services, onClose, onGoLive, onGoQueue
       services.subscribePendingContas(setPending, fail("as contas impressas")),
       services.subscribeOpenJobs(JOBS_MAX, setJobs, fail("a fila de impressão")),
       services.subscribeContasOfDay(today, setContas, fail("as contas do dia")),
+      ...(canCash ? [services.subscribePaymentMethods(setMethods, fail("as formas de pagamento do Caixa"))] : []),
     ];
     return () => offs.forEach((off) => off());
-  }, [services, today]);
+  }, [services, today, canCash]);
 
   // "Passadas" ficam no navegador: relê ao abrir e ao voltar do Resumo do dia
   useEffect(() => {
@@ -96,6 +116,11 @@ export default function NightCloseModal({ services, onClose, onGoLive, onGoQueue
   const r = useMemo(() => nightReport({ today, now, open: open ?? [], pending: pending ?? [], jobs: jobs ?? [], contas: contas ?? [], done }), [today, now, open, pending, jobs, contas, done]);
   const pendingCount = [!r.comandas.ok, !r.impressao.ok, !r.notas.ok].filter(Boolean).length;
   const dayName = dayLabel(today);
+  const toCash = () => {
+    if (!contas || !methods) return;
+    storePrefill(cashPrefill(today, contas, methods, open?.length ?? 0));
+    router.push(`/caixa?tab=dia&data=${today}`);
+  };
 
   return (
     <>
@@ -221,6 +246,22 @@ export default function NightCloseModal({ services, onClose, onGoLive, onGoQueue
                     ))}
                   </ul>
                 )}
+              </div>
+            )}
+            {canCash && contas !== null && r.caixa.contas > 0 && (
+              <div className="mt-1 flex flex-col items-end gap-1 border-t border-primary-gold/10 pt-2.5">
+                <button
+                  type="button"
+                  disabled={!methods}
+                  onClick={toCash}
+                  className="flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-gradient-to-b from-[#f0d382] to-primary-gold px-4 text-sm font-semibold text-primary-black transition hover:brightness-105 disabled:cursor-wait disabled:opacity-50"
+                >
+                  Levar para o Caixa <LuArrowRight size={15} />
+                </button>
+                <span className="text-right text-[11px] text-primary-gold/45">
+                  Abre o Caixa → Fechar dia já preenchido (formas, repique = serviço, clientes = comandas). Nada é salvo antes de conferir.
+                  {!r.comandas.ok && " Comandas ainda abertas ficam de fora."}
+                </span>
               </div>
             )}
           </section>

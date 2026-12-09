@@ -631,3 +631,12 @@ Aprovadas pelo dono ("0" é dele; as outras, sugestões minhas aceitas):
 - **Estatísticas → Pedidos**: períodos **Este mês** e **Mês passado** além de 7/30/90 dias; o Excel ganha as abas **Contas** (uma linha por conta: dia, hora, comandas, mesa, CPF, subtotal, desconto na conta, serviço, total, uma coluna por forma de pagamento, quem fechou), **Itens das contas** (uma linha por item de cada conta, com código) e **Itens por código** (o período somado). Contas de teste, reabertas e canceladas ficam de fora.
 
 **Chamadas minhas (corrigíveis):** o Fechamento da noite só confere e leva até o lugar (não fecha nada sozinho); "passadas" é deste computador, como no Resumo do dia.
+
+## Rodada 16: Levar para o Caixa (2026-12-09)
+
+**Por quê:** o dono quis passar os números do Fechamento da noite para o Caixa num botão. Confirmou: clientes = comandas; repique = serviço (10%) das contas.
+
+- Fechamento da noite → "Para conferir o Caixa" → **Levar para o Caixa** (quem tem "Fechar o dia" no Caixa): abre Caixa → Fechar dia do mesmo dia **preenchido e sem salvar** — cada forma pelo id do Caixa (ou pelo nome), repique, clientes. Quem fecha confere e salva.
+- Dia já fechado no Caixa: não sobrescreve; mostra Caixa x Pedidos e **Trocar pelos valores de Pedidos** / **Manter o do Caixa** (valores iguais: "batem").
+- Forma que o Caixa não tem (ou desativada) aparece à parte, para lançar à mão; comandas ainda abertas viram aviso.
+- Os valores passam pelo navegador (sessionStorage), sem mudar as regras do banco.
