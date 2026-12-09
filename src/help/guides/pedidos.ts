@@ -68,9 +68,11 @@ export const pedidosGuides: Guide[] = [
     points: [
       "Se o computador já montou ou imprimiu a conta dessas comandas, a calculadora usa os descontos e combos dela e começa dividida como lá.",
       "Comanda que está numa conta junta do computador traz as outras dela junto.",
+      "Comanda que não pediu nada (não está aberta): a calculadora pergunta se é para contar **só a entrada**; Enter de novo ou **Contar só a entrada** confirma. Ela aparece como \"só entrada\" e nada é aberto no sistema; se alguém lançar nela depois, a calculadora passa a usar a comanda de verdade.",
+      "Dá para pôr e tirar comandas a qualquer momento (o **X** de cada uma tira); a conta e a divisão se refazem na hora.",
       "Nada fica salvo: **Recomeçar** limpa tudo, e o fechamento continua sendo no computador.",
     ],
-    keywords: ["calculadora", "dividir conta", "dividir na mesa", "maquininha", "quanto cada um paga", "tirar 10%", "sem serviço", "meia pizza", "rachar a conta"],
+    keywords: ["calculadora", "dividir conta", "dividir na mesa", "maquininha", "quanto cada um paga", "tirar 10%", "sem serviço", "meia pizza", "rachar a conta", "só entrada", "comanda vazia"],
     link: CALCULADORA,
     related: ["consultar-comanda", "fechar-conta-pedidos"],
   },

@@ -27,13 +27,20 @@ import {
   type BillComanda,
   type BillOptions,
 } from "@/pedidos/bill";
-import { calcShares, matchingPending, withJoined } from "@/pedidos/calculator";
+import {
+  calcMembers,
+  calcShares,
+  emptyId,
+  matchingPending,
+  withJoined,
+} from "@/pedidos/calculator";
 import { cleanMoves, type ComandaMoves } from "@/pedidos/comandaSplit";
-import type { ClosingRules } from "@/pedidos/closingRules";
+import { entradaPriceFor, type ClosingRules } from "@/pedidos/closingRules";
 import { MAX_COMANDAS_PER_CONTA, type SplitShare } from "@/pedidos/contas";
 import {
   cleanLiveQuery,
   liveTargets,
+  missingNumbers,
   parseLiveQuery,
 } from "@/pedidos/liveSearch";
 import { closingCombos, type ComboCatalog } from "@/pedidos/manualCombo";
@@ -182,18 +189,59 @@ export default function CalculatorScreen({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const openIds = useMemo(() => (open ?? []).map((c) => c.id), [open]);
-  const addNumbers = (text: string): boolean => {
+  // Número sem comanda aberta (não pediu nada): pergunta antes de contar só a entrada
+  const [askEmpty, setAskEmpty] = useState<number[]>([]);
+  const addNumbers = (text: string, confirmEmpty = false): boolean => {
     const parsed = parseLiveQuery(text);
-    const { comandas: found, error } = liveTargets(parsed, open ?? []);
-    if (error) {
-      setQueryErr(error);
-      return false;
+    const list = open ?? [];
+    let found: Comanda[] = [];
+    let freshEmpty: number[] = [];
+    if (parsed.kind === "uma" || parsed.kind === "varias") {
+      const nums = parsed.kind === "uma" ? [parsed.number] : parsed.numbers;
+      if (nums.length > MAX_COMANDAS_PER_CONTA) {
+        setQueryErr(`No máximo ${MAX_COMANDAS_PER_CONTA} comandas numa conta.`);
+        return false;
+      }
+      const notOpen = missingNumbers(parsed, list);
+      freshEmpty = notOpen.filter((n) => !ids.includes(emptyId(n)));
+      if (freshEmpty.length) {
+        if (!rules?.entrada.enabled) {
+          setQueryErr(
+            freshEmpty.length === 1
+              ? `A comanda ${freshEmpty[0]} não está aberta.`
+              : `As comandas ${freshEmpty.join(", ")} não estão abertas.`,
+          );
+          return false;
+        }
+        // Enter de novo (ou o botão) confirma
+        if (!confirmEmpty && askEmpty.join() !== freshEmpty.join()) {
+          setAskEmpty(freshEmpty);
+          setQueryErr("");
+          setNotice("");
+          return false;
+        }
+      }
+      found = nums
+        .filter((n) => !notOpen.includes(n))
+        .map((n) => list.find((c) => c.number === n))
+        .filter((c): c is Comanda => !!c);
+    } else {
+      const { comandas, error } = liveTargets(parsed, list);
+      if (error) {
+        setQueryErr(error);
+        return false;
+      }
+      found = comandas;
     }
-    const fresh = found.map((c) => c.id).filter((id) => !ids.includes(id));
+    const fresh = [
+      ...found.map((c) => c.id),
+      ...freshEmpty.map(emptyId),
+    ].filter((id) => !ids.includes(id));
+    setAskEmpty([]);
     if (!fresh.length) {
       setQueryErr(
-        found.length === 1
-          ? `A comanda ${found[0].number} já está na conta.`
+        found.length + freshEmpty.length === 1
+          ? `A comanda ${found[0]?.number ?? freshEmpty[0]} já está na conta.`
           : "Essas comandas já estão na conta.",
       );
       return false;
@@ -224,18 +272,23 @@ export default function CalculatorScreen({
     // addNumbers lê o estado atual; roda uma vez, quando a lista chega
   }, [open]);
 
-  const selected = useMemo(
-    () =>
-      ids
-        .map((id) => open?.find((c) => c.id === id))
-        .filter((c): c is Comanda => !!c),
+  // Comandas da conta: as abertas e as que só pagam a entrada (não pediram nada)
+  const { ids: liveIds, members } = useMemo(
+    () => calcMembers(ids, open ?? []),
     [ids, open],
   );
-  // Comanda que fechou no meio da conta: sai da calculadora
+  const selected = useMemo(
+    () =>
+      members
+        .filter((m) => !m.empty)
+        .map((m) => open?.find((c) => c.id === m.id))
+        .filter((c): c is Comanda => !!c),
+    [members, open],
+  );
+  // Comanda que fechou no meio sai; a "só entrada" que abriu de verdade vira a real
   useEffect(() => {
-    if (open && selected.length !== ids.length)
-      setIds(selected.map((c) => c.id));
-  }, [open, selected, ids.length]);
+    if (open && liveIds.join() !== ids.join()) setIds(liveIds);
+  }, [open, liveIds, ids]);
   const remove = (id: string) => {
     setIds((list) => list.filter((x) => x !== id));
     setNotice("");
@@ -258,8 +311,14 @@ export default function CalculatorScreen({
 
   // ── 2. A conta ──
   const pending = useMemo(
-    () => (ids.length ? matchingPending(ids, pendings) : null),
-    [ids, pendings],
+    () =>
+      selected.length
+        ? matchingPending(
+            selected.map((c) => c.id),
+            pendings,
+          )
+        : null,
+    [selected, pendings],
   );
   const [serviceOn, setServiceOn] = useState<boolean | null>(null);
   const service = serviceOn ?? pending?.options.service ?? true;
@@ -277,19 +336,21 @@ export default function CalculatorScreen({
   );
   const loadingOrders = selected.some((c) => !orders[c.id]);
   const bill = useMemo(() => {
-    if (!billRules || !selected.length || loadingOrders) return null;
-    const comandas: BillComanda[] = selected.map((c) => ({
-      id: c.id,
-      number: c.number,
-      table: c.table,
-      openedAt: c.openedAt ?? Date.now(),
-      lines: billLinesFromOrders(orders[c.id] ?? []),
+    if (!billRules || !members.length || loadingOrders) return null;
+    const now = Date.now();
+    // A "só entrada" não tem itens: paga a entrada de hoje
+    const comandas: BillComanda[] = members.map((m) => ({
+      id: m.id,
+      number: m.number,
+      table: m.table ?? 0,
+      openedAt: m.openedAt ?? now,
+      lines: m.empty ? [] : billLinesFromOrders(orders[m.id] ?? []),
     }));
     return computeBill(comandas, billRules, pending?.adjustments ?? [], {
       ...(pending?.options ?? DEFAULT_OPTIONS),
       service,
     });
-  }, [billRules, selected, loadingOrders, orders, pending, service]);
+  }, [billRules, members, loadingOrders, orders, pending, service]);
   const changedSincePrint =
     pending && pending.printedAt !== null
       ? pendingChanges(
@@ -325,7 +386,7 @@ export default function CalculatorScreen({
     setOwners(s.owners);
     setMoves(s.moves);
   }, [pending]);
-  const multi = source === "comandas" && selected.length > 1;
+  const multi = source === "comandas" && members.length > 1;
   const effMode: Mode =
     source === "valor"
       ? "igual"
@@ -333,12 +394,12 @@ export default function CalculatorScreen({
         ? "igual"
         : mode;
   const comandaRefs = useMemo(
-    () => selected.map((c) => ({ id: c.id, number: c.number })),
-    [selected],
+    () => members.map((m) => ({ id: m.id, number: m.number })),
+    [members],
   );
   const liveMoves = useMemo(
-    () => (bill ? cleanMoves(moves, bill.rows, ids) : {}),
-    [bill, moves, ids],
+    () => (bill ? cleanMoves(moves, bill.rows, liveIds) : {}),
+    [bill, moves, liveIds],
   );
 
   const shares: SplitShare[] = useMemo(() => {
@@ -376,6 +437,7 @@ export default function CalculatorScreen({
     setQuery("");
     setQueryErr("");
     setNotice("");
+    setAskEmpty([]);
     setValueText("");
     setServiceOn(null);
     setMode("igual");
@@ -388,7 +450,7 @@ export default function CalculatorScreen({
   };
 
   const hasSomething =
-    source === "valor" ? valueCents > 0 : selected.length > 0;
+    source === "valor" ? valueCents > 0 : members.length > 0;
   const itemRows =
     bill?.rows.filter((r) => r.netCents > 0 || r.grossCents > 0) ?? [];
 
@@ -445,12 +507,13 @@ export default function CalculatorScreen({
                 onChange={(e) => {
                   setQuery(cleanLiveQuery(e.target.value));
                   setQueryErr("");
+                  setAskEmpty([]);
                 }}
                 inputMode="numeric"
                 enterKeyHint="go"
                 autoComplete="off"
                 placeholder={
-                  selected.length ? "Juntar outra comanda" : "Número da comanda"
+                  members.length ? "Juntar outra comanda" : "Número da comanda"
                 }
                 aria-label="Número da comanda (1001,1002 junta; m42 é a mesa)"
                 aria-invalid={!!queryErr}
@@ -464,7 +527,7 @@ export default function CalculatorScreen({
                 Pôr
               </button>
             </form>
-            {!selected.length && !queryErr && (
+            {!members.length && !queryErr && !askEmpty.length && (
               <p className="-mt-1 text-xs text-primary-gold/45">
                 Dá para pôr várias: 1001,1002 junta as duas; m42 põe a mesa 42
                 inteira.
@@ -475,27 +538,73 @@ export default function CalculatorScreen({
                 {queryErr}
               </p>
             )}
+            {askEmpty.length > 0 && rules && (
+              <div
+                role="alert"
+                className="-mt-1 flex flex-col gap-2 rounded-xl border border-amber-300/35 bg-amber-300/[0.07] px-3 py-2.5"
+              >
+                <p className="text-sm text-amber-100">
+                  {askEmpty.length === 1
+                    ? `A ${askEmpty[0]} não está aberta (não pediu nada).`
+                    : `As ${askEmpty.join(", ")} não estão abertas (não pediram nada).`}{" "}
+                  Contar só a entrada ({formatBRL(entradaPriceFor(rules, Date.now()))}
+                  {askEmpty.length > 1 ? " cada" : ""})?
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (addNumbers(query, true)) setQuery("");
+                      inputRef.current?.focus();
+                    }}
+                    className="h-11 flex-1 cursor-pointer rounded-lg bg-amber-300 px-3 text-sm font-bold text-primary-black hover:brightness-105"
+                  >
+                    Contar só a entrada
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAskEmpty([]);
+                      inputRef.current?.focus();
+                    }}
+                    className="h-11 cursor-pointer rounded-lg border border-primary-gold/30 px-3 text-sm text-primary-gold/80 hover:border-primary-gold"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+                <p className="text-[11px] text-amber-100/60">
+                  Enter de novo também confirma. Nada é aberto no sistema: a
+                  comanda só entra na conta desta tela.
+                </p>
+              </div>
+            )}
             {notice && (
               <p className="-mt-1 flex items-start gap-1.5 text-xs text-sky-200/85">
                 <LuLink size={13} className="mt-0.5 shrink-0" /> {notice}
               </p>
             )}
-            {selected.length > 0 && (
+            {members.length > 0 && (
               <ul
                 className="flex flex-wrap gap-2"
                 aria-label="Comandas na conta"
               >
-                {selected.map((c) => (
+                {members.map((c) => (
                   <li
                     key={c.id}
-                    className="flex items-center gap-2 rounded-xl border border-primary-gold/25 bg-primary-gold/[0.06] py-1.5 pl-3 pr-1"
+                    className={`flex items-center gap-2 rounded-xl border py-1.5 pl-3 pr-1 ${
+                      c.empty
+                        ? "border-dashed border-amber-300/40 bg-amber-300/[0.05]"
+                        : "border-primary-gold/25 bg-primary-gold/[0.06]"
+                    }`}
                   >
                     <span className="flex flex-col leading-tight">
                       <span className="font-mono text-base font-bold text-primary-gold">
                         {c.number}
                       </span>
-                      <span className="text-[11px] text-primary-gold/50">
-                        mesa {c.table}
+                      <span
+                        className={`text-[11px] ${c.empty ? "text-amber-200/80" : "text-primary-gold/50"}`}
+                      >
+                        {c.empty ? "só entrada" : `mesa ${c.table}`}
                       </span>
                     </span>
                     <button
@@ -541,7 +650,7 @@ export default function CalculatorScreen({
       </section>
 
       {/* 2. A conta */}
-      {source === "comandas" && selected.length > 0 && (
+      {source === "comandas" && members.length > 0 && (
         <section className={card} aria-labelledby="calc-2">
           <div id="calc-2" className="flex items-center justify-between gap-2">
             <Step n={2}>A conta</Step>
