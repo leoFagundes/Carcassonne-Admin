@@ -28,6 +28,7 @@ import MenuSkeleton, { NavSkeleton } from "./menuSkeleton";
 import { afterScrollSettles, flashCard, flashSection, prefersReducedMotion } from "@/components/showcase/motion";
 import { useScrollReveal } from "@/components/showcase/useScrollReveal";
 import { useScrollFade } from "@/utils/scrollFade";
+import { fetchPublicMenu } from "@/services/publicData";
 import { useAlert } from "@/contexts/alertProvider";
 import ScrollUp from "@/components/scrollUp";
 import DescriptionRepository from "@/services/repositories/DescriptionTypeRepository";
@@ -96,14 +97,21 @@ export default function ClientMenuPage() {
           fetchedCombos,
           fetchedInfos,
           fetchedDescriptions,
-        ] = await Promise.all([
-          TypesOrderRepository.getAll(),
-          PopupRepository.getAll(),
-          MenuItemRepository.getAll(),
-          ComboRepository.getAll(),
-          InfoRepository.getAll(),
-          DescriptionRepository.getAll(),
-        ]);
+        ] = await (async () => {
+          // Pacote pronto do servidor (poucas leituras do banco); se falhar, lê direto como antes
+          const ready = await fetchPublicMenu();
+          if (ready) {
+            return [ready.typesOrder, ready.popups, ready.items, ready.combos, ready.infos, ready.descriptions] as const;
+          }
+          return Promise.all([
+            TypesOrderRepository.getAll(),
+            PopupRepository.getAll(),
+            MenuItemRepository.getAll(),
+            ComboRepository.getAll(),
+            InfoRepository.getAll(),
+            DescriptionRepository.getAll(),
+          ]);
+        })();
 
         setTypesOrder(fetchedTypesOrder);
         setMenuItems(fetchedItems);

@@ -1,4 +1,5 @@
 ﻿import { db } from "@/services/firebaseConfig";
+import { notifyPublicChange } from "@/services/publicData";
 import {
   collection,
   addDoc,
@@ -48,6 +49,7 @@ class BoardgameRepository {
   static async create(data: BoardgameType) {
     try {
       const docRef = await addDoc(collection(db, this.collectionName), data);
+      notifyPublicChange("acervo");
       return true;
     } catch (error) {
       console.error("Erro ao criar jogo de tabuleiro: ", error);
@@ -59,6 +61,7 @@ class BoardgameRepository {
     try {
       const docRef = doc(db, this.collectionName, id);
       await updateDoc(docRef, data);
+      notifyPublicChange("acervo");
       return true;
     } catch (error) {
       console.error("Erro ao atualizar jogo: ", error);
@@ -69,6 +72,7 @@ class BoardgameRepository {
   static async delete(id: string) {
     try {
       await deleteDoc(doc(db, this.collectionName, id));
+      notifyPublicChange("acervo");
       return true;
     } catch (error) {
       console.error("Erro ao deletar jogo: ", error);

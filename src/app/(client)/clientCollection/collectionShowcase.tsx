@@ -16,6 +16,7 @@ import {
 } from "react-icons/lu";
 import type { BoardgameType } from "@/types";
 import BoardgameRepository from "@/services/repositories/BoardGameRepository";
+import { fetchPublicAcervo } from "@/services/publicData";
 import { useAlert } from "@/contexts/alertProvider";
 import ScrollUp from "@/components/scrollUp";
 import ThemeBand from "@/components/siteTheme/ThemeBand";
@@ -134,7 +135,9 @@ export default function CollectionShowcase({ forSale }: { forSale: boolean }) {
     const load = async () => {
       setLoading(true);
       try {
-        const all = (await BoardgameRepository.getAll()).filter((game) => game.isVisible);
+        // Pacote pronto do servidor (poucas leituras do banco); se falhar, lê direto como antes
+        const ready = await fetchPublicAcervo();
+        const all = (ready ? ready.games : await BoardgameRepository.getAll()).filter((game) => game.isVisible);
         setGames(all.filter((game) => !!game.isForSale === forSale));
         setOtherCount(all.filter((game) => !!game.isForSale !== forSale).length);
 

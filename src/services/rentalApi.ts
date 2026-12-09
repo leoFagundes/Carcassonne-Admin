@@ -273,6 +273,10 @@ export const adminApi = {
   listAccounts: () =>
     call<{ accounts: import("@/app/api/accounts/list/route").AccountRow[]; truncated: boolean }>("/api/accounts/list", undefined, { method: "GET" }),
 
+  /** Cardápio/acervo do cliente: o pacote pronto do servidor vence na hora (o admin salvou algo). */
+  revalidatePublic: (areas: import("@/utils/publicChange").PublicArea[]) =>
+    call<{ areas: string[] }>("/api/public/revalidate", { areas }),
+
   /** Usuários: último acesso de cada administrador, por uid. */
   adminsActivity: () =>
     call<{ activity: Record<string, import("@/app/api/accounts/admins-activity/route").AdminActivity> }>("/api/accounts/admins-activity", undefined, { method: "GET" }),

@@ -1,4 +1,5 @@
 ﻿import { db } from "@/services/firebaseConfig";
+import { notifyPublicChange } from "@/services/publicData";
 import {
   collection,
   addDoc,
@@ -55,6 +56,7 @@ class MenuItemRepository {
   static async create(data: MenuItemType) {
     try {
       const ref = await addDoc(collection(db, this.collectionName), withoutSale(data));
+      notifyPublicChange("menu");
       return ref.id;
     } catch (error) {
       console.error("Erro ao criar item do cardÃ¡pio: ", error);
@@ -75,6 +77,7 @@ class MenuItemRepository {
       // Os dados de venda (sale) são da página Pedidos: o formulário do
       // cardápio nunca regrava esse campo (nem com uma cópia antiga dele)
       await updateDoc(docRef, withoutSale(data));
+      notifyPublicChange("menu");
       return true;
     } catch (error) {
       console.error("Erro ao atualizar item do cardÃ¡pio: ", error);
@@ -86,6 +89,7 @@ class MenuItemRepository {
     try {
       const docRef = doc(db, this.collectionName, id);
       await deleteDoc(docRef);
+      notifyPublicChange("menu");
       return true;
     } catch (error) {
       console.error("Erro ao deletar item do cardÃ¡pio: ", error);

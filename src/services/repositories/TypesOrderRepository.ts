@@ -1,4 +1,5 @@
 ﻿import { db } from "@/services/firebaseConfig";
+import { notifyPublicChange } from "@/services/publicData";
 import {
   collection,
   addDoc,
@@ -51,6 +52,7 @@ class TypesOrderRepository {
     try {
       const docRef = await addDoc(collection(db, this.collectionName), data);
 
+      notifyPublicChange("menu");
       return {
         id: docRef.id,
         ...data,
@@ -65,6 +67,7 @@ class TypesOrderRepository {
     try {
       const docRef = doc(db, this.collectionName, id);
       await updateDoc(docRef, data);
+      notifyPublicChange("menu");
       return true;
     } catch (error) {
       console.error("Erro ao atualizar ordenaÃ§Ã£o:", error);
@@ -75,6 +78,7 @@ class TypesOrderRepository {
   static async delete(id: string) {
     try {
       await deleteDoc(doc(db, this.collectionName, id));
+      notifyPublicChange("menu");
       return true;
     } catch (error) {
       console.error("Erro ao deletar ordenaÃ§Ã£o:", error);

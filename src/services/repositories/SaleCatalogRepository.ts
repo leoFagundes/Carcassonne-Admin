@@ -1,4 +1,5 @@
 import { collection, deleteField, doc, FieldPath, getDoc, getDocs, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import { notifyPublicChange } from "@/services/publicData";
 import { db } from "@/services/firebaseConfig";
 import { sanitizeComboSale, sanitizeMenuSale, type ComboSale, type MenuSale, type SaleAddon } from "@/pedidos/catalog";
 import { PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC, sanitizePedidosConfig, type CodeRange, type PedidosConfig } from "@/pedidos/config";
@@ -70,15 +71,18 @@ export async function loadSaleCatalog(): Promise<{ items: SaleItem[]; combos: Sa
 /** Grava os dados de venda do item (null apaga: o item volta a "não configurado"). */
 export async function saveItemSale(itemId: string, sale: MenuSale | null): Promise<void> {
   await updateDoc(doc(db, "menuItems", itemId), { sale: sale ?? deleteField() });
+  notifyPublicChange("menu");
 }
 
 /** Só os extras do item (formulário do cardápio): o resto dos dados de venda fica como está. */
 export async function saveItemAddons(itemId: string, addons: SaleAddon[]): Promise<void> {
   await updateDoc(doc(db, "menuItems", itemId), { "sale.addons": addons });
+  notifyPublicChange("menu");
 }
 
 export async function saveComboSale(comboId: string, sale: ComboSale | null): Promise<void> {
   await updateDoc(doc(db, "combos", comboId), { sale: sale ?? deleteField() });
+  notifyPublicChange("menu");
 }
 
 /** Setores e setor de cada categoria, ao vivo. */

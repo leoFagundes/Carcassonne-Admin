@@ -1,4 +1,5 @@
 ﻿import { db } from "@/services/firebaseConfig";
+import { notifyPublicChange } from "@/services/publicData";
 import {
   collection,
   addDoc,
@@ -51,6 +52,7 @@ class DescriptionRepository {
   static async create(data: DescriptionTypeProps) {
     try {
       const docRef = await addDoc(collection(db, this.collectionName), data);
+      notifyPublicChange("menu");
       return docRef.id;
     } catch (error) {
       console.error("Erro ao criar descriÃ§Ã£o: ", error);
@@ -62,6 +64,7 @@ class DescriptionRepository {
     try {
       const docRef = doc(db, this.collectionName, id);
       await updateDoc(docRef, data);
+      notifyPublicChange("menu");
       return true;
     } catch (error) {
       console.error("Erro ao atualizar descriÃ§Ã£o: ", error);
@@ -72,6 +75,7 @@ class DescriptionRepository {
   static async delete(id: string) {
     try {
       await deleteDoc(doc(db, this.collectionName, id));
+      notifyPublicChange("menu");
       return true;
     } catch (error) {
       console.error("Erro ao deletar descriÃ§Ã£o: ", error);

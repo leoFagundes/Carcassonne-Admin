@@ -1,4 +1,5 @@
 ﻿import { db } from "@/services/firebaseConfig";
+import { notifyPublicChange } from "@/services/publicData";
 import {
   collection,
   addDoc,
@@ -55,6 +56,7 @@ class ComboRepository {
   static async create(data: ComboType) {
     try {
       await addDoc(collection(db, this.collectionName), withoutSale(data));
+      notifyPublicChange("menu");
       return true;
     } catch (error) {
       console.error("Erro ao criar combo: ", error);
@@ -68,6 +70,7 @@ class ComboRepository {
       // Os dados de venda (sale) são da página Pedidos: o formulário do
       // cardápio nunca regrava esse campo (nem com uma cópia antiga dele)
       await updateDoc(docRef, withoutSale(data));
+      notifyPublicChange("menu");
       return true;
     } catch (error) {
       console.error("Erro ao atualizar combo: ", error);
@@ -78,6 +81,7 @@ class ComboRepository {
   static async delete(id: string) {
     try {
       await deleteDoc(doc(db, this.collectionName, id));
+      notifyPublicChange("menu");
       return true;
     } catch (error) {
       console.error("Erro ao deletar combo: ", error);

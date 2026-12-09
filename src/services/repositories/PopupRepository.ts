@@ -1,4 +1,5 @@
 import { db } from "@/services/firebaseConfig";
+import { notifyPublicChange } from "@/services/publicData";
 import {
   collection,
   addDoc,
@@ -43,6 +44,7 @@ class PopupRepository {
         ...data,
         createdAt: serverTimestamp(),
       });
+      notifyPublicChange("menu");
       return docRef.id;
     } catch (error) {
       console.error("Erro ao criar popup: ", error);
@@ -56,6 +58,7 @@ class PopupRepository {
   ): Promise<boolean> {
     try {
       await updateDoc(doc(db, this.collectionName, id), data);
+      notifyPublicChange("menu");
       return true;
     } catch (error) {
       console.error("Erro ao atualizar popup: ", error);
@@ -66,6 +69,7 @@ class PopupRepository {
   static async delete(id: string): Promise<boolean> {
     try {
       await deleteDoc(doc(db, this.collectionName, id));
+      notifyPublicChange("menu");
       return true;
     } catch (error) {
       console.error("Erro ao deletar popup: ", error);
