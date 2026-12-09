@@ -37,7 +37,7 @@ import { SITE_LOGOS } from "@/utils/siteLogo";
 import { useLogoEasterEgg } from "@/hooks/useLogoEasterEgg";
 import ThemeLogoAccessory from "@/components/siteTheme/ThemeLogoAccessory";
 import ThemeBand from "@/components/siteTheme/ThemeBand";
-import { useSiteThemeReminders } from "@/components/siteTheme/siteThemeContext";
+import { useSiteTheme, useSiteThemeReminders } from "@/components/siteTheme/siteThemeContext";
 import { SITE_THEMES } from "@/utils/siteThemes";
 import RentalRepository from "@/services/repositories/RentalRepository";
 import RentalOrderRepository from "@/services/repositories/RentalOrderRepository";
@@ -102,7 +102,7 @@ function Item({
         e.preventDefault();
         open();
       }}
-      className={`relative flex items-center gap-3 w-full px-3 py-2.5 rounded-lg cursor-pointer transition-all duration-200 select-none outline-none focus-visible:ring-1 focus-visible:ring-primary-gold/50 ${
+      className={`relative flex items-center gap-2.5 w-full px-3 py-2.5 rounded-lg cursor-pointer transition-all duration-200 select-none outline-none focus-visible:ring-1 focus-visible:ring-primary-gold/50 ${
         isActive
           ? "bg-primary-gold/10 border border-primary-gold/25 text-primary-gold"
           : "text-primary-gold/55 border border-transparent hover:text-primary-gold/90 hover:bg-primary-gold/5"
@@ -112,7 +112,9 @@ function Item({
         <span className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[2px] rounded-full bg-primary-gold" />
       )}
       <span className="shrink-0">{icon}</span>
-      <span className="text-lg font-light">{message}</span>
+      <span className="min-w-0 flex-1 truncate text-base font-light" title={message}>
+        {message}
+      </span>
       {maintenance && (
         <span title="Em manutenção" className="shrink-0 text-[#ff9a3c]/80">
           <LuConstruction size={14} />
@@ -336,6 +338,8 @@ export default function Sidebar() {
   }, []);
 
   const { ready: permissionsReady, can } = usePermissions();
+  // Tema ativo: a faixa decorativa ocupa a borda direita do menu; o conteúdo abre espaço para ela
+  const themed = useSiteTheme() !== "default";
 
   // Categorias, ordem e itens visíveis: Configurações → Geral → Menu do admin.
   // Só as páginas que o perfil de permissão abre; categoria vazia some.
@@ -396,7 +400,7 @@ export default function Sidebar() {
       <button
         onClick={toggleSidebar}
         className={`fixed top-3 left-3 z-50 md:hidden flex items-center justify-center w-9 h-9 bg-secondary-black/95 border border-primary-gold/20 rounded-lg text-primary-gold/70 hover:text-primary-gold cursor-pointer transition-all duration-300 ${
-          isOpen && "translate-x-[212px]"
+          isOpen && (themed ? "translate-x-[226px]" : "translate-x-[212px]")
         }`}
       >
         {isOpen ? <LuX size={17} /> : <LuMenu size={17} />}
@@ -416,13 +420,13 @@ export default function Sidebar() {
 
       {/* Sidebar */}
       <div
-        className={`fixed top-0 left-0 h-full w-[220px] bg-secondary-black border-r border-primary-gold/15 z-40 transform transition-transform duration-300 ease-in-out
+        className={`fixed top-0 left-0 h-full ${themed ? "w-[234px]" : "w-[220px]"} bg-secondary-black border-r border-primary-gold/15 z-40 transform transition-transform duration-300 ease-in-out
         ${isOpen ? "translate-x-0" : "-translate-x-full"}
         md:relative md:translate-x-0 md:flex md:flex-shrink-0`}
       >
         {/* Decoração do tema ativo (Configurações → Temas), atrás dos itens */}
         <ThemeBand variant="sidebar" />
-        <div className="flex flex-col h-full w-full overflow-y-auto">
+        <div className={`flex flex-col h-full w-full overflow-y-auto overflow-x-hidden ${themed ? "pr-3.5" : ""}`}>
           {/* Logo section */}
           <div className="flex flex-col items-center gap-1 px-4 pt-6 pb-4 border-b border-primary-gold/10">
             <div className="relative isolate">
