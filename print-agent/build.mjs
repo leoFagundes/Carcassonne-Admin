@@ -59,7 +59,7 @@ await Promise.all([
 ]);
 
 for (const file of ["index.html", "style.css"]) fs.copyFileSync(path.join(here, "src/renderer", file), path.join(out, file));
-// Ícone: print-agent/icon.ico (cópia do public/luderia-icon-carcassonne.ico do site)
+// Ícone: print-agent/icon.ico (gerado pelo make-icon.mjs: comanda com o meeple)
 writeIcons(path.join(here, "icon.ico"), out);
 
 console.log(`Pronto: dist/ (versão ${pkg.version})`);
