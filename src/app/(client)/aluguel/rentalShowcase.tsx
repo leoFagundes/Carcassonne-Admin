@@ -17,6 +17,7 @@ import ScrollUp from "@/components/scrollUp";
 import ThemeBand from "@/components/siteTheme/ThemeBand";
 import Counter from "@/components/mage-ui/text/counter";
 import { useScrollReveal } from "@/components/showcase/useScrollReveal";
+import { useScrollFade } from "@/utils/scrollFade";
 import { useShowcaseHeader } from "@/components/showcase/useShowcaseHeader";
 import { searchWords } from "@/components/showcase/search";
 import CollectionSkeleton from "@/app/(client)/clientCollection/collectionSkeleton";
@@ -158,6 +159,8 @@ export default function RentalShowcase() {
   });
   // Só valem os que aparecem (o admin pode tirar um enquanto o cliente usa)
   const quickOn = quickShown.filter((option) => quick.has(option.id));
+  const quickRef = useRef<HTMLDivElement>(null);
+  useScrollFade(quickRef, !loading && active.length > 0 && quickShown.length > 0);
   const results = (() => {
     // Os filtros do acervo só leem campos que o jogo de aluguel também tem
     const filtered = filterGames(active as unknown as BoardgameType[], filters) as unknown as RentalGameWithId[];
@@ -510,7 +513,7 @@ export default function RentalShowcase() {
               {/* Atalhos de filtro: rolam de lado no celular */}
               {!loading && active.length > 0 && quickShown.length > 0 && (
                 <div className="relative w-full max-w-6xl pt-3 pb-4">
-                  <div role="group" aria-label="Atalhos de filtro" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+                  <div ref={quickRef} role="group" aria-label="Atalhos de filtro" className="scroll-fade no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
                     {quickShown.map((option) => {
                       const on = quick.has(option.id);
                       return (

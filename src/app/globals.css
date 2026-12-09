@@ -1149,6 +1149,20 @@ html[data-st-fixed-header] .st-top-pad {
   display: none;
 }
 
+/* Fileira que rola de lado: some em degradê do lado em que há mais itens (useScrollFade) */
+.scroll-fade {
+  --fade-l: 0px;
+  --fade-r: 0px;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent 100%);
+}
+.scroll-fade[data-more-left] {
+  --fade-l: 48px;
+}
+.scroll-fade[data-more-right] {
+  --fade-r: 48px;
+}
+
 /* Alertas (toasts): barra do tempo restante, que encolhe até sumir */
 .toast-progress {
   animation-name: toast-progress;

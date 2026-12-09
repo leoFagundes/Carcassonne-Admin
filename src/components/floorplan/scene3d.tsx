@@ -9,6 +9,7 @@ import { boundsOf } from "@/floorplan/geometry";
 import { STATE_META } from "@/floorplan/day";
 import type { PlanElement, PlanLevel, TableState } from "@/floorplan/types";
 import { shelfModel } from "@/floorplan/shelves";
+import { controlsHelp } from "@/floorplan/controlsHelp";
 import { ElementModel, type BuildCtx } from "./models3d";
 
 export interface Scene3DProps {
@@ -220,15 +221,14 @@ function KeyboardMove({ ctrl, enabled }: { ctrl: React.RefObject<CameraControlsI
   return null;
 }
 
-/** Ajuda dos controles do 3D (mouse, toque e teclado). */
+/** Tela de toque (celular, tablet): a ajuda mostra só os gestos. */
+function isTouchScreen(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+}
+
+/** Ajuda dos controles do 3D: gestos no toque; mouse e teclado no computador. */
 function ControlsHelp({ onClose }: { onClose: () => void }) {
-  const rows = [
-    ["Girar a vista", "arrastar com o botão esquerdo", "arrastar com um dedo", "Q e E"],
-    ["Andar pelo mapa", "arrastar com o botão direito", "arrastar com dois dedos", "W A S D ou setas (Shift: mais rápido)"],
-    ["Aproximar e afastar", "rodinha do mouse (vai na direção do ponteiro)", "pinça com dois dedos"],
-    ["Ir até um ponto", "dois cliques no chão", "dois toques no chão"],
-    ["Voltar ao começo", "botão enquadrar", "botão enquadrar"],
-  ];
+  const rows = controlsHelp(isTouchScreen());
   return (
     <div className="absolute right-14 top-2 z-10 w-[min(320px,calc(100%-4.5rem))] rounded-xl border border-primary-gold/25 bg-primary-black/95 p-3 text-xs text-primary-gold/80 shadow-card" role="dialog" aria-label="Como mexer no 3D">
       <div className="mb-2 flex items-center justify-between">
@@ -238,13 +238,10 @@ function ControlsHelp({ onClose }: { onClose: () => void }) {
         </button>
       </div>
       <ul className="flex flex-col gap-1.5">
-        {rows.map(([what, mouse, touch, keys]) => (
+        {rows.map(({ what, how }) => (
           <li key={what} className="flex flex-col">
             <span className="font-semibold text-primary-gold">{what}</span>
-            <span className="text-[11px] text-primary-gold/60">
-              Mouse: {mouse} · Toque: {touch}
-              {keys && ` · Teclado: ${keys}`}
-            </span>
+            <span className="text-[11px] text-primary-gold/60">{how}</span>
           </li>
         ))}
       </ul>
@@ -318,8 +315,9 @@ export default function Scene3D({
   const ctrlRef = useRef<CameraControlsImpl | null>(null);
   const refitRef = useRef<() => void>(() => {});
   const [help, setHelp] = React.useState(false);
-  // Mostra a ajuda sozinha na primeira vez
+  // Mostra a ajuda sozinha na primeira vez, só no computador (no celular cobriria o mapa)
   useEffect(() => {
+    if (isTouchScreen()) return;
     try {
       if (!localStorage.getItem("fp-3d-help")) {
         setHelp(true);

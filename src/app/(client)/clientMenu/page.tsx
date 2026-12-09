@@ -27,6 +27,7 @@ import SectionTitle from "@/components/showcase/sectionTitle";
 import MenuSkeleton, { NavSkeleton } from "./menuSkeleton";
 import { afterScrollSettles, flashCard, flashSection, prefersReducedMotion } from "@/components/showcase/motion";
 import { useScrollReveal } from "@/components/showcase/useScrollReveal";
+import { useScrollFade } from "@/utils/scrollFade";
 import { useAlert } from "@/contexts/alertProvider";
 import ScrollUp from "@/components/scrollUp";
 import DescriptionRepository from "@/services/repositories/DescriptionTypeRepository";
@@ -71,6 +72,7 @@ export default function ClientMenuPage() {
   const [loading, setLoading] = useState(true);
 
   const menuRef = useRef<HTMLDivElement>(null);
+  useScrollFade(menuRef);
   const headerRef = useRef<HTMLDivElement>(null);
   const progressRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLSpanElement>(null);
@@ -477,7 +479,7 @@ export default function ClientMenuPage() {
           {/* Nav de categorias: a pílula dourada acompanha a categoria atual */}
           <div
             ref={menuRef}
-            className="relative flex gap-2 overflow-x-auto scrollbar-none py-2 px-4"
+            className="scroll-fade relative flex gap-2 overflow-x-auto scrollbar-none py-2 px-4"
           >
             <span ref={pillRef} aria-hidden="true" className="cm-nav-pill" />
             {loading ? (

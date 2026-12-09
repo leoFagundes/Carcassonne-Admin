@@ -364,7 +364,7 @@ export default function CollectionShowcase({ forSale }: { forSale: boolean }) {
                 enterKeyHint="search"
                 autoComplete="off"
                 aria-label="Buscar jogo"
-                placeholder="Buscar jogo ou categoria..."
+                placeholder="Buscar jogo"
                 value={filters.query}
                 onChange={(event) => {
                   const query = event.target.value;
