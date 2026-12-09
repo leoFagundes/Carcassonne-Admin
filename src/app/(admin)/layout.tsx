@@ -3,6 +3,7 @@ import Sidebar from "./sidebar";
 import ConfigGroup from "@/components/configGroup";
 import AuthStateRequired from "./AuthStateRequired";
 import SessionTimer from "./sessionTimer";
+import PresencePing from "./presencePing";
 import { PermissionsProvider } from "@/permissions/PermissionsProvider";
 import PermissionGate from "@/permissions/PermissionGate";
 import AdminScroll from "./adminScroll";
@@ -25,6 +26,7 @@ export default function RootLayout({
       <div className="flex flex-col md:flex-row items-start w-screen h-dvh">
         <AuthStateRequired />
         <SessionTimer />
+        <PresencePing />
         <Sidebar />
         <AdminScroll>
           <PermissionGate>{children}</PermissionGate>

@@ -27,6 +27,8 @@ import AdminNameEditor from "@/components/adminNameEditor";
 import { adminInitials } from "@/utils/adminName";
 import { lastAccess } from "@/utils/lastAccess";
 import type { AdminActivity } from "@/app/api/accounts/admins-activity/route";
+import AdminPresenceRepository from "@/services/repositories/AdminPresenceRepository";
+import { awayFor, presenceOf, type PresenceDoc } from "@/utils/presence";
 import ProfileDropdown, { accessLook } from "./profileDropdown";
 
 function formatDate(value?: Timestamp) {
@@ -54,11 +56,54 @@ function since(value?: Timestamp): string {
     : `há ${Math.floor(months / 12)} ${months < 24 ? "ano" : "anos"}`;
 }
 
-/** "Último acesso hoje às 14:32 · " (o mais recente entre o login e a sessão aberta). */
-function LastAccess({ activity }: { activity?: AdminActivity }) {
+const clock = (ms: number) =>
+  new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+/** Selo ao lado do nome: "ativo agora" ou "ausente há 12 min" (fora: nada). */
+function PresenceBadge({ presence, now }: { presence?: PresenceDoc; now: number }) {
+  const { kind, lastActiveAt } = presenceOf(presence, now);
+  if (kind === "fora" || lastActiveAt === null) return null;
+  const active = kind === "ativo";
+  return (
+    <span
+      title={
+        active
+          ? "Mexeu no admin nos últimos minutos."
+          : `Admin aberto, sem uso desde ${clock(lastActiveAt)} (pode ter saído de perto ou estar em outra aba).`
+      }
+      className={`flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-px text-[9px] font-semibold ${
+        active
+          ? "border-emerald-400/40 text-emerald-300"
+          : "border-yellow-400/35 text-yellow-300/90"
+      }`}
+    >
+      <span
+        aria-hidden="true"
+        className={`h-1.5 w-1.5 rounded-full ${active ? "bg-emerald-400" : "bg-yellow-400"}`}
+      />
+      {active ? "ativo agora" : `ausente há ${awayFor(now - lastActiveAt)}`}
+    </span>
+  );
+}
+
+/**
+ * "Último acesso hoje às 14:32 · " (o mais recente entre o login, a sessão
+ * aberta e o sinal de vida). Some enquanto a pessoa está no admin (o selo diz).
+ */
+function LastAccess({
+  activity,
+  presence,
+  now,
+}: {
+  activity?: AdminActivity;
+  presence?: PresenceDoc;
+  now: number;
+}) {
+  const live = presenceOf(presence, now);
+  if (live.kind !== "fora") return null;
   const { at, label } = lastAccess(
-    activity?.lastSignInAt ?? null,
-    activity?.lastRefreshAt ?? null,
+    [activity?.lastSignInAt, activity?.lastRefreshAt, live.lastActiveAt],
+    now,
   );
   const login = activity?.lastSignInAt
     ? new Date(activity.lastSignInAt).toLocaleString("pt-BR", {
@@ -264,6 +309,17 @@ export default function UsersTab({
       alive = false;
     };
   }, [adminIds]);
+  // Quem está no admin agora (sinal de vida); o relógio refaz "ausente há…" e "fora"
+  const [presence, setPresence] = useState<Record<string, PresenceDoc>>({});
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const stop = AdminPresenceRepository.subscribe(setPresence, () => {});
+    const tick = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => {
+      stop();
+      window.clearInterval(tick);
+    };
+  }, []);
 
   async function run(
     action: () => Promise<boolean>,
@@ -544,6 +600,7 @@ export default function UsersTab({
                             você
                           </span>
                         )}
+                        <PresenceBadge presence={presence[admin.id]} now={now} />
                         {!admin.name?.trim() && (
                           <span className="shrink-0 rounded-full border border-orange-300/40 px-1.5 py-px text-[9px] font-semibold text-orange-300/90">
                             sem nome
@@ -564,7 +621,11 @@ export default function UsersTab({
                       <span className="truncate text-[11px] text-primary-gold/45">
                         {admin.name?.trim() && `${email} · `}
                         {activity && (
-                          <LastAccess activity={activity[admin.id]} />
+                          <LastAccess
+                            activity={activity[admin.id]}
+                            presence={presence[admin.id]}
+                            now={now}
+                          />
                         )}
                         {admin.createdAt
                           ? `Admin desde ${formatDate(admin.createdAt)}`

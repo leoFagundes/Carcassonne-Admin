@@ -202,6 +202,21 @@ service cloud.firestore {
       allow update, delete: if can('usuarios.aprovar');
     }
 
+    // Sinal de vida de cada admin (Usuários → ativo, ausente ou fora): a hora
+    // do servidor e há quanto tempo ninguém mexe no admin. Cada admin grava só
+    // o seu; quem vê a página Usuários lê.
+    match /adminPresence/{uid} {
+      allow read: if can('usuarios.ver');
+      allow create, update: if isSelf(uid) && isAdmin()
+        && request.resource.data.keys().hasOnly(['seenAt', 'idleMs', 'offline'])
+        && request.resource.data.seenAt == request.time
+        && request.resource.data.idleMs is int
+        && request.resource.data.idleMs >= 0
+        && request.resource.data.idleMs <= 2592000000
+        && request.resource.data.offline is bool;
+      allow delete: if false;
+    }
+
     // Quem tem "Perfis de permissão" não mexe no perfil que ele mesmo usa
     // (senão daria tudo para si). Master e admin sem perfil mexem em todos.
     match /permissionProfiles/{profileId} {
