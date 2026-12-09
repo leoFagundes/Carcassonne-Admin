@@ -45,6 +45,24 @@ export const usuariosGuides: Guide[] = [
     link: USERS,
   },
   {
+    id: "instalar-celular",
+    area: "usuarios",
+    section: "Acesso ao admin",
+    title: "Instalar o admin no celular",
+    summary: "Ícone na tela inicial e tela cheia, sem a barra do navegador.",
+    steps: [
+      "**Android (Chrome)**: abra o site, toque no menu **⋮** e em **Instalar app** (ou **Adicionar à tela inicial**).",
+      "**iPhone (Safari)**: abra o site, toque em **Compartilhar** e em **Adicionar à Tela de Início**.",
+      "O ícone **Carcassonne** aparece na tela inicial e abre o admin em tela cheia.",
+    ],
+    points: [
+      "No Android, segurar o ícone mostra atalhos: **Lançar**, **Calculadora**, **Pedidos** e **Caixa**.",
+      "O login continua o mesmo do site; sair da conta vale para o app também.",
+      "Atualizações do site chegam sozinhas no app, sem instalar de novo.",
+    ],
+    keywords: ["instalar", "app", "aplicativo", "celular", "tela inicial", "atalho", "ícone", "pwa", "garçom"],
+  },
+  {
     id: "nome-admin",
     area: "usuarios",
     section: "Acesso ao admin",

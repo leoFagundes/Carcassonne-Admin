@@ -158,6 +158,9 @@ export default function Home() {
 
   return (
     <>
+      {/* Instalar o admin no celular (o React põe no <head>) */}
+      <link rel="manifest" href="/admin.webmanifest" />
+      <meta name="theme-color" content="#121111" />
       <div className="flex flex-col justify-center items-center gap-5 min-h-[100dvh] w-full px-4 py-10">
         {/* Cena de fundo viva na tela inteira (o login não usa o tema do site) */}
         <AuthBackground

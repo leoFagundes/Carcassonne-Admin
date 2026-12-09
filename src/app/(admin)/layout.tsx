@@ -1,4 +1,4 @@
-import { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Sidebar from "./sidebar";
 import ConfigGroup from "@/components/configGroup";
 import AuthStateRequired from "./AuthStateRequired";
@@ -12,7 +12,13 @@ import AdminScroll from "./adminScroll";
 export const metadata: Metadata = {
   title: "Carcassonne Admin",
   description: "Área de administrador do Carcassonne Pub",
+  // Instalar no celular como app (tela cheia, ícone na tela inicial). Só no
+  // admin: o cardápio do cliente não oferece instalar a área de login.
+  manifest: "/admin.webmanifest",
+  appleWebApp: { capable: true, title: "Carcassonne", statusBarStyle: "black" },
 };
+
+export const viewport: Viewport = { themeColor: "#121111" };
 
 export default function RootLayout({
   children,
