@@ -509,7 +509,8 @@ service cloud.firestore {
         && resource.data.contaId is string
         && reopenedByConta(resource.data.contaId, comandaId)
         && changes().hasOnly(['status', 'closedAt', 'closedBy', 'closedByName', 'contaId']);
-      allow delete: if false;
+      // Apagar as comandas de teste (gerente): fechada numa conta marcada como teste
+      allow delete: if can('pedidos.desconto') && inTestConta(resource.data);
     }
 
     // A conta foi reaberta nesta escrita, por quem está reabrindo, e inclui a comanda.
@@ -539,7 +540,13 @@ service cloud.firestore {
         && request.resource.data.payments is list && request.resource.data.payments.size() <= 30
         && request.resource.data.rows is list && request.resource.data.rows.size() <= 400
         && request.resource.data.adjustments is list
-        && (request.resource.data.adjustments.size() == 0 || can('pedidos.desconto'));
+        && (request.resource.data.adjustments.size() == 0 || can('pedidos.desconto'))
+        // Comanda de teste: só o gerente marca
+        && (request.resource.data.get('teste', false) == false || can('pedidos.desconto'));
+      // Comanda de teste (gerente): marca ou desmarca depois de fechada
+      allow update: if can('pedidos.desconto')
+        && changes().hasOnly(['teste'])
+        && request.resource.data.teste is bool;
       // Reabrir (fechou por engano): gerente, uma vez, até 24h depois de fechar
       // (a tela limita ao mesmo dia de trabalho). Só marca quem e quando.
       allow update: if can('pedidos.desconto')
@@ -549,7 +556,15 @@ service cloud.firestore {
         && request.resource.data.reopenedAt == request.time
         && request.resource.data.reopenedBy == request.auth.uid
         && request.time < resource.data.closedAt + duration.value(24, 'h');
-      allow delete: if false;
+      // Apagar as comandas de teste (gerente): só conta marcada como teste
+      allow delete: if can('pedidos.desconto') && resource.data.get('teste', false) == true;
+    }
+
+    // A comanda está fechada numa conta marcada como teste (para apagar as comandas de teste).
+    function inTestConta(comanda) {
+      return comanda.status == 'fechada'
+        && comanda.get('contaId', '') is string && comanda.get('contaId', '') != ''
+        && get(/databases/$(database)/documents/contas/$(comanda.contaId)).data.get('teste', false) == true;
     }
 
     // Conta impressa, aguardando pagamento: quem fecha grava (imprimir, lançar
@@ -627,7 +642,9 @@ service cloud.firestore {
         && changes().hasOnly(['moved'])
         && request.resource.data.moved is map
         && get(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data.status == 'aberta';
-      allow delete: if false;
+      // Apagar as comandas de teste (gerente): o envio é de uma comanda numa conta de teste
+      allow delete: if can('pedidos.desconto')
+        && inTestConta(get(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data);
     }
 
     match /pedidosConfig/{docId} {

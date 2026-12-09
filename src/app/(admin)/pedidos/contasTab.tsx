@@ -7,7 +7,7 @@
  * Teclado: "/" procura; Tab percorre as contas; Enter abre/fecha; ←/→ no seletor trocam o dia.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuChevronDown, LuChevronLeft, LuChevronRight, LuPrinter, LuReceiptText, LuRotateCcw, LuSearch, LuX } from "react-icons/lu";
+import { LuChevronDown, LuChevronLeft, LuChevronRight, LuFlaskConical, LuPrinter, LuReceiptText, LuRotateCcw, LuSearch, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { businessDate } from "@/caixa/dates";
 import { WORKDAY_TURN_HOUR } from "@/pedidos/closingRules";
@@ -16,7 +16,8 @@ import { dayLabel, shiftDay } from "@/pedidos/workday";
 import DaySummaryPanel from "./daySummaryPanel";
 import { billPrintRows, changeCents, dayTotalCents, filterContas, reopenProblem, type Conta } from "@/pedidos/contas";
 import { formatBRL } from "@/rental/money";
-import type { findContasByNumber, printConta, reopenConta, subscribeContasOfDay } from "@/services/repositories/ContaRepository";
+import type { findContasByNumber, printConta, reopenConta, setContaTeste, subscribeContasOfDay } from "@/services/repositories/ContaRepository";
+import TestContasPanel, { type TestContasServices } from "./testContasPanel";
 import { useShortcut, useShortcutLabel } from "./shortcuts";
 
 export type ContasServices = {
@@ -24,7 +25,8 @@ export type ContasServices = {
   printConta: typeof printConta;
   findContasByNumber: typeof findContasByNumber;
   reopenConta: typeof reopenConta;
-};
+  setContaTeste: typeof setContaTeste;
+} & TestContasServices;
 
 const when = (ms: number | null) =>
   ms === null ? "agora" : new Date(ms).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -47,6 +49,18 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
     } catch (e) {
       console.error("Erro ao reabrir a conta:", e);
       addAlert(e instanceof Error && !/permission|insufficient/i.test(e.message) ? e.message : "Não foi possível reabrir. Confira a internet e a permissão Dar desconto e cortesia.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const toggleTeste = async () => {
+    setBusy(true);
+    try {
+      await services.setContaTeste(conta.id, !conta.teste);
+      addAlert(conta.teste ? "Conta voltou a contar no total e nas estatísticas." : "Conta marcada como teste: fora do total e das estatísticas.");
+    } catch (e) {
+      console.error("Erro ao marcar a conta de teste:", e);
+      addAlert("Não foi possível mudar. Confira a internet e a permissão Dar desconto e cortesia.");
     } finally {
       setBusy(false);
     }
@@ -134,6 +148,9 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
           Reaberta por {conta.reopenedByName || "—"} em {when(conta.reopenedAt)}. Não soma no total do dia; ao fechar de novo, entra outra conta.
         </p>
       )}
+      {conta.teste && (
+        <p className="rounded-lg border border-primary-gold/20 px-3 py-2 text-xs text-primary-gold/65">Comanda de teste: fora do total do dia e das estatísticas. Dá para apagar em Comandas de teste, no fim da lista.</p>
+      )}
       {confirming && (
         <div role="alertdialog" aria-label="Reabrir a conta" className="flex flex-col gap-2 rounded-xl border border-orange-300/35 bg-orange-300/[0.05] p-3">
           <p className="text-xs text-orange-100/90">
@@ -156,6 +173,16 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
         </div>
       )}
       <div className="flex flex-wrap justify-end gap-2">
+        {canReopen && !confirming && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void toggleTeste()}
+            className="mr-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs text-primary-gold/50 transition-colors hover:text-primary-gold disabled:opacity-40"
+          >
+            <LuFlaskConical size={13} /> {conta.teste ? "Não é teste" : "Marcar como teste"}
+          </button>
+        )}
         {canReopen && !reopenBlock && !confirming && (
           <button
             type="button"
@@ -204,6 +231,7 @@ export default function ContasTab({
   useShortcut("contas.busca", () => searchRef.current?.focus(), active);
   const [failed, setFailed] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [showTests, setShowTests] = useState(false);
   const today = businessDate(new Date(), WORKDAY_TURN_HOUR);
   const [day, setDay] = useState(today);
   const isToday = day === today;
@@ -371,13 +399,14 @@ export default function ContasTab({
                     {c.numbers.join(" + ")}
                     {c.canceled && <span className="font-sans text-[9px] font-bold uppercase tracking-widest text-invalid-color">cancelada</span>}
                     {c.reopenedAt !== null && <span className="font-sans text-[9px] font-bold uppercase tracking-widest text-orange-200/90">reaberta</span>}
+                    {c.teste && <span className="font-sans text-[9px] font-bold uppercase tracking-widest text-primary-gold/50">teste</span>}
                   </span>
                   <span className="truncate text-[11px] text-primary-gold/50">
                     {when(c.closedAt)} · mesa {c.tables.join(", ")} · {c.closedByName || "—"} · {c.canceled ? c.canceled.reason || "cancelada" : [...new Set(c.payments.map((p) => p.methodName))].join(", ") || "sem pagamento"}
                   </span>
                 </span>
                 <span className="flex flex-col items-end leading-tight">
-                  <span className={`text-base font-bold tabular-nums ${c.reopenedAt !== null ? "text-primary-gold/40 line-through" : "text-primary-gold"}`}>{formatBRL(c.totalCents)}</span>
+                  <span className={`text-base font-bold tabular-nums ${c.reopenedAt !== null ? "text-primary-gold/40 line-through" : c.teste ? "text-primary-gold/40" : "text-primary-gold"}`}>{formatBRL(c.totalCents)}</span>
                   {c.savingsCents > 0 && <span className="text-[10px] text-emerald-300/80 tabular-nums">−{formatBRL(c.savingsCents)} em descontos</span>}
                 </span>
                 <LuChevronDown size={15} className={`shrink-0 text-primary-gold/40 transition-transform ${expanded ? "rotate-180" : ""}`} />
@@ -387,6 +416,18 @@ export default function ContasTab({
           );
         })}
       </ul>
+      {canReopen &&
+        (showTests ? (
+          <TestContasPanel services={services} onClose={() => setShowTests(false)} />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowTests(true)}
+            className="flex h-9 cursor-pointer items-center gap-1.5 self-start rounded-lg px-2 text-xs text-primary-gold/45 transition-colors hover:text-primary-gold"
+          >
+            <LuFlaskConical size={13} /> Comandas de teste
+          </button>
+        ))}
     </div>
   );
 }

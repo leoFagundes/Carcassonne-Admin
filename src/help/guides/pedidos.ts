@@ -170,6 +170,23 @@ export const pedidosGuides: Guide[] = [
     link: CONTAS,
     related: ["fechar-conta-pedidos", "estatisticas-pedidos"],
   },
+  {
+    id: "comandas-de-teste",
+    area: "pedidos",
+    section: "Conta",
+    title: "Comandas de teste",
+    summary: "Marcar uma conta como teste para ficar fora do total e das estatísticas, e apagar todas depois.",
+    steps: [
+      "Ao fechar a conta, marque **Teste** ao lado de \"Imprimir ao fechar\" (só aparece para quem tem Dar desconto e cortesia).",
+      "Conta de teste aparece em **Pedidos → Contas** com a etiqueta \"teste\" e não soma no total do dia, no resumo nem nas estatísticas.",
+      "Esqueceu de marcar? Abra a conta em Contas e use **Marcar como teste** (ou **Não é teste** para voltar).",
+      "Para limpar, use **Comandas de teste** no fim da lista de Contas: mostra as de todos os dias e **Apagar todas** apaga as contas, as comandas e os pedidos delas.",
+    ],
+    warning: "Apagar não tem volta. As impressões já enviadas continuam na fila do dia.",
+    keywords: ["teste", "comanda de teste", "conta de teste", "apagar teste", "treino", "estatísticas"],
+    link: CONTAS,
+    related: ["contas-do-dia", "fechar-conta-pedidos", "estatisticas-pedidos"],
+  },
 
   // ── Configuração ──
   {

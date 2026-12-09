@@ -25,11 +25,14 @@ import { cancelOrderLine, moveOrderLine, subscribeComandaOrders, subscribeJobs, 
 import {
   closeConta,
   deletePendingConta,
+  deleteTestContas,
   findContasByNumber,
+  loadTestContas,
   printConta,
   reopenConta,
   saveClosingRules,
   savePrintedConta,
+  setContaTeste,
   saveDraftConta,
   subscribeClosingRules,
   subscribeContasOfDay,
@@ -68,7 +71,7 @@ const CLOSE_SERVICES: CloseServices = {
   updatePendingConta,
   deletePendingConta,
 };
-const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta, findContasByNumber, reopenConta };
+const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta, findContasByNumber, reopenConta, setContaTeste, loadTestContas, deleteTestContas };
 
 const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });

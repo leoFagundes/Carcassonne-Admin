@@ -134,6 +134,8 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
   );
   const [undoAsk, setUndoAsk] = useState(false);
   const [printOnClose, setPrintOnClose] = useState(false);
+  // Comanda de teste (gerente): fica fora das estatísticas e pode ser apagada depois
+  const [teste, setTeste] = useState(false);
   // Começa como as regras mandam (uma vez; depois quem fecha decide)
   const printDefaultSet = useRef(false);
   useEffect(() => {
@@ -445,6 +447,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
       const doc = contaDocFrom({
         bill,
         treino: selected.every((c) => c.treino),
+        teste: canDiscount && teste,
         comandas: selected,
         // Dia de trabalho da comanda (fechar no dia seguinte não muda o dia da conta)
         workday: contaWorkday(selected, Date.now()),
@@ -465,7 +468,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
             addAlert("A conta fechou, mas a impressão falhou. Dá para reimprimir na aba Contas.");
           });
       }
-      addAlert(`Conta fechada: ${formatBRL(bill.totalCents)}.`);
+      addAlert(canDiscount && teste ? `Conta de teste fechada: ${formatBRL(bill.totalCents)} (fora das estatísticas).` : `Conta fechada: ${formatBRL(bill.totalCents)}.`);
       onClose();
     } catch (e) {
       console.error("Erro ao fechar a conta:", e);
@@ -739,6 +742,12 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
                 <input type="checkbox" checked={printOnClose} onChange={(e) => setPrintOnClose(e.target.checked)} className="h-4 w-4 accent-[#e6c56b]" />
                 Imprimir ao fechar
               </label>
+              {canDiscount && (
+                <label title="Fica fora das estatísticas e do total do dia; dá para apagar depois na aba Contas" className="flex h-11 cursor-pointer items-center gap-2 px-1 text-xs text-primary-gold/45">
+                  <input type="checkbox" checked={teste} onChange={(e) => setTeste(e.target.checked)} className="h-4 w-4 accent-[#e6c56b]" />
+                  Teste
+                </label>
+              )}
             </div>
             <button
               type="button"

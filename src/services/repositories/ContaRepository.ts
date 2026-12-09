@@ -8,7 +8,8 @@ import { PRINT_JOBS_COLLECTION, type BillPrintRow } from "@/pedidos/printJobs";
 import { CONTAS_PENDENTES, sanitizePendingConta, type PendingConta, type PendingDoc } from "@/pedidos/pendingConta";
 import type { CashMethod } from "@/caixa/types";
 import CashRepository from "./CashRepository";
-import { COMANDAS, COMANDAS_ABERTAS, TREINO } from "./ComandaRepository";
+import { COMANDA_PEDIDOS, COMANDAS, COMANDAS_ABERTAS, TREINO } from "./ComandaRepository";
+import type { TestCleanup } from "@/pedidos/testContas";
 
 // Fechar a conta (Pedidos, etapa 3). As regras (firestore.rules) conferem quem
 // fecha (pedidos.fechar) e quem dá desconto (pedidos.desconto); o cálculo é o
@@ -109,6 +110,41 @@ export async function reopenConta(contaId: string): Promise<void> {
       else tx.set(doc(db, COMANDAS_ABERTAS, p.key), { comandaId: comandas[i].id });
     }
   });
+}
+
+// ── Comandas de teste (src/pedidos/testContas.ts) ──
+
+/** Marca ou desmarca uma conta fechada como teste (gerente). */
+export async function setContaTeste(contaId: string, teste: boolean): Promise<void> {
+  await updateDoc(doc(db, CONTAS, contaId), { teste });
+}
+
+/** Todas as contas marcadas como teste, de qualquer dia (mais nova primeiro). */
+export async function loadTestContas(max = 500): Promise<Conta[]> {
+  const snap = await getDocs(query(collection(db, CONTAS), where("teste", "==", true), limit(max)));
+  return snap.docs.map((d) => sanitizeConta(d.id, d.data())).sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0));
+}
+
+/**
+ * Apaga as contas de teste: primeiro os envios de cada comanda, depois a
+ * comanda, por último a conta (as regras conferem pela conta marcada como
+ * teste; se parar no meio, dá para rodar de novo). As impressões ficam na
+ * fila do dia, como as outras.
+ */
+export async function deleteTestContas(plan: TestCleanup[], onProgress?: (done: number) => void): Promise<void> {
+  let done = 0;
+  for (const item of plan) {
+    for (const comandaId of item.comandaIds) {
+      const orders = await getDocs(query(collection(db, COMANDA_PEDIDOS), where("comandaId", "==", comandaId)));
+      for (const o of orders.docs) await deleteDoc(o.ref);
+      await deleteDoc(doc(db, COMANDAS, comandaId)).catch((e) => {
+        // Já apagada numa tentativa anterior
+        if ((e as { code?: string }).code !== "permission-denied") throw e;
+      });
+    }
+    await deleteDoc(doc(db, CONTAS, item.contaId));
+    onProgress?.(++done);
+  }
 }
 
 // ── Conta impressa, aguardando pagamento (src/pedidos/pendingConta.ts) ──

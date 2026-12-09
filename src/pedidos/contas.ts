@@ -235,6 +235,8 @@ export type ContaDoc = PrintableBill & {
   closedByName: string;
   /** Comanda cancelada (fechou sem cobrança, tudo cancelado): o motivo. */
   canceled?: { reason: string } | null;
+  /** Comanda de teste (gerente marca): fora do total do dia e das estatísticas; dá para apagar depois. */
+  teste?: boolean;
 };
 
 export function contaDocFrom(input: {
@@ -250,11 +252,13 @@ export function contaDocFrom(input: {
   closedBy: string;
   closedByName: string;
   canceled?: { reason: string };
+  teste?: boolean;
 }): ContaDoc {
   const { bill } = input;
   return {
     ...printableFromBill(bill),
     treino: input.treino,
+    ...(input.teste ? { teste: true } : {}),
     comandaIds: input.comandas.map((c) => c.id),
     numbers: input.comandas.map((c) => c.number),
     tables: [...new Set(input.comandas.map((c) => c.table))],
@@ -276,7 +280,7 @@ export function contaDocFrom(input: {
 // ── Leitura (aba Contas) ──
 
 /** `reopenedAt`: a conta foi reaberta (as comandas voltaram a abrir; não soma no dia). */
-export type Conta = ContaDoc & { id: string; closedAt: number | null; reopenedAt: number | null; reopenedByName: string; canceled: { reason: string } | null };
+export type Conta = ContaDoc & { id: string; closedAt: number | null; reopenedAt: number | null; reopenedByName: string; canceled: { reason: string } | null; teste: boolean };
 
 /** O que impede reabrir (null = pode): uma vez só, no mesmo dia de trabalho do fechamento. */
 export function reopenProblem(conta: Pick<Conta, "closedAt" | "reopenedAt">, now: number): string | null {
@@ -287,7 +291,7 @@ export function reopenProblem(conta: Pick<Conta, "closedAt" | "reopenedAt">, now
 }
 
 /** Total das contas (as reabertas não contam: vão ser fechadas de novo). */
-export const dayTotalCents = (contas: Conta[]) => contas.reduce((s, c) => s + (c.reopenedAt === null ? c.totalCents : 0), 0);
+export const dayTotalCents = (contas: Conta[]) => contas.reduce((s, c) => s + (c.reopenedAt === null && !c.teste ? c.totalCents : 0), 0);
 
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const list = (v: unknown) => (Array.isArray(v) ? v : []);
@@ -358,6 +362,7 @@ export function sanitizeConta(id: string, raw: unknown): Conta {
   return {
     id,
     treino: r.treino === true,
+    teste: r.teste === true,
     comandaIds: list(r.comandaIds).map((x) => str(x, 64)),
     numbers: list(r.numbers).map(cents),
     tables: list(r.tables).map(cents),

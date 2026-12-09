@@ -26,7 +26,7 @@ const TOP = 8;
 const NO_REASON = "Sem motivo";
 
 export function daySummary(contas: Conta[]): DaySummary {
-  const valid = contas.filter((c) => c.reopenedAt === null && !c.canceled);
+  const valid = contas.filter((c) => c.reopenedAt === null && !c.canceled && !c.teste);
   const totalCents = valid.reduce((s, c) => s + c.totalCents, 0);
   const comandas = valid.reduce((s, c) => s + c.numbers.length, 0);
 

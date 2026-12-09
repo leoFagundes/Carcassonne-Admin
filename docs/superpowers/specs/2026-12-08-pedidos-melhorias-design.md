@@ -567,3 +567,14 @@ Aprovadas pelo dono ("0" é dele; as outras, sugestões minhas aceitas):
 - Sem o código "#", a "(tentativa N)" continua saindo (avisa que pode ter saído duas vezes).
 - Teste enviado pelo site (Pedidos → Enviar comanda de teste) também sai como curiosidade no programa novo, com o setor em cima e quem enviou.
 - Teste dentro da edição imprime mesmo sem salvar (usa a impressora da tela) e sai marcado "*** TESTE ***" para a cozinha não preparar.
+
+## Rodada 11: busca nas últimas impressões e comandas de teste (2026-12-09)
+
+- Programa 0.5.1: busca pelo código da comanda (o "#" do papel) em Últimas impressões, o código aparece em cada cartão, e a lista (até 20) rola dentro de uma caixa de altura fixa.
+- Fechar a conta: marcação discreta **Teste** (só gerente, permissão Dar desconto e cortesia). Conta de teste fica fora do total do dia, do resumo e das estatísticas (inclusive os pedidos das comandas dela).
+- Contas: etiqueta "teste", **Marcar como teste / Não é teste** no detalhe e **Comandas de teste** no fim da lista, com **Apagar todas**.
+
+**Chamadas minhas (corrigíveis):**
+- Marcar e apagar exigem Dar desconto e cortesia (o mesmo nível de reabrir conta).
+- Apagar remove, por conta: os pedidos de cada comanda, a comanda e a conta, nessa ordem; se parar no meio, rodar de novo continua. Conta reaberta: só a conta sai (as comandas já são de outra conta). As impressões não são apagadas.
+- As regras do banco só deixam apagar comanda e pedidos de comanda fechada numa conta marcada como teste.

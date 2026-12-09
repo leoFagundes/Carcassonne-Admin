@@ -28,7 +28,7 @@ const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 const hours = () => Array.from({ length: 24 }, (_, hour) => hour);
 
 export function pedidosStats(contas: Conta[], orders: ComandaOrder[]): PedidosStats {
-  const valid = contas.filter((c) => c.reopenedAt === null && !c.canceled);
+  const valid = contas.filter((c) => c.reopenedAt === null && !c.canceled && !c.teste);
 
   const dayMap = new Map<string, { totalCents: number; comandas: number }>();
   for (const c of valid) {
@@ -60,8 +60,9 @@ export function pedidosStats(contas: Conta[], orders: ComandaOrder[]): PedidosSt
   }
   const closers = [...closerMap].map(([name, x]) => ({ name, ...x })).sort((a, b) => b.totalCents - a.totalCents || a.name.localeCompare(b.name));
 
-  // Envios do Lançar: transferência não é lançamento novo; treino não conta
-  const real = orders.filter((o) => !o.treino && !o.transfer);
+  // Envios do Lançar: transferência não é lançamento novo; treino e comanda de teste não contam
+  const testIds = new Set(contas.filter((c) => c.teste).flatMap((c) => c.comandaIds));
+  const real = orders.filter((o) => !o.treino && !o.transfer && !testIds.has(o.comandaId));
   const waiterMap = new Map<string, { orders: number; items: number; comandas: Set<string> }>();
   const launchCount = new Map<number, number>();
   for (const o of real) {
