@@ -20,8 +20,11 @@ import {
   LuCalculator,
   LuCheck,
   LuChevronDown,
+  LuEqual,
   LuInfo,
   LuLink,
+  LuListChecks,
+  LuReceiptText,
   LuRotateCcw,
   LuSend,
   LuX,
@@ -68,7 +71,8 @@ import type { loadSaleCatalog } from "@/services/repositories/SaleCatalogReposit
 import type { sendTableSplit } from "@/services/repositories/TableSplitRepository";
 import ComandaMovesEditor from "../pedidos/fechar/comandaMoves";
 import { ItemOwners, People, radioKeys } from "../pedidos/fechar/splitParts";
-import { FixedValues, PartsPay, Redivide } from "./tablePayments";
+import { FixedValues, PaymentLine, Redivide } from "./tablePayments";
+import { PartTickets, partTone, ReceiveSheet } from "./tableTickets";
 
 export type CalculatorServices = {
   subscribeOpenComandas: typeof subscribeOpenComandas;
@@ -84,8 +88,6 @@ type Mode = "igual" | "itens" | "comanda";
 
 const card =
   "flex flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-3.5";
-const step =
-  "flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55";
 const hour = (ms: number | null) =>
   ms === null
     ? ""
@@ -102,27 +104,18 @@ const DEFAULT_OPTIONS: BillOptions = {
   skipCombos: [],
 };
 
-function Step({ n, children }: { n: number; children: React.ReactNode }) {
-  return (
-    <h2 className={step}>
-      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary-gold/15 text-[11px] text-primary-gold">
-        {n}
-      </span>
-      {children}
-    </h2>
-  );
-}
-
 function Segmented<T extends string>({
   label,
   options,
   value,
   onChange,
+  small = false,
 }: {
   label: string;
-  options: { id: T; label: string; disabled?: boolean; hint?: string }[];
+  options: { id: T; label: string; disabled?: boolean; hint?: string; icon?: React.ReactNode }[];
   value: T;
   onChange: (v: T) => void;
+  small?: boolean;
 }) {
   const ids = options.filter((o) => !o.disabled).map((o) => o.id);
   return (
@@ -130,7 +123,7 @@ function Segmented<T extends string>({
       role="radiogroup"
       aria-label={label}
       onKeyDown={(e) => radioKeys(e, ids, value, onChange)}
-      className="grid gap-1 rounded-xl border border-primary-gold/15 bg-primary-black/40 p-1"
+      className={`grid gap-1 border border-primary-gold/15 bg-primary-black/40 p-1 ${small ? "rounded-full" : "rounded-2xl"}`}
       style={{
         gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`,
       }}
@@ -145,12 +138,13 @@ function Segmented<T extends string>({
           disabled={o.disabled}
           title={o.disabled ? o.hint : undefined}
           onClick={() => onChange(o.id)}
-          className={`min-h-11 cursor-pointer rounded-lg px-1 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${
+          className={`flex cursor-pointer items-center justify-center gap-1 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${small ? "h-8 rounded-full px-3 text-xs" : "min-h-14 flex-col rounded-xl px-1 text-sm"} ${
             value === o.id
               ? "bg-primary-gold text-primary-black"
               : "text-primary-gold/65 hover:text-primary-gold"
           }`}
         >
+          {o.icon}
           {o.label}
         </button>
       ))}
@@ -607,19 +601,45 @@ export default function CalculatorScreen({
     source === "valor" ? valueCents > 0 : members.length > 0;
   const itemRows =
     bill?.rows.filter((r) => r.netCents > 0 || r.grossCents > 0) ?? [];
+  // Cobrança aberta (gaveta): a parte pelo nome
+  const [receiving, setReceiving] = useState<string | null>(null);
+  const receivingPart = parts.find((p) => p.label === receiving) ?? null;
+  const allPaid = shares.length > 0 && left === 0;
+  // Barra de baixo → a próxima ficha que deve (rola até ela e abre a cobrança)
+  const partsRef = useRef<HTMLElement>(null);
+  const nextOpen = parts.find((p) => p.leftCents > 0) ?? null;
+  const goReceive = () => {
+    partsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (nextOpen) setReceiving(nextOpen.label);
+  };
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-xl flex-col gap-4 px-3 pt-4 sm:px-4">
-      <header className="flex items-start gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-gold/15 text-primary-gold">
-          <LuCalculator size={22} />
+    <div className="mx-auto flex min-h-full w-full max-w-xl flex-col gap-3 px-3 pt-3 sm:px-4">
+      <header className="flex items-center gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-gold/15 text-primary-gold">
+          <LuCalculator size={20} />
         </span>
-        <div className="flex flex-col">
-          <h1 className="text-xl font-bold text-primary-gold">Calculadora</h1>
-          <p className="text-sm text-primary-gold/60">
-            Para dividir e receber na mesa. Não lança nem fecha nada.
+        <div className="flex min-w-0 flex-1 flex-col leading-tight">
+          <h1 className="text-lg font-bold text-primary-gold">Calculadora</h1>
+          <p className="truncate text-xs text-primary-gold/55">
+            Dividir e receber na mesa.
           </p>
         </div>
+        {hasSomething && (
+          <button
+            type="button"
+            onClick={restart}
+            aria-label={
+              confirmRestart
+                ? "Tocar de novo apaga a conta e os pagamentos desta tela"
+                : "Recomeçar"
+            }
+            className={`flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs ${confirmRestart ? "border-orange-300/60 text-orange-200" : "border-primary-gold/25 text-primary-gold/70 hover:border-primary-gold"}`}
+          >
+            <LuRotateCcw size={14} />
+            {confirmRestart ? "Apagar tudo?" : "Recomeçar"}
+          </button>
+        )}
       </header>
 
       {failed && (
@@ -628,62 +648,93 @@ export default function CalculatorScreen({
         </p>
       )}
 
-      {/* 1. O que dividir */}
-      <section className={card} aria-labelledby="calc-1">
-        <div id="calc-1">
-          <Step n={1}>O que dividir</Step>
+      {/* ── A conta: comandas (ou valor) e o total ── */}
+      <section
+        className="flex flex-col gap-3 overflow-hidden rounded-3xl border border-primary-gold/20 bg-gradient-to-b from-primary-gold/[0.08] to-secondary-black/60 p-3.5"
+        aria-label="A conta"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">
+            A conta
+          </span>
+          <Segmented<Source>
+            label="O que dividir"
+            small
+            value={source}
+            onChange={setSource}
+            options={[
+              { id: "comandas", label: "Comandas" },
+              { id: "valor", label: "Valor" },
+            ]}
+          />
         </div>
-        <Segmented<Source>
-          label="O que dividir"
-          value={source}
-          onChange={(v) => {
-            setSource(v);
-          }}
-          options={[
-            { id: "comandas", label: "Comandas" },
-            { id: "valor", label: "Valor digitado" },
-          ]}
-        />
 
         {source === "comandas" ? (
           <>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (addNumbers(query)) setQuery("");
-              }}
-              className="flex gap-2"
-            >
-              <input
-                ref={inputRef}
-                value={query}
-                onChange={(e) => {
-                  setQuery(cleanLiveQuery(e.target.value));
-                  setQueryErr("");
-                  setAskEmpty([]);
+            <div className="flex flex-wrap items-center gap-2">
+              {members.map((c) => (
+                <span
+                  key={c.id}
+                  className={`flex h-11 items-center gap-1 rounded-full border pl-3.5 pr-1 ${
+                    c.empty
+                      ? "border-dashed border-amber-300/45 bg-amber-300/[0.06]"
+                      : "border-primary-gold/30 bg-primary-black/40"
+                  }`}
+                >
+                  <span className="font-mono text-base font-bold text-primary-gold">
+                    {c.number}
+                  </span>
+                  <span
+                    className={`text-[10px] ${c.empty ? "text-amber-200/80" : "text-primary-gold/45"}`}
+                  >
+                    {c.empty ? "só entrada" : `m${c.table}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => remove(c.id)}
+                    aria-label={`Tirar a comanda ${c.number}`}
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-primary-gold/45 hover:bg-primary-gold/10 hover:text-primary-gold"
+                  >
+                    <LuX size={14} />
+                  </button>
+                </span>
+              ))}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (addNumbers(query)) setQuery("");
                 }}
-                inputMode="numeric"
-                enterKeyHint="go"
-                autoComplete="off"
-                placeholder={
-                  members.length ? "Juntar outra comanda" : "Número da comanda"
-                }
-                aria-label="Número da comanda (1001,1002 junta; m42 é a mesa)"
-                aria-invalid={!!queryErr}
-                className="h-14 min-w-0 flex-1 rounded-xl border border-primary-gold/30 bg-primary-black/60 px-4 font-mono text-xl font-bold text-primary-gold outline-none placeholder:font-sans placeholder:text-base placeholder:font-normal placeholder:text-primary-gold/35 focus:border-primary-gold"
-              />
-              <button
-                type="submit"
-                disabled={!query.trim() || !open}
-                className="h-14 shrink-0 cursor-pointer rounded-xl bg-primary-gold px-5 text-base font-bold text-primary-black hover:brightness-105 disabled:opacity-40"
+                className={`flex h-11 min-w-[9rem] flex-1 items-center gap-1 rounded-full border bg-primary-black/50 pl-4 pr-1 focus-within:border-primary-gold ${queryErr ? "border-orange-300/60" : "border-primary-gold/30"}`}
               >
-                Pôr
-              </button>
-            </form>
+                <input
+                  ref={inputRef}
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(cleanLiveQuery(e.target.value));
+                    setQueryErr("");
+                    setAskEmpty([]);
+                  }}
+                  inputMode="numeric"
+                  enterKeyHint="go"
+                  autoComplete="off"
+                  placeholder={members.length ? "+ comanda" : "Nº da comanda"}
+                  aria-label="Número da comanda (1001,1002 junta; m42 é a mesa)"
+                  aria-invalid={!!queryErr}
+                  className="h-full min-w-0 flex-1 bg-transparent font-mono text-lg font-bold text-primary-gold outline-none placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:text-primary-gold/40"
+                />
+                <button
+                  type="submit"
+                  disabled={!query.trim() || !open}
+                  aria-label="Pôr a comanda"
+                  className="flex h-9 shrink-0 cursor-pointer items-center rounded-full bg-primary-gold px-4 text-sm font-bold text-primary-black hover:brightness-105 disabled:opacity-30"
+                >
+                  Pôr
+                </button>
+              </form>
+            </div>
             {!members.length && !queryErr && !askEmpty.length && (
               <p className="-mt-1 text-xs text-primary-gold/45">
-                Dá para pôr várias: 1001,1002 junta as duas; m42 põe a mesa 42
-                inteira.
+                1001,1002 junta as duas · m42 põe a mesa 42 inteira
               </p>
             )}
             {queryErr && (
@@ -694,7 +745,7 @@ export default function CalculatorScreen({
             {askEmpty.length > 0 && rules && (
               <div
                 role="alert"
-                className="-mt-1 flex flex-col gap-2 rounded-xl border border-amber-300/35 bg-amber-300/[0.07] px-3 py-2.5"
+                className="flex flex-col gap-2 rounded-2xl border border-amber-300/35 bg-amber-300/[0.07] px-3 py-2.5"
               >
                 <p className="text-sm text-amber-100">
                   {askEmpty.length === 1
@@ -710,7 +761,7 @@ export default function CalculatorScreen({
                       if (addNumbers(query, true)) setQuery("");
                       inputRef.current?.focus();
                     }}
-                    className="h-11 flex-1 cursor-pointer rounded-lg bg-amber-300 px-3 text-sm font-bold text-primary-black hover:brightness-105"
+                    className="h-11 flex-1 cursor-pointer rounded-xl bg-amber-300 px-3 text-sm font-bold text-primary-black hover:brightness-105"
                   >
                     Contar só a entrada
                   </button>
@@ -720,14 +771,13 @@ export default function CalculatorScreen({
                       setAskEmpty([]);
                       inputRef.current?.focus();
                     }}
-                    className="h-11 cursor-pointer rounded-lg border border-primary-gold/30 px-3 text-sm text-primary-gold/80 hover:border-primary-gold"
+                    className="h-11 cursor-pointer rounded-xl border border-primary-gold/30 px-3 text-sm text-primary-gold/80 hover:border-primary-gold"
                   >
                     Cancelar
                   </button>
                 </div>
                 <p className="text-[11px] text-amber-100/60">
-                  Enter de novo também confirma. Nada é aberto no sistema: a
-                  comanda só entra na conta desta tela.
+                  Enter de novo também confirma. Nada é aberto no sistema.
                 </p>
               </div>
             )}
@@ -736,62 +786,25 @@ export default function CalculatorScreen({
                 <LuLink size={13} className="mt-0.5 shrink-0" /> {notice}
               </p>
             )}
-            {members.length > 0 && (
-              <ul
-                className="flex flex-wrap gap-2"
-                aria-label="Comandas na conta"
-              >
-                {members.map((c) => (
-                  <li
-                    key={c.id}
-                    className={`flex items-center gap-2 rounded-xl border py-1.5 pl-3 pr-1 ${
-                      c.empty
-                        ? "border-dashed border-amber-300/40 bg-amber-300/[0.05]"
-                        : "border-primary-gold/25 bg-primary-gold/[0.06]"
-                    }`}
-                  >
-                    <span className="flex flex-col leading-tight">
-                      <span className="font-mono text-base font-bold text-primary-gold">
-                        {c.number}
-                      </span>
-                      <span
-                        className={`text-[11px] ${c.empty ? "text-amber-200/80" : "text-primary-gold/50"}`}
-                      >
-                        {c.empty ? "só entrada" : `mesa ${c.table}`}
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => remove(c.id)}
-                      aria-label={`Tirar a comanda ${c.number}`}
-                      className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-primary-gold/50 hover:bg-primary-gold/10 hover:text-primary-gold"
-                    >
-                      <LuX size={15} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
           </>
         ) : (
-          <label className="flex flex-col gap-1.5">
-            <span className="text-sm text-primary-gold/70">Valor total</span>
-            <span className="flex h-14 items-center gap-2 rounded-xl border border-primary-gold/30 bg-primary-black/60 px-4 focus-within:border-primary-gold">
-              <span className="text-base text-primary-gold/50">R$</span>
+          <label className="flex flex-col items-center gap-1 py-1">
+            <span className="flex items-baseline gap-1.5 border-b-2 border-primary-gold/30 px-2 pb-1 focus-within:border-primary-gold">
+              <span className="text-lg text-primary-gold/50">R$</span>
               <input
                 value={valueText}
-                onChange={(e) => {
+                onChange={(e) =>
                   setValueText(
                     e.target.value.replace(/[^\d.,+\-*/ ]/g, "").slice(0, 30),
-                  );
-                }}
+                  )
+                }
                 onBlur={() =>
                   valueCents > 0 && setValueText(amountToInput(valueCents))
                 }
                 inputMode="decimal"
                 placeholder="0,00"
                 aria-label="Valor total em reais"
-                className="min-w-0 flex-1 bg-transparent text-right font-mono text-2xl font-bold text-primary-gold outline-none placeholder:text-primary-gold/30"
+                className="w-48 bg-transparent text-center font-mono text-4xl font-bold text-primary-gold outline-none placeholder:text-primary-gold/25"
               />
             </span>
             <span className="text-xs text-primary-gold/45">
@@ -799,171 +812,140 @@ export default function CalculatorScreen({
             </span>
           </label>
         )}
-      </section>
 
-      {/* 2. A conta */}
-      {source === "comandas" && members.length > 0 && (
-        <section className={card} aria-labelledby="calc-2">
-          <div id="calc-2" className="flex items-center justify-between gap-2">
-            <Step n={2}>A conta</Step>
-            {pending && (
-              <span className="rounded-md bg-amber-300/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-200">
-                {pending.printedAt === null
-                  ? "montada no computador"
-                  : `impressa às ${hour(pending.printedAt)}`}
-              </span>
+        {source === "comandas" && members.length > 0 && (
+          <div className="flex flex-col gap-2 border-t border-primary-gold/10 pt-3">
+            {(pending || changedSincePrint.length > 0) && (
+              <div className="flex flex-col gap-1.5">
+                {pending && (
+                  <p className="flex items-start gap-1.5 text-xs text-amber-100/80">
+                    <LuInfo size={13} className="mt-0.5 shrink-0" />
+                    {pending.printedAt === null
+                      ? "Conta montada no computador"
+                      : `Conta impressa às ${hour(pending.printedAt)}`}
+                    : com os descontos e combos de lá.
+                  </p>
+                )}
+                {changedSincePrint.length > 0 && (
+                  <p
+                    role="alert"
+                    className="rounded-lg border border-orange-300/35 bg-orange-300/[0.07] px-2.5 py-1.5 text-xs text-orange-200"
+                  >
+                    Teve pedido depois da impressão (
+                    {changedSincePrint.length === 1 ? "comanda" : "comandas"}{" "}
+                    {changedSincePrint.join(", ")}): o valor aqui já está
+                    atualizado, o papel não.
+                  </p>
+                )}
+              </div>
             )}
-          </div>
-          {pending && (
-            <p className="flex items-start gap-1.5 text-xs text-primary-gold/60">
-              <LuInfo size={13} className="mt-0.5 shrink-0" />
-              Com os descontos e combos que o computador pôs nesta conta.
-            </p>
-          )}
-          {changedSincePrint.length > 0 && (
-            <p
-              role="alert"
-              className="rounded-lg border border-orange-300/35 bg-orange-300/[0.07] px-2.5 py-1.5 text-xs text-orange-200"
-            >
-              Teve pedido depois da impressão (
-              {changedSincePrint.length === 1 ? "comanda" : "comandas"}{" "}
-              {changedSincePrint.join(", ")}): o valor aqui já está atualizado,
-              o papel não.
-            </p>
-          )}
-          {!bill ? (
-            <p className="text-sm text-primary-gold/50">Calculando…</p>
-          ) : (
-            <>
-              <button
-                type="button"
-                aria-expanded={showItems}
-                onClick={() => setShowItems((v) => !v)}
-                className="flex h-10 cursor-pointer items-center gap-1.5 self-start rounded-lg px-1 text-sm text-primary-gold/70 hover:text-primary-gold"
-              >
-                <LuChevronDown
-                  size={15}
-                  className={`transition-transform ${showItems ? "rotate-180" : ""}`}
-                />
-                {showItems
-                  ? "Esconder os itens"
-                  : `Ver os itens (${itemRows.length})`}
-              </button>
-              {showItems && (
-                <ul className="-mt-1 flex flex-col gap-1 rounded-xl bg-primary-black/30 px-3 py-2 text-sm">
-                  {itemRows.map((r) => (
-                    <li key={r.key} className="flex justify-between gap-3">
+            {!bill ? (
+              <div className="h-16 animate-pulse rounded-2xl bg-primary-gold/5" />
+            ) : (
+              <>
+                <div className="flex items-end justify-between gap-3">
+                  <div className="flex flex-col leading-tight">
+                    <span className="text-xs text-primary-gold/55">Total</span>
+                    <span className="text-[40px] font-bold leading-none tabular-nums text-primary-gold">
+                      {formatBRL(bill.totalCents)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={service}
+                    aria-label={`Taxa de serviço de ${String(bill.serviceBps / 100).replace(".", ",")}%`}
+                    onClick={() => setServiceOn(!service)}
+                    className={`flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border pl-1.5 pr-3 text-xs transition-colors ${service ? "border-primary-gold/40 text-primary-gold" : "border-primary-gold/15 text-primary-gold/45"}`}
+                  >
+                    <span
+                      className={`relative h-6 w-10 rounded-full transition-colors ${service ? "bg-primary-gold" : "bg-primary-gold/20"}`}
+                    >
                       <span
-                        className={`min-w-0 ${r.netCents === 0 ? "text-primary-gold/40 line-through" : "text-primary-gold/85"}`}
-                      >
-                        {r.qty}x {r.label}
-                        {r.detail && (
-                          <span className="text-primary-gold/45">
-                            {" "}
-                            · {r.detail}
-                          </span>
-                        )}
+                        className={`absolute top-1 h-4 w-4 rounded-full bg-primary-black transition-all ${service ? "left-5" : "left-1"}`}
+                      />
+                    </span>
+                    <span className="flex flex-col items-start leading-tight">
+                      <span className="font-semibold">
+                        {String(bill.serviceBps / 100).replace(".", ",")}%
                       </span>
-                      <span className="flex shrink-0 flex-col items-end leading-tight tabular-nums">
-                        <span className="text-primary-gold/80">
+                      <span className={service ? "" : "line-through"}>
+                        {formatBRL(service ? bill.serviceCents : 0)}
+                      </span>
+                    </span>
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-primary-gold/55">
+                  <span>Consumo {formatBRL(bill.subtotalCents)}</span>
+                  {bill.contaDiscountCents > 0 && (
+                    <span className="text-sky-200/85">
+                      Desconto −{formatBRL(bill.contaDiscountCents)}
+                    </span>
+                  )}
+                  {bill.savingsCents > 0 && (
+                    <span className="text-emerald-300/80">
+                      Combos e descontos −{formatBRL(bill.savingsCents)}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    aria-expanded={showItems}
+                    onClick={() => setShowItems((v) => !v)}
+                    className="ml-auto flex h-8 cursor-pointer items-center gap-1 rounded-lg px-1 text-primary-gold/70 hover:text-primary-gold"
+                  >
+                    Itens ({itemRows.length})
+                    <LuChevronDown
+                      size={14}
+                      className={`transition-transform ${showItems ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                </div>
+                {showItems && (
+                  <ul className="flex flex-col gap-1 rounded-xl bg-primary-black/40 px-3 py-2 text-sm">
+                    {itemRows.map((r) => (
+                      <li key={r.key} className="flex justify-between gap-3">
+                        <span
+                          className={`min-w-0 ${r.netCents === 0 ? "text-primary-gold/40 line-through" : "text-primary-gold/85"}`}
+                        >
+                          {r.qty}x {r.label}
+                          {r.detail && (
+                            <span className="text-primary-gold/45">
+                              {" "}
+                              · {r.detail}
+                            </span>
+                          )}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-primary-gold/80">
                           {formatBRL(r.netCents)}
                         </span>
-                        {r.discountCents > 0 && (
-                          <span className="text-[10px] text-primary-gold/40 line-through">
-                            {formatBRL(r.grossCents)}
-                          </span>
-                        )}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="flex flex-col gap-1 text-sm text-primary-gold/75">
-                <span className="flex justify-between">
-                  Consumo{" "}
-                  <span className="tabular-nums">
-                    {formatBRL(bill.subtotalCents)}
-                  </span>
-                </span>
-                {bill.contaDiscountCents > 0 && (
-                  <span className="flex justify-between text-sky-200/85">
-                    Desconto na conta{" "}
-                    <span className="tabular-nums">
-                      −{formatBRL(bill.contaDiscountCents)}
-                    </span>
-                  </span>
+                      </li>
+                    ))}
+                  </ul>
                 )}
-                {bill.savingsCents > 0 && (
-                  <span className="text-right text-xs text-emerald-300/80">
-                    Descontos e combos: −{formatBRL(bill.savingsCents)}
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={service}
-                onClick={() => {
-                  setServiceOn(!service);
-                }}
-                className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/15 px-3 py-2 text-left transition-colors hover:border-primary-gold/40"
-              >
-                <span
-                  className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${service ? "bg-primary-gold" : "bg-primary-gold/20"}`}
-                >
-                  <span
-                    className={`absolute top-1 h-5 w-5 rounded-full bg-primary-black transition-all ${service ? "left-6" : "left-1"}`}
-                  />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                  <span className="text-sm font-semibold text-primary-gold">
-                    Taxa de serviço (
-                    {String(bill.serviceBps / 100).replace(".", ",")}%)
-                  </span>
-                  <span className="text-xs text-primary-gold/50">
-                    {service
-                      ? "Toque para tirar, se o cliente não quiser"
-                      : "Tirada: o cliente não quis"}
-                  </span>
-                </span>
-                <span
-                  className={`shrink-0 text-sm tabular-nums ${service ? "text-primary-gold/85" : "text-primary-gold/35 line-through"}`}
-                >
-                  {formatBRL(service ? bill.serviceCents : 0)}
-                </span>
-              </button>
-              <div className="flex items-baseline justify-between border-t border-primary-gold/10 pt-2">
-                <span className="text-base font-semibold text-primary-gold">
-                  Total
-                </span>
-                <span className="text-3xl font-bold tabular-nums text-primary-gold">
-                  {formatBRL(bill.totalCents)}
-                </span>
-              </div>
-            </>
-          )}
-        </section>
-      )}
-
-      {/* 3. Como dividir */}
-      {hasSomething && total > 0 && (
-        <section className={card} aria-labelledby="calc-3">
-          <div id="calc-3">
-            <Step n={source === "valor" ? 2 : 3}>Como dividir</Step>
+              </>
+            )}
           </div>
+        )}
+      </section>
+
+      {/* ── Dividir ── */}
+      {hasSomething && total > 0 && (
+        <section className={card} aria-label="Como dividir">
+          <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">
+            Dividir
+          </span>
           {source === "comandas" && (
             <Segmented<Mode>
               label="Como dividir"
               value={effMode}
-              onChange={(v) => {
-                setMode(v);
-              }}
+              onChange={setMode}
               options={[
-                { id: "igual", label: "Igual" },
-                { id: "itens", label: "Por item" },
+                { id: "igual", label: "Igual", icon: <LuEqual size={18} /> },
+                { id: "itens", label: "Por item", icon: <LuListChecks size={18} /> },
                 {
                   id: "comanda",
                   label: "Por comanda",
+                  icon: <LuReceiptText size={18} />,
                   disabled: !multi,
                   hint: "Ponha mais de uma comanda para dividir por comanda",
                 },
@@ -973,10 +955,9 @@ export default function CalculatorScreen({
           {(effMode === "igual" || effMode === "itens") && (
             <People
               value={people}
-              onChange={(n) => {
-                setPeople(n);
-              }}
+              onChange={setPeople}
               min={contributions.length ? 1 : 2}
+              label={contributions.length ? "Pessoas no resto" : "Quantas pessoas?"}
             />
           )}
           {effMode === "itens" && bill && (
@@ -1007,53 +988,62 @@ export default function CalculatorScreen({
         </section>
       )}
 
-      {/* 4. Cada um paga */}
+      {/* ── Quem paga quanto ── */}
       {shares.length > 0 && (
-        <section className={card} aria-labelledby="calc-4">
-          <div id="calc-4" className="flex items-center justify-between gap-2">
-            <Step n={source === "valor" ? 3 : 4}>Cada um paga</Step>
+        <section ref={partsRef} className="flex scroll-mt-3 flex-col gap-2.5" aria-label="Quem paga quanto">
+          <div className="flex items-baseline justify-between gap-2 px-1">
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">
+              Quem paga quanto
+            </span>
             <span className="text-xs text-primary-gold/45">
-              Receba de cada parte aqui
+              {allPaid ? "Tudo recebido" : "Toque para receber"}
             </span>
           </div>
-          <PartsPay
-            parts={parts}
-            loose={loose}
-            count={payments.length}
-            newId={newId}
-            onAdd={(p) => setPayments((list) => [...list, p])}
-            onRemove={(id) =>
-              setPayments((list) => list.filter((p) => p.id !== id))
-            }
-          />
+          <PartTickets parts={parts} onOpen={setReceiving} />
           {baseShares.length > 1 &&
             new Set(baseShares.map((s) => s.cents)).size > 1 &&
             effMode === "igual" &&
             !contributions.length && (
-              <p className="text-[11px] text-primary-gold/45">
-                Os centavos que sobram da divisão ficam nas primeiras partes.
+              <p className="px-1 text-[11px] text-primary-gold/45">
+                Os centavos que sobram ficam nas primeiras partes.
               </p>
             )}
+          {loose.length > 0 && (
+            <div
+              role="alert"
+              className="flex flex-col gap-1 rounded-2xl border border-orange-300/35 bg-orange-300/[0.07] px-3 py-2"
+            >
+              <p className="text-xs text-orange-200">
+                A divisão mudou depois destes pagamentos (a parte deles não
+                existe mais). Continuam contando; apague se foi engano.
+              </p>
+              <ul className="flex flex-col gap-0.5">
+                {loose.map((x) => (
+                  <PaymentLine
+                    key={x.id}
+                    p={x}
+                    showWho
+                    onRemove={() =>
+                      setPayments((l) => l.filter((p) => p.id !== x.id))
+                    }
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
           {payments.length > 0 && left > 0 && (
             <Redivide leftCents={left} onApply={applyRedivide} />
           )}
         </section>
       )}
 
-      {/* 5. Levar para o fechamento */}
+      {/* ── Levar para o fechamento ── */}
       {source === "comandas" && shares.length > 0 && (
-        <section className={card} aria-labelledby="calc-5">
-          <div id="calc-5">
-            <Step n={5}>Levar para o fechamento</Step>
-          </div>
-          <p className="text-xs leading-relaxed text-primary-gold/60">
-            Quem fecha a conta vê esta divisão e os pagamentos e usa com um
-            toque. Nada fecha sozinho.
-          </p>
+        <section className="flex flex-col gap-2 rounded-2xl border border-dashed border-primary-gold/20 p-3" aria-label="Levar para o fechamento">
           {!selected.length ? (
             <p className="text-xs text-amber-200/80">
-              Só com comandas abertas (a &ldquo;só entrada&rdquo; vai junto
-              delas).
+              Levar para o fechamento: só com comandas abertas (a &ldquo;só
+              entrada&rdquo; vai junto delas).
             </p>
           ) : (
             <>
@@ -1061,26 +1051,24 @@ export default function CalculatorScreen({
                 type="button"
                 onClick={() => void send()}
                 disabled={!splitDoc || sending || (!!sent && sent.key === splitKey)}
-                className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary-gold px-4 text-base font-bold text-primary-black hover:brightness-105 disabled:cursor-default disabled:opacity-40"
+                className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-primary-gold/40 px-4 text-sm font-bold text-primary-gold hover:bg-primary-gold hover:text-primary-black disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-primary-gold"
               >
-                <LuSend size={16} />
+                {sent && sent.key === splitKey ? (
+                  <LuCheck size={16} />
+                ) : (
+                  <LuSend size={16} />
+                )}
                 {sending
                   ? "Mandando…"
                   : sent && sent.key === splitKey
-                    ? `Mandada às ${hour(sent.at)}`
+                    ? `Levada ao fechamento às ${hour(sent.at)}`
                     : sent
-                      ? "Mudou: mandar de novo"
+                      ? "Mudou: levar de novo ao fechamento"
                       : "Levar para o fechamento"}
               </button>
-              {sent && sent.key === splitKey && (
-                <p
-                  className="flex items-center gap-1.5 text-xs text-emerald-300/90"
-                  aria-live="polite"
-                >
-                  <LuCheck size={13} /> No fechamento destas comandas aparece
-                  &ldquo;Divisão da mesa&rdquo; para usar.
-                </p>
-              )}
+              <p className="text-center text-[11px] text-primary-gold/45">
+                Quem fecha vê a divisão e os pagamentos e usa com um toque.
+              </p>
               {sendErr && (
                 <p role="alert" className="text-sm text-orange-200">
                   {sendErr}
@@ -1091,7 +1079,7 @@ export default function CalculatorScreen({
         </section>
       )}
 
-      {/* Barra de baixo: total e quanto falta receber */}
+      {/* ── Barra de baixo: o que falta, parte por parte ── */}
       {total > 0 && hasSomething && (
         <div
           className="sticky bottom-0 z-30 -mx-3 mt-auto border-t border-primary-gold/15 bg-secondary-black/95 px-3 pt-2.5 backdrop-blur sm:-mx-4 sm:px-4"
@@ -1100,42 +1088,73 @@ export default function CalculatorScreen({
           }}
         >
           <div className="flex items-center gap-3">
-            <div className="flex min-w-0 flex-1 flex-col leading-tight">
-              <span className="text-xs text-primary-gold/55">
-                {left === 0 && shares.length
-                  ? `Total ${formatBRL(total)}`
-                  : paidCents > 0
-                    ? `Falta receber (pago ${formatBRL(paidCents)} de ${formatBRL(total)})`
-                    : `Falta receber (de ${formatBRL(total)})`}
-              </span>
-              <span
-                className={`flex items-center gap-1.5 text-xl font-bold tabular-nums ${left === 0 && shares.length ? "text-emerald-300" : "text-primary-gold"}`}
-                aria-live="polite"
-              >
-                {left === 0 && shares.length ? (
-                  <>
-                    <LuCheck size={18} /> Tudo recebido
-                  </>
-                ) : (
-                  formatBRL(left)
-                )}
-              </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <span
+                  className={`flex items-center gap-1.5 text-xl font-bold tabular-nums ${allPaid ? "text-emerald-300" : "text-primary-gold"}`}
+                  aria-live="polite"
+                >
+                  {allPaid ? (
+                    <>
+                      <LuCheck size={18} /> Tudo recebido
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-xs font-normal text-primary-gold/55">
+                        Falta
+                      </span>
+                      {formatBRL(left)}
+                    </>
+                  )}
+                </span>
+                <span className="text-xs tabular-nums text-primary-gold/50">
+                  {paidCents > 0 ? `${formatBRL(paidCents)} de ` : "de "}
+                  {formatBRL(total)}
+                </span>
+              </div>
+              {parts.length > 0 && (
+                <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full" aria-hidden>
+                  {parts.map((p) => (
+                    <span
+                      key={p.label}
+                      className="relative h-full overflow-hidden rounded-[2px] bg-primary-gold/15"
+                      style={{ flexGrow: p.cents, flexBasis: 0 }}
+                    >
+                      <span
+                        className={`absolute inset-y-0 left-0 ${partTone(p) === "paid" ? "bg-emerald-400" : "bg-amber-300"}`}
+                        style={{ width: `${p.cents ? Math.min(100, (p.paidCents / p.cents) * 100) : 0}%` }}
+                      />
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={restart}
-              aria-label={
-                confirmRestart
-                  ? "Tocar de novo apaga a conta e os pagamentos desta tela"
-                  : undefined
-              }
-              className={`flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-sm ${confirmRestart ? "border-orange-300/60 text-orange-200" : "border-primary-gold/30 text-primary-gold/80 hover:border-primary-gold"}`}
-            >
-              <LuRotateCcw size={15} />{" "}
-              {confirmRestart ? "Apagar tudo?" : "Recomeçar"}
-            </button>
+            {nextOpen && (
+              <button
+                type="button"
+                onClick={goReceive}
+                aria-label={`Receber de ${nextOpen.label} (${formatBRL(nextOpen.leftCents)})`}
+                className="flex h-12 shrink-0 cursor-pointer flex-col items-center justify-center rounded-xl bg-primary-gold px-3.5 leading-tight text-primary-black hover:brightness-105 active:scale-95"
+              >
+                <span className="text-sm font-bold">Receber</span>
+                <span className="max-w-[6.5rem] truncate text-[10px] font-medium">{nextOpen.label}</span>
+              </button>
+            )}
           </div>
         </div>
+      )}
+
+      {receivingPart && (
+        <ReceiveSheet
+          part={receivingPart}
+          count={payments.length}
+          newId={newId}
+          onAdd={(p) => setPayments((list) => [...list, p])}
+          onRemove={(id) =>
+            setPayments((list) => list.filter((p) => p.id !== id))
+          }
+          onClose={() => setReceiving(null)}
+        />
       )}
     </div>
   );

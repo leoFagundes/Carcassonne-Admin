@@ -3,22 +3,21 @@
 /**
  * Calculadora: o que acontece na mesa depois de dividir.
  *  - Valores fixos: "Ana paga R$ 50" (da conta toda) ou "R$ 30 da parte da Comanda 1002".
- *  - Cada parte recebe um ou mais pagamentos (dinheiro com troco, cartão, Pix…).
+ *  - A linha de um pagamento (a cobrança de cada parte fica em tableTickets.tsx).
  *  - Redividir o que falta entre N pessoas (quem já pagou fica com o que pagou).
  * Tudo por teclado: Enter confirma, Esc cancela.
  */
-import { useEffect, useRef, useState } from "react";
-import { LuCheck, LuPlus, LuSplit, LuX } from "react-icons/lu";
-import { amountToInput, parseAmountExpr } from "@/caixa/amounts";
+import { useRef, useState } from "react";
+import { LuPlus, LuSplit, LuX } from "react-icons/lu";
+import { parseAmountExpr } from "@/caixa/amounts";
 import { CASH_KINDS, type CashKind } from "@/caixa/types";
 import type { SplitShare } from "@/pedidos/contas";
 import { MAX_SPLIT_PEOPLE } from "@/pedidos/pendingConta";
-import { maxContribution, MAX_CONTRIBUTIONS, MAX_TABLE_PAYMENTS, type Contribution, type TablePart, type TablePayment } from "@/pedidos/tablePay";
+import { maxContribution, MAX_CONTRIBUTIONS, type Contribution, type TablePayment } from "@/pedidos/tablePay";
 import { formatBRL } from "@/rental/money";
-import { People, radioKeys } from "../pedidos/fechar/splitParts";
+import { People } from "../pedidos/fechar/splitParts";
 
-const KIND_ORDER: CashKind[] = ["credito", "debito", "pix", "dinheiro", "outro"];
-const kindLabel = (k: CashKind) => CASH_KINDS.find((x) => x.id === k)?.label ?? k;
+export const kindLabel = (k: CashKind) => CASH_KINDS.find((x) => x.id === k)?.label ?? k;
 const field =
   "h-12 min-w-0 rounded-xl border border-primary-gold/30 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/35 focus:border-primary-gold";
 const ghost = "flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-primary-gold/30 px-3 text-sm text-primary-gold/80 hover:border-primary-gold";
@@ -205,116 +204,7 @@ export function FixedValues({
   );
 }
 
-// ── Pagamentos de cada parte ──
-
-function PayForm({ part, onAdd, onCancel, full, newId }: { part: TablePart; onAdd: (p: TablePayment) => void; onCancel: () => void; full: boolean; newId: () => string }) {
-  const [kind, setKind] = useState<CashKind>("credito");
-  const [amount, setAmount] = useState(amountToInput(part.leftCents));
-  const [received, setReceived] = useState("");
-  const [error, setError] = useState("");
-  const amountRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    amountRef.current?.focus();
-  }, []);
-  const cents = parseAmountExpr(amount);
-  const receivedCents = received.trim() ? parseAmountExpr(received) : null;
-  const change = kind === "dinheiro" && cents && receivedCents && receivedCents > cents ? receivedCents - cents : 0;
-
-  const save = () => {
-    if (full) return setError(`No máximo ${MAX_TABLE_PAYMENTS} pagamentos.`);
-    if (!cents || cents <= 0) return setError("Informe o valor.");
-    if (cents > part.leftCents) return setError(`Passa do que falta desta parte (${formatBRL(part.leftCents)}). Para pagar mais, use "Alguém paga um valor".`);
-    if (kind === "dinheiro" && received.trim() && (receivedCents === null || receivedCents < cents)) return setError("O recebido tem que ser pelo menos o valor.");
-    onAdd({ id: newId(), kind, amountCents: cents, receivedCents: kind === "dinheiro" && receivedCents && receivedCents > cents ? receivedCents : null, person: part.label });
-  };
-
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        save();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          onCancel();
-        }
-      }}
-      className="flex flex-col gap-2 rounded-xl border border-primary-gold/20 bg-primary-black/30 p-2.5"
-    >
-      <div
-        role="radiogroup"
-        aria-label="Como pagou"
-        onKeyDown={(e) => radioKeys(e, KIND_ORDER, kind, setKind)}
-        className="grid grid-cols-5 gap-1 rounded-xl border border-primary-gold/15 bg-primary-black/40 p-1"
-      >
-        {KIND_ORDER.map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="radio"
-            aria-checked={kind === k}
-            tabIndex={kind === k ? 0 : -1}
-            onClick={() => {
-              setKind(k);
-              setError("");
-            }}
-            className={`min-h-10 cursor-pointer rounded-lg px-0.5 text-xs font-semibold transition-colors ${kind === k ? "bg-primary-gold text-primary-black" : "text-primary-gold/65 hover:text-primary-gold"}`}
-          >
-            {kindLabel(k)}
-          </button>
-        ))}
-      </div>
-      <div className={`grid gap-2 ${kind === "dinheiro" ? "grid-cols-2" : "grid-cols-1"}`}>
-        <label className="flex flex-col gap-1">
-          <span className="text-xs text-primary-gold/60">Valor</span>
-          <MoneyInput
-            inputRef={amountRef}
-            value={amount}
-            onChange={(v) => {
-              setAmount(v);
-              setError("");
-            }}
-            label={`Valor que ${part.label} pagou`}
-          />
-        </label>
-        {kind === "dinheiro" && (
-          <label className="flex flex-col gap-1">
-            <span className="text-xs text-primary-gold/60">Recebeu (troco)</span>
-            <MoneyInput
-              value={received}
-              onChange={(v) => {
-                setReceived(v);
-                setError("");
-              }}
-              label="Quanto recebeu em dinheiro"
-            />
-          </label>
-        )}
-      </div>
-      {change > 0 && (
-        <p className="text-sm font-semibold text-emerald-300" aria-live="polite">
-          Troco: {formatBRL(change)}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-orange-200">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-2">
-        <button type="submit" className={`${solid} flex-1`}>
-          <LuCheck size={15} /> Recebido
-        </button>
-        <button type="button" onClick={onCancel} className={ghost}>
-          Cancelar
-        </button>
-      </div>
-    </form>
-  );
-}
-
-function PaymentLine({ p, onRemove, showWho = false }: { p: TablePayment; onRemove: () => void; showWho?: boolean }) {
+export function PaymentLine({ p, onRemove, showWho = false }: { p: TablePayment; onRemove: () => void; showWho?: boolean }) {
   const change = p.receivedCents !== null && p.receivedCents > p.amountCents ? p.receivedCents - p.amountCents : 0;
   return (
     <li className="flex items-center gap-2 text-xs text-primary-gold/75">
@@ -337,125 +227,6 @@ function PaymentLine({ p, onRemove, showWho = false }: { p: TablePayment; onRemo
         <LuX size={13} />
       </button>
     </li>
-  );
-}
-
-export function PartsPay({
-  parts,
-  loose,
-  count,
-  onAdd,
-  onRemove,
-  newId,
-}: {
-  parts: TablePart[];
-  /** Pagamentos de partes que não existem mais (a divisão mudou depois). */
-  loose: TablePayment[];
-  count: number;
-  onAdd: (p: TablePayment) => void;
-  onRemove: (id: string) => void;
-  newId: () => string;
-}) {
-  const [active, setActive] = useState<string | null>(null);
-  const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
-  const backTo = (label: string) => requestAnimationFrame(() => requestAnimationFrame(() => buttons.current[label]?.focus()));
-  // A parte que estava recebendo sumiu (divisão mudou): fecha o formulário
-  useEffect(() => {
-    if (active && !parts.some((p) => p.label === active)) setActive(null);
-  }, [parts, active]);
-
-  return (
-    <div className="flex flex-col gap-2">
-      <ul className="flex flex-col gap-2">
-        {parts.map((p) => {
-          const done = p.leftCents === 0;
-          return (
-            <li
-              key={p.label}
-              className={`flex flex-col gap-2 rounded-xl border px-3 py-2.5 transition-colors ${done ? "border-emerald-400/35 bg-emerald-400/[0.08]" : "border-primary-gold/25"}`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <span className="flex min-w-0 flex-col leading-tight">
-                  <span className={`truncate text-sm ${done ? "text-emerald-200/85" : "text-primary-gold/75"}`}>{p.label}</span>
-                  <span className={`text-2xl font-bold tabular-nums ${done ? "text-emerald-200/80" : "text-primary-gold"}`}>{formatBRL(p.cents)}</span>
-                </span>
-                <span className="flex shrink-0 flex-col items-end text-right text-[11px] leading-tight">
-                  {done ? (
-                    <span className="flex items-center gap-1 text-sm font-semibold text-emerald-300">
-                      <LuCheck size={14} /> Pago
-                    </span>
-                  ) : p.paidCents > 0 ? (
-                    <>
-                      <span className="text-primary-gold/55">pago {formatBRL(p.paidCents)}</span>
-                      <span className="text-sm font-semibold text-amber-200">falta {formatBRL(p.leftCents)}</span>
-                    </>
-                  ) : (
-                    <span className="text-primary-gold/40">a receber</span>
-                  )}
-                  {p.changeCents > 0 && <span className="text-emerald-300/80">troco {formatBRL(p.changeCents)}</span>}
-                </span>
-              </div>
-              {p.payments.length > 0 && (
-                <ul className="flex flex-col gap-0.5 border-t border-primary-gold/10 pt-1.5" aria-label={`Pagamentos de ${p.label}`}>
-                  {p.payments.map((x) => (
-                    <PaymentLine
-                      key={x.id}
-                      p={x}
-                      onRemove={() => {
-                        onRemove(x.id);
-                        backTo(p.label);
-                      }}
-                    />
-                  ))}
-                </ul>
-              )}
-              {active === p.label ? (
-                <PayForm
-                  part={p}
-                  full={count >= MAX_TABLE_PAYMENTS}
-                  newId={newId}
-                  onCancel={() => {
-                    setActive(null);
-                    backTo(p.label);
-                  }}
-                  onAdd={(x) => {
-                    onAdd(x);
-                    setActive(null);
-                    // Parte ainda devendo: volta nela; paga: vai para a próxima que deve
-                    const i = parts.indexOf(p);
-                    const next = p.leftCents > x.amountCents ? p : [...parts.slice(i + 1), ...parts.slice(0, i)].find((o) => o.leftCents > 0);
-                    if (next) backTo(next.label);
-                  }}
-                />
-              ) : (
-                !done && (
-                  <button
-                    ref={(el) => {
-                      buttons.current[p.label] = el;
-                    }}
-                    type="button"
-                    onClick={() => setActive(p.label)}
-                    className={`${ghost} w-full`}
-                  >
-                    <LuPlus size={15} /> Receber {p.paidCents > 0 ? `o resto (${formatBRL(p.leftCents)})` : formatBRL(p.leftCents)}
-                  </button>
-                )
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {loose.length > 0 && (
-        <div role="alert" className="flex flex-col gap-1 rounded-xl border border-orange-300/35 bg-orange-300/[0.07] px-3 py-2">
-          <p className="text-xs text-orange-200">A divisão mudou depois destes pagamentos (a parte deles não existe mais). Continuam contando no total; apague se foi engano.</p>
-          <ul className="flex flex-col gap-0.5">
-            {loose.map((x) => (
-              <PaymentLine key={x.id} p={x} showWho onRemove={() => onRemove(x.id)} />
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
   );
 }
 

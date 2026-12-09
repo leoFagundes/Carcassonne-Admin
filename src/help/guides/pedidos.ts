@@ -64,7 +64,7 @@ export const pedidosGuides: Guide[] = [
       "Confira a conta. Se o cliente não quiser os 10%, toque em **Taxa de serviço** para tirar.",
       "Escolha **Como dividir**: **Igual** (quantas pessoas), **Por item** (quem consumiu cada item) ou **Por comanda** (cada comanda paga o que é dela; toque num item para dividir, como meia pizza, ou passar unidades para outra comanda).",
       "Alguém paga um valor certo? Em **Alguém paga um valor** → **Valor fixo**: quem, quanto e de onde sai (**da conta toda**, e o resto divide, ou **da parte de** alguém, como a Comanda 1002). O valor fixo vira um cartão próprio.",
-      "Cada parte vira um cartão. **Receber** registra o pagamento: Crédito, Débito, Pix, Dinheiro (com o recebido, mostra o troco) ou Outros. Uma parte pode ter vários pagamentos (ex.: metade no dinheiro, metade no cartão). A barra de baixo mostra quanto falta receber.",
+      "Cada parte vira uma ficha. Toque nela (ou em **Receber**, na barra de baixo, que vai para a próxima que deve): o valor já vem com o que falta, e um toque em **Pix**, **Crédito** ou **Débito** registra. **Dinheiro** mostra as notas prováveis e o troco. Uma parte pode ter vários pagamentos (ex.: metade no dinheiro, metade no cartão). A barra de baixo mostra quanto falta, parte por parte.",
       "Alguém foi embora ou a mesa quer mudar a divisão no meio? **Redividir o que falta**: quem já pagou fica com o que pagou e o resto divide igual entre quantas pessoas escolher.",
       "**Levar para o fechamento** manda a divisão e os pagamentos para quem fecha a conta.",
     ],
