@@ -143,6 +143,8 @@ export function ReceiveSheet({
   };
 
   const tone = partTone(part);
+  // Celular: o teclado não abre sozinho (cobriria os botões Pix, Crédito, Débito)
+  const touch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
   return (
     <BottomSheet
       title={`Receber de ${part.label}`}
@@ -157,7 +159,7 @@ export function ReceiveSheet({
         )
       }
       onClose={onClose}
-      autoFocus={tone === "paid" ? undefined : 'input[aria-label="Valor a receber"]'}
+      autoFocus={tone === "paid" || touch ? undefined : 'input[aria-label="Valor a receber"]'}
     >
       <div className="flex flex-col gap-4">
         {tone !== "paid" && !cash && (
@@ -174,7 +176,15 @@ export function ReceiveSheet({
                     setError("");
                   }}
                   onFocus={(e) => e.target.select()}
+                  onKeyDown={(e) => {
+                    // "Ir"/Enter fecha o teclado e mostra os botões de como pagou
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      e.currentTarget.blur();
+                    }
+                  }}
                   inputMode="decimal"
+                  enterKeyHint="done"
                   aria-label="Valor a receber"
                   className="w-44 bg-transparent text-center font-mono text-4xl font-bold text-primary-gold outline-none"
                 />

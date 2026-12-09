@@ -138,7 +138,7 @@ function Segmented<T extends string>({
           disabled={o.disabled}
           title={o.disabled ? o.hint : undefined}
           onClick={() => onChange(o.id)}
-          className={`flex cursor-pointer items-center justify-center gap-1 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${small ? "h-8 rounded-full px-3 text-xs" : "min-h-14 flex-col rounded-xl px-1 text-sm"} ${
+          className={`flex cursor-pointer items-center justify-center gap-1 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-30 ${small ? "h-8 rounded-full px-3 text-xs" : "min-h-14 flex-col rounded-xl px-1 text-[13px] leading-tight sm:text-sm"} ${
             value === o.id
               ? "bg-primary-gold text-primary-black"
               : "text-primary-gold/65 hover:text-primary-gold"
@@ -614,14 +614,17 @@ export default function CalculatorScreen({
   };
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-xl flex-col gap-3 px-3 pt-3 sm:px-4">
-      <header className="flex items-center gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-gold/15 text-primary-gold">
+    <div
+      className={`mx-auto flex min-h-full w-full max-w-xl flex-col gap-3 pt-1 sm:px-4 sm:pt-3 ${total > 0 && hasSomething ? "max-md:pb-24" : ""}`}
+    >
+      {/* No celular o botão do menu (fixo no canto) fica à esquerda: o título dá espaço */}
+      <header className="flex min-h-10 items-center gap-3 max-md:pl-10">
+        <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-gold/15 text-primary-gold sm:flex">
           <LuCalculator size={20} />
         </span>
         <div className="flex min-w-0 flex-1 flex-col leading-tight">
           <h1 className="text-lg font-bold text-primary-gold">Calculadora</h1>
-          <p className="truncate text-xs text-primary-gold/55">
+          <p className="text-xs text-primary-gold/55">
             Dividir e receber na mesa.
           </p>
         </div>
@@ -634,10 +637,14 @@ export default function CalculatorScreen({
                 ? "Tocar de novo apaga a conta e os pagamentos desta tela"
                 : "Recomeçar"
             }
-            className={`flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs ${confirmRestart ? "border-orange-300/60 text-orange-200" : "border-primary-gold/25 text-primary-gold/70 hover:border-primary-gold"}`}
+            className={`flex h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs ${confirmRestart ? "border-orange-300/60 text-orange-200" : "border-primary-gold/25 text-primary-gold/70 hover:border-primary-gold"}`}
           >
-            <LuRotateCcw size={14} />
-            {confirmRestart ? "Apagar tudo?" : "Recomeçar"}
+            <LuRotateCcw size={15} />
+            {confirmRestart ? (
+              "Apagar tudo?"
+            ) : (
+              <span className="hidden sm:inline">Recomeçar</span>
+            )}
           </button>
         )}
       </header>
@@ -843,10 +850,10 @@ export default function CalculatorScreen({
               <div className="h-16 animate-pulse rounded-2xl bg-primary-gold/5" />
             ) : (
               <>
-                <div className="flex items-end justify-between gap-3">
-                  <div className="flex flex-col leading-tight">
+                <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
+                  <div className="flex min-w-0 flex-col leading-tight">
                     <span className="text-xs text-primary-gold/55">Total</span>
-                    <span className="text-[40px] font-bold leading-none tabular-nums text-primary-gold">
+                    <span className="text-[34px] font-bold leading-none tabular-nums text-primary-gold min-[400px]:text-[40px]">
                       {formatBRL(bill.totalCents)}
                     </span>
                   </div>
@@ -856,7 +863,7 @@ export default function CalculatorScreen({
                     aria-checked={service}
                     aria-label={`Taxa de serviço de ${String(bill.serviceBps / 100).replace(".", ",")}%`}
                     onClick={() => setServiceOn(!service)}
-                    className={`flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border pl-1.5 pr-3 text-xs transition-colors ${service ? "border-primary-gold/40 text-primary-gold" : "border-primary-gold/15 text-primary-gold/45"}`}
+                    className={`ml-auto flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full border pl-1.5 pr-3 text-xs transition-colors ${service ? "border-primary-gold/40 text-primary-gold" : "border-primary-gold/15 text-primary-gold/45"}`}
                   >
                     <span
                       className={`relative h-6 w-10 rounded-full transition-colors ${service ? "bg-primary-gold" : "bg-primary-gold/20"}`}
@@ -1082,14 +1089,14 @@ export default function CalculatorScreen({
       {/* ── Barra de baixo: o que falta, parte por parte ── */}
       {total > 0 && hasSomething && (
         <div
-          className="sticky bottom-0 z-30 -mx-3 mt-auto border-t border-primary-gold/15 bg-secondary-black/95 px-3 pt-2.5 backdrop-blur sm:-mx-4 sm:px-4"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-primary-gold/15 bg-secondary-black/95 px-3 pt-2.5 backdrop-blur md:sticky md:inset-x-auto md:-mx-4 md:mt-auto md:px-4"
           style={{
             paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))",
           }}
         >
-          <div className="flex items-center gap-3">
+          <div className="mx-auto flex max-w-xl items-center gap-3">
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <div className="flex items-baseline justify-between gap-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                 <span
                   className={`flex items-center gap-1.5 text-xl font-bold tabular-nums ${allPaid ? "text-emerald-300" : "text-primary-gold"}`}
                   aria-live="polite"
