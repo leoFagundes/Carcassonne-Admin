@@ -216,7 +216,7 @@ export default function NightCloseModal({
               : r.notas.ok
                 ? `Todas as ${r.notas.total} contas passadas.`
                 : `${r.notas.done} de ${r.notas.total} contas passadas${r.notas.missingWithCpf ? ` · ${plural(r.notas.missingWithCpf, "das que faltam tem CPF", "das que faltam têm CPF")}` : ""}.`}
-            <span className="mt-0.5 block text-[11px] text-primary-gold/40">&ldquo;Passada&rdquo; é marcada no Resumo do dia e fica guardada neste computador.</span>
+            <span className="mt-0.5 block text-[11px] text-primary-gold/40">&ldquo;Passada&rdquo; = nota já lançada, marcada no Resumo do dia. Vale só o que foi marcado neste navegador.</span>
           </Check>
 
           <section className="flex flex-col gap-2 rounded-xl border border-primary-gold/15 bg-primary-black/30 p-3.5">

@@ -224,7 +224,7 @@ export const pedidosGuides: Guide[] = [
       "Vale o dia de trabalho de agora (vira às 6h).",
       "Só confere e leva até o lugar: nada é fechado sozinho.",
       "Comanda com **conta impressa** está esperando o pagamento; **dia anterior** foi aberta em outro dia de trabalho.",
-      "As contas passadas são as marcadas no Resumo do dia deste computador.",
+      "Contas passadas = notas já lançadas, marcadas no Resumo do dia. Conta só o que foi marcado neste navegador.",
       "Levar para o Caixa: nada é salvo antes de conferir. Se o dia já foi fechado no Caixa, aparece a comparação e a opção **Trocar pelos valores de Pedidos** ou **Manter o do Caixa**. Pagamento numa forma que o Caixa não tem aparece à parte, para lançar à mão.",
       "Com a regra **No fechamento, só o tipo** ligada, o Caixa mostra **Separar por forma**: o total de cada tipo (ex.: Débito R$ 900) e quanto falta pôr nas formas dele (ex.: Débito Stone e Débito Cielo). Tipo com uma forma só já vem preenchido.",
       "O botão aparece para quem tem a permissão **Fechar o dia** (Caixa).",
@@ -248,7 +248,8 @@ export const pedidosGuides: Guide[] = [
     ],
     points: [
       "Contas de teste, reabertas e canceladas não entram.",
-      "\"Passada\" fica guardado só no computador onde foi marcado.",
+      "**Passada** é só um controle de quais notas já foram lançadas: não muda a conta. O Fechamento da noite usa essa marca para mostrar quantas faltam.",
+      "A marca fica só no navegador onde foi feita: outro computador ou celular não vê, e limpar os dados do navegador apaga. Lance as notas sempre no mesmo computador.",
       "Código \"—\": entrada, combo (os códigos das partes aparecem embaixo) ou conta fechada antes de o código ser guardado.",
     ],
     keywords: ["resumo do dia", "nota fiscal", "nota", "cpf", "cpf na nota", "lançar nota", "códigos", "itens do dia", "passada"],

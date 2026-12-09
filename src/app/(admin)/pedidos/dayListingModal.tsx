@@ -317,9 +317,16 @@ export default function DayListingModal({ contas, day, dayName, onClose }: { con
           )}
         </div>
         {view === "contas" && shown.length > 0 && (
-          <p className="text-[11px] leading-relaxed text-primary-gold/40">
-            &ldquo;Passada&rdquo; fica guardado só neste computador. Contas de teste, reabertas e canceladas não entram. Código &ldquo;—&rdquo;: entrada, combo ou conta fechada antes de o código ser guardado.
-          </p>
+          <div className="flex flex-col gap-1 text-[11px] leading-relaxed text-primary-gold/45">
+            <p>
+              <strong className="font-semibold text-primary-gold/65">Passada:</strong> marque depois de lançar a nota da conta no outro sistema. Serve só de controle (não muda a conta) e
+              aparece no Fechamento da noite como contas que faltam lançar.
+            </p>
+            <p>
+              A marca fica só neste navegador: outro computador ou celular não vê, e limpar os dados do navegador apaga. Lance as notas sempre no mesmo computador.
+            </p>
+            <p>Contas de teste, reabertas e canceladas não entram. Código &ldquo;—&rdquo;: entrada, combo ou conta fechada antes de o código ser guardado.</p>
+          </div>
         )}
       </div>
     </BottomSheet>
