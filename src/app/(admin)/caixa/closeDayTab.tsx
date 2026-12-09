@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
-import { LuCheck, LuChevronLeft, LuChevronRight, LuLock, LuRefreshCw, LuSave, LuRotateCcw, LuZap } from "react-icons/lu";
+import { LuCheck, LuChevronLeft, LuChevronRight, LuLock, LuRefreshCw, LuSave, LuRotateCcw, LuUsers, LuZap } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import CashRepository from "@/services/repositories/CashRepository";
@@ -56,7 +56,7 @@ export default function CloseDayTab({ date: asked, onDate }: { date: string | nu
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start">
-      <MonthCalendar ym={ym} date={date} today={today} days={days.data} settings={settings.data} onDate={onDate} />
+      <MonthCalendar ym={ym} date={date} today={today} days={days.data} attendance={attendance.data} settings={settings.data} onDate={onDate} />
       <div className="flex min-w-0 flex-col gap-4">
         {settings.error || days.error ? (
           <Notice tone="error">Não foi possível carregar o caixa.</Notice>
@@ -86,6 +86,7 @@ function MonthCalendar({
   date,
   today,
   days,
+  attendance,
   settings,
   onDate,
 }: {
@@ -93,6 +94,8 @@ function MonthCalendar({
   date: string;
   today: string;
   days: CashDay[];
+  /** Clientes já salvos por dia (de um fechamento ou salvos sozinhos). */
+  attendance: Map<string, number>;
   settings: CashSettings;
   onDate: (d: string) => void;
 }) {
@@ -104,6 +107,8 @@ function MonthCalendar({
   const lead = (weekdayOf(dates[0]) - start + 7) % 7;
   const header = Array.from({ length: 7 }, (_, i) => WEEKDAY_SHORT[(start + i) % 7]);
   const missing = dates.filter((d) => d < today && !closed.has(d) && workWeekdays.has(weekdayOf(d)));
+  // Só os clientes salvos: o dia ainda sem os valores
+  const peopleOnly = dates.filter((d) => !closed.has(d) && (attendance.get(d) ?? 0) > 0);
   const goMonth = (delta: number) => {
     const next = shiftMonth(ym, delta);
     const last = monthDates(next).at(-1)!;
@@ -137,6 +142,7 @@ function MonthCalendar({
           const future = d > today;
           const isClosed = closed.has(d);
           const isMissing = missing.includes(d);
+          const onlyPeople = peopleOnly.includes(d);
           const selected = d === date;
           return (
             <button
@@ -144,7 +150,7 @@ function MonthCalendar({
               type="button"
               disabled={future}
               onClick={() => onDate(d)}
-              aria-label={`${dayLabel(d)}${isClosed ? " (fechado)" : isMissing ? " (sem fechamento)" : ""}`}
+              aria-label={`${dayLabel(d)}${isClosed ? " (fechado)" : onlyPeople ? " (só os clientes)" : isMissing ? " (sem fechamento)" : ""}`}
               aria-pressed={selected}
               className={`relative flex h-9 flex-col items-center justify-center rounded-lg border text-xs tabular-nums transition-colors cursor-pointer disabled:cursor-default disabled:opacity-25 ${
                 selected
@@ -160,6 +166,9 @@ function MonthCalendar({
               {isClosed && (
                 <LuCheck size={9} className={`absolute right-0.5 top-0.5 ${selected ? "text-primary-black" : "text-[#7bd88f]"}`} />
               )}
+              {onlyPeople && (
+                <LuUsers size={9} aria-hidden className={`absolute right-0.5 top-0.5 ${selected ? "text-primary-black" : "text-primary-gold/80"}`} />
+              )}
             </button>
           );
         })}
@@ -168,6 +177,11 @@ function MonthCalendar({
         <span>
           <LuCheck size={10} className="inline text-[#7bd88f]" /> fechado · {closed.size} {closed.size === 1 ? "dia" : "dias"} no mês
         </span>
+        {peopleOnly.length > 0 && (
+          <span>
+            <LuUsers size={10} className="inline text-primary-gold/80" /> só os clientes · {peopleOnly.length} {peopleOnly.length === 1 ? "dia" : "dias"}, falta lançar os valores
+          </span>
+        )}
         {missing.length > 0 && (
           <span className="text-[#ffbd80]">
             {missing.length} {missing.length === 1 ? "dia com equipe e sem fechamento" : "dias com equipe e sem fechamento"}
@@ -297,6 +311,22 @@ function DayForm({
     } catch (error) {
       console.error(error);
       addAlert("Não foi possível salvar o fechamento.", { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Só os clientes (dia ainda sem os valores): o dia continua sem fechamento
+  const canSavePeople = !readOnly && !existing && !busy && !!customersN && customersN > 0 && customersN !== attendance;
+  const savePeople = async () => {
+    if (!canSavePeople || !customersN) return;
+    setBusy(true);
+    try {
+      await CashRepository.saveCustomersOnly(date, customersN);
+      addAlert(`${customersN} ${customersN === 1 ? "cliente salvo" : "clientes salvos"}. O dia fica completo quando os valores forem lançados.`, { tone: "success" });
+    } catch (error) {
+      console.error(error);
+      addAlert("Não foi possível salvar os clientes.", { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -543,13 +573,22 @@ function DayForm({
               {invalid
                 ? "Corrija os campos em vermelho."
                 : totals.total === 0
-                  ? "Nenhum valor lançado."
+                  ? !existing && attendance
+                    ? `Clientes salvos (${attendance}). Falta lançar os valores para fechar o dia.`
+                    : !existing
+                      ? "Nenhum valor lançado. Dá para salvar só os clientes e fechar o dia depois."
+                      : "Nenhum valor lançado."
                   : existing && !dirty
                     ? "Nenhuma alteração."
                     : existing
                       ? "Alterações não salvas."
                       : ""}
             </span>
+            {!existing && (
+              <Btn onClick={savePeople} disabled={!canSavePeople} className="px-4 py-2 text-sm" title="Guarda só o número de clientes; o dia continua sem fechamento até lançar os valores">
+                <LuUsers size={14} /> {attendance && customersN === attendance ? "Clientes salvos" : "Salvar só os clientes"}
+              </Btn>
+            )}
             <Btn tone="primary" onClick={save} disabled={!canSave} className="px-4 py-2 text-sm">
               <LuSave size={14} /> {busy ? "Salvando…" : existing ? "Salvar correção" : "Salvar o dia"}
             </Btn>

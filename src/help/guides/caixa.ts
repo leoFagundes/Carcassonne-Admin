@@ -45,6 +45,7 @@ export const caixaGuides: Guide[] = [
       "Toque em **Salvar o dia**.",
     ],
     points: [
+      "Sem os valores do dia em mãos, **Salvar só os clientes** guarda só o número: ele já conta no gráfico **Clientes por mês** de Estatísticas. No calendário, o dia ganha o ícone de pessoas e continua sem fechamento até **Salvar o dia** com os valores.",
       "Embaixo do campo aparece de onde veio o número e quantas pessoas estavam nas reservas, para comparar.",
       "Clientes é usado no **ticket médio**, no **ticket real** e no gráfico **Clientes por mês** de Estatísticas.",
       "Dia fechado sem clientes fica fora das médias por cliente do mês. A aba Mês avisa quantos dias estão assim.",

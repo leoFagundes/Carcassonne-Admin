@@ -118,6 +118,17 @@ const CashRepository = {
   },
 
   /**
+   * Só os clientes de um dia ainda sem fechamento (enquanto os valores não
+   * são lançados no Caixa). Vai para o público do dia, que o gráfico de
+   * Estatísticas usa; o dia continua sem fechamento no Caixa.
+   */
+  async saveCustomersOnly(date: string, people: number) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isInteger(people) || people <= 0) throw new Error("Clientes inválidos.");
+    const actor = currentActor();
+    await setDoc(doc(db, ATTENDANCE_COLLECTION, date), { date, people, updatedAt: serverTimestamp(), updatedBy: actor.name });
+  },
+
+  /**
    * Reseta dias (um ou o mês inteiro) num lote só: some tudo ou nada. Cada dia
    * deixa uma cópia no histórico. O público do dia (Clientes, nas Estatísticas)
    * sai junto: o gráfico volta a contar pelas reservas.
