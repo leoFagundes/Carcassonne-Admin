@@ -796,9 +796,10 @@ export default function LancarScreen({ services }: { services: LancarServices })
         )}
       </div>
 
-      {/* Celular: a comanda fica no pé, sempre à mão */}
+      {/* Celular: a comanda fica no pé, sempre à mão (presa no fim da tela, de ponta a ponta; o espaço evita cobrir o fim da lista) */}
+      {target && !editingTarget && <div aria-hidden className={`shrink-0 md:hidden ${toast ? "h-36" : "h-24"}`} />}
       {target && !editingTarget && (
-        <div className="sticky bottom-0 z-30 -mx-3 mt-auto border-t border-primary-gold/15 bg-secondary-black/95 px-3 pt-2.5 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden" style={{ paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" }}>
+        <div className="sticky bottom-0 z-30 -mx-3 mt-auto max-md:fixed max-md:inset-x-0 max-md:mx-0 border-t border-primary-gold/15 bg-secondary-black/95 px-3 pt-2.5 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden" style={{ paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" }}>
           {toast && (
             <div role="status" className="mb-2 flex items-center gap-2 rounded-xl bg-primary-gold/10 px-3 py-2 text-[13px] text-primary-gold/90">
               <span className="min-w-0 flex-1 truncate">✓ {toast.text}</span>

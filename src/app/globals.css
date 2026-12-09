@@ -1205,3 +1205,18 @@ html[data-site-theme]:not([data-site-theme="default"]) .admin-top [role="tablist
 html[data-site-theme]:not([data-site-theme="default"]) .admin-top [role="tab"][aria-selected="false"] {
   color: rgb(230 197 107 / 0.85);
 }
+
+/* iPhone: tocar num campo com letra menor que 16px dá zoom na tela inteira (e
+   o garçom precisa desfazer com os dedos). Só no Safari do iPhone/iPad; campo
+   de letra grande (ex.: valor da calculadora) fica como está. */
+@supports (-webkit-touch-callout: none) {
+  /* Na camada dos utilitários e sem peso: vence o padrão dos campos e perde para qualquer text-* */
+  @layer utilities {
+    :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea, select) {
+      font-size: 16px;
+    }
+  }
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select):is(.text-xs, .text-sm, [class*="text-[10px]"], [class*="text-[11px]"], [class*="text-[12px]"], [class*="text-[13px]"], [class*="text-[14px]"], [class*="text-[15px]"]) {
+    font-size: 16px;
+  }
+}
