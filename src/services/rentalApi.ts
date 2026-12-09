@@ -273,6 +273,10 @@ export const adminApi = {
   listAccounts: () =>
     call<{ accounts: import("@/app/api/accounts/list/route").AccountRow[]; truncated: boolean }>("/api/accounts/list", undefined, { method: "GET" }),
 
+  /** Usuários: último acesso de cada administrador, por uid. */
+  adminsActivity: () =>
+    call<{ activity: Record<string, import("@/app/api/accounts/admins-activity/route").AdminActivity> }>("/api/accounts/admins-activity", undefined, { method: "GET" }),
+
   /** Exclui de vez a conta (login, cadastro, acesso de admin e histórico de aluguéis). */
   deleteAccount: (uid: string, force = false) =>
     call<{ rentals: number }>(`/api/accounts/${encodeURIComponent(uid)}/delete`, { force }),

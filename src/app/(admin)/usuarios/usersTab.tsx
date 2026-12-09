@@ -2,7 +2,21 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Timestamp } from "firebase/firestore";
-import { LuBan, LuCheck, LuClock, LuCrown, LuEllipsis, LuPencil, LuShieldCheck, LuTrash2, LuTriangleAlert, LuUserMinus, LuUserPlus, LuUsers, LuX } from "react-icons/lu";
+import {
+  LuBan,
+  LuCheck,
+  LuClock,
+  LuCrown,
+  LuEllipsis,
+  LuPencil,
+  LuShieldCheck,
+  LuTrash2,
+  LuTriangleAlert,
+  LuUserMinus,
+  LuUserPlus,
+  LuUsers,
+  LuX,
+} from "react-icons/lu";
 import LoaderFullscreen from "@/components/loaderFullscreen";
 import { useAlert } from "@/contexts/alertProvider";
 import { NO_ACCESS, type PermissionProfile } from "@/permissions/catalog";
@@ -11,10 +25,20 @@ import { adminApi } from "@/services/rentalApi";
 import type { AdminRequestType, AdminType } from "@/types";
 import AdminNameEditor from "@/components/adminNameEditor";
 import { adminInitials } from "@/utils/adminName";
+import { lastAccess } from "@/utils/lastAccess";
+import type { AdminActivity } from "@/app/api/accounts/admins-activity/route";
 import ProfileDropdown, { accessLook } from "./profileDropdown";
 
 function formatDate(value?: Timestamp) {
-  return value ? value.toDate().toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
+  return value
+    ? value
+        .toDate()
+        .toLocaleDateString("pt-BR", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        })
+    : "";
 }
 
 /** "hoje", "ontem", "há 3 dias", "há 2 meses". */
@@ -25,11 +49,49 @@ function since(value?: Timestamp): string {
   if (days === 1) return "ontem";
   if (days < 30) return `há ${days} dias`;
   const months = Math.floor(days / 30);
-  return months < 12 ? `há ${months} ${months === 1 ? "mês" : "meses"}` : `há ${Math.floor(months / 12)} ${months < 24 ? "ano" : "anos"}`;
+  return months < 12
+    ? `há ${months} ${months === 1 ? "mês" : "meses"}`
+    : `há ${Math.floor(months / 12)} ${months < 24 ? "ano" : "anos"}`;
+}
+
+/** "Último acesso hoje às 14:32 · " (o mais recente entre o login e a sessão aberta). */
+function LastAccess({ activity }: { activity?: AdminActivity }) {
+  const { at, label } = lastAccess(
+    activity?.lastSignInAt ?? null,
+    activity?.lastRefreshAt ?? null,
+  );
+  const login = activity?.lastSignInAt
+    ? new Date(activity.lastSignInAt).toLocaleString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "nunca";
+  return (
+    <span
+      title={`Último login com senha: ${login}. Com o admin aberto, o acesso é atualizado mais ou menos a cada hora.`}
+      className={at ? "text-primary-gold/70" : undefined}
+    >
+      {at ? `Último acesso ${label}` : "Nunca entrou"}
+      {" · "}
+    </span>
+  );
 }
 
 /** Bolinha com as iniciais, na cor do perfil. */
-function Avatar({ email, name, color, master }: { email: string; name?: string; color: string; master?: boolean }) {
+function Avatar({
+  email,
+  name,
+  color,
+  master,
+}: {
+  email: string;
+  name?: string;
+  color: string;
+  master?: boolean;
+}) {
   const initials = adminInitials({ name, email });
   return (
     <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-primary-gold/25 bg-primary-black/60 text-[13px] font-bold text-primary-gold">
@@ -44,10 +106,28 @@ function Avatar({ email, name, color, master }: { email: string; name?: string; 
   );
 }
 
-function Stat({ icon, value, label, tone }: { icon: ReactNode; value: number; label: string; tone?: "warn" }) {
+function Stat({
+  icon,
+  value,
+  label,
+  tone,
+}: {
+  icon: ReactNode;
+  value: number;
+  label: string;
+  tone?: "warn";
+}) {
   return (
-    <div className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 ${tone === "warn" ? "border-yellow-500/30 bg-yellow-500/[0.05]" : "border-primary-gold/15 bg-secondary-black/45"}`}>
-      <span className={tone === "warn" ? "text-yellow-400/85" : "text-primary-gold/60"}>{icon}</span>
+    <div
+      className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 ${tone === "warn" ? "border-yellow-500/30 bg-yellow-500/[0.05]" : "border-primary-gold/15 bg-secondary-black/45"}`}
+    >
+      <span
+        className={
+          tone === "warn" ? "text-yellow-400/85" : "text-primary-gold/60"
+        }
+      >
+        {icon}
+      </span>
       <span className="flex flex-col leading-tight">
         <span className="text-lg font-bold text-primary-gold">{value}</span>
         <span className="text-[11px] text-primary-gold/50">{label}</span>
@@ -57,12 +137,22 @@ function Stat({ icon, value, label, tone }: { icon: ReactNode; value: number; la
 }
 
 /** Menu "⋯" com as ações que mexem na conta (para não ficarem soltas e serem tocadas sem querer). */
-export function ActionsMenu({ items }: { items: { label: string; icon: ReactNode; onClick: () => void; danger?: boolean }[] }) {
+export function ActionsMenu({
+  items,
+}: {
+  items: {
+    label: string;
+    icon: ReactNode;
+    onClick: () => void;
+    danger?: boolean;
+  }[];
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const close = (e: MouseEvent) =>
+      !ref.current?.contains(e.target as Node) && setOpen(false);
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
@@ -79,7 +169,10 @@ export function ActionsMenu({ items }: { items: { label: string; icon: ReactNode
         <LuEllipsis size={17} />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-40 mt-1.5 w-52 overflow-hidden rounded-xl border border-primary-gold/30 bg-[#15120f] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.55)]">
+        <div
+          role="menu"
+          className="absolute right-0 top-full z-40 mt-1.5 w-52 overflow-hidden rounded-xl border border-primary-gold/30 bg-[#15120f] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.55)]"
+        >
           {items.map((it) => (
             <button
               key={it.label}
@@ -90,7 +183,9 @@ export function ActionsMenu({ items }: { items: { label: string; icon: ReactNode
                 it.onClick();
               }}
               className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
-                it.danger ? "text-invalid-color/90 hover:bg-invalid-color/10" : "text-primary-gold/80 hover:bg-primary-gold/10 hover:text-primary-gold"
+                it.danger
+                  ? "text-invalid-color/90 hover:bg-invalid-color/10"
+                  : "text-primary-gold/80 hover:bg-primary-gold/10 hover:text-primary-gold"
               }`}
             >
               {it.icon} {it.label}
@@ -102,15 +197,33 @@ export function ActionsMenu({ items }: { items: { label: string; icon: ReactNode
   );
 }
 
-function SectionTitle({ icon, title, count, hint }: { icon: ReactNode; title: string; count: number; hint?: string }) {
+function SectionTitle({
+  icon,
+  title,
+  count,
+  hint,
+}: {
+  icon: ReactNode;
+  title: string;
+  count: number;
+  hint?: string;
+}) {
   return (
     <div className="flex items-end justify-between gap-2 px-1">
       <span className="flex items-center gap-2 text-primary-gold/70">
         {icon}
-        <span className="text-xs font-semibold uppercase tracking-widest">{title}</span>
-        <span className="rounded-full bg-primary-gold/10 px-1.5 text-[10px] text-primary-gold/70">{count}</span>
+        <span className="text-xs font-semibold uppercase tracking-widest">
+          {title}
+        </span>
+        <span className="rounded-full bg-primary-gold/10 px-1.5 text-[10px] text-primary-gold/70">
+          {count}
+        </span>
       </span>
-      {hint && <span className="hidden text-[11px] text-primary-gold/40 sm:block">{hint}</span>}
+      {hint && (
+        <span className="hidden text-[11px] text-primary-gold/40 sm:block">
+          {hint}
+        </span>
+      )}
     </div>
   );
 }
@@ -137,9 +250,26 @@ export default function UsersTab({
   // Perfil escolhido para cada pedido antes de aprovar (padrão: Sem acesso, até alguém escolher)
   const [approveAs, setApproveAs] = useState<Record<string, string | null>>({});
   const defaultProfile: string | null = NO_ACCESS;
-  const chosenFor = (id: string) => (id in approveAs ? approveAs[id] : defaultProfile);
+  const chosenFor = (id: string) =>
+    id in approveAs ? approveAs[id] : defaultProfile;
+  // Último acesso de cada admin (só o servidor lê do login); null = ainda carregando ou falhou
+  const [activity, setActivity] = useState<Record<string, AdminActivity> | null>(null);
+  const adminIds = admins.map((a) => a.id).join(",");
+  useEffect(() => {
+    let alive = true;
+    adminApi.adminsActivity().then((res) => {
+      if (alive && res.ok) setActivity(res.data.activity);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [adminIds]);
 
-  async function run(action: () => Promise<boolean>, success: string, failure: string) {
+  async function run(
+    action: () => Promise<boolean>,
+    success: string,
+    failure: string,
+  ) {
     setBusy(true);
     const ok = await action();
     setBusy(false);
@@ -149,29 +279,59 @@ export default function UsersTab({
   function handleApprove(request: AdminRequestType & { id: string }) {
     const profileId = chosenFor(request.id);
     const name = accessLook(profileId, profiles).name;
-    if (!confirm(`Liberar o admin para ${request.email} com “${name}”?`)) return;
-    run(() => AdminRepository.approve(request.id, request.email, profileId), `${request.email} agora é administrador (${name}).`, "Erro ao aprovar o pedido.");
+    if (!confirm(`Liberar o admin para ${request.email} com “${name}”?`))
+      return;
+    run(
+      () => AdminRepository.approve(request.id, request.email, profileId),
+      `${request.email} agora é administrador (${name}).`,
+      "Erro ao aprovar o pedido.",
+    );
   }
 
   function handleReject(request: AdminRequestType & { id: string }) {
     if (!confirm(`Recusar o pedido de ${request.email}?`)) return;
-    run(() => AdminRepository.reject(request.id), "Pedido recusado.", "Erro ao recusar o pedido.");
+    run(
+      () => AdminRepository.reject(request.id),
+      "Pedido recusado.",
+      "Erro ao recusar o pedido.",
+    );
   }
 
   function handleRevoke(admin: AdminType & { id: string }) {
     const label = admin.email ?? admin.id;
-    if (!confirm(`Remover o acesso de administrador de ${label}?\n\nA conta continua existindo; a pessoa só deixa de entrar no admin.`)) return;
-    run(() => AdminRepository.revoke(admin.id), `${label} não é mais administrador.`, "Erro ao remover o acesso.");
+    if (
+      !confirm(
+        `Remover o acesso de administrador de ${label}?\n\nA conta continua existindo; a pessoa só deixa de entrar no admin.`,
+      )
+    )
+      return;
+    run(
+      () => AdminRepository.revoke(admin.id),
+      `${label} não é mais administrador.`,
+      "Erro ao remover o acesso.",
+    );
   }
 
-  function handleProfile(admin: AdminType & { id: string }, profileId: string | null) {
+  function handleProfile(
+    admin: AdminType & { id: string },
+    profileId: string | null,
+  ) {
     if (!currentUid) return;
     const label = admin.email ?? admin.id;
-    run(() => AdminRepository.setProfile(admin.id, profileId, currentUid), `${label} agora está em “${accessLook(profileId, profiles).name}”.`, "Erro ao trocar o perfil.");
+    run(
+      () => AdminRepository.setProfile(admin.id, profileId, currentUid),
+      `${label} agora está em “${accessLook(profileId, profiles).name}”.`,
+      "Erro ao trocar o perfil.",
+    );
   }
 
   async function handleDelete(uid: string, label: string) {
-    if (!confirm(`Excluir de vez a conta de ${label}?\n\nApaga o login e todos os dados da conta (inclusive aluguéis encerrados, se ela também alugou jogos). Não dá para desfazer.`)) return;
+    if (
+      !confirm(
+        `Excluir de vez a conta de ${label}?\n\nApaga o login e todos os dados da conta (inclusive aluguéis encerrados, se ela também alugou jogos). Não dá para desfazer.`,
+      )
+    )
+      return;
     setBusy(true);
     const result = await adminApi.deleteAccount(uid);
     setBusy(false);
@@ -179,10 +339,16 @@ export default function UsersTab({
   }
 
   // Master só é removido/excluído por outro master (também garantido nas regras do banco).
-  const currentIsMaster = admins.some((a) => a.id === currentUid && a.role === "master");
+  const currentIsMaster = admins.some(
+    (a) => a.id === currentUid && a.role === "master",
+  );
   const masters = admins.filter((a) => a.role === "master").length;
-  const total = admins.filter((a) => a.role !== "master" && !a.profileId).length;
-  const noAccess = admins.filter((a) => a.role !== "master" && a.profileId === NO_ACCESS).length;
+  const total = admins.filter(
+    (a) => a.role !== "master" && !a.profileId,
+  ).length;
+  const noAccess = admins.filter(
+    (a) => a.role !== "master" && a.profileId === NO_ACCESS,
+  ).length;
   const withProfile = admins.length - masters - total - noAccess;
   const manage = can.profiles ? onManageProfiles : undefined;
 
@@ -192,24 +358,61 @@ export default function UsersTab({
 
       {/* Resumo */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-        <Stat icon={<LuUsers size={18} />} value={admins.length} label="administradores" />
-        <Stat icon={<LuShieldCheck size={18} />} value={withProfile} label="com perfil" />
-        <Stat icon={<LuBan size={18} />} value={noAccess} label="sem acesso" tone={noAccess > 0 ? "warn" : undefined} />
-        <Stat icon={<LuTriangleAlert size={18} />} value={total} label="acesso total" tone={total > 0 && profiles.length > 0 ? "warn" : undefined} />
-        <Stat icon={<LuClock size={18} />} value={requests.length} label={requests.length === 1 ? "pedido esperando" : "pedidos esperando"} tone={requests.length ? "warn" : undefined} />
+        <Stat
+          icon={<LuUsers size={18} />}
+          value={admins.length}
+          label="administradores"
+        />
+        <Stat
+          icon={<LuShieldCheck size={18} />}
+          value={withProfile}
+          label="com perfil"
+        />
+        <Stat
+          icon={<LuBan size={18} />}
+          value={noAccess}
+          label="sem acesso"
+          tone={noAccess > 0 ? "warn" : undefined}
+        />
+        <Stat
+          icon={<LuTriangleAlert size={18} />}
+          value={total}
+          label="acesso total"
+          tone={total > 0 && profiles.length > 0 ? "warn" : undefined}
+        />
+        <Stat
+          icon={<LuClock size={18} />}
+          value={requests.length}
+          label={
+            requests.length === 1 ? "pedido esperando" : "pedidos esperando"
+          }
+          tone={requests.length ? "warn" : undefined}
+        />
       </div>
 
       {/* Pedidos de acesso */}
       {requests.length > 0 && (
         <section className="flex flex-col gap-2">
-          <SectionTitle icon={<LuUserPlus size={15} />} title="Pedidos de acesso" count={requests.length} hint="Escolha o perfil antes de aprovar" />
+          <SectionTitle
+            icon={<LuUserPlus size={15} />}
+            title="Pedidos de acesso"
+            count={requests.length}
+            hint="Escolha o perfil antes de aprovar"
+          />
           {requests.map((request) => (
-            <div key={request.id} className="flex flex-col gap-3 rounded-2xl border border-yellow-500/30 bg-yellow-500/[0.04] p-3.5 sm:flex-row sm:items-center">
+            <div
+              key={request.id}
+              className="flex flex-col gap-3 rounded-2xl border border-yellow-500/30 bg-yellow-500/[0.04] p-3.5 sm:flex-row sm:items-center"
+            >
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <Avatar email={request.email} color="" />
                 <span className="flex min-w-0 flex-col">
-                  <span className="truncate text-sm font-semibold text-primary-gold">{request.email}</span>
-                  <span className="text-[11px] text-primary-gold/45">Pediu acesso {since(request.createdAt)}</span>
+                  <span className="truncate text-sm font-semibold text-primary-gold">
+                    {request.email}
+                  </span>
+                  <span className="text-[11px] text-primary-gold/45">
+                    Pediu acesso {since(request.createdAt)}
+                  </span>
                 </span>
               </div>
               {can.approve ? (
@@ -220,7 +423,9 @@ export default function UsersTab({
                     profiles={profiles}
                     locked={!can.profiles}
                     lockedReason="Entra sem acesso. Escolher outro perfil precisa da permissão “Perfis de permissão”"
-                    onChange={(id) => setApproveAs((m) => ({ ...m, [request.id]: id }))}
+                    onChange={(id) =>
+                      setApproveAs((m) => ({ ...m, [request.id]: id }))
+                    }
                     onManage={manage}
                   />
                   <div className="flex gap-2">
@@ -237,12 +442,26 @@ export default function UsersTab({
                       <LuCheck size={14} strokeWidth={3} /> Aprovar
                     </button>
                     <ActionsMenu
-                      items={can.remove ? [{ label: "Excluir a conta", icon: <LuTrash2 size={14} />, danger: true, onClick: () => handleDelete(request.id, request.email) }] : []}
+                      items={
+                        can.remove
+                          ? [
+                              {
+                                label: "Excluir a conta",
+                                icon: <LuTrash2 size={14} />,
+                                danger: true,
+                                onClick: () =>
+                                  handleDelete(request.id, request.email),
+                              },
+                            ]
+                          : []
+                      }
                     />
                   </div>
                 </div>
               ) : (
-                <span className="text-[11px] text-primary-gold/45">Aprovar precisa da permissão “Aprovar e remover acessos”.</span>
+                <span className="text-[11px] text-primary-gold/45">
+                  Aprovar precisa da permissão “Aprovar e remover acessos”.
+                </span>
               )}
             </div>
           ))}
@@ -251,7 +470,12 @@ export default function UsersTab({
 
       {/* Administradores */}
       <section className="flex flex-col gap-2">
-        <SectionTitle icon={<LuShieldCheck size={15} />} title="Administradores" count={admins.length} hint="O perfil diz o que cada um pode fazer" />
+        <SectionTitle
+          icon={<LuShieldCheck size={15} />}
+          title="Administradores"
+          count={admins.length}
+          hint="O perfil diz o que cada um pode fazer"
+        />
         <div className="flex flex-col overflow-visible rounded-2xl border border-primary-gold/15 bg-secondary-black/40">
           {admins.map((admin, i) => {
             const isSelf = admin.id === currentUid;
@@ -263,29 +487,68 @@ export default function UsersTab({
               isSelf || protectedRow
                 ? []
                 : [
-                    ...(can.approve ? [{ label: "Remover acesso", icon: <LuUserMinus size={14} />, onClick: () => handleRevoke(admin) }] : []),
-                    ...(can.remove ? [{ label: "Excluir a conta", icon: <LuTrash2 size={14} />, danger: true, onClick: () => handleDelete(admin.id, email) }] : []),
+                    ...(can.approve
+                      ? [
+                          {
+                            label: "Remover acesso",
+                            icon: <LuUserMinus size={14} />,
+                            onClick: () => handleRevoke(admin),
+                          },
+                        ]
+                      : []),
+                    ...(can.remove
+                      ? [
+                          {
+                            label: "Excluir a conta",
+                            icon: <LuTrash2 size={14} />,
+                            danger: true,
+                            onClick: () => handleDelete(admin.id, email),
+                          },
+                        ]
+                      : []),
                   ];
             return (
-              <div key={admin.id} className={`flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center ${i ? "border-t border-primary-gold/10" : ""}`}>
+              <div
+                key={admin.id}
+                className={`flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center ${i ? "border-t border-primary-gold/10" : ""}`}
+              >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <Avatar email={email} name={admin.name} color={look.color} master={isMasterRow} />
+                  <Avatar
+                    email={email}
+                    name={admin.name}
+                    color={look.color}
+                    master={isMasterRow}
+                  />
                   {editingName === admin.id ? (
                     <AdminNameEditor
                       initial={admin.name ?? ""}
                       label={`Nome de ${email}`}
                       onSave={async (name) => {
                         await AdminRepository.setName(admin.id, name);
-                        addAlert(name ? `Nome de ${email}: ${name}.` : `Nome de ${email} apagado.`);
+                        addAlert(
+                          name
+                            ? `Nome de ${email}: ${name}.`
+                            : `Nome de ${email} apagado.`,
+                        );
                       }}
                       onClose={() => setEditingName(null)}
                     />
                   ) : (
                     <span className="flex min-w-0 flex-col gap-0.5">
                       <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate text-sm font-semibold text-primary-gold">{admin.name?.trim() || email}</span>
-                        {isSelf && <span className="shrink-0 rounded-full bg-primary-gold px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-primary-black">você</span>}
-                        {!admin.name?.trim() && <span className="shrink-0 rounded-full border border-orange-300/40 px-1.5 py-px text-[9px] font-semibold text-orange-300/90">sem nome</span>}
+                        <span className="truncate text-sm font-semibold text-primary-gold">
+                          {admin.name?.trim() || email}
+                        </span>
+                        {isSelf && (
+                          <span className="shrink-0 rounded-full bg-primary-gold px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-primary-black">
+                            você
+                          </span>
+                        )}
+                        {!admin.name?.trim() && (
+                          <span className="shrink-0 rounded-full border border-orange-300/40 px-1.5 py-px text-[9px] font-semibold text-orange-300/90">
+                            sem nome
+                          </span>
+                        )}
                         {(isSelf || currentIsMaster) && (
                           <button
                             type="button"
@@ -300,7 +563,12 @@ export default function UsersTab({
                       </span>
                       <span className="truncate text-[11px] text-primary-gold/45">
                         {admin.name?.trim() && `${email} · `}
-                        {admin.createdAt ? `Admin desde ${formatDate(admin.createdAt)}` : "Admin"}
+                        {activity && (
+                          <LastAccess activity={activity[admin.id]} />
+                        )}
+                        {admin.createdAt
+                          ? `Admin desde ${formatDate(admin.createdAt)}`
+                          : "Admin"}
                         {protectedRow && " · protegido (só outro master mexe)"}
                       </span>
                     </span>
@@ -312,10 +580,17 @@ export default function UsersTab({
                       title="Master tem acesso máximo, sempre: não dá para limitar."
                       className="flex h-10 flex-1 items-center gap-2 rounded-xl border border-primary-gold/40 bg-primary-gold/[0.08] px-3 sm:w-[230px] sm:flex-none"
                     >
-                      <LuCrown size={14} className="shrink-0 text-primary-gold" />
+                      <LuCrown
+                        size={14}
+                        className="shrink-0 text-primary-gold"
+                      />
                       <span className="flex min-w-0 flex-col leading-tight">
-                        <span className="text-[13px] font-bold text-primary-gold">Master</span>
-                        <span className="text-[10px] text-primary-gold/50">Acesso máximo, sempre</span>
+                        <span className="text-[13px] font-bold text-primary-gold">
+                          Master
+                        </span>
+                        <span className="text-[10px] text-primary-gold/50">
+                          Acesso máximo, sempre
+                        </span>
                       </span>
                     </span>
                   ) : (
@@ -326,7 +601,11 @@ export default function UsersTab({
                         profiles={profiles}
                         // Ninguém troca o próprio perfil (garantido também no banco)
                         locked={!can.profiles || isSelf}
-                        lockedReason={isSelf ? "Ninguém troca o próprio perfil" : "Trocar o perfil precisa da permissão “Perfis de permissão”"}
+                        lockedReason={
+                          isSelf
+                            ? "Ninguém troca o próprio perfil"
+                            : "Trocar o perfil precisa da permissão “Perfis de permissão”"
+                        }
                         onChange={(id) => handleProfile(admin, id)}
                         onManage={manage}
                       />
@@ -339,29 +618,6 @@ export default function UsersTab({
           })}
         </div>
       </section>
-
-      {/* Como funciona, em três linhas */}
-      <ul className="grid grid-cols-1 gap-2 text-[11px] leading-relaxed text-primary-gold/55 sm:grid-cols-3">
-        <li className="flex gap-2 rounded-xl border border-primary-gold/10 bg-primary-black/30 p-3">
-          <LuShieldCheck size={15} className="mt-0.5 shrink-0 text-primary-gold/60" />
-          <span>
-            O <strong className="text-primary-gold/80">perfil</strong> diz o que a pessoa vê e faz. Trocar vale na hora. Sem perfil, ela tem acesso total.
-          </span>
-        </li>
-        <li className="flex gap-2 rounded-xl border border-primary-gold/10 bg-primary-black/30 p-3">
-          <LuCrown size={15} className="mt-0.5 shrink-0 text-primary-gold/60" />
-          <span>
-            <strong className="text-primary-gold/80">Master</strong> pode tudo e só outro master remove o acesso dele. Ninguém troca o próprio perfil. O{" "}
-            <strong className="text-primary-gold/80">nome</strong> (sai na comanda) é trocado pela própria pessoa, no menu lateral, ou por um master.
-          </span>
-        </li>
-        <li className="flex gap-2 rounded-xl border border-primary-gold/10 bg-primary-black/30 p-3">
-          <LuEllipsis size={15} className="mt-0.5 shrink-0 text-primary-gold/60" />
-          <span>
-            No <strong className="text-primary-gold/80">⋯</strong>: remover o acesso (a conta continua) ou excluir a conta de vez (não tem volta).
-          </span>
-        </li>
-      </ul>
     </div>
   );
 }
