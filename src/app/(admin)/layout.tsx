@@ -4,6 +4,7 @@ import ConfigGroup from "@/components/configGroup";
 import AuthStateRequired from "./AuthStateRequired";
 import SessionTimer from "./sessionTimer";
 import PresencePing from "./presencePing";
+import SendQueueFlusher from "./lancar/sendQueueFlusher";
 import { PermissionsProvider } from "@/permissions/PermissionsProvider";
 import PermissionGate from "@/permissions/PermissionGate";
 import AdminScroll from "./adminScroll";
@@ -27,6 +28,8 @@ export default function RootLayout({
         <AuthStateRequired />
         <SessionTimer />
         <PresencePing />
+        {/* Pedidos do Lançar guardados sem internet: saem sozinhos de qualquer tela */}
+        <SendQueueFlusher />
         <Sidebar />
         <AdminScroll>
           <PermissionGate>{children}</PermissionGate>

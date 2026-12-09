@@ -42,7 +42,8 @@ import {
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import { formatBRL } from "@/rental/money";
 import AdminRepository from "@/services/repositories/AdminRepository";
-import { TREINO, type launchOrder, type subscribeOpenComanda } from "@/services/repositories/ComandaRepository";
+import { TREINO, type launchOrder, type newOrderId, type subscribeOpenComanda } from "@/services/repositories/ComandaRepository";
+import { dequeue, enqueue, isNetworkError, SEND_TIMEOUT_MS, sendErrorMessage, withTimeout, type QueuedOrder } from "@/pedidos/sendQueue";
 import type { loadSaleCatalog, subscribeExtras, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
 import type { InternalItem } from "@/pedidos/extras";
 import { addHalf, halfName, resolveHalf } from "@/pedidos/halfPizza";
@@ -61,6 +62,8 @@ import { isFromPreviousDay, staleComandaMessage } from "@/pedidos/workday";
 import LineEditor from "./lineEditor";
 import MenuBrowser from "./menuBrowser";
 import SentStatus, { type SentOrder } from "./sentStatus";
+import SendQueuePanel from "./sendQueuePanel";
+import { emitFlushed, onFlushed, setQueue, useOnline, useSendQueue } from "./sendQueueStore";
 
 type Target = { number: number; table: number | null };
 type Catalog = Awaited<ReturnType<typeof loadSaleCatalog>>;
@@ -76,16 +79,9 @@ export type LancarServices = LookupServices & {
   subscribeExtras: typeof subscribeExtras;
   subscribeOpenComanda: typeof subscribeOpenComanda;
   launchOrder: typeof launchOrder;
+  /** Id do pedido escolhido antes de enviar (sem internet, a fila reenvia com o mesmo). */
+  newOrderId: typeof newOrderId;
 };
-
-/** Mensagem do erro ao enviar, sem termos técnicos. */
-function sendError(e: unknown): string {
-  const code = (e as { code?: string })?.code;
-  const message = e instanceof Error ? e.message : "";
-  if (message.startsWith("Comanda nova") || message.startsWith("A comanda")) return message;
-  if (code === "permission-denied") return "Sem permissão para lançar. Confira o perfil (Lançar pedidos) e se as regras do banco foram publicadas.";
-  return "Não enviado. Confira a internet e tente de novo (nada foi gravado).";
-}
 
 /** Item que pede detalhes na hora de lançar (acompanhamento para escolher ou extras). */
 const wantsDetails = (e: LaunchItem) => e.sides.length > 0 || e.addons.length > 0;
@@ -101,7 +97,7 @@ function readFavorites(): Favorites {
 }
 
 export default function LancarScreen({ services }: { services: LancarServices }) {
-  const { loadSaleCatalog, subscribePedidosConfig, subscribeOpenComanda, launchOrder } = services;
+  const { loadSaleCatalog, subscribePedidosConfig, subscribeOpenComanda, launchOrder, newOrderId } = services;
   const { addAlert } = useAlert();
   const { uid, me, can } = usePermissions();
 
@@ -209,6 +205,16 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const [sending, setSending] = useState(false);
   const [sendErr, setSendErr] = useState("");
   const [sent, setSent] = useState<SentOrder | null>(null);
+  // Fila do aparelho (sem internet): o envio automático fica no layout do admin
+  const queue = useSendQueue();
+  const online = useOnline();
+  useEffect(
+    () =>
+      onFlushed(({ item, result }) =>
+        setSent({ number: item.number, table: result.table, totalCents: item.totalCents, printJobIds: result.printJobIds, unprinted: unprintedItems(item.lines), printWarning: null }),
+      ),
+    [],
+  );
   const [confirmClear, setConfirmClear] = useState(false);
   const [askName, setAskName] = useState(false);
 
@@ -451,25 +457,60 @@ export default function LancarScreen({ services }: { services: LancarServices })
     }
     setSending(true);
     setSendErr("");
+    const input = { number: target.number, table: target.table, lines, waiterName: me.name, sectorOrder: config.sectors, orderId: newOrderId() };
+    const queued: QueuedOrder = { ...input, id: input.orderId, uid, totalCents: total, queuedAt: Date.now(), error: null };
+    const launching = launchOrder(input);
     try {
       const printWarning = sectorWarning(print.status, splitBySector(lines, config.sectors).map((s) => s.sector));
-      const result = await launchOrder({ number: target.number, table: target.table, lines, waiterName: me.name, sectorOrder: config.sectors });
+      const result = await withTimeout(launching, SEND_TIMEOUT_MS);
       setSent({ number: target.number, table: result.table, totalCents: total, printJobIds: result.printJobIds, unprinted: unprintedItems(lines), printWarning });
-      // Mais pedidos neste computador
-      const next = bumpFavorites(readFavorites(), lines.filter((l) => !l.tag).map((l) => l.code));
-      setFavorites(next);
-      try {
-        window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
-      } catch {
-        // Sem espaço no navegador: só não guarda
-      }
-      resetAll();
+      afterSend();
     } catch (e) {
+      if (isNetworkError(e, navigator.onLine)) {
+        // Sem conexão: guarda no aparelho e libera a tela (sai sozinho quando a internet voltar)
+        try {
+          setQueue((l) => enqueue(l, queued));
+        } catch (full) {
+          setSendErr(full instanceof Error ? full.message : "Não deu para guardar o pedido.");
+          return;
+        }
+        // Se o envio demorado chegar depois, sai da fila na hora
+        launching.then(
+          (result) => {
+            setQueue((l) => dequeue(l, queued.id));
+            emitFlushed({ item: queued, result });
+          },
+          () => {},
+        );
+        setSent(null);
+        afterSend();
+        return;
+      }
       console.error("Erro ao lançar o pedido:", e);
-      setSendErr(sendError(e));
+      setSendErr(sendErrorMessage(e));
     } finally {
       setSending(false);
     }
+  }
+
+  /** Enviado ou guardado na fila: conta nos "Mais pedidos" e limpa a tela. */
+  function afterSend() {
+    const next = bumpFavorites(readFavorites(), lines.filter((l) => !l.tag).map((l) => l.code));
+    setFavorites(next);
+    try {
+      window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
+    } catch {
+      // Sem espaço no navegador: só não guarda
+    }
+    resetAll();
+  }
+
+  /** Envio recusado da fila de volta na tela, para corrigir e mandar de novo. */
+  function returnQueued(q: QueuedOrder) {
+    if (lines.length || target) return;
+    setQueue((l) => dequeue(l, q.id));
+    setLines(q.lines);
+    goTo({ number: q.number, table: q.table });
   }
 
   // Atalhos (com o foco em qualquer lugar da tela)
@@ -582,6 +623,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
       </div>
 
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-3 pb-4">
+        <SendQueuePanel queue={queue} uid={uid} online={online} canReturn={!lines.length && !target} onReturn={returnQueued} />
         {sent && <SentStatus sent={sent} onClose={() => setSent(null)} />}
 
         {catalogFailed && (

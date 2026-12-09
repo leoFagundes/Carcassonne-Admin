@@ -123,10 +123,16 @@ export async function openEmptyComanda(input: { number: number; table: number })
   });
 }
 
+/** Id novo para um pedido (escolhido antes de enviar: a fila do aparelho reenvia com o mesmo). */
+export function newOrderId(): string {
+  return doc(collection(db, COMANDA_PEDIDOS)).id;
+}
+
 /**
  * Lança um pedido numa transação: abre a comanda (se for nova), grava o pedido
  * com a cópia dos itens, cria uma impressão por setor e soma na comanda.
- * Ou grava tudo, ou nada.
+ * Ou grava tudo, ou nada. Com `orderId`: se esse pedido já foi gravado (envio
+ * repetido depois de cair a internet), devolve o que já está lá sem gravar de novo.
  */
 export async function launchOrder(input: {
   number: number;
@@ -134,6 +140,7 @@ export async function launchOrder(input: {
   lines: OrderLine[];
   waiterName: string;
   sectorOrder: string[];
+  orderId?: string;
 }): Promise<{ comandaId: string; orderId: string; printJobIds: string[]; table: number }> {
   const user = me();
   if (!input.lines.length) throw new Error("Nenhum item para enviar.");
@@ -145,6 +152,14 @@ export async function launchOrder(input: {
   const byName = user.displayName || user.email || "Admin";
 
   return runTransaction(db, async (tx) => {
+    const orderRef = input.orderId ? doc(db, COMANDA_PEDIDOS, input.orderId) : doc(collection(db, COMANDA_PEDIDOS));
+    if (input.orderId) {
+      const already = await tx.get(orderRef);
+      if (already.exists()) {
+        const o = sanitizeComandaOrder(already.id, already.data());
+        return { comandaId: o.comandaId, orderId: o.id, printJobIds: o.printJobIds, table: o.table };
+      }
+    }
     const pointerRef = doc(db, COMANDAS_ABERTAS, key);
     const pointer = await tx.get(pointerRef);
     const openId = pointer.exists() ? (pointer.data().comandaId as string | undefined) : undefined;
@@ -163,7 +178,6 @@ export async function launchOrder(input: {
     const table = resolved.table;
 
     const comandaRef = open ? doc(db, COMANDAS, open.id) : doc(collection(db, COMANDAS));
-    const orderRef = doc(collection(db, COMANDA_PEDIDOS));
     const jobRefs = groups.map(() => doc(collection(db, PRINT_JOBS_COLLECTION)));
 
     if (open) {
