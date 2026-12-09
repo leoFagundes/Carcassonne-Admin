@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { logFileName, logsToDelete, pushRecent, sanitizeRecent, type RecentPrint } from "./history";
+import { filterRecent, logFileName, logsToDelete, pushRecent, recentCode, sanitizeRecent, type RecentPrint } from "./history";
 
 const item = (id: string, at = 1): RecentPrint => ({ id, at, docName: `Comanda ${id}`, printerId: "p1", printerName: "Bar", lines: [{ kind: "text", text: id, align: "left", bold: false, big: false }] });
 
@@ -31,5 +31,23 @@ describe("registro em arquivo", () => {
     const names = ["2026-12-20.log", "2026-12-07.log", "2026-12-06.log", "2026-11-01.log", "config.json", "nota.txt"];
     // Fica: hoje e os 13 dias antes (07/12 a 20/12)
     expect(logsToDelete(names, now).sort()).toEqual(["2026-11-01.log", "2026-12-06.log"]);
+  });
+});
+
+describe("busca nas últimas impressões", () => {
+  const a = { ...item("rfKCtD9x8a"), docName: "Comanda 1001 Bar" };
+  const b = { ...item("Zq81pp00aa"), docName: "Comanda 1015 Cozinha" };
+
+  it("o código é o mesmo que sai no fim do papel", () => {
+    expect(recentCode(a)).toBe("rfKCtD");
+  });
+
+  it("acha pelo código (com ou sem #, sem diferenciar maiúsculas) e pelo número da comanda", () => {
+    expect(filterRecent([a, b], "#rfkctd")).toEqual([a]);
+    expect(filterRecent([a, b], "zq81")).toEqual([b]);
+    expect(filterRecent([a, b], "1015")).toEqual([b]);
+    expect(filterRecent([a, b], "cozinha")).toEqual([b]);
+    expect(filterRecent([a, b], "  ")).toEqual([a, b]);
+    expect(filterRecent([a, b], "9999")).toEqual([]);
   });
 });

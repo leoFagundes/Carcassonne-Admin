@@ -528,3 +528,19 @@ legend {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── Últimas impressões: busca e lista com rolagem (no máximo 20) ── */
+#recent-search {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.recent-scroll {
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.paper-code {
+  font: 600 12px Consolas, "Courier New", monospace;
+  color: var(--gold);
+  white-space: nowrap;
+}

@@ -12,7 +12,7 @@ import { doc, onSnapshot, type Unsubscribe } from "firebase/firestore";
 import { getDownloadURL, getMetadata, ref } from "firebase/storage";
 import { DEFAULT_PEDIDOS_CONFIG, PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC, sanitizePedidosConfig } from "../../../src/pedidos/config";
 import { DEFAULT_TICKET_STYLE, isJobExpired, MAX_FEED, MAX_ITEM_GAP, PRINT_AGENT_FILE, printerForSector, ticketLayout, type PrintJob, type TicketLine, type TicketStyle } from "../../../src/pedidos/printJobs";
-import type { RecentPrint } from "../shared/history";
+import { filterRecent, recentCode, type RecentPrint } from "../shared/history";
 import { ipcErrorMessage, type AgentApi, type AgentInfo, type WindowsPrinter } from "../shared/ipc";
 import {
   ALL_SECTORS,
@@ -54,6 +54,8 @@ const busy = new Set<string>();
 /** Últimas 20 impressões deste computador (guardadas pelo processo principal). */
 let recentList: RecentPrint[] = [];
 const openRecent = new Set<string>();
+/** Busca nas últimas impressões (código do papel ou número da comanda). */
+let recentQuery = "";
 /** Versão nova publicada no site (Pedidos → Impressão). */
 let update: { version: string; url: string } | null = null;
 const UPDATE_CHECK_MS = 6 * 3_600_000;
@@ -770,7 +772,11 @@ function recentRow(r: RecentPrint) {
   return h(
     "li",
     { class: "job" },
-    h("div", { class: "job-main" }, h("div", { class: "job-text" }, h("strong", {}, r.docName), h("small", {}, `${r.printerName} · ${dayTime(r.at)}`))),
+        h(
+      "div",
+      { class: "job-main" },
+      h("div", { class: "job-text" }, h("strong", {}, r.docName, " ", h("span", { class: "paper-code" }, `#${recentCode(r)}`)), h("small", {}, `${r.printerName} · ${dayTime(r.at)}`)),
+    ),
     h(
       "div",
       { class: "job-actions" },
@@ -797,14 +803,40 @@ function recentRow(r: RecentPrint) {
   );
 }
 
+// A busca fica fora do redesenho da lista: digitar não perde o foco
+const recentSearch = h("input", {
+  type: "search",
+  id: "recent-search",
+  placeholder: "Buscar: código do papel (#rfKCtD) ou comanda",
+  "aria-label": "Buscar nas últimas impressões pelo código do papel ou pelo número da comanda",
+  onInput: (e: Event) => {
+    recentQuery = (e.target as HTMLInputElement).value;
+    renderRecent();
+  },
+  onKeydown: (e: KeyboardEvent) => {
+    if (e.key === "Escape" && recentQuery) {
+      e.preventDefault();
+      recentSearch.value = "";
+      recentQuery = "";
+      renderRecent();
+    }
+  },
+});
+const recentListSlot = h("div", { class: "recent-scroll" });
+
 function renderRecent() {
-  if (!changed("recent", [recentList.map((r) => [r.id, r.at]), [...openRecent], [...busy].filter((k) => k.startsWith("r:")), settings.printers.map((p) => p.id)])) return;
+  if (!changed("recent", [recentList.map((r) => [r.id, r.at]), [...openRecent], [...busy].filter((k) => k.startsWith("r:")), settings.printers.map((p) => p.id), recentQuery])) return;
+  if (!el.recent.contains(recentListSlot))
+    mount(el.recent, h("div", { class: "card-head" }, h("h2", {}, "Últimas impressões"), h("small", {}, "deste computador")), recentSearch, recentListSlot);
+  recentSearch.hidden = recentList.length === 0;
+  const shown = filterRecent(recentList, recentQuery);
   mount(
-    el.recent,
-    h("div", { class: "card-head" }, h("h2", {}, "Últimas impressões"), h("small", {}, "deste computador")),
-    recentList.length
-      ? h("ul", { class: "job-list" }, recentList.map(recentRow))
-      : h("p", { class: "empty" }, "As últimas 20 impressões aparecem aqui, para imprimir de novo (papel rasgou, cliente pediu outra via) sem abrir o site."),
+    recentListSlot,
+    !recentList.length
+      ? h("p", { class: "empty" }, "As últimas 20 impressões aparecem aqui, para imprimir de novo (papel rasgou, cliente pediu outra via) sem abrir o site.")
+      : shown.length
+        ? h("ul", { class: "job-list" }, shown.map(recentRow))
+        : h("p", { class: "empty" }, `Nada com "${recentQuery.trim()}" nas últimas 20 impressões.`),
   );
 }
 

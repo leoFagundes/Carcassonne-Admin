@@ -21,6 +21,16 @@ export function pushRecent(list: RecentPrint[], item: RecentPrint): RecentPrint[
   return [item, ...list.filter((x) => x.id !== item.id)].slice(0, MAX_RECENT);
 }
 
+/** O código que sai no fim do papel ("#rfKCtD"): as 6 primeiras letras do pedido. */
+export const recentCode = (r: RecentPrint) => r.id.slice(0, 6);
+
+/** Busca pelo código (com ou sem "#") ou pelo nome ("Comanda 1015 Bar"). */
+export function filterRecent(list: RecentPrint[], query: string): RecentPrint[] {
+  const q = query.trim().replace(/^#/, "").toLowerCase();
+  if (!q) return list;
+  return list.filter((r) => recentCode(r).toLowerCase().includes(q) || r.docName.toLowerCase().includes(q));
+}
+
 export function sanitizeRecent(raw: unknown): RecentPrint[] {
   if (!Array.isArray(raw)) return [];
   return raw
