@@ -33,6 +33,7 @@ import {
   saveClosingRules,
   savePrintedConta,
   setContaTeste,
+  setContaCpf,
   saveDraftConta,
   subscribeClosingRules,
   subscribeContasOfDay,
@@ -72,7 +73,7 @@ const CLOSE_SERVICES: CloseServices = {
   deletePendingConta,
   openEmptyComanda,
 };
-const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta, findContasByNumber, reopenConta, setContaTeste, loadTestContas, deleteTestContas };
+const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta, findContasByNumber, reopenConta, setContaTeste, setContaCpf, loadTestContas, deleteTestContas };
 
 const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });

@@ -237,3 +237,42 @@ describe("partes da divisão e pagamentos", () => {
     expect(nextOpenPart(partStatus(shares, shares.map((s) => pay(s.label, s.cents))), "Pessoa 1")).toBeNull();
   });
 });
+
+describe("conta gravada: código dos itens e CPF na nota", () => {
+  const base = async (cpf?: string) => {
+    const { contaDocFrom, sanitizeConta } = await import("../contas");
+    const a = comanda("a", 1001, [line("o:1", 101, "Chopp", 1800, 2)]);
+    const bill = computeBill([a], DEFAULT_CLOSING_RULES, [], { service: true, autoCombos: true });
+    const doc = contaDocFrom({
+      bill,
+      treino: false,
+      comandas: [a],
+      workday: "2026-12-10",
+      options: { service: true, autoCombos: true },
+      rules: DEFAULT_CLOSING_RULES,
+      adjustments: [],
+      split: { mode: "livre", shares: [] },
+      payments: [],
+      closedBy: "u",
+      closedByName: "G",
+      ...(cpf !== undefined ? { cpf } : {}),
+    });
+    return { doc, back: sanitizeConta("c1", JSON.parse(JSON.stringify(doc))) };
+  };
+  it("o código do item vai e volta do banco", async () => {
+    const { back } = await base();
+    expect(back.rows.find((r) => r.type === "item")!.code).toBe(101);
+  });
+  it("CPF válido grava só os dígitos; sem CPF fica vazio", async () => {
+    expect((await base("529.982.247-25")).doc.cpf).toBe("52998224725");
+    expect((await base("529.982.247-25")).back.cpf).toBe("52998224725");
+    const none = await base();
+    expect("cpf" in none.doc).toBe(false);
+    expect(none.back.cpf).toBe("");
+  });
+  it("CPF do banco fora do formato vira vazio", async () => {
+    const { sanitizeConta } = await import("../contas");
+    expect(sanitizeConta("c", { cpf: "123" }).cpf).toBe("");
+    expect(sanitizeConta("c", { cpf: "abcdefghijk" }).cpf).toBe("");
+  });
+});

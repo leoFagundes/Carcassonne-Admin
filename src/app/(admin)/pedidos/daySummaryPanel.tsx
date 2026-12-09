@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Resumo do dia (aba Contas): os números do topo e quatro quadros — formas de
+ * Números do dia (aba Contas): os números do topo e quatro quadros — formas de
  * pagamento, mais pedidos, descontos e cortesias, cancelamentos. Recolhe e
  * lembra a escolha neste computador.
  */
@@ -54,10 +54,10 @@ export default function DaySummaryPanel({ contas, isToday }: { contas: Conta[]; 
   const topMax = Math.max(1, ...s.topItems.map((t) => t.qty));
 
   return (
-    <section aria-label="Resumo do dia" className="flex flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-3.5">
+    <section aria-label="Números do dia" className="flex flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-3.5">
       <button type="button" aria-expanded={open} onClick={toggle} className="flex cursor-pointer items-center gap-2 text-left">
         <LuChartColumn size={16} className="text-primary-gold/60" aria-hidden />
-        <span className="text-base font-semibold text-primary-gold">Resumo do dia</span>
+        <span className="text-base font-semibold text-primary-gold">Números do dia</span>
         <span className="text-xs text-primary-gold/45">{isToday ? "até agora" : "dia fechado"}</span>
         {!open && <span className="ml-auto text-sm font-semibold text-primary-gold tabular-nums">{formatBRL(s.totalCents)}</span>}
         <LuChevronDown size={15} className={`shrink-0 text-primary-gold/45 transition-transform ${open ? "ml-auto rotate-180" : ""}`} aria-hidden />

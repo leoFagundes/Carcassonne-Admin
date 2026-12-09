@@ -557,11 +557,231 @@ service cloud.firestore {
         && request.resource.data.adjustments is list
         && (request.resource.data.adjustments.size() == 0 || can('pedidos.desconto'))
         // Comanda de teste: só o gerente marca
-        && (request.resource.data.get('teste', false) == false || can('pedidos.desconto'));
+        && (request.resource.data.get('teste', false) == false || can('pedidos.desconto'))
+        // CPF na nota: só os 11 dígitos
+        && (!('cpf' in request.resource.data) || (request.resource.data.cpf is string && request.resource.data.cpf.matches('^[0-9]{11}$')));
       // Comanda de teste (gerente): marca ou desmarca depois de fechada
       allow update: if can('pedidos.desconto')
         && changes().hasOnly(['teste'])
         && request.resource.data.teste is bool;
+      // CPF na nota (quem fecha contas): pôr, mudar ou tirar depois de fechada
+      allow update: if can('pedidos.fechar')
+        && changes().hasOnly(['cpf'])
+        && request.resource.data.cpf is string
+        && request.resource.data.cpf.matches('^([0-9]{11})?: gerente, uma vez, até 24h depois de fechar
+      // (a tela limita ao mesmo dia de trabalho). Só marca quem e quando.
+      allow update: if can('pedidos.desconto')
+        && resource.data.treino == false
+        && !('reopenedAt' in resource.data)
+        && changes().hasOnly(['reopenedAt', 'reopenedBy', 'reopenedByName'])
+        && request.resource.data.reopenedAt == request.time
+        && request.resource.data.reopenedBy == request.auth.uid
+        && request.time < resource.data.closedAt + duration.value(24, 'h');
+      // Apagar as comandas de teste (gerente): só conta marcada como teste
+      allow delete: if can('pedidos.desconto') && resource.data.get('teste', false) == true;
+    }
+
+    // A comanda está fechada numa conta marcada como teste (para apagar as comandas de teste).
+    function inTestConta(comanda) {
+      return comanda.status == 'fechada'
+        && comanda.get('contaId', '') is string && comanda.get('contaId', '') != ''
+        && get(/databases/$(database)/documents/contas/$(comanda.contaId)).data.get('teste', false) == true;
+    }
+
+    // Conta impressa, aguardando pagamento: quem fecha grava (imprimir, lançar
+    // pagamentos, dividir); o garçom e o Ao vivo só leem. Desconto só muda com a
+    // permissão de desconto (quem só lança pagamento grava os ajustes iguais).
+    match /contasPendentes/{pendingId} {
+      allow read: if canAny(['pedidos.lancar', 'pedidos.fechar', 'pedidos.aovivo']);
+      allow create, update: if can('pedidos.fechar')
+        && request.resource.data.treino == false
+        && request.resource.data.comandaIds is list
+        && request.resource.data.comandaIds.size() >= 1 && request.resource.data.comandaIds.size() <= 10
+        && request.resource.data.payments is list && request.resource.data.payments.size() <= 30
+        && request.resource.data.adjustments is list
+        && (request.resource.data.adjustments.size() == 0
+            || can('pedidos.desconto')
+            || (request.method == 'update' && request.resource.data.adjustments == resource.data.adjustments));
+      allow delete: if can('pedidos.fechar');
+    }
+
+    match /comandasAbertas/{key} {
+      allow read: if canAny(['pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
+      // Aponta para a comanda aberta com esse número (criada na mesma escrita).
+      // Trocar só se a comanda antiga já fechou.
+      allow create: if canAny(['pedidos.lancar', 'pedidos.desconto', 'pedidos.fechar'])
+        && request.resource.data.keys().hasOnly(['comandaId'])
+        && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.key == key
+        && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.status == 'aberta';
+      allow update: if canAny(['pedidos.lancar', 'pedidos.desconto', 'pedidos.fechar'])
+        && request.resource.data.keys().hasOnly(['comandaId'])
+        && get(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data.status == 'fechada'
+        && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.key == key
+        && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.status == 'aberta';
+      // Sai quando a comanda fecha (na mesma escrita)
+      allow delete: if can('pedidos.aovivo')
+        && getAfter(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data.status == 'fechada';
+    }
+
+    match /comandaPedidos/{orderId} {
+      allow read: if canAny(['pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
+      // Cada envio: em nome de quem lança, numa comanda aberta, de 1 a 60 linhas.
+      // Não muda nem some depois (estornar vem com o fechar conta).
+      allow create: if can('pedidos.lancar')
+        && request.resource.data.treino == false
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.comandaId is string
+        && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.status == 'aberta'
+        && validTable(request.resource.data.table)
+        && request.resource.data.items is list
+        && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 60
+        && request.resource.data.totalCents is int && request.resource.data.totalCents >= 0;
+      // Envio que nasce de uma transferência (quem fecha conta): não imprime e o
+      // envio de origem ganha a saída ("moved") na mesma escrita.
+      allow create: if can('pedidos.fechar')
+        && request.resource.data.treino == false
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.comandaId is string
+        && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.status == 'aberta'
+        && validTable(request.resource.data.table)
+        && request.resource.data.items is list
+        && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 60
+        && request.resource.data.totalCents is int && request.resource.data.totalCents >= 0
+        && request.resource.data.printJobIds is list && request.resource.data.printJobIds.size() == 0
+        && request.resource.data.transfer.fromOrderId is string
+        && getAfter(/databases/$(database)/documents/comandaPedidos/$(request.resource.data.transfer.fromOrderId)).data.get('moved', {})
+           != get(/databases/$(database)/documents/comandaPedidos/$(request.resource.data.transfer.fromOrderId)).data.get('moved', {});
+      // O envio não muda; cancelar item (gerente) ou transferir (quem fecha
+      // conta) só acrescenta o registro de saída, com a comanda aberta.
+      allow update: if can('pedidos.desconto')
+        && changes().hasOnly(['canceled'])
+        && request.resource.data.canceled is map
+        && get(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data.status == 'aberta';
+      allow update: if can('pedidos.fechar')
+        && changes().hasOnly(['moved'])
+        && request.resource.data.moved is map
+        && get(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data.status == 'aberta';
+      // Apagar as comandas de teste (gerente): o envio é de uma comanda numa conta de teste
+      allow delete: if can('pedidos.desconto')
+        && inTestConta(get(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data);
+    }
+
+    match /pedidosConfig/{docId} {
+      allow read: if canAny(['pedidos.ver', 'pedidos.imprimir', 'pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
+      // geral: setores; fechamento: regras da conta (entrada, serviço, consumo, combos);
+      // extras: itens internos (fora do cardápio: embalagem, dose extra)
+      allow write: if can('pedidos.cardapio') && docId in ['geral', 'fechamento', 'extras'];
+    }
+
+    // Acompanhamentos (molhos, sabores): cadastro central com "em falta".
+    // Leitura pública (o cardápio do cliente esconde o que está em falta).
+    // Disponibilidade: quem edita o cardápio ou o cardápio de vendas (Pedidos →
+    // Ao vivo → Em falta). Criar, renomear, ordenar e excluir: só o cardápio.
+    match /sideDishes/{sideId} {
+      allow read: if true;
+      allow create: if can('cardapio.editar')
+        && request.resource.data.keys().hasOnly(['name', 'available', 'order'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 40
+        && request.resource.data.available is bool
+        && request.resource.data.order is number;
+      allow update: if (can('cardapio.editar')
+          && request.resource.data.keys().hasOnly(['name', 'available', 'order'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 40
+          && request.resource.data.available is bool
+          && request.resource.data.order is number)
+        || (can('pedidos.cardapio')
+          && changes().hasOnly(['available'])
+          && request.resource.data.available is bool);
+      allow delete: if can('cardapio.editar');
+    }
+
+    // Cardápio de vendas: quem edita em Pedidos grava SÓ o campo "sale"
+    // (código, preço, setor, combos) dos itens e combos. Ler e o resto do item
+    // seguem a regra geral lá embaixo (cardapio.editar).
+    match /menuItems/{itemId} {
+      allow update: if can('pedidos.cardapio')
+        && changes().hasOnly(['sale'])
+        && (!('sale' in request.resource.data) || request.resource.data.sale is map);
+    }
+    match /combos/{comboId} {
+      allow update: if can('pedidos.cardapio')
+        && changes().hasOnly(['sale'])
+        && (!('sale' in request.resource.data) || request.resource.data.sale is map);
+    }
+
+    // ───────────────────────────────────────────────────────────────────────
+    // Regra geral: todas as outras coleções
+    // ───────────────────────────────────────────────────────────────────────
+
+    // Qual permissão grava em cada coleção sem regra própria acima.
+    // Coleção fora da lista: só master e admin sem perfil.
+    function canWriteCollection(c) {
+      // Reservas: anotações do dia e público do dia (gráfico "Clientes por mês")
+      return (c in ['dayNotes', 'dayAttendance'] && can('reservas.gerenciar'))
+        // Público do dia = Clientes do Caixa: fechar o dia no Caixa grava aqui também
+        || (c == 'dayAttendance' && can('caixa.lancar'))
+        // Freelancers e as diárias marcadas
+        || (c in ['freelancers', 'freelancerBookings'] && can('reservas.freelancers'))
+        // Mapa de cada dia, modelos de mapa e mesas
+        || (c in ['floorPlanDays', 'floorPlanTemplates', 'tables'] && can('mapa.dia'))
+        // Onde está cada jogo nos armários
+        || (c == 'gameShelves' && can('mapa.jogos'))
+        // Coleção (ludoteca)
+        || (c == 'boardgames' && can('colecao.editar'))
+        // Cardápio: itens, combos, informações, descrições, ordem dos tipos e pop-ups
+        || (c in ['menuItems', 'combos', 'infos', 'descriptions', 'typesOrder', 'popups'] && can('cardapio.editar'))
+        // Eventos: eventos, perguntas do quiz, times e jogos do bolão
+        || (c in ['events', 'quiz-questions', 'bolao-teams', 'bolao-matches'] && can('eventos.gerenciar'))
+        // Página de links (linktree)
+        || (c == 'links' && can('links.editar'))
+        // Mural de fotos
+        || (c == 'carcaImages' && can('config.mural'))
+        // Modelos dos e-mails enviados
+        || (c == 'email-templates' && can('config.emails'))
+        // Um documento só com várias configurações (geral, reservas, temas, músicas)
+        || (c == 'general-configs' && canAny(['config.geral', 'config.temas', 'reservas.config']))
+        // Músicas: só liga ou desliga as sugestões no site
+        || (c == 'general-configs' && can('musicas.gerenciar') && changes().hasOnly(['isMusicRecommendationEnable']))
+        // Jogo da cobrinha do admin: o recorde de qualquer admin
+        || c == 'snakeScores'
+        || fullAccess();
+    }
+
+    // Leitura pública em tudo, menos nas coleções com dados pessoais.
+    // Escrita: só admin, pela permissão da coleção (as de regra própria ficam de fora).
+    // {document=**} pega também as subcoleções (ex.: cash-days/…/history):
+    // a variável "collection" é sempre a coleção do topo.
+    match /{collection}/{document=**} {
+      // Leitura bloqueada aqui (cada uma tem a sua regra lá em cima, ou é só do servidor):
+      // - contas e permissões: admins, adminRequests, permissionProfiles
+      // - 'reserves' fica de fora: a leitura dela é só do admin (regra própria lá em cima)
+      // - dados do aluguel com dados pessoais ou pagamento: rentals, rentalOrders,
+      //   rentalCustomers, rentalCpfIndex, authEmailThrottle, videoPurchases
+      // - 'rentalVideos': onde estão os vídeos do aluguel; só o admin lê (regra própria lá em cima)
+      // - videoShareLinks: o id é o segredo do link
+      // - Caixa: cash-config, cash-days, cash-months (financeiro)
+      // - Pedidos: printJobs (fila de impressão), printAgents (computadores do pub), pedidosConfig (setores e regras), comandas, comandasAbertas, comandaPedidos, contas e contasPendentes
+      allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle', 'rentalVideos', 'videoShareLinks', 'videoPurchases',
+                                       'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes']);
+      // Escrita bloqueada aqui para TODAS as coleções que têm regra própria acima
+      // (senão esta regra, mais solta, somaria e liberaria o que lá é proibido).
+      // Ao criar uma regra própria para uma coleção nova, incluir o nome nesta lista.
+      allow write: if isAdmin()
+        && !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'floorPlan', 'musicRecommendations',
+                            'quiz-participants', 'bolao-participants', 'voting-votes', 'voting-entries',
+                            'rentalGames', 'rental-config', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle',
+                            'rentalVideos', 'videoShareLinks', 'videoPurchases',
+                            'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes'])
+        && canWriteCollection(collection);
+    }
+
+  }
+}
+);
       // Reabrir (fechou por engano): gerente, uma vez, até 24h depois de fechar
       // (a tela limita ao mesmo dia de trabalho). Só marca quem e quando.
       allow update: if can('pedidos.desconto')

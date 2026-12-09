@@ -33,6 +33,7 @@ import type { AutoCombo, ClosingRules } from "@/pedidos/closingRules";
 import { manualComboChoices, MAX_MANUAL_COMBOS, type ManualPick } from "@/pedidos/manualCombo";
 import { contaWorkday, dayLabel, sameWorkday, workdayDate } from "@/pedidos/workday";
 import { findSector } from "@/pedidos/config";
+import { cpfProblem, maskCpf } from "@/pedidos/cpfNota";
 import { billPrintRows, contaDocFrom, MAX_COMANDAS_PER_CONTA, paidCents, printableFromBill, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
 import { parseComandaInput, type Comanda, type ComandaOrder } from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
@@ -140,6 +141,9 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
   const [printOnClose, setPrintOnClose] = useState(false);
   // Comanda de teste (gerente): fica fora das estatísticas e pode ser apagada depois
   const [teste, setTeste] = useState(false);
+  // CPF na nota (opcional): vai junto com a conta para o Resumo do dia
+  const [cpf, setCpf] = useState("");
+  const [cpfError, setCpfError] = useState("");
   // Começa como as regras mandam (uma vez; depois quem fecha decide)
   const printDefaultSet = useRef(false);
   useEffect(() => {
@@ -449,6 +453,11 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
     if (loading) return setError("Ainda carregando os pedidos.");
     if (overpaid > 0) return setError(`Os pagamentos passam do total em ${formatBRL(overpaid)}. Tire um pagamento.`);
     if (remaining > 0) return setError(`Falta registrar ${formatBRL(remaining)} em pagamentos.`);
+    const cpfBad = cpfProblem(cpf);
+    if (cpfBad) {
+      setCpfError(cpfBad);
+      return setError(`CPF na nota: ${cpfBad.toLowerCase()}. Corrija ou apague.`);
+    }
     setBusy("close");
     setError("");
     closing.current = true;
@@ -457,6 +466,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
         bill,
         treino: selected.every((c) => c.treino),
         teste: canDiscount && teste,
+        cpf,
         comandas: selected,
         // Dia de trabalho da comanda (fechar no dia seguinte não muda o dia da conta)
         workday: contaWorkday(selected, Date.now()),
@@ -755,6 +765,29 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
               ) : (
                 <div className="h-40 animate-pulse rounded-2xl bg-primary-gold/5" />
               )}
+              <div className="flex flex-col gap-1.5 rounded-2xl border border-primary-gold/12 bg-secondary-black/40 px-3.5 py-3">
+                <label htmlFor="close-cpf" className="flex items-baseline justify-between gap-2 text-sm font-semibold text-primary-gold/85">
+                  CPF na nota <span className="text-[11px] font-normal text-primary-gold/40">opcional</span>
+                </label>
+                <input
+                  id="close-cpf"
+                  value={cpf}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="000.000.000-00"
+                  aria-invalid={!!cpfError}
+                  aria-describedby="close-cpf-hint"
+                  onChange={(e) => {
+                    setCpf(maskCpf(e.target.value));
+                    setCpfError("");
+                  }}
+                  onBlur={() => setCpfError(cpfProblem(cpf) ?? "")}
+                  className={`h-10 rounded-lg border bg-secondary-black px-3 font-mono text-base tabular-nums text-primary-gold outline-none placeholder:text-primary-gold/25 sm:text-sm ${cpfError ? "border-orange-300/70" : "border-primary-gold/25 focus:border-primary-gold"}`}
+                />
+                <p id="close-cpf-hint" className={`text-[11px] ${cpfError ? "text-orange-300" : cpf && !cpfProblem(cpf) ? "text-emerald-300/80" : "text-primary-gold/40"}`}>
+                  {cpfError || (cpf && !cpfProblem(cpf) ? "CPF certo. Sai no Resumo do dia (aba Contas)." : "Se o cliente pedir. Dá para pôr depois, na aba Contas.")}
+                </p>
+              </div>
               {methodsFallback && (
                 <p className="text-[11px] leading-relaxed text-orange-200/80">Formas de pagamento do Caixa indisponíveis: usando a lista padrão. Publique as regras do banco para usar as do Caixa.</p>
               )}

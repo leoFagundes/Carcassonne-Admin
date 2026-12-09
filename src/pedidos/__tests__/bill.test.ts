@@ -402,3 +402,18 @@ describe("combo reconhece o item pela referência (cardápio renumerado)", () =>
     expect(bolo.ref).toBeUndefined();
   });
 });
+
+describe("código do item nas linhas (Resumo do dia)", () => {
+  it("item guarda o código lançado; combo guarda os códigos das partes", () => {
+    const a = comanda("a", 1001, [CHOPP(2), PIZZA(), BATATA()]);
+    const bill = computeBill([a], PROMO, [], { service: true, autoCombos: true });
+    const combo = bill.rows.find((r) => r.type === "combo")!;
+    expect(combo.partCodes).toEqual([101, 201]);
+    expect(bill.rows.filter((r) => r.type === "item").map((r) => [r.label, r.code])).toEqual([
+      ["Chopp Lager", 101],
+      ["Batata", 300],
+    ]);
+    const plain = computeBill([comanda("b", 1002, [REFRI()])], DEFAULT_CLOSING_RULES, [], { service: true, autoCombos: true });
+    expect(plain.rows.find((r) => r.type === "entrada")!.code).toBeUndefined();
+  });
+});

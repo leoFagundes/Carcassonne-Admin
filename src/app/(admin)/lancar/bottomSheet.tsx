@@ -19,9 +19,11 @@ type Props = {
   tall?: boolean;
   /** Seletor do campo que recebe o foco ao abrir. */
   autoFocus?: string;
+  /** Cartão largo no computador (listas com colunas). */
+  wide?: boolean;
 };
 
-export default function BottomSheet({ title, subtitle, onClose, children, footer, tall, autoFocus }: Props) {
+export default function BottomSheet({ title, subtitle, onClose, children, footer, tall, autoFocus, wide }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -48,7 +50,7 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
         role="dialog"
         aria-modal="true"
         tabIndex={-1}
-        className={`relative flex w-full flex-col overflow-hidden rounded-t-2xl border border-primary-gold/25 bg-[#17130f] shadow-[0_-12px_40px_rgba(0,0,0,0.55)] outline-none sm:max-w-md sm:rounded-2xl ${
+        className={`relative flex w-full flex-col overflow-hidden rounded-t-2xl border border-primary-gold/25 bg-[#17130f] shadow-[0_-12px_40px_rgba(0,0,0,0.55)] outline-none sm:rounded-2xl ${wide ? "sm:max-w-3xl" : "sm:max-w-md"} ${
           tall ? "h-[88dvh] sm:h-auto sm:max-h-[85dvh]" : "max-h-[88dvh] sm:max-h-[85dvh]"
         }`}
         style={{ animation: "sheetUp .2s ease-out" }}

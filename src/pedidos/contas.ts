@@ -8,6 +8,7 @@ import { sanitizeManualCombos } from "./manualCombo";
 import { sanitizeClosingRules, type ClosingRules } from "./closingRules";
 import { paperText, type BillPrintRow, type PrintJobItem } from "./printJobs";
 import { workdayDate } from "./workday";
+import { isValidCpf, normalizeCpf } from "@/rental/cpf";
 
 export const CONTAS = "contas";
 /** Comandas numa conta só (cada uma é uma leitura nas regras do banco; o limite da transação é 20). */
@@ -71,6 +72,10 @@ export type ContaRow = {
   comandaId: string | null;
   /** Pizza meio a meio: os dois sabores. */
   halves?: [string, string];
+  /** Código lançado (itens; contas antigas não têm). */
+  code?: number;
+  /** Combo: códigos dos itens que entraram nele. */
+  partCodes?: number[];
 };
 export type ContaDiscount = { mode: Adjustment["mode"]; amount: number; reason: string; cents: number };
 
@@ -103,6 +108,8 @@ export function printableFromBill(bill: BillResult): PrintableBill {
       auto: r.auto,
       comandaId: r.comandaId,
       ...(r.halves ? { halves: r.halves } : {}),
+      ...(r.code !== undefined ? { code: r.code } : {}),
+      ...(r.partCodes ? { partCodes: r.partCodes } : {}),
     })),
     subtotalCents: bill.subtotalCents,
     contaAdjustments: bill.contaAdjustments.map((c) => ({ mode: c.adjustment.mode, amount: c.adjustment.amount, reason: c.adjustment.reason, cents: c.cents })),
@@ -237,6 +244,8 @@ export type ContaDoc = PrintableBill & {
   canceled?: { reason: string } | null;
   /** Comanda de teste (gerente marca): fora do total do dia e das estatísticas; dá para apagar depois. */
   teste?: boolean;
+  /** CPF na nota: só os 11 dígitos. */
+  cpf?: string;
 };
 
 export function contaDocFrom(input: {
@@ -253,6 +262,8 @@ export function contaDocFrom(input: {
   closedByName: string;
   canceled?: { reason: string };
   teste?: boolean;
+  /** CPF na nota (com ou sem pontos); inválido ou vazio não grava. */
+  cpf?: string;
 }): ContaDoc {
   const { bill } = input;
   return {
@@ -274,13 +285,14 @@ export function contaDocFrom(input: {
     closedBy: input.closedBy,
     closedByName: input.closedByName,
     ...(input.canceled ? { canceled: input.canceled } : {}),
+    ...(input.cpf && isValidCpf(input.cpf) ? { cpf: normalizeCpf(input.cpf) } : {}),
   };
 }
 
 // ── Leitura (aba Contas) ──
 
 /** `reopenedAt`: a conta foi reaberta (as comandas voltaram a abrir; não soma no dia). */
-export type Conta = ContaDoc & { id: string; closedAt: number | null; reopenedAt: number | null; reopenedByName: string; canceled: { reason: string } | null; teste: boolean };
+export type Conta = ContaDoc & { id: string; closedAt: number | null; reopenedAt: number | null; reopenedByName: string; canceled: { reason: string } | null; teste: boolean; cpf: string };
 
 /** O que impede reabrir (null = pode): uma vez só, no mesmo dia de trabalho do fechamento. */
 export function reopenProblem(conta: Pick<Conta, "closedAt" | "reopenedAt">, now: number): string | null {
@@ -387,6 +399,8 @@ export function sanitizeConta(id: string, raw: unknown): Conta {
         auto: x.auto === "consumo" ? "consumo" : null,
         comandaId: str(x.comandaId, 64) || null,
         ...halvesOf(x.halves),
+        ...(typeof x.code === "number" && Number.isInteger(x.code) && x.code >= 0 && x.code <= 99_999 ? { code: x.code } : {}),
+        ...(Array.isArray(x.partCodes) ? { partCodes: x.partCodes.slice(0, 20).map(cents) } : {}),
       };
     }),
     subtotalCents: cents(r.subtotalCents),
@@ -421,6 +435,7 @@ export function sanitizeConta(id: string, raw: unknown): Conta {
     closedAt: ms(r.closedAt),
     reopenedAt: ms(r.reopenedAt),
     reopenedByName: str(r.reopenedByName, 60),
+    cpf: typeof r.cpf === "string" && /^\d{11}$/.test(r.cpf) ? r.cpf : "",
     canceled: r.canceled && typeof r.canceled === "object" && !Array.isArray(r.canceled) ? { reason: str(obj(r.canceled).reason, 80) } : null,
   };
 }

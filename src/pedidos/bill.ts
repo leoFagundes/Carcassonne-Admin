@@ -115,6 +115,10 @@ export type BillRow = {
   serviceBaseCents: number;
   /** Pizza meio a meio: os dois sabores (cada um conta meia nas estatísticas). */
   halves?: [string, string];
+  /** Código lançado (itens; 0 = avulso). Entrada e combo não têm. */
+  code?: number;
+  /** Combo: os códigos dos itens que entraram nele (sem a entrada). */
+  partCodes?: number[];
 };
 
 export type BillResult = {
@@ -336,6 +340,7 @@ export function computeBill(launched: BillComanda[], rules: ClosingRules, adjust
       parts: [{ comandaId, label: line.name, cents: net, serviceBaseCents: net }],
       serviceBaseCents: net,
       ...(line.half ? { halves: line.half.names } : {}),
+      code: line.code,
     };
   };
   for (const c of comandas) {
@@ -373,6 +378,7 @@ export function computeBill(launched: BillComanda[], rules: ClosingRules, adjust
       comandaId: null,
       parts,
       serviceBaseCents: parts.reduce((s, p) => s + p.serviceBaseCents, 0),
+      partCodes: m.units.map((u) => u.line.code),
     });
   });
 

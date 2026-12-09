@@ -605,3 +605,16 @@ Aprovadas pelo dono ("0" é dele; as outras, sugestões minhas aceitas):
 - A conta é calculada ao vivo com os pedidos; se o computador montou/imprimiu a conta com exatamente essas comandas, usa os ajustes, combos e itens postos dela, e começa com a divisão de lá. Pôr uma comanda de conta junta traz as outras abertas dela.
 - "Passou" e tudo mais ficam só na tela (somem ao sair); mudar o valor de uma parte desmarca.
 - Valor digitado divide só igual; o valor é o que vai ser cobrado (o garçom decide os 10%).
+
+## Rodada 14: Resumo do dia (para emitir as notas) e CPF na nota (2026-12-09)
+
+**Por quê:** a nota fiscal (NFC-e) continua sendo emitida pelo Catedral por enquanto. O dono quer, no fim, um resumo no site para passar para o Catedral, que só emite a nota. Sem o nome do Catedral na tela: o botão e o modal se chamam **Resumo do dia**. A emissão direta pela API fica para depois (depende do contador: regime, certificado A1, NCM dos produtos).
+
+- Aba Contas: botão **Resumo do dia** abre um modal com o dia escolhido.
+  - **Por conta** (padrão): cada conta que vale (sem teste, reaberta ou cancelada), da mais antiga para a mais nova: comandas, mesa, hora, CPF (com copiar), linhas com **código · qtd · item · valor** (o mesmo item de envios diferentes numa linha só; desconto e cortesia escritos na linha), subtotal, descontos, serviço, total e pagamentos. Botão **Marcar como passada** no pé de cada conta (fica neste computador) e contador "N de M passadas". Filtro **Só com CPF**.
+  - **Itens somados**: o dia inteiro por código (qtd e valor), entradas somadas, e os totais (descontos, serviço, total, formas de pagamento).
+- O painel de estatísticas que já se chamava "Resumo do dia" passa a se chamar **Números do dia** (para não ter dois com o mesmo nome).
+- **CPF na nota**: campo opcional no fechamento (valida os dígitos) e dá para pôr ou mudar depois no detalhe da conta (quem fecha contas). Grava só os 11 dígitos na conta.
+- A conta passa a guardar o **código** de cada item (e os códigos das partes do combo). Contas fechadas antes não têm: o resumo mostra "—".
+
+**Chamadas minhas (corrigíveis):** a marca "Passada" é só deste computador (o Catedral fica num computador só); conta de valor zero aparece normalmente; pizza meio a meio mostra o código da linha lançada e os dois sabores no nome.

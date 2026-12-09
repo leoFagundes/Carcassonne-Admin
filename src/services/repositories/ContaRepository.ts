@@ -119,6 +119,11 @@ export async function setContaTeste(contaId: string, teste: boolean): Promise<vo
   await updateDoc(doc(db, CONTAS, contaId), { teste });
 }
 
+/** CPF na nota depois de fechada (só os 11 dígitos; vazio tira). */
+export async function setContaCpf(contaId: string, cpf: string): Promise<void> {
+  await updateDoc(doc(db, CONTAS, contaId), { cpf });
+}
+
 /** Todas as contas marcadas como teste, de qualquer dia (mais nova primeiro). */
 export async function loadTestContas(max = 500): Promise<Conta[]> {
   const snap = await getDocs(query(collection(db, CONTAS), where("teste", "==", true), limit(max)));

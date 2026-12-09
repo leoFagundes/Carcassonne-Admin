@@ -7,16 +7,19 @@
  * Teclado: "/" procura; Tab percorre as contas; Enter abre/fecha; ←/→ no seletor trocam o dia.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuChevronDown, LuChevronLeft, LuChevronRight, LuFlaskConical, LuPrinter, LuReceiptText, LuRotateCcw, LuSearch, LuX } from "react-icons/lu";
+import { LuChevronDown, LuChevronLeft, LuChevronRight, LuClipboardList, LuFlaskConical, LuIdCard, LuPrinter, LuReceiptText, LuRotateCcw, LuSearch, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { businessDate } from "@/caixa/dates";
 import { WORKDAY_TURN_HOUR } from "@/pedidos/closingRules";
 import { findSector } from "@/pedidos/config";
 import { dayLabel, shiftDay } from "@/pedidos/workday";
 import DaySummaryPanel from "./daySummaryPanel";
+import DayListingModal from "./dayListingModal";
+import { cpfProblem, maskCpf } from "@/pedidos/cpfNota";
+import { formatCpf, normalizeCpf } from "@/rental/cpf";
 import { billPrintRows, changeCents, dayTotalCents, filterContas, reopenProblem, type Conta } from "@/pedidos/contas";
 import { formatBRL } from "@/rental/money";
-import type { findContasByNumber, printConta, reopenConta, setContaTeste, subscribeContasOfDay } from "@/services/repositories/ContaRepository";
+import type { findContasByNumber, printConta, reopenConta, setContaCpf, setContaTeste, subscribeContasOfDay } from "@/services/repositories/ContaRepository";
 import TestContasPanel, { type TestContasServices } from "./testContasPanel";
 import { useShortcut, useShortcutLabel } from "./shortcuts";
 
@@ -26,6 +29,7 @@ export type ContasServices = {
   findContasByNumber: typeof findContasByNumber;
   reopenConta: typeof reopenConta;
   setContaTeste: typeof setContaTeste;
+  setContaCpf: typeof setContaCpf;
 } & TestContasServices;
 
 const when = (ms: number | null) =>
@@ -33,6 +37,106 @@ const when = (ms: number | null) =>
 
 const pct = (bps: number) => `${String(bps / 100).replace(".", ",")}%`;
 const ADJUST: Record<string, string> = { cortesia: "cortesia", cancelar: "cancelado", valor: "desconto", percentual: "desconto" };
+
+/** CPF na nota depois de fechada: mostra, põe, muda ou tira. */
+function CpfNota({ conta, services }: { conta: Conta; services: ContasServices }) {
+  const { addAlert } = useAlert();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const start = () => {
+    setValue(conta.cpf ? formatCpf(conta.cpf) : "");
+    setError("");
+    setEditing(true);
+  };
+  const save = async () => {
+    const problem = cpfProblem(value);
+    if (problem) return setError(problem);
+    const cpf = normalizeCpf(value);
+    if (cpf === conta.cpf) return setEditing(false);
+    setSaving(true);
+    try {
+      await services.setContaCpf(conta.id, cpf);
+      addAlert(cpf ? "CPF na nota gravado." : "CPF tirado da conta.");
+      setEditing(false);
+    } catch (e) {
+      console.error("Erro ao gravar o CPF:", e);
+      setError("Não foi possível gravar. Confira a internet e se as regras do banco foram publicadas.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  if (!editing)
+    return (
+      <div className="flex flex-wrap items-center gap-2 border-t border-primary-gold/10 pt-2 text-xs">
+        <LuIdCard size={14} className="text-primary-gold/45" aria-hidden />
+        {conta.cpf ? (
+          <>
+            <span className="text-primary-gold/60">CPF na nota</span>
+            <span className="font-mono text-primary-gold tabular-nums">{formatCpf(conta.cpf)}</span>
+            <button type="button" onClick={start} className="h-8 cursor-pointer rounded-lg px-2 text-primary-gold/55 underline-offset-2 hover:text-primary-gold hover:underline">
+              Mudar
+            </button>
+          </>
+        ) : (
+          <button type="button" onClick={start} className="h-8 cursor-pointer rounded-lg px-1 text-primary-gold/55 underline-offset-2 hover:text-primary-gold hover:underline">
+            Pôr CPF na nota
+          </button>
+        )}
+      </div>
+    );
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+      className="flex flex-col gap-1.5 border-t border-primary-gold/10 pt-2"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <label htmlFor={`cpf-${conta.id}`} className="text-xs text-primary-gold/65">
+          CPF na nota
+        </label>
+        <input
+          id={`cpf-${conta.id}`}
+          autoFocus
+          value={value}
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="000.000.000-00"
+          aria-invalid={!!error}
+          aria-describedby={error ? `cpf-erro-${conta.id}` : undefined}
+          onChange={(e) => {
+            setValue(maskCpf(e.target.value));
+            setError("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              setEditing(false);
+            }
+          }}
+          className="h-9 w-40 rounded-lg border border-primary-gold/30 bg-secondary-black px-2 font-mono text-base text-primary-gold tabular-nums outline-none focus:border-primary-gold sm:text-sm"
+        />
+        <button type="submit" disabled={saving} className="h-9 cursor-pointer rounded-lg bg-primary-gold px-3 text-xs font-bold text-primary-black hover:brightness-105 disabled:opacity-50">
+          {saving ? "Gravando…" : "Gravar"}
+        </button>
+        <button type="button" onClick={() => setEditing(false)} className="h-9 cursor-pointer rounded-lg px-2 text-xs text-primary-gold/60 hover:text-primary-gold">
+          Cancelar
+        </button>
+      </div>
+      {error ? (
+        <p id={`cpf-erro-${conta.id}`} role="alert" className="text-xs text-orange-300">
+          {error}
+        </p>
+      ) : (
+        <p className="text-[11px] text-primary-gold/40">Apagar tudo e gravar tira o CPF da conta.</p>
+      )}
+    </form>
+  );
+}
 
 function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Conta; sectors: string[]; billSector: string; services: ContasServices; canReopen: boolean }) {
   const { addAlert } = useAlert();
@@ -135,6 +239,7 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
           <li className="text-primary-gold/50">Sem pagamento (conta zerada).</li>
         )}
       </ul>
+      {!conta.canceled && <CpfNota conta={conta} services={services} />}
       {conta.adjustments.length > 0 && (
         <p className="text-[11px] text-primary-gold/45">Ajustes por: {[...new Set(conta.adjustments.map((a) => a.byName).filter(Boolean))].join(", ") || "—"}</p>
       )}
@@ -232,6 +337,7 @@ export default function ContasTab({
   const [failed, setFailed] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [showTests, setShowTests] = useState(false);
+  const [showListing, setShowListing] = useState(false);
   const today = businessDate(new Date(), WORKDAY_TURN_HOUR);
   const [day, setDay] = useState(today);
   const isToday = day === today;
@@ -372,7 +478,19 @@ export default function ContasTab({
             <strong className="text-primary-gold tabular-nums">{formatBRL(total)}</strong>
           </>
         )}
+        {contas !== null && contas.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowListing(true)}
+            className="ml-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/30 px-3 text-xs font-semibold text-primary-gold/90 transition-colors hover:border-primary-gold"
+          >
+            <LuClipboardList size={14} /> Resumo do dia
+          </button>
+        )}
       </span>
+      {showListing && contas !== null && (
+        <DayListingModal contas={contas} day={day} dayName={isToday ? "Hoje" : dayLabel(day).replace(/^./, (ch) => ch.toUpperCase())} onClose={() => setShowListing(false)} />
+      )}
       {contas !== null && contas.length > 0 && !everywhere && !search.trim() && <DaySummaryPanel contas={contas} isToday={isToday} />}
       {failed && (
         <p className="rounded-xl border border-orange-300/30 px-3 py-2 text-xs text-orange-200">Não foi possível ler as contas. Confira a internet e se as regras do banco foram publicadas.</p>
