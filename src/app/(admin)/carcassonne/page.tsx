@@ -815,15 +815,13 @@ export default function SettingsPage() {
 
         {periodSelector}
         {/* Período "Tudo": cada gráfico diz desde quando conta */}
+        <CancelSplit
+          confirmed={statusData.find((d) => d.name === "Confirmadas")?.value ?? 0}
+          canceled={statusData.find((d) => d.name === "Canceladas")?.value ?? 0}
+          since={sinceLabel}
+        />
         <ReserveHeatmap reserves={periodReserves} since={sinceLabel} />
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <CancelSplit
-            confirmed={statusData.find((d) => d.name === "Confirmadas")?.value ?? 0}
-            canceled={statusData.find((d) => d.name === "Canceladas")?.value ?? 0}
-            since={sinceLabel}
-          />
-          <GroupSizeList reserves={periodReserves} since={sinceLabel} />
-        </div>
+        <GroupSizeList reserves={periodReserves} since={sinceLabel} />
         <MonthlyTrend reserves={rawReserves} year={selectedYear} onYear={setSelectedYear} />
       </div>
               <VisitorsChart reserves={rawReserves} />

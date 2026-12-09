@@ -133,21 +133,25 @@ export function ReserveHeatmap({ reserves, since }: { reserves: ReserveType[]; s
 
 // ── Confirmadas × canceladas ──
 
-/** Taxa de cancelamento em destaque e a divisão numa barra só. */
+/** Faixa compacta: taxa de cancelamento em destaque ao lado da divisão numa barra só. */
 export function CancelSplit({ confirmed, canceled, since }: { confirmed: number; canceled: number; since?: string }) {
   const total = confirmed + canceled;
   const rate = total ? canceled / total : 0;
   return (
     <ChartCard icon={<LuCalendarX size={14} />} title="Cancelamentos" aside={since && `desde ${since}`}>
       {total === 0 ? (
-        <p className="py-8 text-center text-xs text-primary-gold/40">Nenhuma reserva no período.</p>
+        <p className="py-3 text-center text-xs text-primary-gold/40">Nenhuma reserva no período.</p>
       ) : (
-        <div className="flex flex-1 flex-col justify-center gap-4">
-          <div className="flex items-baseline gap-2">
-            <span className={`text-5xl font-semibold tabular-nums ${rate > 0.2 ? "text-invalid-color" : "text-primary-gold"}`}>{Math.round(rate * 100)}%</span>
-            <span className="text-xs text-primary-gold/50">das {plural(total, "reserva", "reservas")} foram canceladas</span>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+          <div className="flex shrink-0 items-baseline gap-2">
+            <span className={`text-4xl font-semibold tabular-nums ${rate > 0.2 ? "text-invalid-color" : "text-primary-gold"}`}>{Math.round(rate * 100)}%</span>
+            <span className="text-xs leading-tight text-primary-gold/50">
+              das {plural(total, "reserva", "reservas")}
+              <br className="hidden sm:block" /> foram canceladas
+            </span>
           </div>
-          <div className="flex h-9 w-full gap-[2px] overflow-hidden rounded-md" role="img" aria-label={`${confirmed} confirmadas e ${canceled} canceladas`}>
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <div className="flex h-7 w-full gap-[2px] overflow-hidden rounded-md" role="img" aria-label={`${confirmed} confirmadas e ${canceled} canceladas`}>
             {confirmed > 0 && (
               <div className="flex items-center rounded-l-md px-2 text-[11px] font-semibold text-primary-black" style={{ width: `${(confirmed / total) * 100}%`, backgroundColor: GOLD }}>
                 {confirmed / total > 0.15 && confirmed}
@@ -166,6 +170,7 @@ export function CancelSplit({ confirmed, canceled, since }: { confirmed: number;
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: CANCEL }} /> Canceladas: {canceled}
             </span>
+          </div>
           </div>
         </div>
       )}
@@ -189,12 +194,12 @@ export function GroupSizeList({ reserves, since }: { reserves: ReserveType[]; si
       {g.rows.length === 0 ? (
         <p className="py-8 text-center text-xs text-primary-gold/40">Nenhuma reserva confirmada no período.</p>
       ) : (
-        <ul className="flex flex-col gap-1.5">
+        <ul className="gap-x-8 lg:columns-2">
           {g.rows.map((r) => (
             <li
               key={r.size}
               title={`${r.codes.slice(0, 12).map((c) => `#${c}`).join(", ")}${r.codes.length > 12 ? ` e mais ${r.codes.length - 12}` : ""}`}
-              className="grid grid-cols-[5.5rem_1fr_4.5rem] items-center gap-2 text-[11px]"
+              className="mb-1.5 grid break-inside-avoid grid-cols-[5.5rem_1fr_4.5rem] items-center gap-2 text-[11px]"
             >
               <span className={r.size === g.mostCommon ? "font-semibold text-primary-gold" : "text-primary-gold/60"}>{plural(r.size, "pessoa", "pessoas")}</span>
               <span className="h-3 overflow-hidden rounded-r-[4px] bg-primary-gold/[0.06]">
