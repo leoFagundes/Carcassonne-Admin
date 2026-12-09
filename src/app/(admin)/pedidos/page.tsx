@@ -10,7 +10,7 @@
  */
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LuDownload, LuLayers, LuListOrdered, LuPrinter, LuRadio, LuReceipt, LuReceiptText, LuShieldAlert, LuSlidersHorizontal, LuUpload } from "react-icons/lu";
+import { LuDownload, LuLayers, LuMoon, LuListOrdered, LuPrinter, LuRadio, LuReceipt, LuReceiptText, LuShieldAlert, LuSlidersHorizontal, LuUpload } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import type { ClosingRules } from "@/pedidos/closingRules";
@@ -41,7 +41,8 @@ import {
   subscribePendingContas,
   updatePendingConta,
 } from "@/services/repositories/ContaRepository";
-import { cancelJob, resendJob, subscribeAgents } from "@/services/repositories/PrintJobRepository";
+import { cancelJob, resendJob, subscribeAgents, subscribeOpenJobs } from "@/services/repositories/PrintJobRepository";
+import NightCloseModal, { type NightCloseServices } from "./nightCloseModal";
 import ClosingRulesTab from "./closingRulesTab";
 import { AlsoInNote } from "../carcassonne/settings-ui";
 import { canOpenRoute } from "@/permissions/catalog";
@@ -73,6 +74,7 @@ const CLOSE_SERVICES: CloseServices = {
   deletePendingConta,
   openEmptyComanda,
 };
+const NIGHT_SERVICES: NightCloseServices = { subscribeOpenComandas, subscribePendingContas, subscribeOpenJobs, subscribeContasOfDay };
 const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta, findContasByNumber, reopenConta, setContaTeste, setContaCpf, loadTestContas, deleteTestContas };
 
 const dateTime = (iso: string) =>
@@ -214,6 +216,7 @@ function PedidosPage() {
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [rules, setRules] = useState<ClosingRules | null>(null);
   const [rulesFailed, setRulesFailed] = useState(false);
+  const [nightOpen, setNightOpen] = useState(false);
 
   useEffect(
     () =>
@@ -294,7 +297,30 @@ function PedidosPage() {
         <div className="flex items-center justify-center gap-2">
           <PrintStatusPill status={print.status} agents={print.agents} />
           <ShortcutsHelp areas={["aovivo", "fechar", "contas", "vendas"]} />
+          {canBill && (
+            <button
+              type="button"
+              onClick={() => setNightOpen(true)}
+              className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-primary-gold/30 px-3 text-xs font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold hover:text-primary-gold"
+            >
+              <LuMoon size={13} /> Fechamento da noite
+            </button>
+          )}
         </div>
+        {nightOpen && (
+          <NightCloseModal
+            services={NIGHT_SERVICES}
+            onClose={() => setNightOpen(false)}
+            onGoLive={() => {
+              setNightOpen(false);
+              go("aovivo");
+            }}
+            onGoQueue={() => {
+              setNightOpen(false);
+              go("impressao");
+            }}
+          />
+        )}
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>
 

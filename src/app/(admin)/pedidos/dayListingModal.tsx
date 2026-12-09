@@ -24,16 +24,19 @@ const VIEWS: { id: View; label: string }[] = [
 const time = (ms: number | null) => (ms === null ? "—" : new Date(ms).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }));
 const doneKey = (day: string) => `resumo-dia-passadas:${day}`;
 
+/** Contas marcadas como passadas neste computador (Resumo do dia e Fechamento da noite). */
+export function readDoneIds(day: string): Set<string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(doneKey(day)) ?? "[]");
+    return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
 function useDone(day: string) {
   const [done, setDone] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    try {
-      const raw = JSON.parse(localStorage.getItem(doneKey(day)) ?? "[]");
-      setDone(new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []));
-    } catch {
-      setDone(new Set());
-    }
-  }, [day]);
+  useEffect(() => setDone(readDoneIds(day)), [day]);
   const toggle = (id: string) =>
     setDone((cur) => {
       const next = new Set(cur);

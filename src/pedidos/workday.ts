@@ -54,3 +54,12 @@ export function shiftDay(date: string, delta: number): string {
   d.setUTCDate(d.getUTCDate() + delta);
   return d.toISOString().slice(0, 10);
 }
+
+/** Mês do dia `today` (offset 0: do dia 1 até hoje) ou um mês antes (offset -1: o mês inteiro). */
+export function monthRange(today: string, offset: 0 | -1): { from: string; to: string } {
+  const [y, m] = today.split("-").map(Number);
+  if (offset === 0) return { from: `${today.slice(0, 7)}-01`, to: today };
+  const first = new Date(Date.UTC(y, m - 2, 1));
+  const last = new Date(Date.UTC(y, m - 1, 0));
+  return { from: first.toISOString().slice(0, 10), to: last.toISOString().slice(0, 10) };
+}

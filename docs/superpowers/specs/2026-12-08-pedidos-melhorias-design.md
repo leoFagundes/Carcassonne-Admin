@@ -618,3 +618,16 @@ Aprovadas pelo dono ("0" é dele; as outras, sugestões minhas aceitas):
 - A conta passa a guardar o **código** de cada item (e os códigos das partes do combo). Contas fechadas antes não têm: o resumo mostra "—".
 
 **Chamadas minhas (corrigíveis):** a marca "Passada" é só deste computador (o Catedral fica num computador só); conta de valor zero aparece normalmente; pizza meio a meio mostra o código da linha lançada e os dois sabores no nome.
+
+## Rodada 15: Fechamento da noite e planilha das contas pelas Estatísticas (2026-12-09)
+
+**Por quê:** sem o Catedral, nada pode ficar pendurado no fim da noite (comanda aberta, conta impressa sem pagamento, impressão que não saiu, nota não passada). E o contador precisa das contas em planilha; o dono sugeriu gerar pelas Estatísticas, que já juntam os dados.
+
+- **Fechamento da noite** (botão no topo de Pedidos, para quem fecha contas): modal com o dia de trabalho de agora e quatro conferências, cada uma verde (ok) ou laranja (falta), com o atalho para resolver:
+  1. **Comandas abertas**: quantas e quais (número, mesa, valor), marcando as com conta impressa esperando pagamento e as de dia anterior → "Ir para Ao vivo".
+  2. **Impressões**: aguardando, imprimindo, com erro ou paradas na fila → "Abrir a fila".
+  3. **Notas (Resumo do dia)**: quantas contas já foram passadas neste computador e quantas das que faltam têm CPF → "Abrir o Resumo do dia" (abre por cima, e a contagem atualiza ao voltar).
+  4. **Para conferir o Caixa** (informação): total do dia, serviço e cada forma de pagamento.
+- **Estatísticas → Pedidos**: períodos **Este mês** e **Mês passado** além de 7/30/90 dias; o Excel ganha as abas **Contas** (uma linha por conta: dia, hora, comandas, mesa, CPF, subtotal, desconto na conta, serviço, total, uma coluna por forma de pagamento, quem fechou), **Itens das contas** (uma linha por item de cada conta, com código) e **Itens por código** (o período somado). Contas de teste, reabertas e canceladas ficam de fora.
+
+**Chamadas minhas (corrigíveis):** o Fechamento da noite só confere e leva até o lugar (não fecha nada sozinho); "passadas" é deste computador, como no Resumo do dia.

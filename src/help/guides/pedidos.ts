@@ -200,6 +200,27 @@ export const pedidosGuides: Guide[] = [
     related: ["fechar-conta-pedidos", "resumo-do-dia-pedidos", "estatisticas-pedidos"],
   },
   {
+    id: "fechamento-da-noite",
+    area: "pedidos",
+    section: "Conta",
+    title: "Fechamento da noite",
+    summary: "Confere, antes de ir embora, o que ficou pendurado no dia e mostra os números para conferir o Caixa.",
+    steps: [
+      "Em **Pedidos**, toque em **Fechamento da noite** (no topo).",
+      "Cada conferência fica verde quando está tudo certo, ou laranja quando falta algo, com o botão para resolver: **Comandas abertas** (Ir para Ao vivo), **Impressões** (Abrir a fila) e **Notas** (Abrir o Resumo do dia).",
+      "Em **Para conferir o Caixa** estão o total do dia, o serviço e cada forma de pagamento.",
+    ],
+    points: [
+      "Vale o dia de trabalho de agora (vira às 6h).",
+      "Só confere e leva até o lugar: nada é fechado sozinho.",
+      "Comanda com **conta impressa** está esperando o pagamento; **dia anterior** foi aberta em outro dia de trabalho.",
+      "As contas passadas são as marcadas no Resumo do dia deste computador.",
+    ],
+    keywords: ["fechamento da noite", "fechar a noite", "fim do dia", "ir embora", "conferir", "pendente", "comanda aberta", "caixa"],
+    link: { href: "/pedidos", label: "Abrir Pedidos" },
+    related: ["resumo-do-dia-pedidos", "contas-do-dia", "aovivo-comandas"],
+  },
+  {
     id: "resumo-do-dia-pedidos",
     area: "pedidos",
     section: "Conta",

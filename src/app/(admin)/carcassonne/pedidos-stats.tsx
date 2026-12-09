@@ -8,7 +8,8 @@ import { WORKDAY_TURN_HOUR } from "@/pedidos/closingRules";
 import type { Conta } from "@/pedidos/contas";
 import type { ComandaOrder } from "@/pedidos/orders";
 import { pedidosStats } from "@/pedidos/stats";
-import { shiftDay, workdayDate } from "@/pedidos/workday";
+import { monthRange, shiftDay, workdayDate } from "@/pedidos/workday";
+import { contasExportSheets } from "@/pedidos/contasExport";
 import { formatBRL } from "@/rental/money";
 import { formatDateBR } from "@/rental/dates";
 import { loadOrdersBetween } from "@/services/repositories/ComandaRepository";
@@ -16,11 +17,13 @@ import { loadContasBetween } from "@/services/repositories/ContaRepository";
 import { useExportSheets } from "./stats-export";
 import { barFill, compactBRL, Donut, GOLD, Kpi, Panel, PeriodPicker, plural, StatsState, ValueTooltip, WEEK_ORDER, WEEKDAY_SHORT } from "./stats-ui";
 
-type Period = "7d" | "30d" | "90d";
-const PERIODS: { key: Period; label: string; days: number }[] = [
-  { key: "7d", label: "7 dias", days: 7 },
-  { key: "30d", label: "30 dias", days: 30 },
-  { key: "90d", label: "90 dias", days: 90 },
+type Period = "7d" | "30d" | "90d" | "mes" | "mes-passado";
+const PERIODS: { key: Period; label: string; range: (today: string) => { from: string; to: string } }[] = [
+  { key: "7d", label: "7 dias", range: (t) => ({ from: shiftDay(t, -6), to: t }) },
+  { key: "30d", label: "30 dias", range: (t) => ({ from: shiftDay(t, -29), to: t }) },
+  { key: "90d", label: "90 dias", range: (t) => ({ from: shiftDay(t, -89), to: t }) },
+  { key: "mes", label: "Este mês", range: (t) => monthRange(t, 0) },
+  { key: "mes-passado", label: "Mês passado", range: (t) => monthRange(t, -1) },
 ];
 const PAY_COLORS = ["#e6c56b", "#6ee7b7", "#7dd3fc", "#c4b5fd", "#fca5a5", "#a8a29e"];
 const reais = (cents: number) => Math.round(cents) / 100;
@@ -49,14 +52,13 @@ export default function PedidosStats({ load = loadPeriod }: { load?: (from: stri
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const today = workdayDate(Date.now());
-  const days = PERIODS.find((p) => p.key === period)!.days;
-  const from = shiftDay(today, -(days - 1));
+  const { from, to } = PERIODS.find((p) => p.key === period)!.range(today);
 
   useEffect(() => {
     let alive = true;
     setData(null);
     setError(null);
-    load(from, today)
+    load(from, to)
       .then((d) => alive && setData(d))
       .catch((e) => {
         console.error("Erro ao ler os pedidos:", e);
@@ -65,7 +67,7 @@ export default function PedidosStats({ load = loadPeriod }: { load?: (from: stri
     return () => {
       alive = false;
     };
-  }, [from, today, load]);
+  }, [from, to, load]);
 
   const s = useMemo(() => pedidosStats(data?.contas ?? [], data?.orders ?? []), [data]);
   const sum = s.summary;
@@ -79,6 +81,7 @@ export default function PedidosStats({ load = loadPeriod }: { load?: (from: stri
   const [closeMax, launchMax] = [Math.max(0, ...closeHours.map((h) => h.contas)), Math.max(0, ...launchHours.map((h) => h.orders))];
   const periodName = PERIODS.find((p) => p.key === period)!.label;
 
+  const exportContas = useMemo(() => contasExportSheets(data?.contas ?? []), [data]);
   useExportSheets("pedidos", [
     {
       name: `Resumo (${periodName})`,
@@ -101,6 +104,8 @@ export default function PedidosStats({ load = loadPeriod }: { load?: (from: stri
     { name: "Garçons", rows: [["Pessoa", "Envios", "Itens", "Comandas"], ...s.waiters.map((w) => [w.name, w.orders, w.items, w.comandas])] },
     { name: "Quem fechou", rows: [["Pessoa", "Contas", "Total (R$)"], ...s.closers.map((c) => [c.name, c.contas, reais(c.totalCents)])] },
     { name: "Formas de pagamento", rows: [["Forma", "Pagamentos", "Valor (R$)"], ...sum.payments.map((p) => [p.name, p.count, reais(p.cents)])] },
+    // Para o contador: cada conta, cada item (com código e CPF) e o período somado por código
+    ...exportContas,
   ]);
 
   const loading = data === null && !error;
@@ -111,7 +116,8 @@ export default function PedidosStats({ load = loadPeriod }: { load?: (from: stri
 
   return (
     <div className="flex flex-col gap-4">
-      <PeriodPicker options={PERIODS} value={period} onChange={setPeriod} note={`desde ${formatDateBR(from, true)} · dia de trabalho vira às ${WORKDAY_TURN_HOUR}h`} />
+      <PeriodPicker options={PERIODS} value={period} onChange={setPeriod} note={`${period === "mes-passado" ? `${formatDateBR(from, true)} a ${formatDateBR(to, true)}` : `desde ${formatDateBR(from, true)}`} · dia de trabalho vira às ${WORKDAY_TURN_HOUR}h`} />
+      <p className="text-[11px] text-primary-gold/40">O Excel traz, além destes números, cada conta e cada item (com código e CPF) e os itens somados por código, para o contador.</p>
       {data?.truncated && <p className="text-[11px] text-[#ff9a3c]">Período com movimento demais para ler de uma vez: os números podem estar incompletos. Escolha um período menor.</p>}
       <StatsState loading={loading} error={error} empty={empty} />
       {!loading && !error && !empty && (
