@@ -7,7 +7,7 @@
  * Quem edita: "Editar o cardápio de vendas". Os outros só veem.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuPackage, LuPercent, LuPlus, LuRadio, LuTicket, LuTrash2, LuX } from "react-icons/lu";
+import { LuPackage, LuPercent, LuPlus, LuRadio, LuTicket, LuTrash2, LuWallet, LuX } from "react-icons/lu";
 import { MAX_DISCOUNT_TEMPLATES, templateScope, type DiscountTemplate } from "@/pedidos/discountTemplates";
 import { useAlert } from "@/contexts/alertProvider";
 import { amountToInput, bpsToPercentInput, parsePercent } from "@/caixa/amounts";
@@ -582,6 +582,19 @@ export default function ClosingRulesTab({ rules, failed, canEdit, sectors, catal
             />
             minutos (de {IDLE_MINUTES.min} a {IDLE_MINUTES.max}). Ajuda a lembrar de cobrar quem já foi embora.
           </div>
+        </div>
+      </Card>
+
+      <Card
+        title="Pagamento"
+        icon={<LuWallet size={16} className="text-sky-300/70" />}
+        hint="Como as formas de pagamento aparecem no fechamento da conta."
+      >
+        <div className="flex flex-col gap-1">
+          <Toggle on={draft.payByKind} onChange={(payByKind) => set({ payByKind })} label="No fechamento, só o tipo (Dinheiro, Crédito, Débito, Pix)" disabled={disabled} />
+          <p className="pl-[50px] text-xs leading-relaxed text-primary-gold/50">
+            Em vez de cada forma do Caixa (cada maquininha ou bandeira), quem fecha escolhe só o tipo. No Caixa → Fechar dia, &quot;Levar para o Caixa&quot; traz o total de cada tipo: se o tipo tem uma forma só, ela já vem preenchida; se tem mais de uma, o valor fica em &quot;Separar por forma&quot; para dividir entre elas. Desligada, o fechamento mostra todas as formas, como antes.
+          </p>
         </div>
       </Card>
 

@@ -54,6 +54,8 @@ export type ClosingRules = {
   cancelNotice: boolean;
   /** Ao vivo destaca a comanda aberta sem pedido novo há `minutes` (padrão: desligado). */
   idleAlert: { enabled: boolean; minutes: number };
+  /** Fechamento só com o tipo (Dinheiro, Crédito, Débito, Pix); a forma é separada no Caixa (padrão: desligado). */
+  payByKind: boolean;
 };
 
 export const IDLE_MINUTES = { min: 15, max: 720, default: 120 } as const;
@@ -75,6 +77,7 @@ export const DEFAULT_CLOSING_RULES: ClosingRules = {
   discounts: [],
   cancelNotice: false,
   idleAlert: { enabled: false, minutes: IDLE_MINUTES.default },
+  payByKind: false,
 };
 
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -172,6 +175,7 @@ export function sanitizeClosingRules(raw: unknown): ClosingRules {
       .map(sanitizeDiscountTemplate)
       .filter((x): x is DiscountTemplate => x !== null),
     cancelNotice: r.cancelNotice === true,
+    payByKind: r.payByKind === true,
     idleAlert: { enabled: obj(r.idleAlert)?.enabled === true, minutes: int(obj(r.idleAlert)?.minutes, IDLE_MINUTES.min, IDLE_MINUTES.max) ?? IDLE_MINUTES.default },
   };
 }

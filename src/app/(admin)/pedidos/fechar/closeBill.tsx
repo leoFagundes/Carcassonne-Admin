@@ -54,6 +54,7 @@ import type {
 import { cleanMoves, movesToList, splitByComanda, type ComandaMoves } from "@/pedidos/comandaSplit";
 import { ownersToList, pendingDocFrom, splitSourceFrom, type PendingConta } from "@/pedidos/pendingConta";
 import { importTableSplit, type TableSplit } from "@/pedidos/tableSplit";
+import { kindMethods } from "@/pedidos/payKinds";
 import type { deleteTableSplit, subscribeTableSplits } from "@/services/repositories/TableSplitRepository";
 import { CASH_KINDS } from "@/caixa/types";
 import { applyTemplate, freeUnits as looseUnits, isFromTemplate, templateScope, type DiscountTemplate } from "@/pedidos/discountTemplates";
@@ -131,6 +132,8 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
   const [rulesFailed, setRulesFailed] = useState(false);
   const [methods, setMethods] = useState<CashMethod[] | null>(null);
   const [methodsFallback, setMethodsFallback] = useState(false);
+  // Regra "só o tipo": Dinheiro, Crédito, Débito, Pix (a forma é separada no Caixa)
+  const payMethods = useMemo(() => (methods && rules?.payByKind ? kindMethods(methods) : methods), [methods, rules?.payByKind]);
   const [adjustments, setAdjustments] = useState<Adjustment[]>(pending?.adjustments ?? []);
   const [options, setOptions] = useState<BillOptions>(pending?.options ?? { service: true, autoCombos: true, consumo: true, skipCombos: [] });
   const [mode, setMode] = useState<SplitMode>(pending?.split.mode ?? "livre");
@@ -567,10 +570,10 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
   }
 
   function applyTableSplit(split: TableSplit) {
-    if (!methods) return;
+    if (!payMethods) return;
     const r = importTableSplit(
       split,
-      methods,
+      payMethods,
       selected.map((c) => ({ id: c.id, number: c.number })),
       newId,
     );
@@ -801,18 +804,18 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
                   splits={tableSplits}
                   comandas={selected.map((c) => ({ id: c.id, number: c.number }))}
                   billTotal={bill?.totalCents ?? null}
-                  ready={!!bill && !!methods && !loading}
+                  ready={!!bill && !!payMethods && !loading}
                   hasPayments={payments.length > 0}
                   onUse={applyTableSplit}
                   onJoin={joinNumber}
                   joining={openingEmpty}
                 />
               )}
-              {bill && methods ? (
+              {bill && payMethods ? (
                 <PaymentArea
                   ref={amountRef}
                   bill={bill}
-                  methods={methods}
+                  methods={payMethods}
                   mode={mode}
                   onMode={setMode}
                   people={people}

@@ -45,6 +45,9 @@ describe("regras de fechamento", () => {
     expect(sanitizeClosingRules({}).printOnClose).toBe(false);
     expect(sanitizeClosingRules({ printOnClose: true }).printOnClose).toBe(true);
     expect(sanitizeClosingRules({ printOnClose: "sim" }).printOnClose).toBe(false);
+    expect(sanitizeClosingRules({}).payByKind).toBe(false);
+    expect(sanitizeClosingRules({ payByKind: true }).payByKind).toBe(true);
+    expect(sanitizeClosingRules({ payByKind: 1 }).payByKind).toBe(false);
   });
 
   it("parte de combo sem código e sem entrada não serve: o combo sai", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cashPrefill, parsePrefill } from "../cashPrefill";
+import { cashPrefill, parsePrefill, splitProgress } from "../cashPrefill";
 import type { Conta } from "../contas";
 
 const pay = (methodId: string, methodName: string, amountCents: number) => ({ id: methodId + amountCents, methodId, methodName, kind: "pix", amountCents, receivedCents: null, person: "" });
@@ -42,5 +42,51 @@ describe("Levar para o Caixa", () => {
     expect(parsePrefill("{oops", "2026-12-09")).toBeNull();
     expect(parsePrefill(JSON.stringify({ ...p, amounts: { pix: "10" } }), "2026-12-09")).toBeNull();
     expect(parsePrefill(null, "2026-12-09")).toBeNull();
+  });
+});
+
+describe("Levar para o Caixa com pagamento só pelo tipo", () => {
+  const BY_KIND = [
+    { id: "stone-deb", name: "Débito Stone", kind: "debito" as const },
+    { id: "cielo-deb", name: "Débito Cielo", kind: "debito" as const },
+    { id: "pix", name: "Pix", kind: "pix" as const },
+  ];
+  const p = cashPrefill(
+    "2026-12-09",
+    [
+      conta("a", { totalCents: 9000, payments: [pay("tipo:debito", "Débito", 6000), pay("tipo:pix", "Pix", 3000)] as never }),
+      conta("b", { totalCents: 4000, payments: [pay("tipo:debito", "Débito", 2500), pay("stone-deb", "Débito Stone", 500), pay("tipo:credito", "Crédito", 1000)] as never }),
+    ],
+    BY_KIND,
+    0,
+  );
+  it("tipo com uma forma só vai direto para ela", () => {
+    expect(p.amounts).toEqual({ pix: 3000, "stone-deb": 500 });
+  });
+  it("tipo com mais de uma forma fica para separar", () => {
+    expect(p.toSplit).toEqual([{ kind: "debito", cents: 8500 }]);
+  });
+  it("tipo sem forma no Caixa fica com as que o Caixa não tem", () => {
+    expect(p.unmatched).toEqual([{ name: "Crédito", cents: 1000 }]);
+  });
+  it("lido de volta igual; formato antigo (sem toSplit) também serve", () => {
+    expect(parsePrefill(JSON.stringify(p), "2026-12-09")).toEqual(p);
+    const { toSplit: _drop, ...old } = p;
+    expect(parsePrefill(JSON.stringify(old), "2026-12-09")?.toSplit).toEqual([]);
+    expect(parsePrefill(JSON.stringify({ ...p, toSplit: [{ kind: "debito", cents: -1 }] }), "2026-12-09")).toBeNull();
+  });
+});
+
+describe("splitProgress (Separar por forma, no Caixa)", () => {
+  it("quanto do tipo já foi posto nas formas dele e quanto falta", () => {
+    const rows = [
+      { kind: "debito" as const, cents: 5000 },
+      { kind: "debito" as const, cents: null },
+      { kind: "credito" as const, cents: 9000 },
+    ];
+    expect(splitProgress([{ kind: "debito", cents: 8500 }, { kind: "credito", cents: 7000 }], rows)).toEqual([
+      { kind: "debito", label: "Débito", cents: 8500, placed: 5000, left: 3500 },
+      { kind: "credito", label: "Crédito", cents: 7000, placed: 9000, left: -2000 },
+    ]);
   });
 });

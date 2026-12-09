@@ -8,7 +8,7 @@ import CashRepository from "@/services/repositories/CashRepository";
 import { amountToInput, formatPercent, parseAmountExpr } from "@/caixa/amounts";
 import { dayTotals, dayTurn, splitByShares, staffForDate } from "@/caixa/calc";
 import { businessDate, monthDates, monthLabel, monthOf, shiftMonth, WEEKDAY_LONG, WEEKDAY_SHORT } from "@/caixa/dates";
-import { clearPrefill, readPrefill, type CashPrefill } from "@/pedidos/cashPrefill";
+import { clearPrefill, readPrefill, splitProgress, type CashPrefill } from "@/pedidos/cashPrefill";
 import { CASH_KINDS, type CashDay, type CashMethodSnap, type CashSettings, type CashStaffSnap } from "@/caixa/types";
 import { weekdayOf } from "@/rental/dates";
 import { Btn } from "../mapa/ui";
@@ -65,7 +65,7 @@ function PedidosNotice({ prefill, existing, readOnly, onUse, onDismiss }: { pref
   if (!existing)
     return (
       <Notice tone={prefill.unmatched.length || prefill.openComandas ? "warn" : "info"}>
-        <strong>Preenchido com os valores de Pedidos</strong> ({prefill.contas} {prefill.contas === 1 ? "conta" : "contas"}, {brl(prefill.totalCents)}): cada forma de pagamento, repique = serviço das contas, clientes = comandas. Confira e toque em Salvar.
+        <strong>Preenchido com os valores de Pedidos</strong> ({prefill.contas} {prefill.contas === 1 ? "conta" : "contas"}, {brl(prefill.totalCents)}): cada forma de pagamento, repique = serviço das contas, clientes = comandas.{prefill.toSplit.length > 0 && " O que foi lançado só pelo tipo fica em Separar por forma."} Confira e toque em Salvar.
         {extra}
         {!readOnly && (
           <button type="button" onClick={onDismiss} className={`${link} mt-1 block`}>
@@ -352,6 +352,8 @@ function DayForm({
   const repiqueCents = parseAmountExpr(repique);
   const customersN = customers.trim() === "" ? 0 : /^\d+$/.test(customers.trim()) ? Number(customers.trim()) : null;
   const invalid = parsed.some((p) => p.cents === null) || repiqueCents === null || customersN === null;
+  // Pagos só pelo tipo em Pedidos: quanto de cada tipo já foi posto nas formas dele
+  const toSplit = prefill ? splitProgress(prefill.toSplit, parsed.map((p) => ({ kind: p.row.kind, cents: p.cents }))) : [];
 
   const draft: Omit<CashDay, "createdBy" | "updatedBy" | "createdAt" | "updatedAt"> = {
     date,
@@ -528,6 +530,32 @@ function DayForm({
               </button>
             )}
           </Notice>
+        )}
+        {toSplit.length > 0 && (
+          <div className="flex flex-col gap-1.5 rounded-xl border border-sky-300/30 bg-sky-300/[0.05] px-3 py-2.5" aria-live="polite">
+            <span className="text-xs font-semibold text-sky-100">Separar por forma</span>
+            <span className="text-[11px] leading-relaxed text-sky-100/65">
+              Em Pedidos, estes valores foram lançados só pelo tipo. Digite abaixo quanto foi em cada forma do tipo.
+            </span>
+            <ul className="flex flex-col gap-0.5 text-xs">
+              {toSplit.map((t) => (
+                <li key={t.kind} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="text-primary-gold/85">
+                    {t.label}: <span className="tabular-nums">{brl(t.cents)}</span>
+                  </span>
+                  {t.left === 0 ? (
+                    <span className="flex items-center gap-1 text-[#7bd88f]">
+                      <LuCheck size={12} /> separado
+                    </span>
+                  ) : t.left > 0 ? (
+                    <span className="tabular-nums text-orange-200">falta separar {brl(t.left)}</span>
+                  ) : (
+                    <span className="tabular-nums text-orange-200">{brl(-t.left)} a mais que Pedidos (venda fora de Pedidos?)</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         <div className="flex flex-col divide-y divide-primary-gold/[0.07]">
           {parsed.map(({ row, cents }) => (
