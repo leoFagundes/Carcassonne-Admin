@@ -25,14 +25,14 @@ describe("conta impressa (aguardando pagamento)", () => {
       comandas: [{ id: "c1", number: 12, table: 5, orderCount: 3 }],
       options: { service: true, autoCombos: true, consumo: true, skipCombos: [] },
       adjustments: [],
-      split: { mode: "igual", people: 3, owners: { [bill.rows[0].key]: [0, 2] } },
+      split: { mode: "comanda", people: 3, owners: { [bill.rows[0].key]: [0, 2] }, moves: { [bill.rows[0].key]: { c1: 1, c9: 2 } } },
       payments: [{ id: "p1", methodId: "pix", methodName: "Pix", kind: "pix", amountCents: 1000, receivedCents: null, person: "Pessoa 1" }],
       bill,
       byName: "Ana",
     });
     const back = sanitizePendingConta("x", { ...doc, printedAt: THU });
     expect(back.comandaIds).toEqual(["c1"]);
-    expect(back.split).toEqual({ mode: "igual", people: 3, owners: { [bill.rows[0].key]: [0, 2] } });
+    expect(back.split).toEqual({ mode: "comanda", people: 3, owners: { [bill.rows[0].key]: [0, 2] }, moves: { [bill.rows[0].key]: { c1: 1, c9: 2 } } });
     expect(back.payments[0].amountCents).toBe(1000);
     expect(back.printed.orderCounts).toEqual({ c1: 3 });
     expect(back.printed.totalCents).toBe(bill.totalCents);

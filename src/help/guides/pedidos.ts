@@ -138,6 +138,7 @@ export const pedidosGuides: Guide[] = [
     steps: [
       "Em **Ao vivo**, abra a comanda e use **Fechar conta**, ou aperte **F9** e digite o número (aceita **1001,1002** juntas e **m42** para a mesa 42 inteira).",
       "Para juntar outra comanda na mesma conta, digite o número no campo **Juntar comanda** (Alt+J).",
+      "A pessoa não pediu nada, mas paga a entrada? Digite o número mesmo assim (no F9 ou no Juntar comanda): aparece **Abrir só com a entrada**. A comanda abre vazia (no F9, informe a mesa) e a conta cobra só a entrada.",
       "Confira as linhas. Entrada, combos automáticos, desconto por consumo e serviço entram sozinhos, pelas Regras; cada um pode ser desligado só nesta conta.",
       "Se preciso: **Pôr na conta** (Alt+A), **Montar combo** (Alt+M) ou **Desconto na conta toda** (Alt+O, com motivo). Desconto, cortesia ou cancelamento de uma linha: toque na linha.",
       "Para imprimir a conta antes de receber: **Imprimir conta** (Alt+P).",
@@ -146,10 +147,11 @@ export const pedidosGuides: Guide[] = [
     ],
     points: [
       "As formas de pagamento são as mesmas do Caixa.",
+      "**Por comanda** (conta junta): cada comanda paga o que é dela. Alguém paga parte de um item de outra comanda? Toque no item: **Dividir o valor** (ex.: meia pizza com a 34) ou **Passar unidades** (ex.: um dos três chopes para a 56). A comanda que recebe mostra o item \"vindo da 12\", e o serviço acompanha.",
       "Na conta impressa, quando a entrada não paga serviço, aparecem o **Consumo** e a **Entrada** separados, e o serviço sai como \"Serviço 10% (sem entrada)\": os 10% são só do consumo. Cada parte do combo sai numa linha com \">\".",
       "Exige a permissão **Fechar contas**; desconto, cortesia e cancelar item exigem **Dar desconto e cortesia**.",
     ],
-    keywords: ["fechar conta", "conta", "pagamento", "dividir conta", "juntar comandas", "serviço", "desconto", "cortesia", "troco", "imprimir conta"],
+    keywords: ["fechar conta", "conta", "pagamento", "dividir conta", "dividir por comanda", "meia pizza", "só entrada", "comanda sem pedido", "juntar comandas", "serviço", "desconto", "cortesia", "troco", "imprimir conta"],
     link: AOVIVO,
     related: ["contas-do-dia", "regras-pedidos", "aovivo-comandas"],
   },

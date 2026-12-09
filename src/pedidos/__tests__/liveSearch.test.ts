@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { liveMatches, liveTargets, parseLiveQuery } from "../liveSearch";
+import { liveMatches, liveTargets, missingNumbers, parseLiveQuery } from "../liveSearch";
 
 const c = (id: string, number: number, table: number, treino = false) => ({ id, number, table, treino });
 const OPEN = [c("a", 1001, 42), c("b", 1002, 42), c("c", 1010, 7), c("d", 10021, 9), c("t", 1001, 3, true)];
@@ -47,5 +47,17 @@ describe("busca do Ao vivo: quem o atalho abre", () => {
   it("respeita o máximo de comandas numa conta", () => {
     const many = Array.from({ length: 12 }, (_, i) => c(`x${i}`, 2000 + i, 50));
     expect(liveTargets(parseLiveQuery("m50"), many).error).toMatch(/No máximo 10/);
+  });
+});
+
+describe("missingNumbers (comanda que não pediu nada, só a entrada)", () => {
+  it("os números digitados que não estão abertos", () => {
+    expect(missingNumbers(parseLiveQuery("1005"), OPEN)).toEqual([1005]);
+    expect(missingNumbers(parseLiveQuery("1001,1005,1006"), OPEN)).toEqual([1005, 1006]);
+    expect(missingNumbers(parseLiveQuery("1001"), OPEN)).toEqual([]);
+  });
+  it("mesa e busca inválida não abrem comanda", () => {
+    expect(missingNumbers(parseLiveQuery("m9"), OPEN)).toEqual([]);
+    expect(missingNumbers(parseLiveQuery("abc"), OPEN)).toEqual([]);
   });
 });

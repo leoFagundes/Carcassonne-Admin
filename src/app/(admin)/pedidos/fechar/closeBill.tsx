@@ -36,7 +36,7 @@ import { findSector } from "@/pedidos/config";
 import { billPrintRows, contaDocFrom, MAX_COMANDAS_PER_CONTA, paidCents, printableFromBill, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
 import { parseComandaInput, type Comanda, type ComandaOrder } from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
-import type { subscribeComandaOrders } from "@/services/repositories/ComandaRepository";
+import type { openEmptyComanda, subscribeComandaOrders } from "@/services/repositories/ComandaRepository";
 import type {
   closeConta,
   deletePendingConta,
@@ -48,6 +48,7 @@ import type {
   subscribePendingContas,
   updatePendingConta,
 } from "@/services/repositories/ContaRepository";
+import { cleanMoves, movesToList, splitByComanda, type ComandaMoves } from "@/pedidos/comandaSplit";
 import { ownersToList, pendingDocFrom, splitSourceFrom, type PendingConta } from "@/pedidos/pendingConta";
 import { applyTemplate, freeUnits as looseUnits, isFromTemplate, templateScope, type DiscountTemplate } from "@/pedidos/discountTemplates";
 import AddToBill, { type MenuPick } from "./addToBill";
@@ -70,6 +71,7 @@ export type CloseServices = {
   saveDraftConta: typeof saveDraftConta;
   updatePendingConta: typeof updatePendingConta;
   deletePendingConta: typeof deletePendingConta;
+  openEmptyComanda: typeof openEmptyComanda;
 };
 
 type Props = {
@@ -125,6 +127,8 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
   const [mode, setMode] = useState<SplitMode>(pending?.split.mode ?? "livre");
   const [people, setPeople] = useState(pending?.split.people ?? 2);
   const [owners, setOwners] = useState<Record<string, number[]>>(pending?.split.owners ?? {});
+  // Por comanda: as exceções (meia pizza da 12 para a 34...)
+  const [moves, setMoves] = useState<ComandaMoves>(pending?.split.moves ?? {});
   const [payments, setPayments] = useState<Payment[]>(pending?.payments ?? []);
   // Conta impressa: id e a foto da impressão (quando, por quem, total, pedidos de cada comanda)
   const [pendingId, setPendingId] = useState<string | null>(pending?.id ?? null);
@@ -151,6 +155,9 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
   const [adding, setAdding] = useState(false);
   const [join, setJoin] = useState("");
   const [joinError, setJoinError] = useState("");
+  // Número sem comanda aberta: oferece abrir só com a entrada (não pediu nada)
+  const [emptyOffer, setEmptyOffer] = useState<number | null>(null);
+  const [openingEmpty, setOpeningEmpty] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const joinRef = useRef<HTMLInputElement>(null);
@@ -254,13 +261,15 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
     else setOptions((o) => ({ ...o, skipCombos: [...(o.skipCombos ?? []).filter((x) => x !== id), id] }));
   };
 
+  const selectedIds = useMemo(() => selected.map((c) => c.id), [selected]);
+  const liveMoves = useMemo(() => (bill ? cleanMoves(moves, bill.rows, selectedIds) : {}), [bill, moves, selectedIds]);
   const shares: SplitShare[] = useMemo(() => {
     if (!bill) return [];
     if (mode === "igual") return splitEqual(bill.totalCents, people).map((cents, i) => ({ label: `Pessoa ${i + 1}`, cents }));
-    if (mode === "comanda") return bill.byComanda.map((b) => ({ label: `Comanda ${b.number}`, cents: b.totalCents }));
+    if (mode === "comanda") return splitByComanda(bill, selectedIds, liveMoves).map((cents, i) => ({ label: `Comanda ${selected[i]?.number ?? i + 1}`, cents }));
     if (mode === "itens") return splitByOwners(bill, owners, people).map((cents, i) => ({ label: `Pessoa ${i + 1}`, cents }));
     return [];
-  }, [bill, mode, people, owners]);
+  }, [bill, mode, people, owners, selectedIds, selected, liveMoves]);
 
   const paid = paidCents(payments);
   const total = bill?.totalCents ?? 0;
@@ -305,7 +314,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
     tables: [...new Set(selected.map((c) => c.table))],
     options,
     adjustments,
-    split: { mode, people, owners: ownersToList(owners) },
+    split: { mode, people, owners: ownersToList(owners), moves: movesToList(liveMoves) },
     payments,
   });
   // Em montagem, a prévia (total e linhas) também vai: muda com pedido novo
@@ -354,7 +363,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
           comandas: selected.map((c) => ({ id: c.id, number: c.number, table: c.table, orderCount: orders[c.id]?.length ?? c.orderCount })),
           options,
           adjustments,
-          split: { mode, people, owners },
+          split: { mode, people, owners, moves: liveMoves },
           payments,
           bill,
           byName: myName,
@@ -410,7 +419,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
         comandas: selected.map((c) => ({ id: c.id, number: c.number, table: c.table, orderCount: orders[c.id]?.length ?? c.orderCount })),
         options,
         adjustments,
-        split: { mode, people, owners },
+        split: { mode, people, owners, moves: liveMoves },
         payments,
         bill,
         byName: myName,
@@ -482,7 +491,12 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
     const parsed = parseComandaInput(join);
     if (!parsed) return setJoinError("Digite o número da comanda.");
     const c = openComandas.find((x) => x.number === parsed.number);
-    if (!c) return setJoinError(`Nenhuma comanda aberta com o número ${parsed.number}.`);
+    if (!c) {
+      // Enter de novo no mesmo número: abre só com a entrada
+      if (emptyOffer === parsed.number) return void openEmpty(parsed.number);
+      setEmptyOffer(parsed.number);
+      return setJoinError(`A comanda ${parsed.number} não está aberta (não pediu nada).`);
+    }
     if (ids.includes(c.id)) return setJoinError(`A comanda ${c.number} já está na conta.`);
     if (ids.length >= MAX_COMANDAS_PER_CONTA) return setJoinError(`No máximo ${MAX_COMANDAS_PER_CONTA} comandas numa conta.`);
     if (!sameWorkday([...selected, c]) && c.openedAt !== null)
@@ -490,6 +504,27 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
     setIds((list) => [...list, c.id]);
     setJoin("");
     setJoinError("");
+  }
+
+  async function openEmpty(number: number) {
+    if (openingEmpty) return;
+    if (ids.length >= MAX_COMANDAS_PER_CONTA) return setJoinError(`No máximo ${MAX_COMANDAS_PER_CONTA} comandas numa conta.`);
+    if (!sameWorkday([...selected, { number, openedAt: Date.now() }])) return setJoinError("Esta conta é de outro dia: não dá para juntar uma comanda aberta agora.");
+    setOpeningEmpty(true);
+    try {
+      const id = await services.openEmptyComanda({ number, table: selected[0]?.table ?? first.table });
+      if (ids.includes(id)) return setJoinError(`A comanda ${number} já está na conta.`);
+      setIds((list) => [...list, id]);
+      setJoin("");
+      setJoinError("");
+      setEmptyOffer(null);
+      addAlert(`Comanda ${number} aberta só com a entrada e juntada na conta.`);
+    } catch (e) {
+      console.error("Erro ao abrir a comanda sem pedido:", e);
+      setJoinError(e instanceof Error && !/permission|insufficient/i.test(e.message) ? e.message : "Não foi possível abrir a comanda. Confira a internet e a permissão de fechar conta.");
+    } finally {
+      setOpeningEmpty(false);
+    }
   }
 
   function removeComanda(id: string) {
@@ -581,6 +616,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
               onChange={(e) => {
                 setJoin(e.target.value.replace(/[^\d.,]/g, ""));
                 setJoinError("");
+                setEmptyOffer(null);
               }}
               inputMode="numeric"
               autoComplete="off"
@@ -624,9 +660,20 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
           </div>
         )}
         {(joinError || notice) && (
-          <p role="alert" className="mx-auto mt-1.5 max-w-6xl text-xs text-orange-300">
+          <div role="alert" className="mx-auto mt-1.5 flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-orange-300">
             {joinError || notice}
-          </p>
+            {emptyOffer !== null && joinError && (
+              <button
+                type="button"
+                disabled={openingEmpty}
+                onClick={() => void openEmpty(emptyOffer)}
+                className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/40 px-3 font-semibold text-primary-gold transition-colors hover:border-primary-gold disabled:opacity-50"
+              >
+                {openingEmpty ? <LuLoaderCircle size={13} className="animate-spin" /> : null}
+                Juntar a {emptyOffer} só com a entrada <span className="font-normal text-primary-gold/50">(Enter)</span>
+              </button>
+            )}
+          </div>
         )}
       </header>
 
@@ -692,6 +739,9 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
                   onPeople={setPeople}
                   owners={owners}
                   onOwners={setOwners}
+                  comandas={selected.map((c) => ({ id: c.id, number: c.number }))}
+                  moves={liveMoves}
+                  onMoves={setMoves}
                   shares={shares}
                   payments={payments}
                   remaining={remaining}

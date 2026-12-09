@@ -578,3 +578,17 @@ Aprovadas pelo dono ("0" é dele; as outras, sugestões minhas aceitas):
 - Marcar e apagar exigem Dar desconto e cortesia (o mesmo nível de reabrir conta).
 - Apagar remove, por conta: os pedidos de cada comanda, a comanda e a conta, nessa ordem; se parar no meio, rodar de novo continua. Conta reaberta: só a conta sai (as comandas já são de outra conta). As impressões não são apagadas.
 - As regras do banco só deixam apagar comanda e pedidos de comanda fechada numa conta marcada como teste.
+
+## Rodada 12: divisão por comanda com exceções e comanda só com a entrada (2026-12-09)
+
+**Por quê:** numa mesa com várias comandas, às vezes alguém paga parte de um item de outra comanda (meia pizza da 12 fica com a 34); e às vezes a pessoa não pediu nada, mas paga a entrada, e o fechamento não aceitava comanda que não foi aberta. O dono pediu investimento alto na tela, para ficar fácil de entender e de fazer.
+
+- **Por comanda** (conta junta) agora começa com cada comanda pagando o que é dela, agrupado por comanda, com o quanto cada uma paga. Um toque no item abre "quem paga": **Dividir o valor** (botões das comandas, partes iguais) ou **Passar unidades** (cada unidade escolhe a comanda; até 10 unidades). A comanda que recebe mostra o item "vindo da 12". Serviço e desconto na conta acompanham o que cada uma passou a pagar; a soma dá o total.
+- **Comanda só com a entrada:** número sem comanda aberta no F9/Ctrl+Enter ou no Juntar comanda oferece **Abrir só com a entrada**; a comanda abre vazia (sem pedido, total zero) e a conta cobra a entrada.
+
+**Chamadas minhas (corrigíveis):**
+- Fluxo escolhido: as comandas fecham juntas (conta junta). "Passar parte de um item" entre comandas que fecham em horas diferentes não entrou (mexe nas comandas abertas); dá para fazer depois.
+- Exceções guardadas como peso por comanda na linha (`comandaSplit.ts`), salvas na conta impressa (`split.moves`). Na conta fechada fica o valor de cada comanda, como antes.
+- Combo com partes de comandas diferentes segue as partes (aparece na primeira comanda e dá para mudar).
+- Abrir comanda vazia exige **Fechar contas**; no F9 pede a mesa (vem das outras comandas digitadas juntas, se houver); no Juntar comanda usa a mesa da conta. Regras do banco: comanda nova com zero pedidos só para quem fecha conta.
+- Fica no Ao vivo até fechar, como qualquer comanda aberta.

@@ -470,6 +470,21 @@ service cloud.firestore {
         && request.resource.data.totalCents is int && request.resource.data.totalCents >= 0
         && request.resource.data.itemCount is int && request.resource.data.itemCount >= 0
         && request.resource.data.orderCount == 1;
+      // Abrir sem pedido (quem fecha conta): a pessoa não pediu nada, só paga a entrada
+      allow create: if can('pedidos.fechar')
+        && request.resource.data.treino == false
+        && request.resource.data.status == 'aberta'
+        && request.resource.data.number is int
+        && request.resource.data.number >= 1 && request.resource.data.number <= 99999
+        && request.resource.data.key == string(request.resource.data.number)
+        && validTable(request.resource.data.table)
+        && request.resource.data.firstTable == request.resource.data.table
+        && request.resource.data.openedBy == request.auth.uid
+        && request.resource.data.openedAt == request.time
+        && request.resource.data.lastOrderAt == request.time
+        && request.resource.data.totalCents == 0
+        && request.resource.data.itemCount == 0
+        && request.resource.data.orderCount == 0;
       // Lançar mais: só soma (total e contadores nunca diminuem) e troca a mesa
       allow update: if can('pedidos.lancar')
         && resource.data.status == 'aberta'
@@ -588,11 +603,11 @@ service cloud.firestore {
       allow read: if canAny(['pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
       // Aponta para a comanda aberta com esse número (criada na mesma escrita).
       // Trocar só se a comanda antiga já fechou.
-      allow create: if canAny(['pedidos.lancar', 'pedidos.desconto'])
+      allow create: if canAny(['pedidos.lancar', 'pedidos.desconto', 'pedidos.fechar'])
         && request.resource.data.keys().hasOnly(['comandaId'])
         && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.key == key
         && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.status == 'aberta';
-      allow update: if canAny(['pedidos.lancar', 'pedidos.desconto'])
+      allow update: if canAny(['pedidos.lancar', 'pedidos.desconto', 'pedidos.fechar'])
         && request.resource.data.keys().hasOnly(['comandaId'])
         && get(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data.status == 'fechada'
         && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.key == key

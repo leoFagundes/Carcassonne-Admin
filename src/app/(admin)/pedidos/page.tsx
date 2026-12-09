@@ -21,7 +21,7 @@ import { formatBytes } from "@/rental/videos";
 import { loadSaleCatalog, saveExtras, subscribeExtras, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
 import { UploadProgress } from "../aluguel-admin/videoLibrary";
 import { agentFileProblem, loadAgentFile, uploadAgentFile, type AgentFile } from "./printAgent";
-import { cancelOrderLine, moveOrderLine, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
+import { cancelOrderLine, moveOrderLine, openEmptyComanda, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
 import {
   closeConta,
   deletePendingConta,
@@ -70,6 +70,7 @@ const CLOSE_SERVICES: CloseServices = {
   saveDraftConta,
   updatePendingConta,
   deletePendingConta,
+  openEmptyComanda,
 };
 const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta, findContasByNumber, reopenConta, setContaTeste, loadTestContas, deleteTestContas };
 

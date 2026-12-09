@@ -30,7 +30,7 @@ import CancelComandaSheet from "./cancelComandaSheet";
 import type { ComandaOrder, OrderLine } from "@/pedidos/orders";
 import LineActionSheet, { type LineActionMode } from "./lineActionSheet";
 import { groupByConta, pendingChanges, pendingFor, type ContaGroup, type PendingConta } from "@/pedidos/pendingConta";
-import { cleanLiveQuery, liveMatches, liveTargets, parseLiveQuery } from "@/pedidos/liveSearch";
+import { cleanLiveQuery, liveMatches, liveTargets, missingNumbers, parseLiveQuery } from "@/pedidos/liveSearch";
 
 /** O que a aba usa do banco (a página passa o de verdade). */
 export type LiveServices = {
@@ -127,6 +127,13 @@ export default function LiveComandas({ services, billing, active = true }: { ser
   const [asking, setAsking] = useState(false);
   const [askText, setAskText] = useState("");
   const [askErr, setAskErr] = useState("");
+  // Comanda que não pediu nada (só paga a entrada): abrir vazia e fechar
+  const [askMissing, setAskMissing] = useState<number[]>([]);
+  const [askTable, setAskTable] = useState("");
+  const [openingEmpty, setOpeningEmpty] = useState(false);
+  /** Abriu as comandas vazias: espera chegarem na lista para abrir o fechamento. */
+  const [awaitClose, setAwaitClose] = useState<{ text: string; until: number } | null>(null);
+  const askTableRef = useRef<HTMLInputElement>(null);
   useShortcut(
     "aovivo.fecharComanda",
     () => {
@@ -144,12 +151,67 @@ export default function LiveComandas({ services, billing, active = true }: { ser
     setClosingJoin(list.slice(1));
     setClosingFor(list[0]);
   };
+  /** Número sem comanda aberta: mostra a oferta (a mesa vem das outras comandas digitadas, se houver). */
+  const offerEmpty = (parsed: ReturnType<typeof parseLiveQuery>, missing: number[]) => {
+    const known = parsed.kind === "varias" ? (comandas ?? []).find((c) => parsed.numbers.includes(c.number)) : undefined;
+    setAskMissing(missing);
+    setAskTable(known ? String(known.table) : "");
+    setAskErr(missing.length === 1 ? `A comanda ${missing[0]} não está aberta (não pediu nada).` : `As comandas ${missing.join(", ")} não estão abertas (não pediram nada).`);
+    if (!known) setTimeout(() => askTableRef.current?.focus(), 60);
+  };
   const closeNumber = () => {
-    const { comandas: list, error } = liveTargets(parseLiveQuery(askText), comandas ?? []);
+    const parsed = parseLiveQuery(askText);
+    const missing = missingNumbers(parsed, comandas ?? []);
+    if (missing.length && billing) {
+      // Enter de novo: vai para a mesa (ou já abre, se a mesa veio das outras comandas)
+      if (askMissing.join() === missing.join()) {
+        if (askTable.trim()) return void openEmptyAndClose();
+        return askTableRef.current?.focus();
+      }
+      return offerEmpty(parsed, missing);
+    }
+    const { comandas: list, error } = liveTargets(parsed, comandas ?? []);
     if (error) return setAskErr(error);
     setAsking(false);
     openClosing(list);
   };
+
+  async function openEmptyAndClose() {
+    if (!billing || openingEmpty || !askMissing.length) return;
+    const table = Number(askTable);
+    if (!Number.isInteger(table) || table < 1 || table > 999) {
+      setAskErr("Informe a mesa (1 a 999).");
+      return askTableRef.current?.focus();
+    }
+    setOpeningEmpty(true);
+    try {
+      for (const n of askMissing) await billing.services.openEmptyComanda({ number: n, table });
+      setAwaitClose({ text: askText, until: Date.now() + 10_000 });
+    } catch (e) {
+      console.error("Erro ao abrir a comanda sem pedido:", e);
+      setAskErr(e instanceof Error && !/permission|insufficient/i.test(e.message) ? e.message : "Não foi possível abrir a comanda. Confira a internet e a permissão de fechar conta.");
+    } finally {
+      setOpeningEmpty(false);
+    }
+  }
+  // As comandas abertas agora chegaram na lista: abre o fechamento
+  useEffect(() => {
+    if (!awaitClose) return;
+    const { comandas: list, error } = liveTargets(parseLiveQuery(awaitClose.text), comandas ?? []);
+    if (!error) {
+      setAwaitClose(null);
+      setAsking(false);
+      setAskMissing([]);
+      openClosing(list);
+      return;
+    }
+    const t = setTimeout(() => {
+      setAwaitClose(null);
+      setAskErr("A comanda abriu, mas demorou para aparecer. Tente fechar de novo.");
+    }, Math.max(0, awaitClose.until - Date.now()));
+    return () => clearTimeout(t);
+    // openClosing muda a cada render; só a lista e a espera importam
+  }, [awaitClose, comandas]);
 
   const query = useMemo(() => parseLiveQuery(q), [q]);
   const idleRule = rules?.idleAlert.enabled ? rules.idleAlert : null;
@@ -172,6 +234,14 @@ export default function LiveComandas({ services, billing, active = true }: { ser
   };
   // Ctrl+Enter na busca: fechamento direto
   const closeFromSearch = () => {
+    const missing = missingNumbers(query, comandas ?? []);
+    if (missing.length && billing) {
+      setAskText(cleanLiveQuery(q));
+      setAsking(true);
+      setQ("");
+      offerEmpty(query, missing);
+      return;
+    }
     const { comandas: list, error } = liveTargets(query, comandas ?? []);
     if (error) return setSearchErr(error);
     setQ("");
@@ -476,6 +546,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
               onChange={(e) => {
                 setAskText(cleanLiveQuery(e.target.value));
                 setAskErr("");
+                setAskMissing([]);
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
@@ -490,9 +561,44 @@ export default function LiveComandas({ services, billing, active = true }: { ser
               className="h-14 w-full rounded-xl border border-primary-gold/30 bg-primary-black/60 px-4 text-center font-mono text-2xl font-bold text-primary-gold outline-none focus:border-primary-gold"
             />
             {askErr && <p className="text-sm text-orange-200">{askErr}</p>}
-            <button type="button" onClick={closeNumber} className="h-12 cursor-pointer rounded-xl bg-primary-gold text-base font-bold text-primary-black hover:brightness-105">
-              Abrir o fechamento
-            </button>
+            {askMissing.length > 0 && (
+              <div className="flex flex-col gap-2 rounded-xl border border-primary-gold/25 bg-primary-gold/[0.05] p-3">
+                <p className="text-sm text-primary-gold/85">
+                  Fechar {askMissing.length === 1 ? `a ${askMissing[0]}` : `as ${askMissing.join(", ")}`} só com a entrada? {askMissing.length === 1 ? "A comanda abre agora, vazia," : "As comandas abrem agora, vazias,"} e vai direto para o fechamento.
+                </p>
+                <label className="flex items-center gap-2 text-sm text-primary-gold/75">
+                  Mesa
+                  <input
+                    ref={askTableRef}
+                    value={askTable}
+                    onChange={(e) => setAskTable(e.target.value.replace(/\D/g, "").slice(0, 3))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void openEmptyAndClose();
+                      }
+                    }}
+                    inputMode="numeric"
+                    placeholder="Ex.: 12"
+                    aria-label="Mesa da comanda sem pedido"
+                    className="h-11 w-24 rounded-lg border border-primary-gold/30 bg-primary-black/60 px-3 text-center font-mono text-lg font-bold text-primary-gold outline-none focus:border-primary-gold"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={openingEmpty || !!awaitClose}
+                  onClick={() => void openEmptyAndClose()}
+                  className="h-12 cursor-pointer rounded-xl bg-primary-gold text-base font-bold text-primary-black hover:brightness-105 disabled:opacity-50"
+                >
+                  {openingEmpty || awaitClose ? "Abrindo…" : "Abrir só com a entrada e fechar"}
+                </button>
+              </div>
+            )}
+            {askMissing.length === 0 && (
+              <button type="button" onClick={closeNumber} className="h-12 cursor-pointer rounded-xl bg-primary-gold text-base font-bold text-primary-black hover:brightness-105">
+                Abrir o fechamento
+              </button>
+            )}
           </div>
         </BottomSheet>
       )}

@@ -18,6 +18,8 @@ import type { BillResult } from "@/pedidos/bill";
 import { changeCents, MAX_PAYMENTS, nextOpenPart, partStatus, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
 import { formatBRL } from "@/rental/money";
 import { useShortcutLabel } from "../shortcuts";
+import type { ComandaMoves } from "@/pedidos/comandaSplit";
+import ComandaMovesEditor from "./comandaMoves";
 import { ItemOwners, People, radioKeys as arrowKeys } from "./splitParts";
 
 const MODES: { id: SplitMode; label: string }[] = [
@@ -36,6 +38,10 @@ type Props = {
   onPeople: (n: number) => void;
   owners: Record<string, number[]>;
   onOwners: (o: Record<string, number[]>) => void;
+  /** Por comanda: as comandas da conta e as exceções (meia pizza da 12 para a 34). */
+  comandas: { id: string; number: number }[];
+  moves: ComandaMoves;
+  onMoves: (m: ComandaMoves) => void;
   shares: SplitShare[];
   payments: Payment[];
   remaining: number;
@@ -48,7 +54,7 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 const label = "text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55";
 
 const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
-  { bill, methods, mode, onMode, people, onPeople, owners, onOwners, shares, payments, remaining, comandaCount, onAdd, onRemove },
+  { bill, methods, mode, onMode, people, onPeople, owners, onOwners, comandas, moves, onMoves, shares, payments, remaining, comandaCount, onAdd, onRemove },
   amountRef,
 ) {
   const valueKey = useShortcutLabel("fechar.valor");
@@ -180,6 +186,10 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
         </div>
 
         {(mode === "igual" || mode === "itens") && <People value={people} onChange={onPeople} />}
+
+        {mode === "comanda" && comandas.length > 1 && (
+          <ComandaMovesEditor rows={bill.rows} comandas={comandas} moves={moves} onMoves={onMoves} totals={shares.map((sh) => sh.cents)} />
+        )}
 
         {mode === "itens" && <ItemOwners rows={bill.rows} people={people} owners={owners} onOwners={onOwners} />}
 

@@ -79,6 +79,51 @@ export function subscribeOpenComanda(key: string, onData: (c: Comanda | null) =>
 }
 
 /**
+ * Abre uma comanda sem pedido (quem fecha conta): a pessoa não pediu nada, mas
+ * paga a entrada. A comanda nasce aberta e vazia, e o fechamento cobra só a
+ * entrada. Se já estiver aberta, devolve a mesma. Devolve o id.
+ */
+export async function openEmptyComanda(input: { number: number; table: number }): Promise<string> {
+  const user = me();
+  if (!Number.isInteger(input.number) || input.number < 1 || input.number > 99999) throw new Error("Número de comanda inválido.");
+  if (!Number.isInteger(input.table) || input.table < 1 || input.table > 999) throw new Error("Informe a mesa (1 a 999).");
+  const key = comandaKey(input.number, TREINO);
+  const byName = user.displayName || user.email || "Admin";
+  return runTransaction(db, async (tx) => {
+    const pointerRef = doc(db, COMANDAS_ABERTAS, key);
+    const pointer = await tx.get(pointerRef);
+    const openId = pointer.exists() ? (pointer.data().comandaId as string | undefined) : undefined;
+    if (openId) {
+      const snap = await tx.get(doc(db, COMANDAS, openId));
+      const c = snap.exists() ? sanitizeComanda(snap.id, snap.data()) : null;
+      if (c && c.status === "aberta") {
+        if (isFromPreviousDay(c, Date.now())) throw new Error(staleComandaMessage(c));
+        return c.id;
+      }
+    }
+    const comandaRef = doc(collection(db, COMANDAS));
+    tx.set(comandaRef, {
+      key,
+      number: input.number,
+      treino: TREINO,
+      status: "aberta",
+      table: input.table,
+      firstTable: input.table,
+      openedAt: serverTimestamp(),
+      openedBy: user.uid,
+      openedByName: byName,
+      lastOrderAt: serverTimestamp(),
+      lastWaiterName: byName,
+      totalCents: 0,
+      itemCount: 0,
+      orderCount: 0,
+    });
+    tx.set(pointerRef, { comandaId: comandaRef.id });
+    return comandaRef.id;
+  });
+}
+
+/**
  * Lança um pedido numa transação: abre a comanda (se for nova), grava o pedido
  * com a cópia dos itens, cria uma impressão por setor e soma na comanda.
  * Ou grava tudo, ou nada.

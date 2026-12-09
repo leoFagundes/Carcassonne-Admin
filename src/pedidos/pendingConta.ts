@@ -9,6 +9,7 @@
  * impressão aparece como "mudou desde a impressão".
  */
 import type { Adjustment, BillOptions, BillResult } from "./bill";
+import { movesFromList, movesToList, type ComandaMoves } from "./comandaSplit";
 import { MAX_COMANDAS_PER_CONTA, sanitizeAdjustments, sanitizeBillOptions, sanitizePayments, sanitizeSplitMode, type Payment, type SplitMode } from "./contas";
 
 export const CONTAS_PENDENTES = "contasPendentes";
@@ -19,7 +20,8 @@ const MAX_ROWS = 200;
 export type SplitRow = { key: string; label: string; qty: number; netCents: number; serviceBaseCents: number };
 /** Foto da conta para dividir (Lançar, sem os pedidos nem as regras). */
 export type SplitSource = { totalCents: number; serviceCents: number; contaDiscountCents: number; rows: SplitRow[] };
-export type SplitState = { mode: SplitMode; people: number; owners: Record<string, number[]> };
+/** `moves`: exceções da divisão por comanda (comandaSplit.ts). */
+export type SplitState = { mode: SplitMode; people: number; owners: Record<string, number[]>; moves: ComandaMoves };
 
 export type PendingDoc = {
   treino: boolean;
@@ -29,7 +31,7 @@ export type PendingDoc = {
   options: BillOptions;
   adjustments: Adjustment[];
   /** Quem consumiu o quê vai como lista (chaves de linha não servem de campo no banco). */
-  split: { mode: SplitMode; people: number; owners: { key: string; who: number[] }[] };
+  split: { mode: SplitMode; people: number; owners: { key: string; who: number[] }[]; moves: { key: string; by: { id: string; w: number }[] }[] };
   payments: Payment[];
   /** Na hora da impressão: total, linhas, quem imprimiu e quantos pedidos cada comanda tinha. */
   printed: SplitSource & { byName: string; orderCounts: Record<string, number> };
@@ -66,7 +68,7 @@ export function pendingDocFrom(input: {
     tables: [...new Set(input.comandas.map((c) => c.table))],
     options: input.options,
     adjustments: input.adjustments,
-    split: { mode: input.split.mode, people: input.split.people, owners: ownersToList(input.split.owners) },
+    split: { mode: input.split.mode, people: input.split.people, owners: ownersToList(input.split.owners), moves: movesToList(input.split.moves) },
     payments: input.payments,
     printed: { ...splitSourceFrom(input.bill), byName: input.byName, orderCounts: Object.fromEntries(input.comandas.map((c) => [c.id, c.orderCount])) },
   };
@@ -114,7 +116,7 @@ export function sanitizePendingConta(id: string, raw: unknown): PendingConta {
     tables: list(r.tables).map(int),
     options: sanitizeBillOptions(r.options),
     adjustments: sanitizeAdjustments(r.adjustments),
-    split: { mode: sanitizeSplitMode(split.mode), people, owners: ownersFrom(split.owners, people) },
+    split: { mode: sanitizeSplitMode(split.mode), people, owners: ownersFrom(split.owners, people), moves: movesFromList(split.moves) },
     payments: sanitizePayments(r.payments),
     printed: {
       totalCents: int(printed.totalCents),

@@ -48,6 +48,15 @@ export function liveMatches<T extends ComandaLike>(q: LiveQuery, list: T[]): T[]
   }
 }
 
+/**
+ * Números digitados que não têm comanda aberta (a pessoa não pediu nada, mas
+ * paga a entrada): o fechamento oferece abrir só com a entrada. Mesa não conta.
+ */
+export function missingNumbers<T extends ComandaLike>(q: LiveQuery, list: T[]): number[] {
+  const numbers = q.kind === "uma" ? [q.number] : q.kind === "varias" ? q.numbers : [];
+  return numbers.filter((n) => n >= 1 && n <= 99999 && !byNumber(list, n));
+}
+
 /** Quem o atalho abre no fechamento (juntas, na ordem digitada). */
 export function liveTargets<T extends ComandaLike>(q: LiveQuery, list: T[]): { comandas: T[]; error: string | null } {
   const fail = (error: string) => ({ comandas: [] as T[], error });
