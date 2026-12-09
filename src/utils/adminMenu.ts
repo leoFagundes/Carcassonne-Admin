@@ -40,6 +40,7 @@ export const ADMIN_PAGES: AdminPage[] = [
   { path: "/caixa", label: "Caixa" },
   { path: "/pedidos", label: "Pedidos", startsInMaintenance: true },
   { path: "/lancar", label: "Lançar", startsInMaintenance: true },
+  { path: "/calculadora", label: "Calculadora", startsInMaintenance: true },
   { path: "/collection", label: "Coleção" },
   { path: "/menu", label: "Cardápio" },
   { path: "/mapa", label: "Mapa" },
@@ -53,7 +54,7 @@ export const ADMIN_PAGES: AdminPage[] = [
 
 /** Categorias do padrão (quem nunca mexeu nas categorias). */
 export const DEFAULT_MENU_GROUPS: { id: string; name: string; paths: string[] }[] = [
-  { id: "dia-a-dia", name: "Dia a dia", paths: ["/myreserves", "/mapa", "/lancar", "/pedidos", "/caixa", "/aluguel-admin"] },
+  { id: "dia-a-dia", name: "Dia a dia", paths: ["/myreserves", "/mapa", "/lancar", "/calculadora", "/pedidos", "/caixa", "/aluguel-admin"] },
   { id: "site", name: "Site", paths: ["/menu", "/collection", "/eventos", "/musicRecommendation", "/links"] },
   { id: "administracao", name: "Administração", paths: ["/add", "/usuarios", "/carcassonne"] },
 ];

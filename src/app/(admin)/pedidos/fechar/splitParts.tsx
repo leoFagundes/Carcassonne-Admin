@@ -2,7 +2,7 @@
 
 /**
  * Peças da divisão da conta, as mesmas no fechamento (com os pagamentos) e na
- * tela do garçom (Lançar → Consultar comanda, só calcula): quantas pessoas e
+ * Calculadora do garçom (só calcula): quantas pessoas e
  * quem consumiu cada linha.
  */
 import { LuMinus, LuPlus } from "react-icons/lu";

@@ -592,3 +592,16 @@ Aprovadas pelo dono ("0" é dele; as outras, sugestões minhas aceitas):
 - Combo com partes de comandas diferentes segue as partes (aparece na primeira comanda e dá para mudar).
 - Abrir comanda vazia exige **Fechar contas**; no F9 pede a mesa (vem das outras comandas digitadas juntas, se houver); no Juntar comanda usa a mesa da conta. Regras do banco: comanda nova com zero pedidos só para quem fecha conta.
 - Fica no Ao vivo até fechar, como qualquer comanda aberta.
+
+## Rodada 13: Calculadora do garçom (2026-12-09)
+
+**Por quê:** o garçom vai à mesa com a maquininha e precisa saber quanto cada um paga, inclusive com a divisão por comanda (meia pizza) e sem os 10% quando o cliente recusa. O dividir da consulta do Lançar era pequeno (Igual/Por item, uma comanda). O dono pediu uma página própria, que só calcula, com UI muito fácil de entender.
+
+- Página **Calculadora** (`/calculadora`), no menu (Dia a dia, depois do Lançar), para quem lança pedidos ou fecha contas. Nasce em manutenção, como as outras do projeto Pedidos: liberar em Configurações → Menu do admin.
+- Passos na tela: 1. O que dividir (comandas: 1001 · 1001,1002 · m42; ou Valor digitado) → 2. A conta (itens, descontos, Taxa de serviço liga/desliga, Total) → 3. Como dividir (Igual, Por item, Por comanda com exceções) → 4. Cada um paga (cartões; tocar marca "passou"; barra de baixo com quanto falta e Recomeçar).
+- Consulta do Lançar: o "Dividir a conta" saiu; no lugar, **Dividir na calculadora** abre a página já com a comanda (ou a conta junta).
+
+**Chamadas minhas (corrigíveis):**
+- A conta é calculada ao vivo com os pedidos; se o computador montou/imprimiu a conta com exatamente essas comandas, usa os ajustes, combos e itens postos dela, e começa com a divisão de lá. Pôr uma comanda de conta junta traz as outras abertas dela.
+- "Passou" e tudo mais ficam só na tela (somem ao sair); mudar o valor de uma parte desmarca.
+- Valor digitado divide só igual; o valor é o que vai ser cobrado (o garçom decide os 10%).

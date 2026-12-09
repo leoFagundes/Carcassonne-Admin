@@ -4,12 +4,13 @@
  * Consulta rápida da comanda (tela do garçom), só para ler: mesa, quem abriu,
  * a prévia da conta (mesmo cálculo do fechamento: entrada do dia, combos
  * automáticos, desconto por consumo e serviço) e os envios. Se não está aberta,
- * diz se fechou hoje. "Dividir a conta": calculadora (Igual / Por item) com a
- * conta impressa, se houver (já com descontos), senão com a prévia.
+ * diz se fechou hoje. "Dividir na calculadora" abre a página Calculadora já com
+ * esta comanda (ou a conta junta dela).
  * Enter = lançar nesta comanda; Esc fecha.
  */
 import { useEffect, useMemo, useState } from "react";
-import { LuChevronDown, LuDivide, LuLink, LuPackage, LuPlus } from "react-icons/lu";
+import Link from "next/link";
+import { LuCalculator, LuChevronDown, LuLink, LuPackage, LuPlus } from "react-icons/lu";
 import { workdayStartMs, WORKDAY_TURN_HOUR, type ClosingRules } from "@/pedidos/closingRules";
 import { comandaPreview, lastClosedToday } from "@/pedidos/lookup";
 import { closingCombos, type ComboCatalog } from "@/pedidos/manualCombo";
@@ -18,8 +19,7 @@ import { businessDate } from "@/caixa/dates";
 import { formatBRL } from "@/rental/money";
 import { TREINO, type findClosedSince, type subscribeComandaOrders, type subscribeOpenComanda } from "@/services/repositories/ComandaRepository";
 import type { subscribeClosingRules, subscribePendingForComanda } from "@/services/repositories/ContaRepository";
-import { pendingChanges, splitSourceFrom, type PendingConta } from "@/pedidos/pendingConta";
-import SplitCalculator from "../pedidos/fechar/splitCalculator";
+import { pendingChanges, type PendingConta } from "@/pedidos/pendingConta";
 import BottomSheet from "./bottomSheet";
 import LaunchedList from "./launchedList";
 import { isFromPreviousDay, staleComandaMessage } from "@/pedidos/workday";
@@ -69,7 +69,6 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
   const [closed, setClosed] = useState<Comanda | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [showOrders, setShowOrders] = useState(false);
-  const [showSplit, setShowSplit] = useState(false);
   const [showOwn, setShowOwn] = useState(false);
   // Conta impressa desta comanda (aguardando pagamento), se houver
   const [pending, setPending] = useState<PendingConta | null>(null);
@@ -120,7 +119,6 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
 
   const billRules = useMemo(() => (rules && catalog ? { ...rules, combos: closingCombos(catalog, rules).filter((c) => c.active) } : rules), [rules, catalog]);
   const bill = useMemo(() => (open && orders && billRules ? comandaPreview(open, orders, billRules) : null), [open, orders, billRules]);
-  const splitSource = useMemo(() => (pending ? pending.printed : bill ? splitSourceFrom(bill) : null), [pending, bill]);
   // Conta ainda sendo montada no computador (juntou, não imprimiu): não tem "mudou depois"
   const pendingChanged = !!pending && pending.printedAt !== null && !!open && pendingChanges(pending, [{ ...open, orderCount: orders?.length ?? open.orderCount }]).length > 0;
   const joined = !!pending && pending.numbers.length > 1;
@@ -260,22 +258,14 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
             </p>
           )}
 
-          {splitSource && splitSource.totalCents > 0 && (
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => setShowSplit((v) => !v)}
-                aria-expanded={showSplit}
-                className="flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-primary-gold/25 px-3 text-sm font-semibold text-primary-gold/85 hover:border-primary-gold/60"
-              >
-                <LuDivide size={15} aria-hidden /> Dividir a conta
-                <span className="text-xs font-normal text-primary-gold/50">
-                  {pending ? (joined ? `conta junta ${pending.numbers.join(" + ")}` : pending.printedAt === null ? "conta em montagem" : "conta impressa") : "prévia, sem descontos do fechamento"}
-                </span>
-                <LuChevronDown size={14} className={`ml-auto transition-transform ${showSplit ? "rotate-180" : ""}`} />
-              </button>
-              {showSplit && <SplitCalculator source={splitSource} initialPeople={pending?.split.mode !== "livre" ? pending?.split.people : undefined} />}
-            </div>
+          {open && (bill?.totalCents ?? 0) > 0 && (
+            <Link
+              href={`/calculadora?c=${(joined && pending ? pending.numbers : [number]).join(",")}`}
+              className="flex h-12 items-center gap-2 rounded-xl border border-primary-gold/30 px-3 text-sm font-semibold text-primary-gold/90 transition-colors hover:border-primary-gold"
+            >
+              <LuCalculator size={16} aria-hidden /> Dividir na calculadora
+              <span className="ml-auto text-xs font-normal text-primary-gold/50">{joined && pending ? `conta junta ${pending.numbers.join(" + ")}` : "igual, por item ou por comanda"}</span>
+            </Link>
           )}
 
           {orders && orders.length > 0 && (

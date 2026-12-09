@@ -6,6 +6,7 @@ const CONTAS = { href: "/pedidos?aba=contas", label: "Abrir Pedidos → Contas" 
 const VENDAS = { href: "/pedidos?aba=vendas", label: "Abrir o Cardápio de vendas" };
 const REGRAS = { href: "/pedidos?aba=regras", label: "Abrir as Regras" };
 const IMPRESSAO = { href: "/pedidos?aba=impressao", label: "Abrir a Impressão" };
+const CALCULADORA = { href: "/calculadora", label: "Abrir a Calculadora" };
 
 export const pedidosGuides: Guide[] = [
   // ── Lançar (garçons) ──
@@ -43,10 +44,35 @@ export const pedidosGuides: Guide[] = [
       "No campo da comanda, digite o número e use **Shift+Enter** (só consulta), ou **Alt+K** em qualquer ponto da tela.",
       "A consulta mostra os itens e a **Prévia da conta**. Toque em **envios (quem lançou e quando)** para ver cada envio.",
     ],
-    points: ["**Pedir de novo**, num envio, copia os itens para a comanda que está sendo lançada (sem os cancelados)."],
+    points: [
+      "**Pedir de novo**, num envio, copia os itens para a comanda que está sendo lançada (sem os cancelados).",
+      "**Dividir na calculadora** abre a Calculadora já com esta comanda (ou com a conta junta dela).",
+    ],
     keywords: ["consultar", "conferir comanda", "o que foi pedido", "já lançado", "repetir pedido"],
     link: LANCAR,
-    related: ["lancar-pedido"],
+    related: ["lancar-pedido", "calculadora-garcom"],
+  },
+  {
+    id: "calculadora-garcom",
+    area: "pedidos",
+    section: "Lançar (garçons)",
+    title: "Dividir a conta na mesa (Calculadora)",
+    summary: "Quanto cada um paga: igual, por item ou por comanda, com ou sem os 10%. Só calcula, não lança nem fecha nada.",
+    steps: [
+      "Abra a **Calculadora** no menu (ou **Dividir na calculadora**, na consulta da comanda).",
+      "Ponha a comanda: **1001**, várias juntas **1001,1002** ou a mesa inteira **m42**. Para um valor solto, use **Valor digitado**.",
+      "Confira a conta. Se o cliente não quiser os 10%, toque em **Taxa de serviço** para tirar.",
+      "Escolha **Como dividir**: **Igual** (quantas pessoas), **Por item** (quem consumiu cada item) ou **Por comanda** (cada comanda paga o que é dela; toque num item para dividir, como meia pizza, ou passar unidades para outra comanda).",
+      "Cada parte vira um cartão. Toque no cartão quando passar na maquininha: a barra de baixo mostra quanto falta.",
+    ],
+    points: [
+      "Se o computador já montou ou imprimiu a conta dessas comandas, a calculadora usa os descontos e combos dela e começa dividida como lá.",
+      "Comanda que está numa conta junta do computador traz as outras dela junto.",
+      "Nada fica salvo: **Recomeçar** limpa tudo, e o fechamento continua sendo no computador.",
+    ],
+    keywords: ["calculadora", "dividir conta", "dividir na mesa", "maquininha", "quanto cada um paga", "tirar 10%", "sem serviço", "meia pizza", "rachar a conta"],
+    link: CALCULADORA,
+    related: ["consultar-comanda", "fechar-conta-pedidos"],
   },
   {
     id: "pizza-meio-a-meio",
