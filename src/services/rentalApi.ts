@@ -4,6 +4,7 @@ import { auth } from "@/services/firebaseConfig";
 import type { OrderPaymentStatus, RentalReturnCondition } from "@/types";
 import type { OrderInput } from "@/rental/orders";
 import type { CancelOutcome } from "@/rental/payments";
+import type { LendaState, SealSpot } from "@/lenda/core";
 
 export type ApiResult<T> =
   | { ok: true; data: T }
@@ -18,7 +19,7 @@ async function call<T>(
   path: string,
   body: unknown = {},
   /** auth: true (padrão, exige login), false (sem login) ou "optional" (manda se estiver logado). */
-  options: { auth?: boolean | "optional"; method?: "GET" | "POST" } = {}
+  options: { auth?: boolean | "optional"; method?: "GET" | "POST" | "DELETE" } = {}
 ): Promise<ApiResult<T>> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
 
@@ -38,7 +39,7 @@ async function call<T>(
   let response: Response;
   try {
     const method = options.method ?? "POST";
-    response = await fetch(path, method === "GET" ? { method, headers } : { method, headers, body: JSON.stringify(body) });
+    response = await fetch(path, method === "GET" || method === "DELETE" ? { method, headers } : { method, headers, body: JSON.stringify(body) });
   } catch (error) {
     console.error("Erro de rede ao chamar a API: ", error);
     return { ok: false, code: "network", message: "Sem conexão. Tente novamente." };
@@ -295,4 +296,15 @@ export const accountApi = {
 
   /** Minha conta: encerra a sessão do admin em todos os aparelhos (inclusive este). */
   signOutEverywhere: () => call<{ revokedAt: number }>("/api/auth/sign-out-everywhere"),
+};
+
+export const lendaApi = {
+  state: () => call<LendaState>("/api/lenda/state", undefined, { method: "GET" }),
+  start: () => call<LendaState>("/api/lenda/start"),
+  seal: (spot: SealSpot) => call<{ fragment: string }>("/api/lenda/seal", { spot }),
+  answer: (answer: string) => call<{ correct: boolean; state: LendaState }>("/api/lenda/answer", { answer }),
+  engrave: (adminIds: string[], name: string | null) =>
+    call<{ stoneId: string }>("/api/lenda/engrave", { adminIds, name }),
+  removeStone: (id: string) =>
+    call<null>(`/api/lenda/wall/${encodeURIComponent(id)}`, undefined, { method: "DELETE" }),
 };

@@ -1,0 +1,108 @@
+import "server-only";
+import { ApiError } from "@/services/server/apiHelpers";
+import { getAdminDb } from "@/services/server/firebaseAdmin";
+import {
+  ACHIEVEMENT_ID,
+  LENDA_SEASON,
+  cleanWallName,
+  hasAchievement,
+  sanitizeProgress,
+  wallNameFor,
+  type LendaProgress,
+} from "@/lenda/core";
+import { checkEngrave } from "@/lenda/engine";
+import { CHAPTERS } from "./content";
+
+export { CHAPTERS };
+
+const progressRef = (uid: string) => getAdminDb().collection("lendaProgress").doc(uid);
+
+const MESSAGES: Record<string, [number, string]> = {
+  wrong_spot: [409, "Este selo não guarda nada agora."],
+  not_ready: [409, "Ainda não é hora de gravar na muralha."],
+  already: [409, "A muralha já tem esta gravação."],
+  unknown_admin: [409, "Há administrador inexistente na lista."],
+  empty: [409, "Escolha ao menos um administrador ou escreva um nome."],
+  done: [409, "Todos os capítulos já foram resolvidos."],
+  cooldown: [429, "Aguarde um instante."],
+};
+
+export function lendaError(code: string): ApiError {
+  const [status, message] = MESSAGES[code] ?? [409, "Não foi possível continuar."];
+  return new ApiError(status, code, message);
+}
+
+export async function readProgress(uid: string): Promise<LendaProgress | null> {
+  const snap = await progressRef(uid).get();
+  return snap.exists ? sanitizeProgress(snap.data()) : null;
+}
+
+/**
+ * Lê, aplica a regra e grava na mesma transação: duas abas nunca avançam
+ * o mesmo capítulo duas vezes. Em erro da regra, nada é gravado.
+ */
+export async function mutateProgress<T>(
+  uid: string,
+  fn: (p: LendaProgress | null) => { progress: LendaProgress; result: T } | { error: string },
+): Promise<{ progress: LendaProgress; result: T }> {
+  const ref = progressRef(uid);
+  return getAdminDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const current = snap.exists ? sanitizeProgress(snap.data()) : null;
+    const out = fn(current);
+    if ("error" in out) throw lendaError(out.error);
+    tx.set(ref, out.progress);
+    return out;
+  });
+}
+
+export async function engrave(
+  uid: string,
+  adminIdsRaw: string[],
+  freeNameRaw: unknown,
+  now: number,
+): Promise<{ stoneId: string }> {
+  const db = getAdminDb();
+  const freeName = cleanWallName(freeNameRaw);
+  const adminIds = [...new Set(adminIdsRaw)];
+
+  return db.runTransaction(async (tx) => {
+    const pRef = progressRef(uid);
+    const pSnap = await tx.get(pRef);
+    const progress = pSnap.exists ? sanitizeProgress(pSnap.data()) : null;
+    const adminsSnap = await tx.get(db.collection("admins"));
+    const known = adminsSnap.docs.map((d) => d.id);
+
+    const check = checkEngrave(progress, adminIds, known, freeName);
+    if ("error" in check) throw lendaError(check.error);
+
+    const targets = adminIds.length > 0 ? adminIds : [uid];
+    const names = adminIds.map((id) => {
+      const data = adminsSnap.docs.find((d) => d.id === id)?.data() as { name?: string; email?: string } | undefined;
+      return data?.name?.trim() || data?.email || id;
+    });
+
+    const stoneRef = db.collection("lendaMuralha").doc();
+    tx.set(stoneRef, {
+      season: LENDA_SEASON,
+      name: wallNameFor(freeName, names),
+      adminIds,
+      solvedBy: uid,
+      solvedAt: now,
+    });
+    tx.set(pRef, { ...progress, finishedAt: now });
+
+    for (const id of targets) {
+      const doc = adminsSnap.docs.find((d) => d.id === id);
+      const list = (doc?.data() as { achievements?: unknown } | undefined)?.achievements;
+      if (hasAchievement(list)) continue;
+      const prev = Array.isArray(list) ? list : [];
+      tx.update(db.collection("admins").doc(id), { achievements: [...prev, { id: ACHIEVEMENT_ID, at: now }] });
+    }
+    return { stoneId: stoneRef.id };
+  });
+}
+
+export async function removeStone(id: string): Promise<void> {
+  await getAdminDb().collection("lendaMuralha").doc(id).delete();
+}

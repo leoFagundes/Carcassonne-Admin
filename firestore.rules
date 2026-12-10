@@ -316,6 +316,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Lenda da Muralha: o progresso é só de quem joga (admin); a muralha é pública.
+    // Escrita só pelo servidor (as respostas nunca passam pelo cliente).
+    match /lendaProgress/{uid} {
+      allow read: if isSelf(uid) && isAdmin();
+      allow write: if false;
+    }
+
+    match /lendaMuralha/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+
     // Só do servidor, ninguém lê nem grava pelo site:
     // - rentalCpfIndex: CPF → conta (impede o mesmo CPF em duas contas).
     // - authEmailThrottle: limite de e-mails de login/código por endereço.
@@ -826,9 +838,10 @@ service cloud.firestore {
       // - Caixa: cash-config, cash-days, cash-months (financeiro)
       // - Pedidos: printJobs (fila de impressão), printAgents (computadores do pub), pedidosConfig (setores e regras), comandas, comandasAbertas, comandaPedidos, contas, contasPendentes e divisoesMesa
       // - adminPresence: quando cada admin mexeu no admin (só Usuários lê)
+      // - Lenda da Muralha: lendaProgress (só o próprio admin lê, regra própria); lendaMuralha é pública, mas só o servidor grava
       allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle', 'rentalVideos', 'videoShareLinks', 'videoPurchases',
                                        'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes',
-                                       'divisoesMesa', 'adminPresence']);
+                                       'divisoesMesa', 'adminPresence', 'lendaProgress']);
       // Escrita bloqueada aqui para TODAS as coleções que têm regra própria acima
       // (senão esta regra, mais solta, somaria e liberaria o que lá é proibido).
       // Ao criar uma regra própria para uma coleção nova, incluir o nome nesta lista.
@@ -838,7 +851,7 @@ service cloud.firestore {
                             'rentalGames', 'rental-config', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle',
                             'rentalVideos', 'videoShareLinks', 'videoPurchases',
                             'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes',
-                            'divisoesMesa', 'adminPresence'])
+                            'divisoesMesa', 'adminPresence', 'lendaProgress', 'lendaMuralha'])
         && canWriteCollection(collection);
     }
 

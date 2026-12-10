@@ -20,6 +20,8 @@ export interface AdminType {
   photoSource?: "upload" | "mural";
   /** "Sair de todos os aparelhos" (ms): sessão aberta antes disso cai. Só o servidor grava. */
   sessionsRevokedAt?: number;
+  /** Conquistas (Lenda da Muralha). Só o servidor grava. */
+  achievements?: import("@/lenda/core").Achievement[];
   createdAt?: Timestamp;
   /**
    * Perfil de permissão (Usuários → Perfis de permissão). Sem perfil = acesso
