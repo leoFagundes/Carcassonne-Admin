@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { motion } from "framer-motion";
 import type { WallStone } from "@/lenda/core";
 import { layoutWall, unitsFor, type WallPiece, type WallVariant } from "@/lenda/wallLayout";
-import { DURATION, ENGRAVED, formatDay, grain, LendaFont, SETTLE, useReducedMotionSafe } from "./shared";
+import { DURATION, EASE, ENGRAVED, formatDay, grain, LendaFont, SETTLE, useReducedMotionSafe } from "./shared";
 
 // A Muralha: fiadas de pedra com juntas desencontradas, ameias no alto.
 // Pedras gravadas (mais novas primeiro) com o nome em Cinzel dourado baixo;
@@ -44,12 +44,38 @@ function useWidth() {
   return [ref, width] as const;
 }
 
-function LooseStone({ piece, label, onOpen, reduce }: { piece: WallPiece; label: string; onOpen: () => void; reduce: boolean }) {
-  const [slid, setSlid] = useState(false);
+// Luz quente que vaza do vão: com a pedra torta, só um fio aparece nos cantos;
+// com a pedra deslizada, a fresta inteira.
+const SEAM = "radial-gradient(ellipse 120% 140% at 50% 50%, rgba(255,212,140,0.3), rgba(255,200,120,0.14) 70%)";
+
+function LooseStone({
+  piece,
+  label,
+  onOpen,
+  open,
+  reduce,
+}: {
+  piece: WallPiece;
+  label: string;
+  onOpen: () => void;
+  open?: boolean;
+  reduce: boolean;
+}) {
+  const [slidLocal, setSlid] = useState(false);
+  // Com `open`, quem chama decide (a pedra volta ao lugar quando o que ela abriu fecha)
+  const slid = open ?? slidLocal;
   return (
     <div className="relative" style={{ gridColumn: `span ${piece.span}` }}>
       {/* o vão atrás da pedra */}
-      <div aria-hidden="true" className="absolute inset-0 rounded-[3px] bg-[#0b0908] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)]" />
+      <div aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-[3px] bg-[#0b0908] shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)]">
+        <motion.div
+          className="absolute inset-0"
+          style={{ background: SEAM }}
+          initial={false}
+          animate={{ opacity: slid ? 1 : 0.9 }}
+          transition={reduce ? { duration: DURATION.reduced } : { duration: DURATION.base, ease: EASE }}
+        />
+      </div>
       <motion.button
         type="button"
         aria-label={label}
@@ -76,7 +102,8 @@ export default function Wall({
   /** null = ainda carregando: fiadas vazias, sem animação. */
   stones: WallStone[] | null;
   variant: WallVariant;
-  looseStone?: { label: string; onOpen: () => void };
+  /** `open` (opcional) controla a pedra: aberta = deslizada; sem ele, fica deslizada depois do clique. */
+  looseStone?: { label: string; onOpen: () => void; open?: boolean };
 }) {
   const reduce = useReducedMotionSafe();
   const [ref, width] = useWidth();
@@ -121,7 +148,7 @@ export default function Wall({
           >
             {course.pieces.map((piece) => {
               if (piece.kind === "loose") {
-                return looseStone ? <LooseStone key="loose" piece={piece} label={looseStone.label} onOpen={looseStone.onOpen} reduce={reduce} /> : null;
+                return looseStone ? <LooseStone key="loose" piece={piece} label={looseStone.label} onOpen={looseStone.onOpen} open={looseStone.open} reduce={reduce} /> : null;
               }
               if (piece.kind === "empty") {
                 return <div key={piece.key} aria-hidden="true" style={{ ...face(piece.seed), gridColumn: `span ${piece.span}` }} />;
