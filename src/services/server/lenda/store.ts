@@ -77,10 +77,14 @@ export async function engrave(
     if ("error" in check) throw lendaError(check.error);
 
     const targets = adminIds.length > 0 ? adminIds : [uid];
+    // Só o nome do cadastro vai para a muralha (pública): nunca e-mail nem id
     const names = adminIds.map((id) => {
-      const data = adminsSnap.docs.find((d) => d.id === id)?.data() as { name?: string; email?: string } | undefined;
-      return data?.name?.trim() || data?.email || id;
+      const data = adminsSnap.docs.find((d) => d.id === id)?.data() as { name?: unknown } | undefined;
+      return typeof data?.name === "string" ? data.name.trim() : "";
     });
+    if (freeName === null && names.some((n) => !n)) {
+      throw new ApiError(409, "unnamed_admin", "Há administrador sem nome. Escreva um nome ou defina o nome em Minha conta.");
+    }
 
     const stoneRef = db.collection("lendaMuralha").doc();
     tx.set(stoneRef, {
