@@ -86,7 +86,7 @@ export default function AdminScroll({ children }: { children: React.ReactNode })
   };
 
   return (
-    <div ref={boxRef} tabIndex={-1} className="relative flex-1 p-4 sm:p-6 h-full w-full overflow-y-auto outline-none">
+    <div ref={boxRef} tabIndex={-1} className="admin-scroll relative flex-1 p-4 sm:p-6 h-full w-full overflow-y-auto outline-none">
       {children}
       <button
         ref={btnRef}

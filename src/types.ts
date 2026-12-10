@@ -14,6 +14,12 @@ export interface AdminType {
   email?: string;
   /** Nome que aparece em Usuários e sai na comanda (garçom). A própria pessoa ou um master troca. */
   name?: string;
+  /** Foto (Minha conta): enviada pela própria pessoa ou escolhida do mural. */
+  photoUrl?: string;
+  /** "upload" = arquivo só desta conta (apagado ao trocar); "mural" = só aponta para a foto do mural. */
+  photoSource?: "upload" | "mural";
+  /** "Sair de todos os aparelhos" (ms): sessão aberta antes disso cai. Só o servidor grava. */
+  sessionsRevokedAt?: number;
   createdAt?: Timestamp;
   /**
    * Perfil de permissão (Usuários → Perfis de permissão). Sem perfil = acesso

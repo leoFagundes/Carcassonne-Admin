@@ -163,6 +163,16 @@ service cloud.firestore {
             && request.resource.data.name.size() <= 30);
     }
 
+    // Foto do próprio admin (Minha conta): link https e origem conhecida.
+    function validAdminPhoto() {
+      return (!request.resource.data.keys().hasAny(['photoUrl'])
+          || (request.resource.data.photoUrl is string
+              && request.resource.data.photoUrl.size() <= 2048
+              && request.resource.data.photoUrl.matches('https://.+')))
+        && (!request.resource.data.keys().hasAny(['photoSource'])
+          || request.resource.data.photoSource in ['upload', 'mural']);
+    }
+
     match /admins/{uid} {
       allow read: if isSelf(uid) || isAdmin();
       // Aprovar entra "Sem acesso" (profileId 'sem-acesso': nada liberado). Já entrar
@@ -171,8 +181,9 @@ service cloud.firestore {
         && (request.resource.data.get('role', 'admin') != 'master' || isMaster())
         && (request.resource.data.get('profileId', null) == 'sem-acesso' || can('usuarios.perfis'));
       allow update: if
-        // O próprio admin completa o e-mail (AuthStateRequired) e troca o próprio nome
-        (isSelf(uid) && changes().hasOnly(['email', 'name']) && validAdminName())
+        // O próprio admin completa o e-mail (AuthStateRequired) e troca o próprio
+        // nome e foto (Minha conta). sessionsRevokedAt só o servidor grava.
+        (isSelf(uid) && changes().hasOnly(['email', 'name', 'photoUrl', 'photoSource']) && validAdminName() && validAdminPhoto())
         // Um master troca o nome de qualquer um
         || (isMaster() && changes().hasOnly(['name']) && validAdminName())
         || (isAdmin()

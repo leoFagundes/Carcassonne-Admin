@@ -467,7 +467,7 @@ export default function Sidebar() {
 
           {/* Bottom actions */}
           <div className="p-3 border-t border-primary-gold/10 space-y-1">
-            <SidebarAccount />
+            <SidebarAccount onNavigate={() => setIsOpen(false)} />
             <div
               onClick={() => {
                 router.push("/ajuda");

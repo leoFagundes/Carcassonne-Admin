@@ -1225,3 +1225,11 @@ html[data-site-theme]:not([data-site-theme="default"]) .admin-top [role="tab"][a
 .cal-closed {
   background-image: repeating-linear-gradient(135deg, rgb(251 146 60 / 0.08) 0 6px, transparent 6px 12px);
 }
+
+/* Ao abrir uma tela, o Next.js dá foco no primeiro elemento da página. Nas
+   telas do admin ele é a área que rola, e o Chrome mostra o contorno de foco
+   nela inteira. Some só em quem não é clicável (sem tabindex, botão, link ou
+   campo): o contorno do Tab nos controles continua igual. */
+.admin-scroll :focus:not(a, button, input, select, textarea, summary, iframe, video, audio, [tabindex], [contenteditable]) {
+  outline: none;
+}

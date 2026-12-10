@@ -292,4 +292,7 @@ export const accountApi = {
 
   sendPasswordReset: (email: string, from: "admin" | "aluguel") =>
     call<null>("/api/auth/send-password-reset", { email, from }, { auth: false }),
+
+  /** Minha conta: encerra a sessão do admin em todos os aparelhos (inclusive este). */
+  signOutEverywhere: () => call<{ revokedAt: number }>("/api/auth/sign-out-everywhere"),
 };

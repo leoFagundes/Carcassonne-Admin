@@ -24,7 +24,7 @@ import AdminRepository from "@/services/repositories/AdminRepository";
 import { adminApi } from "@/services/rentalApi";
 import type { AdminRequestType, AdminType } from "@/types";
 import AdminNameEditor from "@/components/adminNameEditor";
-import { adminInitials } from "@/utils/adminName";
+import AdminAvatar from "@/components/adminAvatar";
 import { lastAccess } from "@/utils/lastAccess";
 import type { AdminActivity } from "@/app/api/accounts/admins-activity/route";
 import AdminPresenceRepository from "@/services/repositories/AdminPresenceRepository";
@@ -131,16 +131,17 @@ function Avatar({
   name,
   color,
   master,
+  photoUrl,
 }: {
   email: string;
   name?: string;
+  photoUrl?: string;
   color: string;
   master?: boolean;
 }) {
-  const initials = adminInitials({ name, email });
   return (
-    <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-primary-gold/25 bg-primary-black/60 text-[13px] font-bold text-primary-gold">
-      {initials}
+    <span className="relative flex h-10 w-10 shrink-0">
+      <AdminAvatar name={name} email={email} photoUrl={photoUrl} size={40} />
       <span
         className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-[#1b1714]"
         style={{ background: master ? "#e6c56b" : color || "#3d342a" }}
@@ -572,6 +573,7 @@ export default function UsersTab({
                   <Avatar
                     email={email}
                     name={admin.name}
+                    photoUrl={admin.photoUrl}
                     color={look.color}
                     master={isMasterRow}
                   />

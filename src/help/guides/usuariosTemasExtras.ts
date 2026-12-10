@@ -2,6 +2,7 @@ import type { Guide } from "../types";
 
 const USERS = { href: "/usuarios", label: "Abrir Usuários" };
 const PERFIS = { href: "/usuarios?aba=perfis", label: "Abrir Perfis de permissão" };
+const CONTA = { href: "/minha-conta", label: "Abrir Minha conta" };
 const TEMAS = { href: "/carcassonne?tab=temas", label: "Abrir Temas" };
 
 export const usuariosGuides: Guide[] = [
@@ -69,7 +70,7 @@ export const usuariosGuides: Guide[] = [
     title: "Trocar o nome de um administrador",
     summary: "O nome aparece em Usuários e sai na comanda impressa como o garçom que lançou.",
     steps: [
-      "O próprio nome: toque no nome (ou em **Sem nome**) no pé do menu lateral, digite e aperte **Enter**.",
+      "O próprio nome: toque no seu nome no pé do menu lateral para abrir **Minha conta** e toque em **Trocar nome**. Digite e aperte **Enter**.",
       "O nome de outra pessoa (só master): em **Usuários → Administradores**, toque no lápis ao lado do nome.",
     ],
     points: [
@@ -79,6 +80,26 @@ export const usuariosGuides: Guide[] = [
     ],
     keywords: ["nome", "apelido", "garçom", "comanda", "renomear"],
     link: USERS,
+  },
+  {
+    id: "minha-conta",
+    area: "usuarios",
+    section: "Acesso ao admin",
+    title: "Minha conta: foto, nome, senha e sessão",
+    summary: "Cada administrador cuida da própria conta tocando no próprio nome, no pé do menu lateral.",
+    steps: [
+      "Toque no seu nome no pé do menu lateral.",
+      "**Foto**: toque na foto e escolha **Enviar nova foto** ou **Usar foto do mural**.",
+      "**Senha**: toque em **Enviar link**. O link para criar a senha nova chega no e-mail da conta.",
+      "**Sessão**: mostra o aparelho, quando entrou nele e quando sai sozinha sem uso. **Renovar agora** começa a contar de novo.",
+    ],
+    points: [
+      "A foto aparece no menu lateral e na lista de Usuários.",
+      "**Sair de todos os aparelhos** encerra o admin aberto em qualquer computador ou celular, inclusive o atual. Serve para quando o admin ficou aberto no computador do pub ou num celular perdido.",
+      "Qualquer clique ou tecla no admin já renova a sessão. O tempo sem uso vale para todos e fica em Configurações → Geral.",
+    ],
+    keywords: ["minha conta", "perfil", "foto", "avatar", "senha", "trocar senha", "sessão", "sair de todos", "aparelhos", "deslogar"],
+    link: CONTA,
   },
   {
     id: "remover-admin",

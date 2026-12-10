@@ -13,6 +13,7 @@ import {
 } from "firebase/firestore";
 import { AdminAccessStatus, AdminRequestType, AdminType } from "@/types";
 import { cleanAdminName } from "@/utils/adminName";
+import { deleteImageFromFirebase, getPathFromFirebaseUrl } from "./FirebaseImageUtils";
 
 // O ID de cada documento é o UID da conta no Firebase Auth — é isso que as
 // regras do Firestore checam em isAdmin().
@@ -165,6 +166,25 @@ class AdminRepository {
   static async setName(uid: string, name: string): Promise<void> {
     const clean = cleanAdminName(name);
     await updateDoc(doc(db, this.adminsCollection, uid), { name: clean || deleteField() });
+  }
+
+  /**
+   * Troca a foto da própria conta (null tira). Se a anterior foi enviada só
+   * para esta conta (não é do mural), o arquivo antigo é apagado depois.
+   */
+  static async setPhoto(
+    uid: string,
+    photo: { url: string; source: "upload" | "mural" } | null,
+    previous: { url?: string; source?: "upload" | "mural" },
+  ): Promise<void> {
+    await updateDoc(
+      doc(db, this.adminsCollection, uid),
+      photo ? { photoUrl: photo.url, photoSource: photo.source } : { photoUrl: deleteField(), photoSource: deleteField() },
+    );
+    if (previous.source === "upload" && previous.url && previous.url !== photo?.url) {
+      // Falhar aqui só deixa um arquivo sobrando: a foto nova já está salva
+      deleteImageFromFirebase(getPathFromFirebaseUrl(previous.url)).catch(() => {});
+    }
   }
 
   /** O próprio documento de admin, ao vivo (perfil trocado vale na hora). */

@@ -14,12 +14,18 @@ interface FreelancerPhotoPickerProps {
     photo: { url: string; source: "upload" | "mural" } | null
   ) => void;
   size?: number;
+  /** Pasta do Storage para a foto enviada (padrão: freelancers). */
+  folder?: string;
+  /** Texto alternativo da foto. */
+  alt?: string;
 }
 
 export default function FreelancerPhotoPicker({
   photoUrl,
   onChange,
   size = 76,
+  folder = "freelancers",
+  alt = "Foto do freelancer",
 }: FreelancerPhotoPickerProps) {
   const { addAlert } = useAlert();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -50,11 +56,11 @@ export default function FreelancerPhotoPicker({
     setMenuOpen(false);
     setUploading(true);
     try {
-      const { url } = await uploadImageToFirebase(file, "freelancers");
+      const { url } = await uploadImageToFirebase(file, folder);
       onChange({ url, source: "upload" });
     } catch (error) {
-      console.error("Erro ao enviar foto do freelancer:", error);
-      addAlert("Erro ao enviar a imagem.");
+      console.error("Erro ao enviar foto:", error);
+      addAlert(error instanceof Error && /HEIC/.test(error.message) ? error.message : "Erro ao enviar a imagem.");
     } finally {
       setUploading(false);
     }
@@ -87,13 +93,15 @@ export default function FreelancerPhotoPicker({
           type="button"
           onClick={() => setMenuOpen((prev) => !prev)}
           disabled={uploading}
+          aria-label={photoUrl ? "Trocar a foto" : "Escolher uma foto"}
+          aria-expanded={menuOpen}
           style={{ width: size, height: size }}
           className="relative rounded-full overflow-hidden border border-dashed border-primary-gold/40 hover:border-primary-gold flex items-center justify-center bg-primary-black/40 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-wait"
         >
           {photoUrl ? (
             <img
               src={photoUrl}
-              alt="Foto do freelancer"
+              alt={alt}
               className="w-full h-full object-cover"
             />
           ) : (

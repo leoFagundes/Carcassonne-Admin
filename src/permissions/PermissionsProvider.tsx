@@ -13,16 +13,28 @@ interface PermissionsValue {
   ready: boolean;
   uid: string | null;
   /** Nome e e-mail do admin logado (Usuários), ao vivo. */
-  me: { name: string | null; email: string | null };
+  me: Me;
   access: Access;
   can: (p: Permission) => boolean;
   canAny: (ps: readonly Permission[]) => boolean;
 }
 
+/** Nome, e-mail e foto do admin logado (Usuários, Minha conta), ao vivo. */
+export interface Me {
+  name: string | null;
+  email: string | null;
+  photoUrl: string | null;
+  photoSource: "upload" | "mural" | null;
+  /** "Sair de todos os aparelhos" (ms): sessão aberta antes disso cai. */
+  sessionsRevokedAt: number | null;
+}
+
+const NO_ME: Me = { name: null, email: null, photoUrl: null, photoSource: null, sessionsRevokedAt: null };
+
 const LOADING: PermissionsValue = {
   ready: false,
   uid: null,
-  me: { name: null, email: null },
+  me: NO_ME,
   access: { kind: "missing", profileId: "" },
   can: () => false,
   canAny: () => false,
@@ -69,7 +81,13 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
     if (!uid || !admin || profile === undefined) return LOADING;
     const access = resolveAccess(admin, profile);
     const can = (p: Permission) => accessCan(access, p);
-    const me = { name: admin.name?.trim() || null, email: admin.email ?? auth.currentUser?.email ?? null };
+    const me: Me = {
+      name: admin.name?.trim() || null,
+      email: admin.email ?? auth.currentUser?.email ?? null,
+      photoUrl: admin.photoUrl || null,
+      photoSource: admin.photoSource ?? null,
+      sessionsRevokedAt: typeof admin.sessionsRevokedAt === "number" ? admin.sessionsRevokedAt : null,
+    };
     return { ready: true, uid, me, access, can, canAny: (ps) => ps.some(can) };
   }, [uid, admin, profile]);
 
