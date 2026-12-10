@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CHAPTERS } from "@/services/server/lenda/content";
 import { normalizeAnswer, splitRich } from "../core";
+import { viewFor } from "../engine";
 
 const plain = (text: string) => splitRich(text).map((p) => p.text).join("");
 // a resposta como palavra(s) inteira(s) dentro do texto normalizado
@@ -32,6 +33,12 @@ describe("lenda: conteúdo real", () => {
     expect(CHAPTERS[2].answers).toContain("TREZE");
     expect(CHAPTERS[3].answers).toContain("ESTANTE");
     expect(CHAPTERS[4].answers).toEqual(expect.arrayContaining(["JOGOS", "JOGOS DE TABULEIRO"]));
+  });
+
+  it("capítulo 2: a foto (que mostra o nome) só vai depois de resolvido", () => {
+    const base = { season: 1, spot: null, seals: [], startedAt: 0, lastTryAt: 0, finishedAt: null };
+    expect(viewFor({ ...base, chapter: 2 }, CHAPTERS).chapters[1].image).toBeNull();
+    expect(viewFor({ ...base, chapter: 3 }, CHAPTERS).chapters[1].image).toBe("/images/lenda/cap-2.png");
   });
 
   it("o fragmento de cada selo é aceito como resposta", () => {

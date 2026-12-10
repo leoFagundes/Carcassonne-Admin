@@ -17,6 +17,8 @@ export type ChapterContent = {
   story: string[];
   riddle: string;
   image: string | null;
+  // "solved": a imagem entrega a resposta, então só vai depois do capítulo resolvido
+  imageWhen?: "solved";
   spot: SealSpot | null;
   fragment: string | null;
   answers: string[];
@@ -49,7 +51,7 @@ export function viewFor(progress: LendaProgress | null, chapters: ChapterContent
         title: c.title,
         story: c.story,
         riddle: c.riddle,
-        image: c.image,
+        image: c.imageWhen === "solved" && c.n >= progress.chapter ? null : c.image,
         solved: c.n < progress.chapter,
         fragment: c.spot && progress.seals.includes(c.spot) ? c.fragment : null,
       })),

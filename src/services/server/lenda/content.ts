@@ -29,6 +29,8 @@ export const CHAPTERS: ChapterContent[] = [
     n: 2,
     title: "A Assinatura",
     image: "/images/lenda/cap-2.png",
+    // a foto mostra o nome do autor na caixa: só aparece depois de resolvido
+    imageWhen: "solved",
     story: [
       "Em 2000, um professor alemão levou a cidade para cima da mesa. A ideia veio numa viagem de férias, e o que saiu dela foi um tabuleiro que só existe depois que a partida começa.",
       "1. O tabuleiro nasce peç[[A]] por peça. São setenta e duas, e nenhuma partida desenha d[[U]]as vezes a mesma paisagem.",
@@ -70,7 +72,7 @@ export const CHAPTERS: ChapterContent[] = [
       "A ideia voltou com eles para Brasília. Faltava decidir o que mudar nela.",
     ],
     riddle:
-      "O nome do móvel que guardava aqueles livros está no seu próprio retrato. Clique no seu nome, ao pé do menu, e olhe a sua foto de perto.",
+      "A palavra que esta viagem deixou ficou guardada no seu próprio retrato. Clique no seu nome, ao pé do menu, e olhe de perto.",
     spot: "retrato",
     fragment: "ESTANTE",
     answers: ["ESTANTE", "ESTANTES", "A ESTANTE"],

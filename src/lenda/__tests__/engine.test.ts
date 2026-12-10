@@ -40,6 +40,18 @@ describe("lenda engine", () => {
     expect(viewFor({ ...p, chapter: 3 }, FAKE).chapters.map((c) => c.solved)).toEqual([true, true]);
   });
 
+  it("viewFor: imagem marcada 'solved' só vai depois do capítulo resolvido", () => {
+    const withImages: ChapterContent[] = [
+      { ...FAKE[0], image: "/a.png", imageWhen: "solved" },
+      { ...FAKE[1], image: "/b.png" },
+    ];
+    const open = { ...newProgress(0, withImages), chapter: 1 };
+    expect(viewFor(open, withImages).chapters[0].image).toBeNull();
+    const solved = { ...open, chapter: 2 };
+    expect(viewFor(solved, withImages).chapters.map((c) => c.image)).toEqual(["/a.png", "/b.png"]);
+    expect(JSON.stringify(viewFor(solved, withImages).chapters)).not.toContain("imageWhen");
+  });
+
   it("applySeal: só o selo do capítulo atual devolve o fragmento", () => {
     const p = newProgress(0, FAKE);
     expect(applySeal(p, "fosso", FAKE)).toEqual({ error: "wrong_spot" });
