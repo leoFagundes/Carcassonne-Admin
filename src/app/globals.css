@@ -1220,3 +1220,8 @@ html[data-site-theme]:not([data-site-theme="default"]) .admin-top [role="tab"][a
     font-size: 16px;
   }
 }
+
+/* Calendário das reservas: dia fechado (Configurações → Geral) listrado */
+.cal-closed {
+  background-image: repeating-linear-gradient(135deg, rgb(251 146 60 / 0.08) 0 6px, transparent 6px 12px);
+}

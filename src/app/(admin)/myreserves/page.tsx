@@ -2,7 +2,7 @@
 
 import PageHelp from "../pageHelp";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar } from "@heroui/react";
 import { today, getLocalTimeZone, CalendarDate } from "@internationalized/date";
@@ -12,6 +12,7 @@ import {
   FreelancerBookingStatus,
   FreelancerBookingType,
   FreelancerType,
+  GeneralConfigsType,
   ReserveType,
 } from "@/types";
 import {
@@ -53,13 +54,9 @@ import {
   openWhatsApp,
 } from "@/utils/utilFunctions";
 import Input from "@/components/input";
-import FullCalendar from "@fullcalendar/react";
-import dayGridPlugin from "@fullcalendar/daygrid";
 import Modal from "@/components/modal";
 import ReserveSettings from "../carcassonne/reserve-settings";
-import ptBrLocale from "@fullcalendar/core/locales/pt-br";
 import ReserveAdminForms from "@/components/reserveAdminForms";
-import interactionPlugin from "@fullcalendar/interaction";
 import dynamic from "next/dynamic";
 
 // Atalho do mapa (carrega só quando abre)
@@ -69,15 +66,11 @@ import FreelancerRepository from "@/services/repositories/FreelancerRepository";
 import DayNoteRepository from "@/services/repositories/DayNoteRepository";
 import GeneralConfigsRepository from "@/services/repositories/GeneralConfigsRepository ";
 import PrintModal from "./printModal";
+import ReserveMonthCalendar from "./reserveMonthCalendar";
+import { dayKey } from "@/utils/reserveMonth";
 import { FiX } from "react-icons/fi";
 import { useSiteTheme } from "@/components/siteTheme/siteThemeContext";
 import { usePermissions } from "@/permissions/PermissionsProvider";
-
-type EventFullCalendar = {
-  title: string;
-  start: string;
-  extendedProps?: { status?: "confirmed" | "canceled"; type?: "freelancer" };
-};
 
 const FREELA_STATUS_ORDER: FreelancerBookingStatus[] = ["confirmed", "standby"];
 
@@ -208,7 +201,12 @@ export default function Rerserve() {
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [savingNote, setSavingNote] = useState(false);
 
-  const isLargeScreen = useIsLargeScreen();
+  // Lotação, dias fechados e datas especiais (calendário expandido)
+  const [calendarConfigs, setCalendarConfigs] = useState<GeneralConfigsType | null>(null);
+  const onCalendarMonth = useCallback(
+    (year: number, month: number) => setFullCalendarDate(new CalendarDate(year, month, 1)),
+    [],
+  );
   const { addAlert } = useAlert();
   const router = useRouter();
 
@@ -230,6 +228,7 @@ export default function Rerserve() {
     async function getPersonCheckPreference() {
       try {
         const generalConfigs = await GeneralConfigsRepository.get();
+        setCalendarConfigs(generalConfigs ?? null);
         setPersonCheckModeEnabled(
           generalConfigs?.isPersonCheckEnabled ?? false,
         );
@@ -243,110 +242,6 @@ export default function Rerserve() {
 
     getPersonCheckPreference();
   }, []);
-
-  const events = transformToFullCalendarEvents(
-    allReserves as (ReserveType & { id: string })[],
-    allFreelancers as (FreelancerBookingType & { id: string })[],
-  );
-
-  function transformToFullCalendarEvents(
-    reserves: (ReserveType & { id: string })[],
-    freelancers: (FreelancerBookingType & { id: string })[],
-  ): EventFullCalendar[] {
-    const confirmedReserves = reserves.filter((r) => r.status === "confirmed");
-    const canceledReserves = reserves.filter((r) => r.status === "canceled");
-
-    const groupedByDateConfirmed: Record<
-      string,
-      { totalPeople: number; totalReserves: number }
-    > = {};
-    const groupedByDateCanceled: Record<
-      string,
-      { totalPeople: number; totalReserves: number }
-    > = {};
-    const groupedByDateFreelancers: Record<string, number> = {};
-
-    confirmedReserves.forEach((r) => {
-      const { year, month, day } = r.bookingDate;
-      const dateKey = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-      const totalPeople = (r.adults ?? 0) + (r.childs ?? 0);
-
-      if (!groupedByDateConfirmed[dateKey])
-        groupedByDateConfirmed[dateKey] = { totalPeople: 0, totalReserves: 0 };
-      groupedByDateConfirmed[dateKey].totalPeople += totalPeople;
-      groupedByDateConfirmed[dateKey].totalReserves += 1;
-    });
-
-    canceledReserves.forEach((r) => {
-      const { year, month, day } = r.bookingDate;
-      const dateKey = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-      const totalPeople = (r.adults ?? 0) + (r.childs ?? 0);
-
-      if (!groupedByDateCanceled[dateKey])
-        groupedByDateCanceled[dateKey] = { totalPeople: 0, totalReserves: 0 };
-      groupedByDateCanceled[dateKey].totalPeople += totalPeople;
-      groupedByDateCanceled[dateKey].totalReserves += 1;
-    });
-
-    freelancers.forEach((f) => {
-      const { year, month, day } = f.bookingDate;
-      const dateKey = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-      groupedByDateFreelancers[dateKey] =
-        (groupedByDateFreelancers[dateKey] ?? 0) + 1;
-    });
-
-    const events: EventFullCalendar[] = [];
-
-    Object.entries(groupedByDateConfirmed).forEach(
-      ([date, { totalPeople, totalReserves }]) => {
-        events.push({
-          title: `${totalPeople} ${isLargeScreen ? "Pessoas" : "P"}`,
-          start: `${date}T09:00:00`,
-        });
-        events.push({
-          title: `${totalReserves} ${isLargeScreen ? "Reservas Ati." : "ra"}`,
-          start: `${date}T10:00:00`,
-        });
-      },
-    );
-
-    Object.entries(groupedByDateCanceled).forEach(
-      ([date, { totalReserves }]) => {
-        events.push({
-          title: `${totalReserves} ${isLargeScreen ? "Reservas Can." : "rc"}`,
-          start: `${date}T12:00:00`,
-          extendedProps: { status: "canceled" },
-        });
-      },
-    );
-
-    Object.entries(groupedByDateFreelancers).forEach(([date, totalFreelas]) => {
-      events.push({
-        title: `${totalFreelas} ${isLargeScreen ? "Freelas" : "F"}`,
-        start: `${date}T14:00:00`,
-        extendedProps: { type: "freelancer" },
-      });
-    });
-
-    return events;
-  }
-
-  function useIsLargeScreen() {
-    const [isLargeScreen, setIsLargeScreen] = useState(false);
-
-    useEffect(() => {
-      function handleResize() {
-        setIsLargeScreen(window.innerWidth > 1200);
-      }
-
-      handleResize();
-
-      window.addEventListener("resize", handleResize);
-      return () => window.removeEventListener("resize", handleResize);
-    }, []);
-
-    return isLargeScreen;
-  }
 
   useEffect(() => {
     async function getReserves() {
@@ -1640,7 +1535,7 @@ Equipe Carcassonne Pub`,
         noPadding
         patternCloseButton={false}
       >
-        <div className="bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-[95vw] max-w-[1000px] max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+        <div className="bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-[96vw] max-w-[1200px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
           {/* Header */}
           <div className="flex items-center justify-between px-5 py-3 border-b border-primary-gold/10 shrink-0">
             <span className="text-sm font-semibold text-primary-gold/70 flex items-center gap-2">
@@ -1656,51 +1551,17 @@ Equipe Carcassonne Pub`,
 
           {/* Calendar */}
           <div className="flex-1 min-h-0 overflow-y-auto p-4">
-            <FullCalendar
-              plugins={[dayGridPlugin, interactionPlugin]}
-              initialView="dayGridMonth"
-              height="auto"
-              events={events}
-              dateClick={(info) => {
-                const clickedDate = new CalendarDate(
-                  info.date.getFullYear(),
-                  info.date.getMonth() + 1,
-                  info.date.getDate(),
-                );
-                setDate(clickedDate);
+            <ReserveMonthCalendar
+              reserves={allReserves}
+              freelancers={allFreelancers}
+              configs={calendarConfigs}
+              todayKey={dayKey(TODAY.year, TODAY.month, TODAY.day)}
+              selectedKey={dayKey(date.year, date.month, date.day)}
+              onPick={(year, month, day) => {
+                setDate(new CalendarDate(year, month, day));
                 setExpandedCalendarModal(false);
               }}
-              eventContent={(arg) => {
-                const status = arg.event.extendedProps.status;
-                const isCanceled = status === "canceled";
-                return (
-                  <div
-                    className={`min-w-[30px] flex items-center justify-center w-full text-xs font-semibold rounded px-1 my-0.5 ${
-                      isCanceled
-                        ? "bg-invalid-color text-white"
-                        : "bg-primary-gold text-primary-black"
-                    }`}
-                  >
-                    {arg.event.title}
-                  </div>
-                );
-              }}
-              locale={ptBrLocale}
-              datesSet={(info) => {
-                const data = info.view.currentStart;
-                setFullCalendarDate(
-                  new CalendarDate(
-                    data.getFullYear(),
-                    data.getMonth() + 1,
-                    data.getDate(),
-                  ),
-                );
-              }}
-              headerToolbar={{
-                left: "",
-                center: "title",
-                right: "prev,next",
-              }}
+              onMonthChange={onCalendarMonth}
             />
           </div>
 

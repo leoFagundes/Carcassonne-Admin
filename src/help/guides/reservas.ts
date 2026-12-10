@@ -29,8 +29,14 @@ export const reservasGuides: Guide[] = [
       "Toque na data no **Carcarlendário**.",
       "A lista da direita e o resumo do dia atualizam sozinhos.",
     ],
-    tips: ["Para ver o mês inteiro, com pessoas, reservas ativas e canceladas por dia, toque na **lupa** ao lado do título **Carcarlendário**."],
-    keywords: ["data", "dia", "calendário", "mês"],
+    points: [
+      "**Mês inteiro**: a **lupa** ao lado do título **Carcarlendário** abre o calendário expandido. Cada dia mostra as pessoas (com a lotação, ex.: 71/100, e a barra), as reservas ativas, as canceladas e os freelas.",
+      "Em cima, o resumo do mês: pessoas, reservas ativas e canceladas, freelas e o dia mais cheio. Ao lado (embaixo, no celular), os **próximos 7 dias**.",
+      "Dia mais cheio fica mais dourado; **Lotado** em laranja. Dia fechado (Configurações → Geral) aparece listrado, e data especial com estrela.",
+      "Tocar num dia abre esse dia na página. **Hoje** volta para o mês atual.",
+    ],
+    tips: ["Pelo teclado, no calendário expandido: setas andam pelos dias, PageUp e PageDown trocam o mês e Enter abre o dia."],
+    keywords: ["data", "dia", "calendário", "mês", "lotação", "próximos dias", "calendário expandido"],
     link: RES,
   },
   {

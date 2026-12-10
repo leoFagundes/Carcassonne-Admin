@@ -438,7 +438,7 @@ export const extrasGuides: Guide[] = [
     points: [
       "Next.js (App Router) com React e TypeScript; Tailwind CSS, HeroUI e Radix; ícones Lucide (react-icons); Framer Motion.",
       "Dados no Firebase (Firestore e Storage), com Firebase Admin no servidor.",
-      "FullCalendar e react-calendar, Recharts, e e-mails com Resend e React Email.",
+      "react-calendar, Recharts, e e-mails com Resend e React Email.",
     ],
     keywords: ["código", "desenvolvedor", "programação", "stack"],
     link: { href: "https://github.com/leoFagundes/Carcassonne-Admin", label: "Ver o código no GitHub" },
