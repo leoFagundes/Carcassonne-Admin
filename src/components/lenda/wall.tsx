@@ -57,7 +57,7 @@ function LooseStone({ piece, label, onOpen, reduce }: { piece: WallPiece; label:
           setSlid(true);
           onOpen();
         }}
-        className="absolute inset-0 z-[1] cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-gold"
+        className="absolute inset-0 z-[1] cursor-pointer outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-primary-gold"
         style={{ ...face(piece.seed, false), boxShadow: `${FACE_SHADOW}, 0 3px 6px -2px rgba(0,0,0,0.7)` }}
         initial={false}
         animate={slid && !reduce ? { x: 7, y: -1, rotate: 0.6 } : { x: 0, y: 0, rotate: 2.5 }}
@@ -73,7 +73,8 @@ export default function Wall({
   variant,
   looseStone,
 }: {
-  stones: WallStone[];
+  /** null = ainda carregando: fiadas vazias, sem animação. */
+  stones: WallStone[] | null;
   variant: WallVariant;
   looseStone?: { label: string; onOpen: () => void };
 }) {
@@ -81,12 +82,13 @@ export default function Wall({
   const [ref, width] = useWidth();
   const units = unitsFor(width);
   const hasLoose = !!looseStone;
-  const courses = useMemo(() => layoutWall(stones, units, variant, hasLoose), [stones, units, variant, hasLoose]);
+  const courses = useMemo(() => layoutWall(stones ?? [], units, variant, hasLoose), [stones, units, variant, hasLoose]);
 
-  // Pedras que já estavam na muralha não animam; só as que chegam depois
+  // A primeira lista que chega é a base (nada anima); só as pedras que
+  // aparecem depois dela assentam com mola.
   const known = useRef<Set<string> | null>(null);
   useEffect(() => {
-    known.current = new Set(stones.map((s) => s.id));
+    if (stones) known.current = new Set(stones.map((s) => s.id));
   }, [stones]);
   const isNew = (id: string) => known.current !== null && !known.current.has(id);
 
