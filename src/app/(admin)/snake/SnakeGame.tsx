@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   LuPlay,
   LuPause,
@@ -59,6 +59,8 @@ interface SnakeGameProps {
   onGameOver: (finalScore: number) => void;
   /** Congela toda entrada (teclado/clique/toque) — usado enquanto o prompt de novo recorde está aberto. */
   inputDisabled?: boolean;
+  /** Algo por cima do tabuleiro, posicionado pela página (ex.: o selo da Lenda). */
+  boardOverlay?: ReactNode;
 }
 
 // Monte com `key={mode}` no componente pai — troca de modo força remontagem
@@ -68,6 +70,7 @@ export default function SnakeGame({
   onScoreChange,
   onGameOver,
   inputDisabled = false,
+  boardOverlay,
 }: SnakeGameProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [status, setStatusState] = useState<Status>("idle");
@@ -465,6 +468,7 @@ export default function SnakeGame({
             )}
           </div>
         )}
+        {boardOverlay}
       </div>
 
       {/* Cruzeta de toque — só em telas pequenas, teclado já cobre o desktop */}

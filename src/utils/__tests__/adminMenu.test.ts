@@ -67,6 +67,7 @@ describe("adminPageTitle", () => {
     expect(adminPageTitle("/myreserves")).toBe("Reservas · Carcassonne");
     expect(adminPageTitle("/myreserves/freelancer")).toBe("Freelancers · Carcassonne");
     expect(adminPageTitle("/minha-conta")).toBe("Minha conta · Carcassonne");
+    expect(adminPageTitle("/lenda")).toBe("A Lenda · Carcassonne");
     expect(adminPageTitle("/pedidosx")).toBe("Carcassonne Admin");
   });
 });

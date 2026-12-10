@@ -8,6 +8,7 @@ import SnakeGame from "./SnakeGame";
 import { speedMultiplierForScore, speedPercentForScore } from "./gameLogic";
 import { useSnakeLeaderboard } from "./useSnakeLeaderboard";
 import { useAlert } from "@/contexts/alertProvider";
+import LendaSeal from "@/components/lenda/lendaSeal";
 import type { SnakeMode } from "@/types";
 
 const MODES: { key: SnakeMode; label: string }[] = [
@@ -125,6 +126,8 @@ export default function SnakePage() {
           onScoreChange={setScore}
           onGameOver={handleGameOver}
           inputDisabled={pendingRecordScore != null}
+          // Lenda da Muralha: o selo surge no tabuleiro (só para quem está no capítulo)
+          boardOverlay={<LendaSeal spot="fosso" when={score >= 13} className="absolute bottom-1.5 right-1.5 z-10" />}
         />
 
         <div className="flex flex-col gap-5 w-full max-w-xs text-center sm:max-w-none sm:w-64 sm:text-left">

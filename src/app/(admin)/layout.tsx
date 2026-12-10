@@ -11,6 +11,7 @@ import AdminScroll from "./adminScroll";
 import DocumentTitle from "./documentTitle";
 import WorkdayTurnSync from "./workdayTurnSync";
 import { ConfirmProvider } from "@/contexts/confirmProvider";
+import { LendaProvider } from "@/contexts/lendaProvider";
 
 export const metadata: Metadata = {
   title: "Carcassonne Admin", // cada página troca pelo nome dela (documentTitle.tsx)
@@ -32,6 +33,8 @@ export default function RootLayout({
     <ConfigGroup>
       {/* O que cada admin pode fazer (Usuários → Perfis de permissão) */}
       <PermissionsProvider>
+      {/* Lenda da Muralha: progresso do admin logado (selos escondidos, selo do menu) */}
+      <LendaProvider>
       {/* Perguntas "Tem certeza?" dentro da página (o confirm() do navegador pode ser bloqueado) */}
       <ConfirmProvider>
       {/* h-dvh: no celular, 100vh passa da área visível (barra do navegador) e corta o que fica embaixo */}
@@ -58,6 +61,7 @@ export default function RootLayout({
         }
       `}</style>
       </ConfirmProvider>
+      </LendaProvider>
       </PermissionsProvider>
     </ConfigGroup>
   );

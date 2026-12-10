@@ -10,6 +10,7 @@ import { signOut } from "firebase/auth";
 import { LuCrown, LuKeyRound, LuLogOut, LuMonitorSmartphone, LuPencil, LuRefreshCw, LuShieldCheck, LuShieldOff, LuUserRound } from "react-icons/lu";
 import AdminNameEditor from "@/components/adminNameEditor";
 import FreelancerPhotoPicker from "@/components/freelancerPhotoPicker";
+import LendaSeal from "@/components/lenda/lendaSeal";
 import { useAlert } from "@/contexts/alertProvider";
 import { useSiteConfig } from "@/contexts/siteConfigProvider";
 import type { Access } from "@/permissions/catalog";
@@ -175,8 +176,12 @@ export default function MinhaContaPage() {
         <Card title="Perfil" icon={<LuUserRound size={16} />}>
           <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
             <div className="flex flex-col items-center gap-1.5">
-              <div className={savingPhoto ? "pointer-events-none opacity-60" : undefined}>
-                <FreelancerPhotoPicker photoUrl={me.photoUrl ?? undefined} onChange={changePhoto} size={104} folder="admins" alt="Sua foto" />
+              <div className="relative">
+                <div className={savingPhoto ? "pointer-events-none opacity-60" : undefined}>
+                  <FreelancerPhotoPicker photoUrl={me.photoUrl ?? undefined} onChange={changePhoto} size={104} folder="admins" alt="Sua foto" />
+                </div>
+                {/* Lenda da Muralha: selo junto ao retrato, fora da área da foto (só para quem está no capítulo) */}
+                <LendaSeal spot="retrato" className="absolute bottom-0 left-full" />
               </div>
               <span className="text-[11px] text-primary-gold/40">{savingPhoto ? "Salvando…" : "Toque para trocar"}</span>
             </div>

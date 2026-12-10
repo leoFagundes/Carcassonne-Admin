@@ -9,6 +9,12 @@ import { sanitizeProgress, sanitizeStone, type LendaProgress, type WallStone } f
 const WALL = "lendaMuralha";
 const PROGRESS = "lendaProgress";
 
+/** Sem permissão (regras ainda não publicadas) é aviso, não erro: não abre a tela de erro do Next em dev. */
+function report(message: string, e: unknown) {
+  if ((e as { code?: unknown } | null)?.code === "permission-denied") console.warn(message, e);
+  else console.error(message, e);
+}
+
 const LendaRepository = {
   /** Pedras da muralha, mais novas primeiro, ao vivo. Com erro, muralha vazia. */
   subscribeWall(onData: (stones: WallStone[]) => void, max?: number): () => void {
@@ -17,7 +23,7 @@ const LendaRepository = {
       q,
       (snap) => onData(snap.docs.map((d) => sanitizeStone(d.id, d.data())).filter((s): s is WallStone => s !== null)),
       (e) => {
-        console.error("Erro ao ler a muralha:", e);
+        report("Erro ao ler a muralha:", e);
         onData([]);
       },
     );
@@ -29,7 +35,7 @@ const LendaRepository = {
       doc(db, PROGRESS, uid),
       (snap) => onData(snap.exists() ? sanitizeProgress(snap.data()) : null),
       (e) => {
-        console.error("Erro ao ler o progresso da lenda:", e);
+        report("Erro ao ler o progresso da lenda:", e);
         onData(null);
       },
     );

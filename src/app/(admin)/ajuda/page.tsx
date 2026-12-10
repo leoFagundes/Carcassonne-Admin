@@ -38,6 +38,7 @@ import {
 import { AREAS, GUIDES, POPULAR, areaOf, countByArea, guideById, guidesByArea, type AreaId, type Guide } from "@/help";
 import { searchGuides } from "@/help/search";
 import { usePermissions } from "@/permissions/PermissionsProvider";
+import LendaSeal from "@/components/lenda/lendaSeal";
 import { GuideVideoBadge, GuideVideos, HelpVideosProvider, MainHelpVideo } from "./guideVideos";
 import { Rich } from "./rich";
 import HelpChat, { type ChatEntry } from "./helpChat";
@@ -455,8 +456,10 @@ function AjudaContent() {
         <>
           {showHome ? (
             <header className="flex flex-col items-center gap-3 pt-4 text-center sm:pt-8">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-b from-primary-gold/25 to-primary-gold/5 ring-1 ring-primary-gold/20">
+              <span className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-b from-primary-gold/25 to-primary-gold/5 ring-1 ring-primary-gold/20">
                 <LuLifeBuoy size={24} />
+                {/* Lenda da Muralha: selo na quina da boia (só para quem está no capítulo) */}
+                <LendaSeal spot="ajuda" className="absolute -top-3 left-7" />
               </span>
               <h1 className="text-2xl font-semibold tracking-wide sm:text-3xl">Como podemos ajudar?</h1>
               <p className="max-w-md text-sm text-primary-gold/50">

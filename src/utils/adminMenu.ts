@@ -300,6 +300,7 @@ const EXTRA_TITLES: { path: string; label: string }[] = [
   { path: "/minha-conta", label: "Minha conta" },
   { path: "/ajuda", label: "Ajuda" },
   { path: "/snake", label: "Snake" },
+  { path: "/lenda", label: "A Lenda" },
 ];
 
 /** "Pedidos · Carcassonne": nome da página na aba do navegador (o caminho mais específico vence). */

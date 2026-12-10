@@ -6,6 +6,7 @@ import { auth } from "@/services/firebaseConfig";
 import AdminRepository from "@/services/repositories/AdminRepository";
 import PermissionProfileRepository from "@/services/repositories/PermissionProfileRepository";
 import type { AdminType } from "@/types";
+import type { Achievement } from "@/lenda/core";
 import { accessCan, resolveAccess, NO_ACCESS, type Access, type Permission, type PermissionProfile } from "./catalog";
 
 interface PermissionsValue {
@@ -27,9 +28,22 @@ export interface Me {
   photoSource: "upload" | "mural" | null;
   /** "Sair de todos os aparelhos" (ms): sessão aberta antes disso cai. */
   sessionsRevokedAt: number | null;
+  /** Conquistas gravadas pelo servidor (ex.: a Lenda da Muralha). */
+  achievements: Achievement[];
 }
 
-const NO_ME: Me = { name: null, email: null, photoUrl: null, photoSource: null, sessionsRevokedAt: null };
+const NO_ME: Me = { name: null, email: null, photoUrl: null, photoSource: null, sessionsRevokedAt: null, achievements: [] };
+
+/** Só o que tem cara de conquista: id em texto e data em ms (0 se faltar). */
+function cleanAchievements(raw: unknown): Achievement[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((it: unknown) => {
+    if (typeof it !== "object" || it === null) return [];
+    const { id, at } = it as { id?: unknown; at?: unknown };
+    if (typeof id !== "string") return [];
+    return [{ id, at: typeof at === "number" && Number.isFinite(at) ? at : 0 }];
+  });
+}
 
 const LOADING: PermissionsValue = {
   ready: false,
@@ -87,6 +101,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       photoUrl: admin.photoUrl || null,
       photoSource: admin.photoSource ?? null,
       sessionsRevokedAt: typeof admin.sessionsRevokedAt === "number" ? admin.sessionsRevokedAt : null,
+      achievements: cleanAchievements(admin.achievements),
     };
     return { ready: true, uid, me, access, can, canAny: (ps) => ps.some(can) };
   }, [uid, admin, profile]);
