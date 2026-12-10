@@ -12,7 +12,7 @@ export const CHAPTERS: ChapterContent[] = [
   {
     n: 1,
     title: "Cinquenta e Duas Torres",
-    image: "/images/city.png",
+    image: "/images/lenda/cap-1.png",
     story: [
       "Muito antes de ser fortaleza, o morro sobre o rio Aude já era habitado. Os romanos ergueram ali as primeiras muralhas, os visigodos vieram depois, e a cidade atravessou mais de dois mil anos de cercos e reconstruções.",
       "Terminou cercada por duas muralhas, uma dentro da outra, que somam cerca de três quilômetros e cinquenta e duas torres. Em 1849, o governo francês chegou a decidir pela demolição. Os moradores protestaram, e a cidade ficou de pé.",
@@ -28,7 +28,7 @@ export const CHAPTERS: ChapterContent[] = [
   {
     n: 2,
     title: "A Assinatura",
-    image: "/images/klausjurgen.png",
+    image: "/images/lenda/cap-2.png",
     story: [
       "Em 2000, um professor alemão levou a cidade para cima da mesa. A ideia veio numa viagem de férias, e o que saiu dela foi um tabuleiro que só existe depois que a partida começa.",
       "1. O tabuleiro nasce peç[[A]] por peça. São setenta e duas, e nenhuma partida desenha d[[U]]as vezes a mesma paisagem.",
@@ -78,7 +78,7 @@ export const CHAPTERS: ChapterContent[] = [
   {
     n: 5,
     title: "A Casa",
-    image: "/images/fabio&sali.png",
+    image: "/images/lenda/cap-5.png",
     story: [
       "Em maio de 2013, Fábio e Salimar abriram as portas do Carcassonne Pub, o primeiro do Distrito Federal com essa proposta.",
       "A ideia da viagem estava lá, inteira, com uma troca só: os livros saíram, e no lugar deles entrou outra coisa que também se tira da prateleira, se leva para a mesa e só funciona com gente em volta.",

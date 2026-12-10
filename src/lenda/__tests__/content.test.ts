@@ -21,11 +21,11 @@ describe("lenda: conteúdo real", () => {
     expect(CHAPTERS.map((c) => c.spot)).toEqual(["ajuda", null, "fosso", "retrato", null]);
     expect(CHAPTERS.map((c) => c.fragment)).toEqual(["CITÉ", null, "TREZE", "ESTANTE", null]);
     expect(CHAPTERS.map((c) => c.image)).toEqual([
-      "/images/city.png",
-      "/images/klausjurgen.png",
+      "/images/lenda/cap-1.png",
+      "/images/lenda/cap-2.png",
       null,
       null,
-      "/images/fabio&sali.png",
+      "/images/lenda/cap-5.png",
     ]);
     expect(CHAPTERS[0].answers).toContain("CITE");
     expect(CHAPTERS[1].answers).toContain("KLAUS JURGEN");
@@ -40,13 +40,22 @@ describe("lenda: conteúdo real", () => {
     }
   });
 
-  it("nenhuma história nem enigma entrega a própria resposta", () => {
+  it("nada que vai para o navegador (título, história, enigma, imagem) entrega a própria resposta", () => {
     for (const c of CHAPTERS) {
-      const story = c.story.map(plain).join(" ");
-      for (const a of c.answers) {
-        expect(containsWords(story, a), `capítulo ${c.n}, história: ${a}`).toBe(false);
-        expect(containsWords(c.riddle, a), `capítulo ${c.n}, enigma: ${a}`).toBe(false);
+      const fields: Record<string, string> = {
+        título: c.title,
+        história: c.story.map(plain).join(" "),
+        enigma: c.riddle,
+        // nome do arquivo com separadores virando espaço ("klaus-jurgen.png" pegaria)
+        imagem: (c.image ?? "").replace(/[/_.&-]+/g, " "),
+      };
+      // cada resposta aceita inteira, e cada palavra da principal (ex.: "KLAUS" sozinho)
+      const needles = new Set<string>(c.answers);
+      for (const w of c.answers[0].split(/[ -]/)) if (w.length >= 4) needles.add(w);
+      for (const [field, text] of Object.entries(fields)) {
+        for (const n of needles) expect(containsWords(text, n), `capítulo ${c.n}, ${field}: ${n}`).toBe(false);
       }
+      expect(c.image === null || /^\/images\/lenda\/cap-\d\.png$/.test(c.image)).toBe(true);
     }
   });
 
