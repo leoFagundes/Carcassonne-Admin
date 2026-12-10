@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { LuChevronDown, LuChevronLeft, LuChevronRight, LuClipboardList, LuFlaskConical, LuIdCard, LuPrinter, LuReceiptText, LuRotateCcw, LuSearch, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { businessDate } from "@/caixa/dates";
-import { WORKDAY_TURN_HOUR } from "@/pedidos/closingRules";
+import { useWorkdayTurnHour } from "@/pedidos/turnHour";
 import { findSector } from "@/pedidos/config";
 import { dayLabel, shiftDay } from "@/pedidos/workday";
 import DaySummaryPanel from "./daySummaryPanel";
@@ -338,7 +338,7 @@ export default function ContasTab({
   const [openId, setOpenId] = useState<string | null>(null);
   const [showTests, setShowTests] = useState(false);
   const [showListing, setShowListing] = useState(false);
-  const today = businessDate(new Date(), WORKDAY_TURN_HOUR);
+  const today = businessDate(new Date(), useWorkdayTurnHour());
   const [day, setDay] = useState(today);
   const isToday = day === today;
 

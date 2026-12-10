@@ -11,7 +11,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { LuCalculator, LuChevronDown, LuLink, LuPackage, LuPlus } from "react-icons/lu";
-import { workdayStartMs, WORKDAY_TURN_HOUR, type ClosingRules } from "@/pedidos/closingRules";
+import { workdayStartMs, type ClosingRules } from "@/pedidos/closingRules";
+import { workdayTurnHour } from "@/pedidos/turnHour";
 import { comandaPreview, lastClosedToday } from "@/pedidos/lookup";
 import { closingCombos, type ComboCatalog } from "@/pedidos/manualCombo";
 import { comandaKey, type Comanda, type ComandaOrder } from "@/pedidos/orders";
@@ -106,7 +107,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
     let alive = true;
     setClosed(undefined);
     services
-      .findClosedSince(workdayStartMs(businessDate(new Date(), WORKDAY_TURN_HOUR)))
+      .findClosedSince(workdayStartMs(businessDate(new Date(), workdayTurnHour())))
       .then((list) => alive && setClosed(lastClosedToday(list.filter((c) => c.number === number && c.treino === TREINO), Date.now())))
       .catch((e) => {
         console.error("Erro ao procurar a comanda fechada:", e);

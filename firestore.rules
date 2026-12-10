@@ -722,10 +722,17 @@ service cloud.firestore {
     }
 
     match /pedidosConfig/{docId} {
-      allow read: if canAny(['pedidos.ver', 'pedidos.imprimir', 'pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
+      // virada: cópia da virada do dia do Caixa (só a hora), lida por todo admin
+      allow read: if canAny(['pedidos.ver', 'pedidos.imprimir', 'pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar'])
+        || (docId == 'virada' && isAdmin());
       // geral: setores; fechamento: regras da conta (entrada, serviço, consumo, combos);
       // extras: itens internos (fora do cardápio: embalagem, dose extra)
       allow write: if can('pedidos.cardapio') && docId in ['geral', 'fechamento', 'extras'];
+      // virada: quem configura o Caixa (Caixa → Configurações → Virada do dia); hora de 0 a 12
+      allow create, update: if docId == 'virada' && can('caixa.config')
+        && request.resource.data.keys().hasOnly(['hour', 'updatedAt'])
+        && request.resource.data.hour is int
+        && request.resource.data.hour >= 0 && request.resource.data.hour <= 12;
     }
 
     // Acompanhamentos (molhos, sabores): cadastro central com "em falta".

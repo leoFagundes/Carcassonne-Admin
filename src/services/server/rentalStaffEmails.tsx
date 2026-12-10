@@ -49,7 +49,7 @@ const dateTime = (ms: number) =>
 export const adminOrderUrl = (orderId: string) => `${siteUrl()}/aluguel-admin?tab=alugueis&pedido=${encodeURIComponent(orderId)}`;
 
 /**
- * Quem recebe: o "E-mail da equipe" do aluguel (Regras → Configurações) ou,
+ * Quem recebe: o "E-mail da equipe" do aluguel (Configurações → E-mails → Avisos do aluguel) ou,
  * sem ele, os e-mails da equipe de Configurações → Geral.
  */
 async function staffRecipients(settings: RentalSettingsType): Promise<string[]> {

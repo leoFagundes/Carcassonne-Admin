@@ -15,7 +15,7 @@ import { SettingsPanel, useGeneralConfigSection } from "./settings-ui";
 
 const FIELDS = ["blockedDates"] as const satisfies readonly (keyof GeneralConfigsType)[];
 
-export const CLOSED_DAYS_HREF = "/carcassonne?tab=configuracoes&section=geral";
+export const CLOSED_DAYS_HREF = "/carcassonne?tab=ajustes&section=geral";
 
 const smallInput =
   "bg-primary-black/50 border border-primary-gold/20 rounded-lg px-3 py-1.5 text-xs text-primary-gold outline-none focus:border-primary-gold/40 transition-colors";

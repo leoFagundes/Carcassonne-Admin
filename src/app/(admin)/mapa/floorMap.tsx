@@ -5,6 +5,7 @@ import PageHelp from "../pageHelp";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   LuArrowLeft,
   LuBox,
@@ -24,6 +25,7 @@ import {
   LuLayers,
 } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
+import { useConfirm } from "@/contexts/confirmProvider";
 import { formatDateBR, RENTAL_TZ, todaySP, weekdayOf } from "@/rental/dates";
 import { KINDS, tableTitle } from "@/floorplan/catalog";
 import {
@@ -173,6 +175,8 @@ const ERR = "Não foi possível salvar. Confira a internet e tente de novo.";
 
 export default function FloorMap() {
   const { addAlert } = useAlert();
+  const ask = useConfirm();
+  const router = useRouter();
 
   // ───────────── planta salva ─────────────
   const [stored, setStored] = useState<StoredFloorPlan | null | undefined>(undefined);
@@ -489,8 +493,8 @@ export default function FloorMap() {
   };
   const deleteFurniture = async (f: CustomFurniture) => {
     const n = furnitureUses(f.id);
-    const warn = n ? `\n\n${n} ${n === 1 ? "móvel da planta usa" : "móveis da planta usam"} este modelo: ${n === 1 ? "ele vai aparecer" : "eles vão aparecer"} como um contorno com “?” até você apagar ou trocar.` : "";
-    if (!window.confirm(`Apagar “${f.name}” de Meus móveis?${warn}`)) return;
+    const warn = n ? `${n} ${n === 1 ? "móvel da planta usa" : "móveis da planta usam"} este modelo: ${n === 1 ? "ele vai aparecer" : "eles vão aparecer"} como um contorno com “?” até ${n === 1 ? "ser apagado ou trocado" : "serem apagados ou trocados"} na planta.` : "";
+    if (!(await ask({ title: `Apagar “${f.name}” de Meus móveis?`, message: warn || undefined, confirmLabel: "Apagar", danger: true }))) return;
     const before = furnitureList;
     const next = furnitureList.filter((x) => x.id !== f.id);
     setCustomFurnitureLocally(next);
@@ -1378,7 +1382,9 @@ export default function FloorMap() {
               title="Voltar para Reservas"
               aria-label="Voltar para Reservas"
               onClick={(e) => {
-                if (dirty && !window.confirm("A planta tem mudanças não salvas. Sair mesmo assim?")) e.preventDefault();
+                if (!dirty) return;
+                e.preventDefault();
+                void ask({ title: "Sair sem salvar?", message: "A planta tem mudanças não salvas.", confirmLabel: "Sair sem salvar", danger: true }).then((ok) => ok && router.push("/myreserves"));
               }}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary-gold/25 text-primary-gold/70 transition-colors hover:border-primary-gold/60 hover:text-primary-gold"
             >

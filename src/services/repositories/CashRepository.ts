@@ -14,6 +14,8 @@ import { auth, db } from "@/services/firebaseConfig";
 import { ATTENDANCE_COLLECTION } from "./DayAttendanceRepository";
 import { CASH_COLLECTIONS, sanitizeCashDay, sanitizeCashMonth, sanitizeCashSettings } from "@/caixa/defaults";
 import type { CashActor, CashDay, CashMonth, CashSettings } from "@/caixa/types";
+import { PEDIDOS_CONFIG_COLLECTION } from "@/pedidos/config";
+import { cleanTurnHour, TURN_HOUR_DOC } from "@/pedidos/turnHour";
 
 // Caixa no Firestore: configuração, dias fechados (com histórico) e meses.
 // As regras (firestore.rules) conferem as permissões caixa.* e o mês travado.
@@ -28,6 +30,8 @@ export function currentActor(): CashActor {
 }
 
 const settingsRef = () => doc(db, CASH_COLLECTIONS.config, CASH_COLLECTIONS.settingsDoc);
+/** Cópia só da virada do dia, para Pedidos (todo admin lê; a configuração do Caixa, não). */
+const turnRef = () => doc(db, PEDIDOS_CONFIG_COLLECTION, TURN_HOUR_DOC);
 const dayRef = (date: string) => doc(db, CASH_COLLECTIONS.days, date);
 const monthRef = (ym: string) => doc(db, CASH_COLLECTIONS.months, ym);
 
@@ -50,6 +54,22 @@ const CashRepository = {
 
   async saveSettings(settings: CashSettings) {
     await setDoc(settingsRef(), { ...plain(settings), updatedAt: serverTimestamp(), updatedBy: currentActor() });
+    // Pedidos usa a mesma virada. Se a cópia falhar, o Caixa já salvou; WorkdayTurnSync tenta de novo.
+    await CashRepository.saveTurnHour(settings.dayTurnHour).catch((e) => console.error("Erro ao copiar a virada do dia para Pedidos:", e));
+  },
+
+  /** Copia a virada do dia para Pedidos (pedidosConfig/virada). */
+  async saveTurnHour(hour: number) {
+    await setDoc(turnRef(), { hour, updatedAt: serverTimestamp() });
+  },
+
+  /** Virada do dia copiada para Pedidos (null = ainda não copiada). */
+  subscribeTurnHour(onData: (hour: number | null) => void, onError?: (e: Error) => void) {
+    return onSnapshot(
+      turnRef(),
+      (snap) => onData(snap.exists() ? cleanTurnHour(snap.data().hour) : null),
+      (e) => onError?.(e),
+    );
   },
 
   /** Dias fechados do mês ("AAAA-MM"), ao vivo. */

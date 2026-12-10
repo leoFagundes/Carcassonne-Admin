@@ -292,3 +292,20 @@ export function visibleAdminPages(
   const hidden = new Set(cleanAdminMenu(config).hidden);
   return orderedAdminPages(config).filter((p) => !hidden.has(p.path));
 }
+
+/** Páginas fora do menu, com nome próprio na aba do navegador. */
+const EXTRA_TITLES: { path: string; label: string }[] = [
+  { path: "/myreserves/freelancer", label: "Freelancers" },
+  { path: "/menu/pdf", label: "Cardápio em PDF" },
+  { path: "/minha-conta", label: "Minha conta" },
+  { path: "/ajuda", label: "Ajuda" },
+  { path: "/snake", label: "Snake" },
+];
+
+/** "Pedidos · Carcassonne": nome da página na aba do navegador (o caminho mais específico vence). */
+export function adminPageTitle(pathname: string): string {
+  const match = [...EXTRA_TITLES, ...ADMIN_PAGES]
+    .filter((p) => under(pathname, p.path))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+  return match ? `${match.label} · Carcassonne` : "Carcassonne Admin";
+}

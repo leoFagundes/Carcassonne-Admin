@@ -1827,7 +1827,7 @@ Equipe Carcassonne Pub`,
           <ReserveSettings
             alsoIn={{
               label: "Configurações → Reservas",
-              href: "/carcassonne?tab=configuracoes&section=reservas",
+              href: "/carcassonne?tab=ajustes&section=reservas",
             }}
             className="border-0 rounded-none"
           />

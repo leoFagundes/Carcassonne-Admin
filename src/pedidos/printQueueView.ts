@@ -4,7 +4,8 @@
  */
 import { businessDate } from "@/caixa/dates";
 import { addDays } from "@/rental/dates";
-import { WORKDAY_TURN_HOUR, workdayStartMs } from "./closingRules";
+import { workdayStartMs } from "./closingRules";
+import { workdayTurnHour } from "./turnHour";
 import { canCancelJob, isJobExpired, type PrintJob } from "./printJobs";
 
 export type QueuePeriod = "hoje" | "ontem" | "7dias";
@@ -14,7 +15,7 @@ export type JobType = "pedido" | "conta" | "teste";
 export type JobFilter = { state: JobState | ""; sector: string; type: JobType | ""; search: string };
 
 export function periodRange(period: QueuePeriod, now: number): { startMs: number; endMs: number | null } {
-  const today = businessDate(new Date(now), WORKDAY_TURN_HOUR);
+  const today = businessDate(new Date(now), workdayTurnHour());
   if (period === "ontem") return { startMs: workdayStartMs(addDays(today, -1)), endMs: workdayStartMs(today) };
   if (period === "7dias") return { startMs: workdayStartMs(addDays(today, -6)), endMs: null };
   return { startMs: workdayStartMs(today), endMs: null };

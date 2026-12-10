@@ -8,9 +8,12 @@ import SendQueueFlusher from "./lancar/sendQueueFlusher";
 import { PermissionsProvider } from "@/permissions/PermissionsProvider";
 import PermissionGate from "@/permissions/PermissionGate";
 import AdminScroll from "./adminScroll";
+import DocumentTitle from "./documentTitle";
+import WorkdayTurnSync from "./workdayTurnSync";
+import { ConfirmProvider } from "@/contexts/confirmProvider";
 
 export const metadata: Metadata = {
-  title: "Carcassonne Admin",
+  title: "Carcassonne Admin", // cada página troca pelo nome dela (documentTitle.tsx)
   description: "Área de administrador do Carcassonne Pub",
   // Instalar no celular como app (tela cheia, ícone na tela inicial). Só no
   // admin: o cardápio do cliente não oferece instalar a área de login.
@@ -29,6 +32,8 @@ export default function RootLayout({
     <ConfigGroup>
       {/* O que cada admin pode fazer (Usuários → Perfis de permissão) */}
       <PermissionsProvider>
+      {/* Perguntas "Tem certeza?" dentro da página (o confirm() do navegador pode ser bloqueado) */}
+      <ConfirmProvider>
       {/* h-dvh: no celular, 100vh passa da área visível (barra do navegador) e corta o que fica embaixo */}
       <div className="flex flex-col md:flex-row items-start w-screen h-dvh">
         <AuthStateRequired />
@@ -36,6 +41,10 @@ export default function RootLayout({
         <PresencePing />
         {/* Pedidos do Lançar guardados sem internet: saem sozinhos de qualquer tela */}
         <SendQueueFlusher />
+        {/* Nome da página na aba do navegador */}
+        <DocumentTitle />
+        {/* Virada do dia de trabalho (Caixa → Configurações) também em Pedidos */}
+        <WorkdayTurnSync />
         <Sidebar />
         <AdminScroll>
           <PermissionGate>{children}</PermissionGate>
@@ -48,6 +57,7 @@ export default function RootLayout({
           background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34zm0 0l28 16v34l-28 16L0 116V82z' fill='none' stroke='%23e6c56b' stroke-opacity='0.03' stroke-width='1'/%3E%3C/svg%3E");
         }
       `}</style>
+      </ConfirmProvider>
       </PermissionsProvider>
     </ConfigGroup>
   );

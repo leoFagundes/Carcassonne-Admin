@@ -1,16 +1,16 @@
 /**
- * Dia de trabalho das comandas (vira às 6h, como o Caixa). A comanda pertence
+ * Dia de trabalho das comandas (vira na hora do Caixa, padrão 6h). A comanda pertence
  * ao dia em que abriu: se o gerente só fecha no dia seguinte, ela continua
  * sendo do dia anterior, e o mesmo número não recebe pedido novo até fechar.
  */
 import { businessDate, WEEKDAY_LONG } from "@/caixa/dates";
 import { formatDateBR, weekdayOf } from "@/rental/dates";
-import { WORKDAY_TURN_HOUR } from "./closingRules";
+import { workdayTurnHour } from "./turnHour";
 
 type Dated = { number: number; openedAt: number | null };
 
 /** "AAAA-MM-DD" do dia de trabalho dessa hora. */
-export const workdayDate = (ms: number) => businessDate(new Date(ms), WORKDAY_TURN_HOUR);
+export const workdayDate = (ms: number) => businessDate(new Date(ms), workdayTurnHour());
 
 /** A comanda abriu num dia de trabalho anterior ao de agora. */
 export const isFromPreviousDay = (c: Dated, now: number) => c.openedAt !== null && workdayDate(c.openedAt) < workdayDate(now);

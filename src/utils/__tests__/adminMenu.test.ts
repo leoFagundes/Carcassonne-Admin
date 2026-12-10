@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_PAGES, cleanAdminMenu, maintenancePage, orderedAdminPages, toggleMaintenance, visibleAdminPages } from "../adminMenu";
+import { ADMIN_PAGES, adminPageTitle, cleanAdminMenu, maintenancePage, orderedAdminPages, toggleMaintenance, visibleAdminPages } from "../adminMenu";
 
 const paths = (list: { path: string }[]) => list.map((p) => p.path);
 
@@ -58,5 +58,15 @@ describe("menu do admin", () => {
     expect(on.maintenance).toEqual(["/pedidos", "/lancar", "/calculadora", "/caixa"]);
     expect(toggleMaintenance(on, "/caixa").maintenance).toEqual(["/pedidos", "/lancar", "/calculadora"]);
     expect(toggleMaintenance(on, "/caixa").released).toEqual([]);
+  });
+});
+
+describe("adminPageTitle", () => {
+  it("usa o nome do menu e o caminho mais específico", () => {
+    expect(adminPageTitle("/pedidos")).toBe("Pedidos · Carcassonne");
+    expect(adminPageTitle("/myreserves")).toBe("Reservas · Carcassonne");
+    expect(adminPageTitle("/myreserves/freelancer")).toBe("Freelancers · Carcassonne");
+    expect(adminPageTitle("/minha-conta")).toBe("Minha conta · Carcassonne");
+    expect(adminPageTitle("/pedidosx")).toBe("Carcassonne Admin");
   });
 });

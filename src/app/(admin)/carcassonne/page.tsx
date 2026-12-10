@@ -8,7 +8,8 @@ import { LinkType, ReserveType } from "@/types";
 import { auth } from "@/services/firebaseConfig";
 
 import React, { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   LuSettings,
   LuCalendar,
@@ -16,6 +17,11 @@ import {
   LuTrendingDown,
   LuClock,
   LuExternalLink,
+  LuMail,
+  LuChartColumn,
+  LuSlidersHorizontal,
+  LuPalette,
+  LuImages,
 } from "react-icons/lu";
 import { onAuthStateChanged } from "firebase/auth";
 import LinksRepository from "@/services/repositories/LinksRepository";
@@ -56,31 +62,38 @@ import CashStats from "./cash-stats";
 import PedidosStats from "./pedidos-stats";
 import PedidosRulesPanel from "./pedidos-rules-panel";
 import MaintenanceMirror from "./maintenance-mirror";
+import { TabBar } from "./settings-ui";
 import { useSiteThemeReminders } from "@/components/siteTheme/siteThemeContext";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 
-/**
- * Abre uma aba pela URL — o aviso do menu lateral usa ?tab=temas e a página
- * Adicionar usa ?tab=emails — inclusive quando a página já está aberta.
- */
-type SettingsSection = "reservas" | "aluguel" | "pedidos" | "geral";
+type MainTab = "stats" | "settings" | "temas" | "mural";
+type SettingsSection = "geral" | "reservas" | "aluguel" | "pedidos" | "emails";
+type GallerySection = "fotos" | "videos";
 
-function TabFromQuery({
-  onTab,
-  onSettings,
-}: {
-  onTab: (tab: "temas" | "emails") => void;
-  onSettings: (section: SettingsSection) => void;
-}) {
-  const params = useSearchParams();
+/** Nome de cada aba no endereço (?tab=…&section=…). */
+const TAB_URL: Record<MainTab, string> = { stats: "estatisticas", settings: "ajustes", temas: "temas", mural: "galeria" };
+const SETTINGS_SECTIONS: readonly SettingsSection[] = ["geral", "reservas", "aluguel", "pedidos", "emails"];
+const isStatsTab = (v: string | null): v is StatsTab => !!v && v in STATS_TAB_LABEL;
+
+/**
+ * A aba aberta vem do endereço: atualizar a página mantém a aba e o Voltar do
+ * navegador volta para a anterior. Endereços antigos continuam valendo:
+ * ?tab=emails (Adicionar: abre o editor do e-mail de reserva), ?tab=configuracoes (nome antigo
+ * da aba Ajustes) e ?createimage=true (Galeria).
+ */
+function tabsFromQuery(params: URLSearchParams) {
   const tab = params.get("tab");
   const section = params.get("section");
-  useEffect(() => {
-    if (tab === "temas" || tab === "emails") onTab(tab);
-    else if (tab === "configuracoes")
-      onSettings(section === "aluguel" || section === "reservas" || section === "pedidos" ? section : "geral");
-  }, [tab, section, onTab, onSettings]);
-  return null;
+  const main: MainTab =
+    tab === "ajustes" || tab === "configuracoes" || tab === "emails" ? "settings"
+    : tab === "temas" ? "temas"
+    : tab === "galeria" || params.get("createimage") === "true" ? "mural"
+    : "stats";
+  const settings: SettingsSection =
+    tab === "emails" ? "emails" : main === "settings" && SETTINGS_SECTIONS.includes(section as SettingsSection) ? (section as SettingsSection) : "geral";
+  const stats: StatsTab = main === "stats" && isStatsTab(section) ? section : "reservas";
+  const gallery: GallerySection = main === "mural" && section === "videos" ? "videos" : "fotos";
+  return { main, settings, stats, gallery, openEmailEditor: tab === "emails" };
 }
 
 function useDebounce<T>(value: T, delay: number): T {
@@ -162,52 +175,69 @@ const DAY_NAMES_FULL = [
 ];
 
 export default function SettingsPage() {
+  // useSearchParams pede Suspense
+  return (
+    <Suspense fallback={null}>
+      <SettingsPageContent />
+    </Suspense>
+  );
+}
+
+function SettingsPageContent() {
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<
-    "stats" | "settings" | "temas" | "emails" | "mural"
-  >("stats");
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const fromQuery = tabsFromQuery(searchParams);
+  const activeTab = fromQuery.main;
+  const statsTab = fromQuery.stats;
+  const settingsTab = fromQuery.settings;
+  const galleryTab = fromQuery.gallery;
   const statsRef = React.useRef<HTMLDivElement>(null);
-  const [statsTab, setStatsTab] = useState<StatsTab>("reservas");
   const { pending: pendingThemeReminders } = useSiteThemeReminders();
-  // Vindo da página Adicionar (?tab=emails), o editor do e-mail já abre.
+
+  /** Troca de aba guardando no endereço (o Voltar do navegador volta para a anterior). */
+  const goTab = React.useCallback(
+    (tab: MainTab, section?: string) => {
+      const query = new URLSearchParams({ tab: TAB_URL[tab], ...(section ? { section } : {}) });
+      router.push(`${pathname}?${query}`, { scroll: false });
+    },
+    [router, pathname],
+  );
+
+  // Vindo da página Adicionar (?tab=emails), o editor do e-mail de reserva já abre.
+  // O endereço vira o da aba E-mails, para atualizar a página não abrir de novo.
   const [openEmailEditor, setOpenEmailEditor] = useState(false);
-  const openTab = React.useCallback((tab: "temas" | "emails") => {
-    setActiveTab(tab);
-    if (tab === "emails") setOpenEmailEditor(true);
-  }, []);
+  useEffect(() => {
+    if (!fromQuery.openEmailEditor) return;
+    setOpenEmailEditor(true);
+    router.replace(`${pathname}?tab=ajustes&section=emails`, { scroll: false });
+  }, [fromQuery.openEmailEditor, router, pathname]);
   const emailEditorOpened = React.useCallback(() => setOpenEmailEditor(false), []);
-  const [settingsTab, setSettingsTab] = useState<SettingsSection>("geral");
-  // Galeria: mural de fotos e vídeos de como jogar do aluguel
-  const [galleryTab, setGalleryTab] = useState<"fotos" | "videos">("fotos");
-  const openSettings = React.useCallback((section: SettingsSection) => {
-    setActiveTab("settings");
-    setSettingsTab(section);
-  }, []);
 
   // Só as abas que o perfil de permissão libera (sem a escolhida, abre a primeira liberada)
   const { can, canAny } = usePermissions();
-  const tabOk: Record<typeof activeTab, boolean> = {
-    stats: can("config.estatisticas"),
-    settings: canAny(["config.geral", "reservas.config", "aluguel.regras", "pedidos.cardapio"]),
-    temas: can("config.temas"),
-    emails: can("config.emails"),
-    mural: can("config.mural") || can("aluguel.jogos"),
-  };
-  const galleryOk = { fotos: can("config.mural"), videos: can("aluguel.jogos") };
-  const shownGallery = galleryOk[galleryTab] ? galleryTab : galleryOk.fotos ? "fotos" : "videos";
   const settingsOk: Record<SettingsSection, boolean> = {
     geral: can("config.geral"),
     reservas: can("reservas.config"),
     aluguel: can("aluguel.regras"),
     pedidos: can("pedidos.cardapio"),
+    // Modelos dos e-mails ou quem da equipe recebe os avisos
+    emails: canAny(["config.emails", "config.geral", "reservas.config", "aluguel.regras"]),
   };
-  const shownTab = tabOk[activeTab] ? activeTab : ((Object.keys(tabOk) as (typeof activeTab)[]).find((k) => tabOk[k]) ?? activeTab);
+  const tabOk: Record<MainTab, boolean> = {
+    stats: can("config.estatisticas"),
+    settings: Object.values(settingsOk).some(Boolean),
+    temas: can("config.temas"),
+    mural: can("config.mural") || can("aluguel.jogos"),
+  };
+  const galleryOk = { fotos: can("config.mural"), videos: can("aluguel.jogos") };
+  const shownGallery = galleryOk[galleryTab] ? galleryTab : galleryOk.fotos ? "fotos" : "videos";
+  const shownTab = tabOk[activeTab] ? activeTab : ((Object.keys(tabOk) as MainTab[]).find((k) => tabOk[k]) ?? activeTab);
   // Caixa e Pedidos leem dados que pedem a permissão da própria área
   const statsOk: Record<StatsTab, boolean> = { reservas: true, aluguel: true, caixa: can("caixa.ver"), pedidos: can("pedidos.fechar"), emails: true, links: true, banco: true };
   const shownStats: StatsTab = statsOk[statsTab] ? statsTab : "reservas";
   const shownSettings = settingsOk[settingsTab] ? settingsTab : ((Object.keys(settingsOk) as SettingsSection[]).find((k) => settingsOk[k]) ?? settingsTab);
-
-  const [currentUserEmail, setCurrentUserEmail] = useState("");
 
   const [reserveStats, setReserveStats] = useState({
     totalThisMonth: 0,
@@ -260,15 +290,8 @@ export default function SettingsPage() {
 
   const { addAlert } = useAlert();
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("createimage") === "true") {
-      setActiveTab("mural");
-    }
-  }, []);
-
-  const getCurrentUserEmail = (): Promise<string> =>
+  // Espera o login antes de ler os dados (sem login as leituras falham)
+  const waitForLogin = (): Promise<string> =>
     new Promise((resolve, reject) => {
       const unsub = onAuthStateChanged(auth, (user) => {
         unsub();
@@ -376,15 +399,13 @@ export default function SettingsPage() {
       setLoading(true);
       try {
         // Os números do banco são contados na subaba "Banco de dados" (sem baixar as coleções).
-        const [userEmail, reserves, links] = await Promise.all([
-          getCurrentUserEmail(),
+        const [, reserves, links] = await Promise.all([
+          waitForLogin(),
           ReserveRepository.getAll(),
           LinksRepository.getAll(),
         ]);
 
         setRawLinks(links);
-
-        setCurrentUserEmail(userEmail);
 
         setRawReserves(reserves);
         computeReserveStats(reserves);
@@ -636,9 +657,6 @@ export default function SettingsPage() {
   return (
     <section className="flex flex-col gap-5 w-full h-full pb-8 overflow-y-auto outline-none px-1">
       {loading && <LoaderFullscreen />}
-      <Suspense fallback={null}>
-        <TabFromQuery onTab={openTab} onSettings={openSettings} />
-      </Suspense>
       {/* Header */}
       <div className="admin-top flex flex-col gap-2">
         <div className="flex items-center justify-center gap-2 w-full">
@@ -650,74 +668,47 @@ export default function SettingsPage() {
             <PageHelp area={shownTab === "temas" ? "temas" : "configuracoes"} size={14} />
           </span>
         </div>
-        {currentUserEmail && (
-          <p className="text-center text-[11px] text-primary-gold/35 -mt-1">
-            Conectado como {currentUserEmail}
-          </p>
-        )}
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>
 
       {/* Abas */}
-      <div className="admin-top flex items-center justify-center gap-2 flex-wrap">
-        {(
-          [
-            { key: "stats", label: "Estatísticas" },
-            { key: "settings", label: "Configurações" },
-            { key: "temas", label: "Temas" },
-            { key: "emails", label: "E-mails" },
-            { key: "mural", label: "Galeria" },
-          ] as const
-        ).filter((tab) => tabOk[tab.key]).map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={`relative text-xs px-4 py-1.5 rounded-full border transition-all cursor-pointer ${
-              shownTab === tab.key
-                ? "bg-primary-gold text-primary-black border-primary-gold font-semibold"
-                : "border-primary-gold/20 text-primary-gold/50 hover:border-primary-gold/50 hover:text-primary-gold"
-            }`}
-          >
-            {tab.label}
-            {tab.key === "temas" && pendingThemeReminders.length > 0 && (
-              <span
-                title="Temas com aviso para ativar"
-                className="absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-[#ff9a3c] text-primary-black text-[9px] font-bold animate-pulse"
-              >
-                {pendingThemeReminders.length}
-              </span>
-            )}
-          </button>
-        ))}
+      <div className="admin-top">
+        <TabBar
+          level="main"
+          label="Configurações"
+          value={shownTab}
+          onChange={(tab) => goTab(tab)}
+          items={(
+            [
+              { key: "stats", label: "Estatísticas", icon: <LuChartColumn size={15} /> },
+              { key: "settings", label: "Ajustes", icon: <LuSlidersHorizontal size={15} /> },
+              {
+                key: "temas",
+                label: "Temas",
+                icon: <LuPalette size={15} />,
+                badge: pendingThemeReminders.length > 0 && (
+                  <span
+                    title="Temas com aviso para ativar"
+                    className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#ff9a3c] px-1 text-[10px] font-bold text-primary-black animate-pulse"
+                  >
+                    {pendingThemeReminders.length}
+                  </span>
+                ),
+              },
+              { key: "mural", label: "Galeria", icon: <LuImages size={15} /> },
+            ] as const
+          ).filter((tab) => tabOk[tab.key])}
+        />
       </div>
 
       {shownTab === "stats" && (
         <>
-          <div className="flex items-center justify-center gap-1.5 flex-wrap -mt-1">
-            {(
-              [
-                { key: "reservas", label: "Reservas" },
-                { key: "aluguel", label: "Aluguel" },
-                { key: "caixa", label: "Caixa" },
-                { key: "pedidos", label: "Pedidos" },
-                { key: "emails", label: "E-mails" },
-                { key: "links", label: "Links" },
-                { key: "banco", label: "Banco de dados" },
-              ] as const
-            ).filter((t) => statsOk[t.key]).map((t) => (
-              <button
-                key={t.key}
-                onClick={() => setStatsTab(t.key)}
-                className={`text-[11px] px-3 py-1 rounded-lg border transition-all cursor-pointer ${
-                  shownStats === t.key
-                    ? "border-primary-gold/50 text-primary-gold bg-primary-gold/10 font-semibold"
-                    : "border-primary-gold/15 text-primary-gold/40 hover:border-primary-gold/35 hover:text-primary-gold/70"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <TabBar
+            label="Estatísticas"
+            value={shownStats}
+            onChange={(section) => goTab("stats", section)}
+            items={(Object.keys(STATS_TAB_LABEL) as StatsTab[]).filter((k) => statsOk[k]).map((key) => ({ key, label: STATS_TAB_LABEL[key] }))}
+          />
           <StatsExportProvider>
           <ExportButtons targetRef={statsRef} label={STATS_TAB_LABEL[shownStats]} />
           <div ref={statsRef} className="flex flex-col gap-5">
@@ -834,7 +825,19 @@ export default function SettingsPage() {
 
           {shownStats === "pedidos" && <PedidosStats />}
 
-          {statsTab === "emails" && <EmailStats />}
+          {statsTab === "emails" && (
+            <>
+              {settingsOk.emails && (
+                <Link
+                  href="/carcassonne?tab=ajustes&section=emails"
+                  className="mx-auto flex items-center gap-1.5 text-xs text-primary-gold/50 underline-offset-2 hover:text-primary-gold hover:underline"
+                >
+                  <LuMail size={13} /> Mudar os textos, pausar ou trocar quem recebe: Configurações → E-mails
+                </Link>
+              )}
+              <EmailStats />
+            </>
+          )}
 
           {statsTab === "links" && (
             <div className="flex flex-col gap-4">
@@ -930,28 +933,20 @@ export default function SettingsPage() {
 
       {shownTab === "settings" && (
         <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-center gap-1.5 flex-wrap -mt-1">
-            {(
+          <TabBar
+            label="Partes dos Ajustes"
+            value={shownSettings}
+            onChange={(section) => goTab("settings", section)}
+            items={(
               [
                 { key: "geral", label: "Geral" },
                 { key: "reservas", label: "Reservas" },
                 { key: "aluguel", label: "Aluguel" },
                 { key: "pedidos", label: "Pedidos" },
+                { key: "emails", label: "E-mails" },
               ] as const
-            ).filter((t) => settingsOk[t.key]).map((t) => (
-              <button
-                key={t.key}
-                onClick={() => setSettingsTab(t.key)}
-                className={`text-[11px] px-3 py-1 rounded-lg border transition-all cursor-pointer ${
-                  shownSettings === t.key
-                    ? "border-primary-gold/50 text-primary-gold bg-primary-gold/10 font-semibold"
-                    : "border-primary-gold/15 text-primary-gold/40 hover:border-primary-gold/35 hover:text-primary-gold/70"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+            ).filter((t) => settingsOk[t.key])}
+          />
           {shownSettings === "reservas" && (
             <MaintenanceMirror path="/myreserves">
               <ReserveSettings alsoIn={{ label: "Reservas (botão de engrenagem)", href: "/myreserves?config=1" }} />
@@ -968,40 +963,27 @@ export default function SettingsPage() {
             </MaintenanceMirror>
           )}
           {shownSettings === "geral" && <GeneralSettings />}
+          {shownSettings === "emails" && (
+            <EmailsTab openEditorOnLoad={openEmailEditor && can("config.emails")} onEditorOpened={emailEditorOpened} />
+          )}
         </div>
       )}
 
       {shownTab === "temas" && <SiteThemeSettings />}
 
-      {shownTab === "emails" && (
-        <EmailsTab openEditorOnLoad={openEmailEditor} onEditorOpened={emailEditorOpened} />
-      )}
-
       {shownTab === "mural" && (
         <>
           {/* ── GALERIA: mural de fotos e vídeos ── */}
           {galleryOk.fotos && galleryOk.videos && (
-            <div role="tablist" aria-label="Galeria" className="mx-auto flex w-fit items-center justify-center gap-1 rounded-full border border-primary-gold/15 bg-primary-black/30 p-1">
-              {(
-                [
-                  ["fotos", "Mural de fotos"],
-                  ["videos", "Vídeos"],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={shownGallery === key}
-                  onClick={() => setGalleryTab(key)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                    shownGallery === key ? "bg-primary-gold text-primary-black" : "text-primary-gold/60 hover:text-primary-gold"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <TabBar
+              label="Galeria"
+              value={shownGallery}
+              onChange={(section) => goTab("mural", section)}
+              items={[
+                { key: "fotos", label: "Mural de fotos" },
+                { key: "videos", label: "Vídeos" },
+              ]}
+            />
           )}
           {shownGallery === "fotos" ? <DragCards /> : <GalleryVideos />}
         </>

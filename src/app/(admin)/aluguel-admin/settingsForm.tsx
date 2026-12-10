@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   LuArrowDown,
@@ -203,9 +203,13 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
   // Último estado salvo: para avisar de alterações pendentes.
   const [saved, setSaved] = useState<Draft | null>(null);
 
+  // E-mail da equipe: mora em Configurações → E-mails; aqui só é mantido como está
+  const staffEmail = useRef("");
+
   useEffect(() => {
     let first = true;
     const unsub = RentalConfigRepository.subscribeSettings((s) => {
+      staffEmail.current = s.staffEmail?.trim() ?? "";
       if (!first) return;
       first = false;
       setLocal(toDraft(s));
@@ -229,7 +233,7 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
   const intIn = (v: number, min: number, max: number) => Number.isInteger(v) && v >= min && v <= max;
 
   const save = async () => {
-    const email = local.staffEmail.trim();
+    const email = staffEmail.current;
     if (local.pickupWeekdays.length === 0) {
       addAlert("Escolha pelo menos um dia de retirada.");
       return;
@@ -254,10 +258,6 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
     }
     if (!intIn(pay.feePercent, 0, 50)) {
       addAlert("A taxa de cancelamento deve ser de 0 a 50%.");
-      return;
-    }
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      addAlert("Informe um e-mail da equipe válido.");
       return;
     }
     // Promoção: desconto geral válido, data final que não passou
@@ -695,19 +695,12 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
               : "O CPF fica opcional no cadastro."
           }
         />
-        <Input
-          labelSpace
-          label="E-mail da equipe (opcional)"
-          type="email"
-          placeholder="equipe@email.com"
-          value={local.staffEmail}
-          setValue={(e) => set("staffEmail", e.target.value)}
-          variant
-          width="!w-full sm:!w-[360px] !min-w-0"
-        />
         <FieldNote>
-          Recebe os avisos de aluguel pago e de reembolso (Configurações → E-mails) e uma cópia oculta das confirmações
-          dos pedidos pagos na retirada. Vazio: os avisos vão para os e-mails da equipe de Configurações → Geral.
+          Quem da equipe recebe os avisos do aluguel fica em{" "}
+          <Link href="/carcassonne?tab=ajustes&section=emails" className="underline underline-offset-2">
+            Configurações → E-mails
+          </Link>
+          .
         </FieldNote>
       </SettingsSection>
 

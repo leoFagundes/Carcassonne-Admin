@@ -341,7 +341,7 @@ export default function Reserve() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          // Destinatários: definidos no servidor (Configurações → Geral → E-mails da equipe).
+          // Destinatários: definidos no servidor (Configurações → E-mails → Avisos de reserva).
           subject: `Nova reserva recebida - Carcassonne Pub`,
           props: {
             name: reserveToSave.name,

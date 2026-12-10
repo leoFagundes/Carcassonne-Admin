@@ -14,7 +14,7 @@ export const caixaGuides: Guide[] = [
     title: "Fechar o caixa do dia",
     summary: "Registra o valor recebido em cada forma de pagamento, o repique e o número de clientes do dia.",
     steps: [
-      "Em **Caixa → Fechar o dia**, confira a data. Antes do horário de virada (padrão 06:00), a data sugerida é a do dia anterior.",
+      "Em **Caixa → Fechar o dia**, confira a data. Antes do horário de virada (**Caixa → Configurações → Virada do dia**, padrão 06:00), a data sugerida é a do dia anterior. Pedidos usa a mesma virada.",
       "Em **Formas de pagamento**, preencha o valor de cada forma. O número ao lado do nome é o código da forma. O campo aceita soma: **100+52,30**.",
       "Para lançar pelo código, use o campo **Lançar por código**: **3 1012,51** e Enter soma o valor na forma de código 3.",
       "Preencha o **Repique** (já incluído nos valores das formas).",

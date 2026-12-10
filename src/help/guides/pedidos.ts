@@ -199,7 +199,7 @@ export const pedidosGuides: Guide[] = [
     title: "Ver as contas do dia e reabrir uma conta",
     summary: "Contas fechadas por dia de trabalho, com os números do dia, e o jeito de desfazer um fechamento.",
     steps: [
-      "Em **Pedidos → Contas**, escolha o dia (← → trocam o dia). O dia de trabalho vira às 6h.",
+      "Em **Pedidos → Contas**, escolha o dia (← → trocam o dia). O dia de trabalho vira no mesmo horário do Caixa (**Caixa → Configurações → Virada do dia**, padrão 6h).",
       "Os **Números do dia** mostram o total, as formas de pagamento, os itens mais pedidos, descontos e cortesias (com motivo e quem deu) e os cancelamentos.",
       "Para achar uma conta, use a busca (/): comanda, mesa ou quem fechou.",
       "Para desfazer um fechamento, abra a conta e use **Reabrir**: as comandas voltam para Ao vivo.",
@@ -222,7 +222,7 @@ export const pedidosGuides: Guide[] = [
       "**Levar para o Caixa** abre o Caixa → Fechar dia do mesmo dia já preenchido: cada forma de pagamento, o repique (= serviço das contas) e os clientes (= comandas). Confira e toque em **Salvar**.",
     ],
     points: [
-      "Vale o dia de trabalho de agora (vira às 6h).",
+      "Vale o dia de trabalho de agora (vira no horário do Caixa, padrão 6h).",
       "Só confere e leva até o lugar: nada é fechado sozinho.",
       "Comanda com **conta impressa** está esperando o pagamento; **dia anterior** foi aberta em outro dia de trabalho.",
       "Contas passadas = notas já lançadas, marcadas no Resumo do dia. Conta só o que foi marcado neste navegador.",

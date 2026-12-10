@@ -19,6 +19,7 @@ import {
 } from "react-icons/lu";
 import LoaderFullscreen from "@/components/loaderFullscreen";
 import { useAlert } from "@/contexts/alertProvider";
+import { useConfirm } from "@/contexts/confirmProvider";
 import { NO_ACCESS, type PermissionProfile } from "@/permissions/catalog";
 import AdminRepository from "@/services/repositories/AdminRepository";
 import { adminApi } from "@/services/rentalApi";
@@ -290,6 +291,7 @@ export default function UsersTab({
   onManageProfiles: () => void;
 }) {
   const { addAlert } = useAlert();
+  const ask = useConfirm();
   const [busy, setBusy] = useState(false);
   // Linha com o nome em edição (a própria, ou qualquer uma para um master)
   const [editingName, setEditingName] = useState<string | null>(null);
@@ -333,10 +335,10 @@ export default function UsersTab({
     addAlert(ok ? success : failure);
   }
 
-  function handleApprove(request: AdminRequestType & { id: string }) {
+  async function handleApprove(request: AdminRequestType & { id: string }) {
     const profileId = chosenFor(request.id);
     const name = accessLook(profileId, profiles).name;
-    if (!confirm(`Liberar o admin para ${request.email} com “${name}”?`))
+    if (!(await ask({ title: `Liberar o admin para ${request.email}?`, message: <>Com o perfil <b>{name}</b>.</>, confirmLabel: "Liberar" })))
       return;
     run(
       () => AdminRepository.approve(request.id, request.email, profileId),
@@ -345,8 +347,8 @@ export default function UsersTab({
     );
   }
 
-  function handleReject(request: AdminRequestType & { id: string }) {
-    if (!confirm(`Recusar o pedido de ${request.email}?`)) return;
+  async function handleReject(request: AdminRequestType & { id: string }) {
+    if (!(await ask({ title: `Recusar o pedido de ${request.email}?`, confirmLabel: "Recusar", danger: true }))) return;
     run(
       () => AdminRepository.reject(request.id),
       "Pedido recusado.",
@@ -354,12 +356,15 @@ export default function UsersTab({
     );
   }
 
-  function handleRevoke(admin: AdminType & { id: string }) {
+  async function handleRevoke(admin: AdminType & { id: string }) {
     const label = admin.email ?? admin.id;
     if (
-      !confirm(
-        `Remover o acesso de administrador de ${label}?\n\nA conta continua existindo; a pessoa só deixa de entrar no admin.`,
-      )
+      !(await ask({
+        title: `Remover o acesso de administrador de ${label}?`,
+        message: "A conta continua existindo; a pessoa só deixa de entrar no admin.",
+        confirmLabel: "Remover acesso",
+        danger: true,
+      }))
     )
       return;
     run(
@@ -384,9 +389,12 @@ export default function UsersTab({
 
   async function handleDelete(uid: string, label: string) {
     if (
-      !confirm(
-        `Excluir de vez a conta de ${label}?\n\nApaga o login e todos os dados da conta (inclusive aluguéis encerrados, se ela também alugou jogos). Não dá para desfazer.`,
-      )
+      !(await ask({
+        title: `Excluir de vez a conta de ${label}?`,
+        message: "Apaga o login e todos os dados da conta (inclusive aluguéis encerrados, se ela também alugou jogos). Não dá para desfazer.",
+        confirmLabel: "Excluir conta",
+        danger: true,
+      }))
     )
       return;
     setBusy(true);

@@ -140,7 +140,7 @@ const INFO = {
       <p>
         <strong>Horário de funcionamento:</strong> aparece no selo &quot;Aberto agora / Fechado&quot; (linktree e
         página de reserva) e no verso do PDF do cardápio. Não muda os horários que o cliente pode reservar — esses ficam em{" "}
-        <Link href="/carcassonne?tab=configuracoes&section=reservas" className="underline underline-offset-2">Configurações → Reservas</Link>.
+        <Link href="/carcassonne?tab=ajustes&section=reservas" className="underline underline-offset-2">Configurações → Reservas</Link>.
         Feriados e outros dias fechados ficam no painel <strong>Dias fechados</strong>, logo abaixo.
       </p>
       <p>
@@ -179,7 +179,7 @@ const INFO = {
         <strong>Páginas:</strong> Reservas (fazer e cancelar reserva), Ludoteca (coleção e jogos à venda), Cardápio e
         Eventos. &quot;Recomendação de música&quot; desliga a página e o botão flutuante de música.
       </p>
-      <p>O aluguel tem a própria chave, em <Link href="/carcassonne?tab=configuracoes&section=aluguel" className="underline underline-offset-2">Configurações → Aluguel</Link>.</p>
+      <p>O aluguel tem a própria chave, em <Link href="/carcassonne?tab=ajustes&section=aluguel" className="underline underline-offset-2">Configurações → Aluguel</Link>.</p>
     </>
   ),
   share: (
@@ -244,7 +244,7 @@ const INFO = {
         Um e-mail por linha (ou separados por vírgula). Vazio = vai para o e-mail de contato do pub. Quem decide o
         destino é o servidor, então ninguém de fora consegue mudar.
       </p>
-      <p>O aviso de novo aluguel usa o e-mail definido em <Link href="/carcassonne?tab=configuracoes&section=aluguel" className="underline underline-offset-2">Configurações → Aluguel</Link>.</p>
+      <p>Os avisos do aluguel têm o próprio e-mail, logo abaixo.</p>
     </>
   ),
 };
@@ -932,11 +932,11 @@ function EffectsSettings() {
   );
 }
 
-// ---------- E-mails da equipe ----------
+// ---------- Avisos de reserva (aparece em Configurações → E-mails) ----------
 
 const STAFF_FIELDS = ["staffReserveEmails"] as const satisfies readonly (keyof GeneralConfigsType)[];
 
-function StaffEmailsSettings() {
+export function StaffEmailsSettings() {
   const s = useGeneralConfigSection(STAFF_FIELDS);
   const [text, setText] = useState<string | null>(null);
   const pubEmail = usePubInfo().email;
@@ -950,7 +950,7 @@ function StaffEmailsSettings() {
   const { valid, invalid } = parseEmails(text);
 
   return (
-    <SettingsPanel title="E-mails da equipe" info={INFO.staff} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+    <SettingsPanel title="Avisos de reserva" info={INFO.staff} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
       <Field
         label="Aviso de nova reserva"
         hint={valid.length ? `${valid.length === 1 ? "1 e-mail" : `${valid.length} e-mails`} vão receber.` : `Vazio: vai para o e-mail de contato do pub (${pubEmail}).`}
@@ -1011,24 +1011,43 @@ function LogoSettings() {
 }
 
 /** Configurações → Geral. */
+function Group({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-3">
+      <div className="flex flex-col gap-0.5 px-1">
+        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/60">{title}</h2>
+        <p className="text-xs text-primary-gold/40">{description}</p>
+      </div>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">{children}</div>
+    </section>
+  );
+}
+
+/** Configurações → Geral: o que o cliente vê no site e o que muda só no admin. */
 export default function GeneralSettings() {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-      <div className="flex flex-col gap-4">
-        <PubInfoSettings />
-        {/* Logo abaixo do horário de funcionamento */}
-        <ClosedDaysSettings />
-        <ShareSettings />
-      </div>
-      <div className="flex flex-col gap-4">
-        <LogoSettings />
-        <SiteNoticeSettings />
-        <AreasSettings />
-        <AdminMenuSettings />
-        <StaffEmailsSettings />
-        <SessionSettings />
-        <EffectsSettings />
-      </div>
+    <div className="flex flex-col gap-6">
+      <Group title="Site" description="O que o cliente vê: dados do pub, dias fechados, logo, avisos e áreas.">
+        <div className="flex flex-col gap-4">
+          <PubInfoSettings />
+          <ClosedDaysSettings />
+          <ShareSettings />
+        </div>
+        <div className="flex flex-col gap-4">
+          <LogoSettings />
+          <SiteNoticeSettings />
+          <AreasSettings />
+        </div>
+      </Group>
+      <Group title="Admin" description="Só para quem usa o admin: menu, tempo de sessão e efeitos.">
+        <div className="flex flex-col gap-4">
+          <AdminMenuSettings />
+        </div>
+        <div className="flex flex-col gap-4">
+          <SessionSettings />
+          <EffectsSettings />
+        </div>
+      </Group>
     </div>
   );
 }

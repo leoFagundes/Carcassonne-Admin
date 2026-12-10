@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { LuBan, LuChefHat, LuClipboardList, LuReceipt, LuTicketPercent, LuUserCheck, LuWallet } from "react-icons/lu";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { WORKDAY_TURN_HOUR } from "@/pedidos/closingRules";
+import { useWorkdayTurnHour, workdayTurnHour } from "@/pedidos/turnHour";
 import type { Conta } from "@/pedidos/contas";
 import type { ComandaOrder } from "@/pedidos/orders";
 import { pedidosStats } from "@/pedidos/stats";
@@ -28,12 +28,13 @@ const PERIODS: { key: Period; label: string; range: (today: string) => { from: s
 const PAY_COLORS = ["#e6c56b", "#6ee7b7", "#7dd3fc", "#c4b5fd", "#fca5a5", "#a8a29e"];
 const reais = (cents: number) => Math.round(cents) / 100;
 const pad = (n: number) => String(n).padStart(2, "0");
-/** Início do dia de trabalho (vira às 6h em Brasília). */
-const workdayStart = (date: string) => new Date(`${date}T${pad(WORKDAY_TURN_HOUR)}:00:00-03:00`).getTime();
+/** Início do dia de trabalho (na virada do Caixa, em Brasília). */
+const workdayStart = (date: string) => new Date(`${date}T${pad(workdayTurnHour())}:00:00-03:00`).getTime();
 /** Só as horas entre a primeira e a última com movimento. */
 function hourWindow<T extends { hour: number }>(list: T[], count: (x: T) => number) {
-  // O dia de trabalho começa às 6h: 0–5h vêm depois das 23h
-  const ordered = [...list.filter((h) => h.hour >= WORKDAY_TURN_HOUR), ...list.filter((h) => h.hour < WORKDAY_TURN_HOUR)];
+  // O dia de trabalho começa na virada (padrão 6h): as horas antes dela vêm depois das 23h
+  const turn = workdayTurnHour();
+  const ordered = [...list.filter((h) => h.hour >= turn), ...list.filter((h) => h.hour < turn)];
   const first = ordered.findIndex((h) => count(h) > 0);
   if (first < 0) return [];
   const last = ordered.length - 1 - [...ordered].reverse().findIndex((h) => count(h) > 0);
@@ -51,6 +52,7 @@ export default function PedidosStats({ load = loadPeriod }: { load?: (from: stri
   const [period, setPeriod] = useState<Period>("30d");
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const turnHour = useWorkdayTurnHour();
   const today = workdayDate(Date.now());
   const { from, to } = PERIODS.find((p) => p.key === period)!.range(today);
 
@@ -67,7 +69,7 @@ export default function PedidosStats({ load = loadPeriod }: { load?: (from: stri
     return () => {
       alive = false;
     };
-  }, [from, to, load]);
+  }, [from, to, load, turnHour]); // virada mudou: lê de novo com o novo começo do dia
 
   const s = useMemo(() => pedidosStats(data?.contas ?? [], data?.orders ?? []), [data]);
   const sum = s.summary;
@@ -116,7 +118,7 @@ export default function PedidosStats({ load = loadPeriod }: { load?: (from: stri
 
   return (
     <div className="flex flex-col gap-4">
-      <PeriodPicker options={PERIODS} value={period} onChange={setPeriod} note={`${period === "mes-passado" ? `${formatDateBR(from, true)} a ${formatDateBR(to, true)}` : `desde ${formatDateBR(from, true)}`} · dia de trabalho vira às ${WORKDAY_TURN_HOUR}h`} />
+      <PeriodPicker options={PERIODS} value={period} onChange={setPeriod} note={`${period === "mes-passado" ? `${formatDateBR(from, true)} a ${formatDateBR(to, true)}` : `desde ${formatDateBR(from, true)}`} · dia de trabalho vira às ${turnHour}h`} />
       <p className="text-[11px] text-primary-gold/40">O Excel traz, além destes números, cada conta e cada item (com código e CPF) e os itens somados por código, para o contador.</p>
       {data?.truncated && <p className="text-[11px] text-[#ff9a3c]">Período com movimento demais para ler de uma vez: os números podem estar incompletos. Escolha um período menor.</p>}
       <StatsState loading={loading} error={error} empty={empty} />

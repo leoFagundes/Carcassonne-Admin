@@ -1,9 +1,9 @@
 import type { Guide } from "../types";
 
-const CONF_RES = { href: "/carcassonne?tab=configuracoes&section=reservas", label: "Abrir as configurações de reserva" };
-const CONF_GERAL = { href: "/carcassonne?tab=configuracoes&section=geral", label: "Abrir as configurações gerais" };
+const CONF_RES = { href: "/carcassonne?tab=ajustes&section=reservas", label: "Abrir as configurações de reserva" };
+const CONF_GERAL = { href: "/carcassonne?tab=ajustes&section=geral", label: "Abrir as configurações gerais" };
 const STATS = { href: "/carcassonne", label: "Abrir as Estatísticas" };
-const EMAILS = { href: "/carcassonne?tab=emails", label: "Abrir os E-mails" };
+const EMAILS = { href: "/carcassonne?tab=ajustes&section=emails", label: "Abrir os E-mails" };
 
 export const configuracoesGuides: Guide[] = [
   // ── Onde fica cada coisa ──
@@ -28,11 +28,13 @@ export const configuracoesGuides: Guide[] = [
     area: "configuracoes",
     section: "Onde fica cada coisa",
     title: "Onde ficam as configurações de reserva e de aluguel",
-    summary: "Em Configurações e também na página de cada área — é a mesma configuração.",
+    summary: "Em Configurações → Ajustes e também na página de cada área — é a mesma configuração.",
     points: [
+      "Em **Configurações**, a aba **Ajustes** reúne as regras e configurações de cada área (Geral, Reservas, Aluguel, Pedidos e E-mails); ao lado ficam **Estatísticas**, **Temas** e **Galeria**.",
       "**Reservas**: horários, dias sem reserva, capacidade, antecedência, lotação e datas especiais. Também pela **engrenagem** no topo de Reservas.",
       "**Aluguel**: o mesmo quadro de Aluguel → Regras (serviço, dias, limites, CPF e pagamento online).",
-      "**Geral**: informações do pub, **dias fechados** (feriados e eventos), logo, aviso no site, áreas do site, prévia ao compartilhar, e-mails da equipe, sessão e efeitos.",
+      "**Geral**: em **Site**, informações do pub, **dias fechados** (feriados e eventos), logo, aviso no site, áreas do site e prévia ao compartilhar; em **Admin**, o menu, a sessão e os efeitos.",
+      "**E-mails**: os e-mails que o site manda sozinho (editar e pausar) e quem da equipe recebe os avisos de reserva e de aluguel.",
       "Salvar num lugar muda no outro. Cada quadro tem o próprio **Salvar** e só grava os próprios campos.",
     ],
     keywords: ["onde fica", "configurar", "engrenagem"],
@@ -72,7 +74,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Destacar uma data especial no calendário",
     summary: "A data continua aberta; o cliente vê ela em verde com a descrição.",
     steps: [
-      "Em Configurações → **Configurações → Reservas**, vá em **Datas especiais**.",
+      "Em Configurações → **Ajustes → Reservas**, vá em **Datas especiais**.",
       "Escolha a data, escreva a descrição do evento (opcional) e toque em **Adicionar**.",
       "Toque em **Salvar**.",
     ],
@@ -86,7 +88,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Escolher os dias da semana sem reserva",
     summary: "Ex.: segunda e terça, quando o pub não abre.",
     steps: [
-      "Em Configurações → **Configurações → Reservas**, em **Dias da semana inválidos**, marque os dias.",
+      "Em Configurações → **Ajustes → Reservas**, em **Dias da semana inválidos**, marque os dias.",
       "Toque em **Salvar**.",
     ],
     points: ["Esses dias ficam desabilitados no calendário de reservas do site."],
@@ -100,7 +102,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Mudar os horários que o cliente pode escolher",
     summary: "Ex.: 18:00, 19:30 e 21:00.",
     steps: [
-      "Em Configurações → **Configurações → Reservas**, use **Horários disponíveis**.",
+      "Em Configurações → **Ajustes → Reservas**, use **Horários disponíveis**.",
       "Digite o horário (HH:MM) e aperte **Enter** para adicionar; remova os que não valem mais.",
       "Toque em **Salvar**.",
     ],
@@ -114,7 +116,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Limitar pessoas por dia e por reserva",
     summary: "O site bloqueia reservas novas quando o dia lota.",
     steps: [
-      "Em Configurações → **Configurações → Reservas**, em **Capacidade e antecedência**:",
+      "Em Configurações → **Ajustes → Reservas**, em **Capacidade e antecedência**:",
       "**Capacidade máxima em um dia**: total de pessoas aceitas no dia.",
       "**Capacidade máxima em uma reserva**: máximo de pessoas numa reserva só.",
       "Toque em **Salvar**.",
@@ -130,7 +132,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Definir até quando dá para reservar",
     summary: "Quantos meses à frente e até que hora para o próprio dia.",
     steps: [
-      "Em Configurações → **Configurações → Reservas**, em **Capacidade e antecedência**:",
+      "Em Configurações → **Ajustes → Reservas**, em **Capacidade e antecedência**:",
       "**Permitido fazer reserva em até (meses)**: até quantos meses à frente.",
       "**Aceitar reservas até (hora cheia)**: depois dessa hora, ninguém reserva para o mesmo dia (ex.: 18 = depois das 18h, só para outros dias).",
       "Toque em **Salvar**.",
@@ -145,7 +147,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Mostrar a lotação de cada dia no calendário",
     summary: "O cliente vê embaixo de cada dia quantos lugares já foram reservados (ex.: 45/75).",
     steps: [
-      "Em Configurações → **Configurações → Reservas**, marque **Mostrar a lotação de cada dia no calendário**.",
+      "Em Configurações → **Ajustes → Reservas**, marque **Mostrar a lotação de cada dia no calendário**.",
       "Toque em **Salvar**.",
     ],
     points: [
@@ -164,7 +166,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Atualizar endereço, telefone e horário do pub",
     summary: "Mudou aqui, muda no site, nos e-mails e no PDF.",
     steps: [
-      "Em Configurações → **Configurações → Geral → Informações do pub**.",
+      "Em Configurações → **Ajustes → Geral → Informações do pub**.",
       "Atualize endereço, CEP, link do mapa, WhatsApp, e-mail, Instagram, Facebook e site.",
       "Logo abaixo, ajuste o horário de funcionamento de cada dia (fechando depois da meia-noite, use o horário da madrugada, ex.: 18:00 às 02:00).",
       "Toque em **Salvar**.",
@@ -184,7 +186,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Trocar a logo padrão",
     summary: "Original (a clássica) ou Variante (com as canecas).",
     steps: [
-      "Em Configurações → **Configurações → Geral → Logo**, escolha **Original** ou **Variante**.",
+      "Em Configurações → **Ajustes → Geral → Logo**, escolha **Original** ou **Variante**.",
       "Toque em **Salvar**.",
     ],
     points: ["Vale no menu do admin, no linktree, na página de reserva, na marca d'água da impressão das reservas e como padrão do PDF do cardápio."],
@@ -198,7 +200,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Pôr uma faixa de aviso no topo do site",
     summary: "Ex.: \"Hoje fechado para evento privado\".",
     steps: [
-      "Em Configurações → **Configurações → Geral → Aviso no site**.",
+      "Em Configurações → **Ajustes → Geral → Aviso no site**.",
       "Escreva o texto, escolha o estilo (Informação, Atenção ou Festa) e o período (vazio = desde já / até desligar). Um link é opcional.",
       "Ligue **Mostrar o aviso** e toque em **Salvar**.",
     ],
@@ -216,7 +218,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Desligar uma área do site",
     summary: "Reservas, Ludoteca, Cardápio, Eventos ou Recomendação de música.",
     steps: [
-      "Em Configurações → **Configurações → Geral → Áreas do site**, desligue a área.",
+      "Em Configurações → **Ajustes → Geral → Áreas do site**, desligue a área.",
       "Escreva a mensagem que o cliente vai ver (ou use a padrão) e toque em **Salvar**.",
     ],
     points: [
@@ -234,7 +236,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Categorias e ordem do menu, itens ocultos e página em manutenção",
     summary: "Separa o menu lateral do admin em categorias e escolhe a ordem, o que aparece e o que pede a senha de testes.",
     steps: [
-      "Em Configurações → **Configurações → Geral → Menu do admin**.",
+      "Em Configurações → **Ajustes → Geral → Menu do admin**.",
       "Cada cartão é uma categoria: o nome dá para trocar, e as setas ao lado dele mudam a ordem das categorias. **Nova categoria** cria outra; a lixeira apaga (as páginas vão para a categoria vizinha).",
       "**Pode fechar** deixa a categoria abrir e fechar pelo cabeçalho no menu; **Começa aberta / Começa fechada** é como ela aparece num aparelho que ainda não mexeu.",
       "Nas páginas, as setas ↑↓ mudam a ordem (na ponta, passam para a categoria vizinha) e a lista ao lado troca de categoria.",
@@ -261,7 +263,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Mudar a prévia do link no WhatsApp",
     summary: "Título, descrição e imagem que aparecem quando alguém manda o link do site.",
     steps: [
-      "Em Configurações → **Configurações → Geral → Prévia ao compartilhar**.",
+      "Em Configurações → **Ajustes → Geral → Prévia ao compartilhar**.",
       "Mude título, descrição e imagem (ideal 1200 × 630) e toque em **Salvar**.",
     ],
     points: ["Pode levar alguns minutos, e o WhatsApp guarda a prévia antiga por um tempo. Para testar, mande o link com algo no fim (ex.: ?v=2)."],
@@ -271,19 +273,19 @@ export const configuracoesGuides: Guide[] = [
   {
     id: "emails-equipe",
     area: "configuracoes",
-    section: "Geral",
+    section: "E-mails",
     title: "Escolher quem recebe o aviso de nova reserva",
     summary: "Os e-mails da equipe avisados a cada reserva do site.",
     steps: [
-      "Em Configurações → **Configurações → Geral → E-mails da equipe**, escreva um e-mail por linha (ou separados por vírgula).",
+      "Em Configurações → **Ajustes → E-mails → Avisos de reserva**, escreva um e-mail por linha (ou separados por vírgula).",
       "Toque em **Salvar**.",
     ],
     points: [
       "Vazio = vai para o e-mail de contato do pub.",
-      "O aviso de novo aluguel usa o e-mail definido em Configurações → Aluguel.",
+      "Os avisos do aluguel usam o quadro **Avisos do aluguel**, ao lado.",
     ],
-    keywords: ["e-mail", "aviso", "notificação", "equipe"],
-    link: CONF_GERAL,
+    keywords: ["e-mail", "aviso", "notificação", "equipe", "destinatário"],
+    link: EMAILS,
   },
   {
     id: "sessao-admin",
@@ -292,7 +294,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Mudar quanto tempo o login do admin dura",
     summary: "8 horas, 1 dia, 3 dias ou 7 dias sem uso.",
     steps: [
-      "Em Configurações → **Configurações → Geral → Sessão do admin**, escolha o tempo.",
+      "Em Configurações → **Ajustes → Geral → Sessão do admin**, escolha o tempo.",
       "Toque em **Salvar**.",
     ],
     points: ["Vale para todos os administradores. Cada clique ou tecla no admin renova o prazo."],
@@ -306,7 +308,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Ligar ou desligar os efeitos de mouse",
     summary: "Faíscas, brilho e rastro do cursor nas telas do admin.",
     steps: [
-      "Em Configurações → **Configurações → Geral → Efeitos de mouse**, ligue ou desligue **Efeito de clique**, **Destaque de cursor** e **Efeito de cursor**.",
+      "Em Configurações → **Ajustes → Geral → Efeitos de mouse**, ligue ou desligue **Efeito de clique**, **Destaque de cursor** e **Efeito de cursor**.",
       "Escolha a intensidade do clique (Suave, Normal, Forte) e toque em **Salvar**.",
     ],
     points: ["Por padrão ficam desligados no celular/tablet e para quem usa \"reduzir movimento\"."],
@@ -336,7 +338,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Personalizar o e-mail de confirmação de reserva",
     summary: "O e-mail que o cliente recebe ao reservar.",
     steps: [
-      "Em Configurações → **E-mails**, em **Reservas de mesa**, toque em **Editar** na **Confirmação da reserva**.",
+      "Em Configurações → **Ajustes → E-mails**, em **Reservas de mesa**, toque em **Editar** na **Confirmação da reserva**.",
       "Edite assunto, prévia, imagens, título, mensagens, aviso, endereço, cancelamento e assinatura.",
       "Para inserir dados da reserva, toque num campo e depois na variável ({nome}, {codigo}, {data}, {horario}, {pessoas}…).",
       "Toque em **Salvar alterações** (ou **Ctrl+S**) e depois em **Enviar um teste**.",
@@ -358,14 +360,14 @@ export const configuracoesGuides: Guide[] = [
     title: "Editar os outros e-mails automáticos",
     summary: "Aviso de nova reserva, confirmação e reembolso do aluguel, avisos da equipe, confirmação de e-mail e nova senha.",
     steps: [
-      "Em Configurações → **E-mails**, ache o e-mail na categoria dele (**Reservas de mesa**, **Aluguel de jogos** ou **Contas**) e toque em **Editar**.",
+      "Em Configurações → **Ajustes → E-mails**, ache o e-mail na categoria dele (**Reservas de mesa**, **Aluguel de jogos** ou **Contas**) e toque em **Editar**.",
       "Mude assunto, prévia, título e textos. Variáveis como {nome}, {codigo}, {jogos}, {total} são trocadas pelos dados de cada envio.",
       "Salve (ou **Ctrl+S**) e use **Enviar teste**.",
     ],
     points: [
       "Os dados do pedido (jogos, datas, valores, pagamento, endereço) e o botão com o link entram sozinhos.",
       "Os próximos envios saem com a versão nova em até 1 minuto.",
-      "**Aviso de nova reserva (equipe)**: vai para os e-mails da equipe (Configurações → Geral → E-mails da equipe) a cada reserva, com o mesmo visual do e-mail do cliente (banner e rodapé do e-mail de reserva). Traz o código, data, horário, pessoas, o WhatsApp e o e-mail do cliente (clicáveis), a observação e um botão para abrir as reservas.",
+      "**Aviso de nova reserva (equipe)**: vai para os e-mails de **Avisos de reserva** (Configurações → E-mails) a cada reserva, com o mesmo visual do e-mail do cliente (banner e rodapé do e-mail de reserva). Traz o código, data, horário, pessoas, o WhatsApp e o e-mail do cliente (clicáveis), a observação e um botão para abrir as reservas.",
     ],
     keywords: ["e-mail", "aluguel", "senha", "reembolso", "aviso da equipe", "nova reserva", "e-mail da equipe"],
     link: EMAILS,
@@ -377,7 +379,7 @@ export const configuracoesGuides: Guide[] = [
     title: "Pausar um e-mail automático",
     summary: "O olho interrompe o envio de um e-mail até ele ser ligado de novo.",
     steps: [
-      "Em Configurações → **E-mails**, toque em **Pausar** (o olho) no e-mail.",
+      "Em Configurações → **Ajustes → E-mails**, toque em **Pausar** (o olho) no e-mail.",
       "Ele fica marcado como **Pausado: não está sendo enviado**.",
       "Para voltar a enviar, toque em **Ligar**.",
     ],
@@ -399,7 +401,7 @@ export const configuracoesGuides: Guide[] = [
     points: [
       "**Aluguel pago**: sai quando o Mercado Pago aprova o pagamento (pedido do site ou link/Pix do balcão). Traz cliente (e-mail, WhatsApp, CPF), jogos com cópia e datas, vídeos, dias combinados, total, forma de pagamento, tarifa, líquido e o ID no Mercado Pago.",
       "**Reembolso feito**: sai a cada valor devolvido (cancelamento, análise aprovada, devolução pelo admin, pagamento em dobro ou fora do prazo), com o motivo, o total já devolvido e o valor que ainda pode ser devolvido.",
-      "Vão para o **E-mail da equipe** do aluguel (Aluguel → Regras → Configurações) ou, se ele estiver vazio, para os e-mails da equipe de Configurações → Geral.",
+      "Vão para o e-mail de **Avisos do aluguel** (Configurações → **Ajustes → E-mails**) ou, se ele estiver vazio, para os mesmos e-mails dos avisos de reserva.",
       "O botão do e-mail abre o pedido direto no admin.",
       "Pedidos com jogo de teste chegam com \"[Teste]\" no assunto.",
     ],
@@ -466,8 +468,8 @@ export const configuracoesGuides: Guide[] = [
     points: [
       "Aparece para quem tem a permissão **Fechar contas** (Pedidos).",
       "No topo: faturamento das contas (com o serviço), comandas e ticket médio por comanda, descontos e cortesias, cancelamentos.",
-      "**Faturamento por dia** e **Média por dia da semana**, pelo dia de trabalho (vira às 6h). Conta reaberta e comanda cancelada não entram no faturamento.",
-      "**Envios do Lançar por hora** e **Contas fechadas por hora** mostram os horários de pico, das 6h de um dia às 6h do outro.",
+      "**Faturamento por dia** e **Média por dia da semana**, pelo dia de trabalho (vira no horário do Caixa, padrão 6h). Conta reaberta e comanda cancelada não entram no faturamento.",
+      "**Envios do Lançar por hora** e **Contas fechadas por hora** mostram os horários de pico, de uma virada do dia à seguinte.",
       "**Mais pedidos**, **Formas de pagamento**, **Garçons (Lançar)** (envios, itens e comandas de cada um, sem os itens cancelados e sem as transferências) e **Quem fechou as contas**.",
       "Períodos com movimento demais para ler de uma vez mostram um aviso: nesse caso, escolha um período menor.",
       "**Excel** (botão no topo): além dos números, traz as abas **Contas** (uma linha por conta, com CPF e uma coluna por forma de pagamento), **Itens das contas** (cada item com código) e **Itens por código** (o período somado). Para o contador, use **Mês passado**.",

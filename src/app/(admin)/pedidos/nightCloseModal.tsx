@@ -13,7 +13,7 @@ import type { CashMethod } from "@/caixa/types";
 import { cashPrefill, storePrefill } from "@/pedidos/cashPrefill";
 import BottomSheet from "../lancar/bottomSheet";
 import { businessDate } from "@/caixa/dates";
-import { WORKDAY_TURN_HOUR } from "@/pedidos/closingRules";
+import { useWorkdayTurnHour } from "@/pedidos/turnHour";
 import type { Conta } from "@/pedidos/contas";
 import { nightReport } from "@/pedidos/nightClose";
 import type { Comanda } from "@/pedidos/orders";
@@ -77,7 +77,8 @@ export default function NightCloseModal({
   canCash?: boolean;
 }) {
   const router = useRouter();
-  const today = businessDate(new Date(), WORKDAY_TURN_HOUR);
+  const turnHour = useWorkdayTurnHour();
+  const today = businessDate(new Date(), turnHour);
   const [methods, setMethods] = useState<CashMethod[] | null>(null);
   const [open, setOpen] = useState<Comanda[] | null>(null);
   const [pending, setPending] = useState<PendingConta[] | null>(null);
@@ -124,7 +125,7 @@ export default function NightCloseModal({
 
   return (
     <>
-      <BottomSheet wide tall title="Fechamento da noite" subtitle={<>Dia de trabalho de {dayName} · vira às {WORKDAY_TURN_HOUR}h</>} onClose={onClose}>
+      <BottomSheet wide tall title="Fechamento da noite" subtitle={<>Dia de trabalho de {dayName} · vira às {turnHour}h</>} onClose={onClose}>
         <div className="flex flex-col gap-3">
           {failed.length > 0 && (
             <p role="alert" className="rounded-xl border border-orange-300/30 px-3 py-2 text-xs text-orange-200">

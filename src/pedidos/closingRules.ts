@@ -7,10 +7,9 @@
 import { businessDate } from "@/caixa/dates";
 import { weekdayOf } from "@/rental/dates";
 import { MAX_DISCOUNT_TEMPLATES, sanitizeDiscountTemplate, type DiscountTemplate } from "./discountTemplates";
+import { workdayTurnHour } from "./turnHour";
 
 export const CLOSING_RULES_DOC = "fechamento";
-/** Virada do dia de trabalho (igual ao padrão do Caixa): antes das 6h é o dia anterior. */
-export const WORKDAY_TURN_HOUR = 6;
 export const MAX_AUTO_COMBOS = 20;
 const MAX_SLOTS = 6;
 const MAX_CODES = 80;
@@ -180,11 +179,11 @@ export function sanitizeClosingRules(raw: unknown): ClosingRules {
   };
 }
 
-/** Quando começa (ms) o dia de trabalho "AAAA-MM-DD": às 6h em Brasília (UTC−3, sem horário de verão). */
-export const workdayStartMs = (date: string) => Date.parse(`${date}T${String(WORKDAY_TURN_HOUR).padStart(2, "0")}:00:00-03:00`);
+/** Quando começa (ms) o dia de trabalho "AAAA-MM-DD": na virada do Caixa (padrão 6h), em Brasília (UTC−3, sem horário de verão). */
+export const workdayStartMs = (date: string) => Date.parse(`${date}T${String(workdayTurnHour()).padStart(2, "0")}:00:00-03:00`);
 
 /** Dia da semana (0 = domingo) do dia de trabalho em Brasília. */
-export const workdayOf = (ms: number) => weekdayOf(businessDate(new Date(ms), WORKDAY_TURN_HOUR));
+export const workdayOf = (ms: number) => weekdayOf(businessDate(new Date(ms), workdayTurnHour()));
 
 /** Preço da entrada de uma comanda aberta nessa hora (0 = sem entrada). */
 export function entradaPriceFor(rules: ClosingRules, openedAt: number): number {

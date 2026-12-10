@@ -4,7 +4,8 @@
  */
 import { businessDate } from "@/caixa/dates";
 import { billLinesFromOrders, computeBill, type BillResult } from "./bill";
-import { WORKDAY_TURN_HOUR, type ClosingRules } from "./closingRules";
+import type { ClosingRules } from "./closingRules";
+import { workdayTurnHour } from "./turnHour";
 import type { Comanda, ComandaOrder } from "./orders";
 
 /** Prévia da conta de uma comanda aberta: entrada do dia, combos automáticos, consumo e serviço (sem ajustes do gerente). */
@@ -15,7 +16,8 @@ export function comandaPreview(comanda: Comanda, orders: ComandaOrder[], rules: 
 
 /** A que fechou por último no dia de trabalho de hoje (vira às 6h), ou null. */
 export function lastClosedToday(comandas: Comanda[], now: number): Comanda | null {
-  const today = businessDate(new Date(now), WORKDAY_TURN_HOUR);
-  const closed = comandas.filter((c) => c.status === "fechada" && c.closedAt !== null && businessDate(new Date(c.closedAt), WORKDAY_TURN_HOUR) === today);
+  const turn = workdayTurnHour();
+  const today = businessDate(new Date(now), turn);
+  const closed = comandas.filter((c) => c.status === "fechada" && c.closedAt !== null && businessDate(new Date(c.closedAt), turn) === today);
   return closed.sort((a, b) => (b.closedAt ?? 0) - (a.closedAt ?? 0))[0] ?? null;
 }

@@ -389,7 +389,7 @@ function PedidosPage() {
         <div id="pedidos-panel-regras" role="tabpanel" aria-labelledby="pedidos-tab-regras" hidden={tab !== "regras"}>
           {canOpenRoute("/carcassonne", can) && (
             <div className="mb-3">
-              <AlsoInNote alsoIn={{ label: "Configurações → Pedidos", href: "/carcassonne?tab=configuracoes&section=pedidos" }} />
+              <AlsoInNote alsoIn={{ label: "Configurações → Pedidos", href: "/carcassonne?tab=ajustes&section=pedidos" }} />
             </div>
           )}
           <ClosingRulesTab rules={rules} failed={rulesFailed} canEdit={canEditCatalog} sectors={config.sectors} catalog={catalog} onSave={saveClosingRules} />

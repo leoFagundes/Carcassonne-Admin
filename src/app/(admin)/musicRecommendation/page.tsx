@@ -6,6 +6,7 @@ import Checkbox from "@/components/checkbox";
 import LoaderFullscreen from "@/components/loaderFullscreen";
 import Tooltip from "@/components/Tooltip";
 import { useAlert } from "@/contexts/alertProvider";
+import { useConfirm } from "@/contexts/confirmProvider";
 import GeneralConfigsRepository from "@/services/repositories/GeneralConfigsRepository ";
 import MusicRecommendationRepository from "@/services/repositories/MusicRecommendationsRepository";
 import { MusicRecommendationType } from "@/types";
@@ -21,6 +22,7 @@ export default function MusicRecommendationPage() {
     useState(false);
 
   const { addAlert } = useAlert();
+  const ask = useConfirm();
 
   useEffect(() => {
     async function fetchRecommendations() {
@@ -123,14 +125,14 @@ export default function MusicRecommendationPage() {
     }
   };
 
-  function handleDelete(e: React.MouseEvent, id: string | undefined) {
+  async function handleDelete(e: React.MouseEvent, id: string | undefined) {
     e.stopPropagation();
 
     if (!id) {
       return;
     }
 
-    if (!confirm("Tem certeza que quer deletar essa recomendação?")) return;
+    if (!(await ask({ title: "Apagar esta recomendação?", confirmLabel: "Apagar", danger: true }))) return;
 
     setFullLoading(true);
     MusicRecommendationRepository.delete(id)

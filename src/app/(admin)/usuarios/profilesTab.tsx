@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { LuCopy, LuCrown, LuInfo, LuPencil, LuPlus, LuShieldCheck, LuTrash2 } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
+import { useConfirm } from "@/contexts/confirmProvider";
 import { ALL_PERMISSIONS, PROFILE_COLORS, type PermissionProfile } from "@/permissions/catalog";
 import PermissionProfileRepository from "@/services/repositories/PermissionProfileRepository";
 import ProfileEditor, { SectionChips, type ProfileDraft } from "./profileEditor";
@@ -24,6 +25,7 @@ export default function ProfilesTab({
   ownProfileId: string | null;
 }) {
   const { addAlert } = useAlert();
+  const ask = useConfirm();
   const [editing, setEditing] = useState<ProfileDraft | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -48,7 +50,7 @@ export default function ProfilesTab({
       addAlert(`“${p.name}” está em uso por ${n} ${n === 1 ? "pessoa" : "pessoas"}. Troque o perfil delas na aba Usuários antes de apagar.`);
       return;
     }
-    if (!confirm(`Apagar o perfil “${p.name}”? Não dá para desfazer.`)) return;
+    if (!(await ask({ title: `Apagar o perfil “${p.name}”?`, message: "Não dá para desfazer.", confirmLabel: "Apagar", danger: true }))) return;
     try {
       await PermissionProfileRepository.remove(p.id);
       addAlert(`Perfil “${p.name}” apagado.`);

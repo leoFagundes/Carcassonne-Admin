@@ -69,7 +69,7 @@ export default function RulesAndSettingsTab() {
       </div>
 
       <div role="tabpanel" aria-hidden={view !== "configuracoes"} className={`${view === "configuracoes" ? "flex" : "hidden"} flex-col gap-3`}>
-        <AlsoInNote alsoIn={{ label: "Configurações → Aluguel", href: "/carcassonne?tab=configuracoes&section=aluguel" }} />
+        <AlsoInNote alsoIn={{ label: "Configurações → Aluguel", href: "/carcassonne?tab=ajustes&section=aluguel" }} />
         <SettingsForm onOpenRules={openRules} />
       </div>
 

@@ -719,7 +719,8 @@ function SettingsForm({ saved }: { saved: CashSettings }) {
         </div>
         <p className="text-[11px] leading-relaxed text-primary-gold/45">
           Com virada às 06:00, um fechamento feito à 01:30 de domingo conta
-          para sábado.
+          para sábado. Vale também para Pedidos (comandas, contas e
+          fechamento da noite).
         </p>
       </SettingsSection>
 

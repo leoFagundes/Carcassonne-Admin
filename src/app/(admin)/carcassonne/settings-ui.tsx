@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { LuCheck, LuInfo, LuTriangleAlert, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
@@ -194,4 +194,79 @@ export function useGeneralConfigSection<K extends keyof GeneralConfigsType>(fiel
   };
 
   return { configs, set, loaded, dirty, saving, saved, save };
+}
+
+/**
+ * Abas de Configurações (as de cima e as de cada parte). Um padrão só: setas
+ * do teclado trocam de aba, Home/End vão para a primeira/última.
+ */
+export function TabBar<K extends string>({
+  label,
+  items,
+  value,
+  onChange,
+  level = "sub",
+}: {
+  /** Nome do grupo para leitor de tela. */
+  label: string;
+  items: readonly { key: K; label: string; icon?: ReactNode; badge?: ReactNode }[];
+  value: K;
+  onChange: (key: K) => void;
+  /** "main" = abas da página (caixa larga, igual a Pedidos e Usuários); "sub" = abas de uma parte (caixa menor). */
+  level?: "main" | "sub";
+}) {
+  const onKey = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const last = items.length - 1;
+    const next =
+      e.key === "ArrowRight" ? (index === last ? 0 : index + 1)
+      : e.key === "ArrowLeft" ? (index === 0 ? last : index - 1)
+      : e.key === "Home" ? 0
+      : e.key === "End" ? last
+      : null;
+    if (next === null) return;
+    e.preventDefault();
+    onChange(items[next].key);
+    const tabs = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    tabs?.[next]?.focus();
+  };
+
+  const main = level === "main";
+
+  return (
+    <div
+      role="tablist"
+      aria-label={label}
+      className={
+        main
+          ? "mx-auto flex w-full max-w-2xl flex-wrap gap-1 rounded-xl border border-primary-gold/20 bg-secondary-black/70 p-1"
+          : "mx-auto flex w-fit max-w-full flex-wrap justify-center gap-0.5 rounded-lg border border-primary-gold/15 bg-secondary-black/50 p-0.5"
+      }
+    >
+      {items.map((item, i) => {
+        const selected = item.key === value;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onChange(item.key)}
+            onKeyDown={(e) => onKey(e, i)}
+            className={`relative flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-gold ${
+              main ? "min-h-10 flex-auto rounded-lg px-3 py-1.5 text-sm font-semibold" : "rounded-md px-2.5 py-1 text-xs font-medium"
+            } ${
+              selected
+                ? "border-primary-gold/50 bg-primary-gold/15 text-primary-gold"
+                : "border-transparent text-primary-gold/55 hover:text-primary-gold/85"
+            }`}
+          >
+            {item.icon}
+            <span>{item.label}</span>
+            {item.badge}
+          </button>
+        );
+      })}
+    </div>
+  );
 }

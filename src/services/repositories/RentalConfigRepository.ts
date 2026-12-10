@@ -2,6 +2,7 @@ import { db } from "@/services/firebaseConfig";
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   limit,
   query,
@@ -102,6 +103,15 @@ class RentalConfigRepository {
         callback(DEFAULT_RENTAL_RULES);
       }
     );
+  }
+
+  /**
+   * Só o e-mail da equipe do aluguel (Configurações → E-mails), sem mexer no
+   * resto das regras. Vazio tira (os avisos vão para os e-mails de reserva).
+   */
+  static async setStaffEmail(email: string): Promise<void> {
+    const clean = email.trim();
+    await setDoc(doc(db, this.collectionName, this.settingsDoc), { staffEmail: clean || deleteField() }, { merge: true });
   }
 
   static async saveSettings(settings: RentalSettingsType): Promise<boolean> {

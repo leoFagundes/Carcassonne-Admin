@@ -19,6 +19,7 @@ import {
 } from "@/floorplan/furniture";
 import { fitModel, loadGlb, rawSize, snapshot } from "@/components/floorplan/importedModel";
 import { uploadFurnitureFile } from "@/services/repositories/FurnitureFiles";
+import { useConfirm } from "@/contexts/confirmProvider";
 
 type Size = { w: number; d: number; h: number };
 const cm = (m: number) => Math.round(m * 100);
@@ -168,6 +169,7 @@ export default function FurnitureImport({
   onDelete?: () => void;
   onClose: () => void;
 }) {
+  const ask = useConfirm();
   const [file, setFile] = useState<File | null>(null);
   const [scene, setScene] = useState<THREE.Object3D | null>(null);
   const [loading, setLoading] = useState(!!initial);
@@ -274,9 +276,9 @@ export default function FurnitureImport({
       setError("Não deu para enviar o modelo. Confira a internet e tente de novo.");
     }
   };
-  const close = () => {
+  const close = async () => {
     if (busy) return;
-    if (dirty && !window.confirm("Sair sem salvar? O que você mudou neste modelo vai se perder.")) return;
+    if (dirty && !(await ask({ title: "Sair sem salvar?", message: "O que mudou neste modelo vai se perder.", confirmLabel: "Sair sem salvar", danger: true }))) return;
     onClose();
   };
 

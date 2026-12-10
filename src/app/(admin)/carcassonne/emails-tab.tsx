@@ -5,6 +5,7 @@ import { doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import {
   LuBellRing,
   LuCalendarCheck,
+  LuChartColumn,
   LuEye,
   LuEyeOff,
   LuKeyRound,
@@ -30,6 +31,11 @@ import {
 } from "@/utils/emailCatalog";
 import type { EmailTemplateId } from "@/utils/emailTemplates";
 import TemplateEmailEditor from "./template-email-editor";
+import Link from "next/link";
+import { usePermissions } from "@/permissions/PermissionsProvider";
+import { StaffEmailsSettings } from "./general-settings";
+import MaintenanceMirror from "./maintenance-mirror";
+import RentalStaffEmail from "./rental-staff-email";
 
 const ICONS: Record<EmailKind, ReactNode> = {
   "reserve-client": <LuCalendarCheck size={16} />,
@@ -134,9 +140,10 @@ function EmailRow({
 }
 
 /**
- * Aba "E-mails" das Configurações: todos os e-mails automáticos, por
- * categoria. Cada um pode ser editado e pausado (o olho): pausado, o servidor
- * não envia até ser ligado de novo.
+ * Configurações → E-mails: todos os e-mails automáticos, por categoria (cada
+ * um pode ser editado e pausado: pausado, o servidor não envia até ser ligado
+ * de novo) e quem da equipe recebe os avisos. Cada parte aparece para quem
+ * tem a permissão de mexer nela.
  */
 export default function EmailsTab({
   openEditorOnLoad = false,
@@ -147,6 +154,11 @@ export default function EmailsTab({
   onEditorOpened?: () => void;
 }) {
   const { addAlert } = useAlert();
+  const { can, canAny } = usePermissions();
+  const canTemplates = can("config.emails");
+  // Quem configura a área (o banco também deixa: as regras pedem uma destas)
+  const canReserveStaff = canAny(["config.geral", "reservas.config"]);
+  const canRentalStaff = can("aluguel.regras");
   const switches = useEmailSwitches();
   const [busy, setBusy] = useState<EmailKind | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -187,6 +199,8 @@ export default function EmailsTab({
 
   return (
     <div className="flex flex-col gap-4 w-full max-w-3xl mx-auto">
+      {canTemplates && (
+      <>
       <div className="flex flex-col gap-1.5 px-1">
         <p className="text-xs leading-relaxed text-primary-gold/55">
           Todos os e-mails que o site manda sozinho. Em <strong className="text-primary-gold/75">Editar</strong> ficam o
@@ -222,6 +236,34 @@ export default function EmailsTab({
           </ul>
         </section>
       ))}
+      </>
+      )}
+
+      {(canReserveStaff || canRentalStaff) && (
+        <section aria-label="Quem da equipe recebe" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-0.5 px-1">
+            <h2 className="font-sans text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70">Quem da equipe recebe</h2>
+            <p className="text-xs text-primary-gold/40">Para onde vão os avisos de reserva e de aluguel.</p>
+          </div>
+          <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+            {canReserveStaff && <StaffEmailsSettings />}
+            {canRentalStaff && (
+              <MaintenanceMirror path="/aluguel-admin">
+                <RentalStaffEmail />
+              </MaintenanceMirror>
+            )}
+          </div>
+        </section>
+      )}
+
+      {can("config.estatisticas") && (
+        <Link
+          href="/carcassonne?tab=estatisticas&section=emails"
+          className="mx-auto flex items-center gap-1.5 text-xs text-primary-gold/50 underline-offset-2 hover:text-primary-gold hover:underline"
+        >
+          <LuChartColumn size={13} /> Envios, entregas e histórico: Estatísticas → E-mails
+        </Link>
+      )}
 
       <Modal isOpen={isEditorOpen} onClose={() => setIsEditorOpen(false)} noPadding isFixed patternCloseButton={false}>
         <ReservationEmailForms closeForms={() => setIsEditorOpen(false)} />

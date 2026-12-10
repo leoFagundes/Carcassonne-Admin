@@ -15,6 +15,7 @@ import Input from "@/components/input";
 import { patternCarcaImage } from "@/utils/patternValues";
 import CarcaImageRepository from "@/services/repositories/CarcaImageRepository";
 import { useAlert } from "@/contexts/alertProvider";
+import { useConfirm } from "@/contexts/confirmProvider";
 import { CarcaImageType } from "@/types";
 import InputImage from "@/components/inputImage";
 import { uploadImageToFirebase } from "@/services/repositories/FirebaseImageUtils";
@@ -39,6 +40,7 @@ export const DragCards = () => {
   const [savingDescription, setSavingDescription] = useState(false);
 
   const { addAlert } = useAlert();
+  const ask = useConfirm();
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -128,7 +130,7 @@ export const DragCards = () => {
 
   const handleDelete = async (id: string | undefined) => {
     if (!id) return;
-    if (!confirm("Remover esta foto do mural?")) return;
+    if (!(await ask({ title: "Remover esta foto do mural?", confirmLabel: "Remover", danger: true }))) return;
     try {
       await CarcaImageRepository.delete(id);
       setCarcaImages((prev) => prev.filter((img) => img.id !== id));
