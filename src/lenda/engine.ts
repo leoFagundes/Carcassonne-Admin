@@ -100,18 +100,30 @@ export function applySeal(
 }
 
 /**
- * Esquece o selo de um capítulo já aberto (o atual ou um resolvido): o achado e
- * a ferramenta somem, e o selo volta ao lugar para ser achado de novo.
+ * Recomeça a partir do capítulo n (já alcançado): ele vira o capítulo aberto,
+ * como se nada dele em diante tivesse sido resolvido, e os selos dele em
+ * diante somem. O relógio das dicas recomeça. O nome na muralha (finishedAt)
+ * fica: ao terminar de novo, não há segunda gravação.
  */
-export function forgetSeal(
+export function rewindTo(
   p: LendaProgress,
   n: number,
+  now: number,
   chapters: ChapterContent[],
-): { progress: LendaProgress } | { error: "no_seal" } {
-  const c = n <= p.chapter ? chapterAt(chapters, n) : null;
-  const spot = c?.spot;
-  if (!spot || !p.seals.includes(spot)) return { error: "no_seal" };
-  return { progress: { ...p, seals: p.seals.filter((s) => s !== spot) } };
+): { progress: LendaProgress } | { error: "bad_chapter" } {
+  const target = Number.isInteger(n) && n <= p.chapter ? chapterAt(chapters, n) : null;
+  if (!target) return { error: "bad_chapter" };
+  const later = new Set(chapters.filter((c) => c.n >= n && c.spot).map((c) => c.spot));
+  return {
+    progress: {
+      ...p,
+      chapter: n,
+      spot: target.spot,
+      seals: p.seals.filter((s) => !later.has(s)),
+      chapterAt: now,
+      lastTryAt: 0,
+    },
+  };
 }
 
 export function applyAnswer(

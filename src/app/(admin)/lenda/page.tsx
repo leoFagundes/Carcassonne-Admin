@@ -73,7 +73,7 @@ function Hints({ hints, nextHintAt }: { hints: string[]; nextHintAt: number | nu
 }
 
 /** Conteúdo do capítulo no pergaminho: história, página de letras, enigma, achado e dicas. */
-function ChapterBody({ chapter, onForget }: { chapter: ChapterView; onForget?: () => void }) {
+function ChapterBody({ chapter, onRewind }: { chapter: ChapterView; onRewind?: () => void }) {
   const holes = chapter.tool?.kind === "marcador" ? chapter.tool.holes : null;
   const longFragment = (chapter.fragment?.length ?? 0) > 16;
   return (
@@ -109,17 +109,18 @@ function ChapterBody({ chapter, onForget }: { chapter: ChapterView; onForget?: (
           </span>
         </p>
       )}
-      {chapter.fragment && onForget && (
+      {!chapter.solved && <Hints hints={chapter.hints} nextHintAt={chapter.nextHintAt} />}
+      {/* Resolvido: sempre dá para recomeçar dele; aberto: só se já tem selo achado */}
+      {onRewind && (chapter.solved || chapter.fragment) && (
         <button
           type="button"
-          onClick={onForget}
-          className="lenda-serif mx-auto mt-2 cursor-pointer text-[12.5px] italic underline decoration-1 underline-offset-2 opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[#7d5408]"
+          onClick={onRewind}
+          className="lenda-serif mx-auto mt-6 cursor-pointer text-[12.5px] italic underline decoration-1 underline-offset-2 opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[#7d5408]"
           style={{ color: INK_GOLD }}
         >
-          Esquecer este selo e procurar de novo
+          {chapter.solved ? "Recomeçar a partir deste capítulo" : "Esquecer o selo e recomeçar este capítulo"}
         </button>
       )}
-      {!chapter.solved && <Hints hints={chapter.hints} nextHintAt={chapter.nextHintAt} />}
     </div>
   );
 }
@@ -200,7 +201,7 @@ function Lock({ onAnswer, locked }: { onAnswer: (answer: string) => Promise<Verd
 }
 
 /** Um capítulo resolvido no livro: abrir desenrola o pergaminho. */
-function BookEntry({ chapter, onForget }: { chapter: ChapterView; onForget?: (n: number) => void }) {
+function BookEntry({ chapter, onRewind }: { chapter: ChapterView; onRewind?: (n: number) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <details className="group" onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -216,7 +217,7 @@ function BookEntry({ chapter, onForget }: { chapter: ChapterView; onForget?: (n:
       {open && (
         <div className="px-1 pb-8 pt-3">
           <Scroll title={chapterTitle(chapter)} image={chapter.image} lens={chapter.tool?.kind === "lente"} stamped>
-            <ChapterBody chapter={chapter} onForget={onForget && (() => onForget(chapter.n))} />
+            <ChapterBody chapter={chapter} onRewind={onRewind && (() => onRewind(chapter.n))} />
           </Scroll>
         </div>
       )}
@@ -224,7 +225,7 @@ function BookEntry({ chapter, onForget }: { chapter: ChapterView; onForget?: (n:
   );
 }
 
-function Book({ chapters, onForget }: { chapters: ChapterView[]; onForget?: (n: number) => void }) {
+function Book({ chapters, onRewind }: { chapters: ChapterView[]; onRewind?: (n: number) => void }) {
   const solved = chapters.filter((c) => c.solved);
   if (solved.length === 0) return null;
   return (
@@ -236,7 +237,7 @@ function Book({ chapters, onForget }: { chapters: ChapterView[]; onForget?: (n: 
       </div>
       <div className="flex flex-col divide-y divide-primary-gold/10 rounded-xl border border-primary-gold/12 bg-secondary-black/40">
         {solved.map((c) => (
-          <BookEntry key={c.n} chapter={c} onForget={onForget} />
+          <BookEntry key={c.n} chapter={c} onRewind={onRewind} />
         ))}
       </div>
     </section>
@@ -384,18 +385,27 @@ export default function LendaPage() {
     return () => window.clearTimeout(t);
   }, [nextHintAt]);
 
-  const askForget = useConfirm();
-  const { addAlert: alertForget } = useAlert();
-  async function forget(n: number) {
-    const ok = await askForget({
-      title: "Esquecer o selo?",
-      message: "O achado e o que ele trouxe somem deste capítulo. O selo volta para o mesmo lugar, para ser achado de novo.",
-      confirmLabel: "Esquecer",
+  const askRewind = useConfirm();
+  const { addAlert: alertRewind } = useAlert();
+  async function rewind(n: number) {
+    // Último capítulo afetado: o aberto, ou o 5 se a lenda já terminou
+    const last = Math.min(view?.progress?.chapter ?? n, CHAPTER_COUNT);
+    const what =
+      n === last
+        ? `O capítulo ${n} volta ao começo: ${last === view?.progress?.chapter ? "o achado some" : "fica sem solução"}, e o selo precisa ser achado de novo.`
+        : `Os capítulos ${n} a ${last} voltam a ficar sem solução, como se nunca tivessem sido resolvidos, e os selos deles precisam ser achados de novo.`;
+    const ok = await askRewind({
+      title: `Recomeçar do capítulo ${n}?`,
+      message: `${what} Os capítulos antes dele continuam resolvidos. O nome na muralha e a conquista, se houver, continuam.`,
+      confirmLabel: "Recomeçar",
+      danger: true,
     });
     if (!ok) return;
-    const result = await lendaApi.forgetSeal(n);
-    if (result.ok) setView(result.data);
-    else alertForget(result.message, { tone: "error" });
+    const result = await lendaApi.rewind(n);
+    if (!result.ok) return alertRewind(result.message, { tone: "error" });
+    scrollOnChange.current = true;
+    setView(result.data);
+    setAnnounce(`Capítulo ${n} aberto de novo.`);
   }
 
   async function answer(text: string): Promise<Verdict> {
@@ -477,11 +487,11 @@ export default function LendaPage() {
         <div className="flex w-full max-w-2xl flex-col gap-10">
           <div ref={chapterRef} className="scroll-mt-4">
             <Scroll key={current.n} title={chapterTitle(current)} image={current.image} lens={current.tool?.kind === "lente"} stamped={stamped}>
-              <ChapterBody chapter={current} onForget={() => forget(current.n)} />
+              <ChapterBody chapter={current} onRewind={() => rewind(current.n)} />
             </Scroll>
           </div>
           <Lock onAnswer={answer} locked={advancing} />
-          <Book chapters={view!.chapters} onForget={forget} />
+          <Book chapters={view!.chapters} onRewind={rewind} />
         </div>
       )}
 
@@ -510,13 +520,13 @@ export default function LendaPage() {
                 Gravar na muralha
               </button>
             </div>
-            <Book chapters={view!.chapters} onForget={forget} />
+            <Book chapters={view!.chapters} onRewind={rewind} />
           </div>
         </>
       )}
 
       {/* 5. lenda desvendada */}
-      {finished && (
+      {finished && progress!.chapter > CHAPTER_COUNT && (
         <motion.div
           className="flex w-full flex-col items-center gap-10"
           initial={{ opacity: 0 }}
@@ -528,7 +538,7 @@ export default function LendaPage() {
           </p>
           <Wall stones={stones} variant="full" />
           <div className="flex w-full max-w-2xl flex-col gap-10">
-            <Book chapters={view!.chapters} onForget={forget} />
+            <Book chapters={view!.chapters} onRewind={rewind} />
             {access.kind === "master" && stones && <Engravings stones={stones} />}
           </div>
         </motion.div>

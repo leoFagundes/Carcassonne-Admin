@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAnswer, applySeal, checkEngrave, forgetSeal, hintsAt, newProgress, viewFor, type ChapterContent } from "../engine";
+import { applyAnswer, applySeal, checkEngrave, hintsAt, rewindTo, newProgress, viewFor, type ChapterContent } from "../engine";
 import { LENDA_SEASON, sanitizeProgress } from "../core";
 
 const FAKE: ChapterContent[] = [
@@ -100,25 +100,36 @@ describe("lenda engine", () => {
     expect("progress" in r && r.progress.seals).toEqual(["ajuda"]);
   });
 
-  it("forgetSeal no capítulo aberto: o achado some", () => {
-    const p = { ...newProgress(0, FAKE), seals: ["ajuda" as const] };
-    const r = forgetSeal(p, 1, FAKE);
-    expect("progress" in r && r.progress.seals).toEqual([]);
-    expect(forgetSeal({ ...p, seals: [] }, 1, FAKE)).toEqual({ error: "no_seal" });
-    expect(forgetSeal(p, 2, FAKE)).toEqual({ error: "no_seal" });
+  it("rewindTo: volta ao capítulo, desfaz ele e os seguintes, mantém os anteriores", () => {
+    const three: ChapterContent[] = [
+      FAKE[0],
+      { ...FAKE[1], spot: "fosso", fragment: "MURO" },
+      { ...FAKE[1], n: 3, spot: "perdida", fragment: "FITA", answers: ["FIM"] },
+    ];
+    // tudo resolvido e gravado na muralha
+    const done = { ...newProgress(0, three), chapter: 4, spot: null, seals: ["ajuda", "fosso", "perdida"] as const, finishedAt: 50, lastTryAt: 40 };
+    const r = rewindTo({ ...done, seals: [...done.seals] }, 2, 999, three);
+    if (!("progress" in r)) throw new Error("esperava progresso");
+    expect(r.progress).toMatchObject({ chapter: 2, spot: "fosso", seals: ["ajuda"], chapterAt: 999, lastTryAt: 0, finishedAt: 50 });
+    const v = viewFor(r.progress, three, 999).chapters;
+    expect(v.map((c) => [c.n, c.solved])).toEqual([[1, true], [2, false]]);
+    // capítulo ainda não alcançado ou inexistente: nada muda
+    expect(rewindTo({ ...newProgress(0, three) }, 2, 1, three)).toEqual({ error: "bad_chapter" });
+    expect(rewindTo({ ...done, seals: [] }, 0, 1, three)).toEqual({ error: "bad_chapter" });
+    expect(rewindTo({ ...done, seals: [] }, 1.5, 1, three)).toEqual({ error: "bad_chapter" });
   });
 
-  it("selo de capítulo resolvido abre sempre, inclusive depois de esquecido", () => {
-    const p = { ...newProgress(0, FAKE), chapter: 2, spot: null, seals: ["ajuda" as const] };
-    const r = forgetSeal(p, 1, FAKE);
-    if (!("progress" in r)) throw new Error("esperava progresso");
-    expect(r.progress.seals).toEqual([]);
-    expect(viewFor(r.progress, FAKE, 0).chapters[0].fragment).toBeNull();
-    for (const from of [r.progress, p]) {
-      const again = applySeal(from, "ajuda", FAKE);
-      expect("fragment" in again && again.fragment).toBe("PEDRA");
-      expect("progress" in again && again.progress.seals).toEqual(["ajuda"]);
-    }
+  it("rewindTo no capítulo aberto: só o selo dele some", () => {
+    const p = { ...newProgress(0, FAKE), seals: ["ajuda" as const] };
+    const r = rewindTo(p, 1, 5, FAKE);
+    expect("progress" in r && [r.progress.chapter, r.progress.seals]).toEqual([1, []]);
+  });
+
+  it("selo de capítulo resolvido abre sempre", () => {
+    const p = { ...newProgress(0, FAKE), chapter: 2, spot: null, seals: [] };
+    const again = applySeal(p, "ajuda", FAKE);
+    expect("fragment" in again && again.fragment).toBe("PEDRA");
+    expect("progress" in again && again.progress.seals).toEqual(["ajuda"]);
   });
 
   it("applySeal: selo de capítulo ainda não alcançado → wrong_spot", () => {
