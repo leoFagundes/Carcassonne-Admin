@@ -23,11 +23,10 @@ import { JUST_SIGNED_IN } from "@/permissions/catalog";
 import Wall from "@/components/lenda/wall";
 import Prologue from "@/components/lenda/prologue";
 import { DURATION, useReducedMotionSafe } from "@/components/lenda/shared";
-import LendaRepository from "@/services/repositories/LendaRepository";
-import type { WallStone } from "@/lenda/core";
 
 // A faixa do login mostra só 2 fiadas: não precisa ler a muralha inteira
-const LOGIN_WALL_MAX = 32;
+// Muralha da entrada: só pedras, sem nomes (os nomes ficam no livro da lenda)
+const NO_STONES: never[] = [];
 
 export default function Home() {
   const [user, setUser] = useState<User>({ email: "", password: " " });
@@ -35,8 +34,6 @@ export default function Home() {
   // Conta que existe (ex.: cliente do aluguel) mas não é admin: oferece pedir acesso
   const [askAccess, setAskAccess] = useState<{ uid: string; email: string } | null>(null);
 
-  // Muralha: null = ainda carregando (a primeira lista vira a base e não anima)
-  const [stones, setStones] = useState<WallStone[] | null>(null);
   // Pedra solta: desliza primeiro, o pergaminho desenrola logo depois
   const [stoneOpen, setStoneOpen] = useState(false);
   const [prologueOpen, setPrologueOpen] = useState(false);
@@ -51,9 +48,6 @@ export default function Home() {
     const img = new Image();
     img.src = AUTH_SCENE.image.src;
   }, []);
-
-  // Sem permissão de leitura (ou outro erro), a muralha só fica vazia, sem aviso
-  useEffect(() => LendaRepository.subscribeWall(setStones, LOGIN_WALL_MAX), []);
 
   useEffect(() => () => window.clearTimeout(stoneTimer.current), []);
 
@@ -290,7 +284,7 @@ export default function Home() {
         <div ref={wallRef} className="auth-wall relative -mt-7 w-full sm:-mt-9">
           <Wall
             variant="login"
-            stones={stones}
+            stones={NO_STONES}
             looseStone={{ label: "Pedra solta", onOpen: openPrologue, open: stoneOpen }}
           />
         </div>

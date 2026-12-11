@@ -491,7 +491,7 @@ function ClosingCard({
       </figure>
 
       <p className="text-sm leading-relaxed text-primary-gold/65">
-        O nome está na muralha da tela de entrada. A conquista aparece em Usuários e em Minha conta.
+        O nome está na muralha, no livro da lenda. A conquista aparece em Usuários e em Minha conta.
       </p>
 
       <button

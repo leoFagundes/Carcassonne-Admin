@@ -252,7 +252,7 @@ function Engravings({ stones }: { stones: WallStone[] }) {
   async function remove(stone: WallStone) {
     const ok = await ask({
       title: "Tirar da muralha?",
-      message: `A gravação "${stone.name}" sai da muralha, inclusive da tela de entrada. As conquistas continuam.`,
+      message: `A gravação "${stone.name}" sai da muralha. As conquistas continuam.`,
       confirmLabel: "Tirar da muralha",
       danger: true,
     });

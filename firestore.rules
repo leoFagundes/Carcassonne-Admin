@@ -316,7 +316,8 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Lenda da Muralha: o progresso é só de quem joga (admin); a muralha é pública.
+    // Lenda da Muralha: o progresso é só de quem joga (admin); a muralha, com os
+    // nomes gravados, só aparece na página da lenda (admin).
     // Escrita só pelo servidor (as respostas nunca passam pelo cliente).
     match /lendaProgress/{uid} {
       allow read: if isSelf(uid) && isAdmin();
@@ -324,7 +325,7 @@ service cloud.firestore {
     }
 
     match /lendaMuralha/{id} {
-      allow read: if true;
+      allow read: if isAdmin();
       allow write: if false;
     }
 

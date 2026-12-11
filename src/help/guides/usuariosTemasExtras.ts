@@ -281,7 +281,7 @@ export const usuariosGuides: Guide[] = [
     area: "usuarios",
     section: "Conquistas",
     title: "A Lenda da Muralha",
-    summary: "Uma lenda escondida no admin, em capítulos. Quem desvenda grava um nome na muralha da tela de entrada e ganha a conquista Guardião da Muralha.",
+    summary: "Uma lenda escondida no admin, em capítulos. Quem desvenda grava um nome na muralha, que fica na página da lenda, e ganha a conquista Guardião da Muralha.",
     steps: ["Comece pela tela de entrada."],
     keywords: ["lenda", "muralha", "segredo", "conquista", "enigma", "guardião"],
   },
