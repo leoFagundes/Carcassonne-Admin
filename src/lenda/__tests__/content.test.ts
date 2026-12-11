@@ -22,7 +22,7 @@ describe("lenda: conteúdo real", () => {
     expect(CHAPTERS.map((c) => c.spot)).toEqual(["ajuda", null, "fosso", "retrato", null]);
     expect(CHAPTERS.map((c) => c.fragment)).toEqual(["CITÉ", null, "TREZE", "ESTANTE", null]);
     expect(CHAPTERS.map((c) => c.image)).toEqual([
-      "/images/lenda/cap-1.png",
+      "/images/lenda/cap-1.svg",
       "/images/lenda/cap-2.png",
       null,
       null,
@@ -62,7 +62,7 @@ describe("lenda: conteúdo real", () => {
       for (const [field, text] of Object.entries(fields)) {
         for (const n of needles) expect(containsWords(text, n), `capítulo ${c.n}, ${field}: ${n}`).toBe(false);
       }
-      expect(c.image === null || /^\/images\/lenda\/cap-\d\.png$/.test(c.image)).toBe(true);
+      expect(c.image === null || /^\/images\/lenda\/cap-\d\.(png|svg)$/.test(c.image)).toBe(true);
     }
   });
 

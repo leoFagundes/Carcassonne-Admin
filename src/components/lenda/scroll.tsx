@@ -9,17 +9,19 @@ import {
   useMotionValue,
   useSpring,
 } from "framer-motion";
+import BurntPaper from "./burntPaper";
 import WaxSeal from "./waxSeal";
-import { DURATION, EASE, grain, INK, INK_GOLD, LendaFont, ORNAMENT_GOLD, useMedia, useReducedMotionSafe } from "./shared";
+import { DURATION, EASE, INK, INK_GOLD, LendaFont, ORNAMENT_GOLD, useMedia, useReducedMotionSafe } from "./shared";
 
 // Pergaminho do capítulo. Abre desenrolando de cima para baixo (um rolo
 // acompanha a borda), o texto aparece logo depois. `stamped` = o selo de
 // cera carimba o canto: cai, bate, solta um anel dourado e o papel assenta
 // 2 px. Já carimbado ao abrir, o selo aparece parado (sem repetir o carimbo).
+// O papel é antigo, de borda queimada (BurntPaper): cada título dá uma borda.
 
-const PAPER = "linear-gradient(180deg, #efe3c6 0%, #e7d8b6 55%, #d9c59b 100%)";
-const FIBER = grain(0.85, 3, [90, 60, 20]);
-const MOTTLE = grain(0.014, 2, [120, 80, 30]);
+/** Folga entre a caixa e o papel rasgado. */
+const EDGE = 10;
+const seedOf = (s: string) => [...s].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7) % 997;
 const CLOSED = "inset(0% 0% 100% 0%)";
 const OPEN = "inset(0% 0% 0% 0%)";
 
@@ -83,8 +85,6 @@ export default function Scroll({
   const scene = reduce ? { duration: DURATION.reduced } : { duration: DURATION.scene, ease: EASE };
   const paperStyle = {
     color: INK,
-    background: PAPER,
-    boxShadow: "inset 0 0 60px rgba(90,60,20,0.35), inset 0 0 2px rgba(70,45,15,0.55)",
     "--lenda-gold": INK_GOLD,
   } as CSSProperties;
 
@@ -95,14 +95,14 @@ export default function Scroll({
       {/* sombra do papel sobre a mesa (fora do recorte do desenrolar) */}
       <motion.div
         aria-hidden="true"
-        className="absolute inset-0 rounded-[6px] shadow-[0_26px_60px_-18px_rgba(0,0,0,0.85),0_2px_8px_rgba(0,0,0,0.45)]"
+        className="absolute inset-[14px] shadow-[0_26px_60px_-18px_rgba(0,0,0,0.85),0_4px_14px_rgba(0,0,0,0.4)]"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={scene}
       />
 
       <motion.article
-        className="relative overflow-hidden rounded-[6px]"
+        className="relative overflow-hidden"
         style={paperStyle}
         initial={reduce ? { opacity: 0, clipPath: OPEN } : { opacity: 1, clipPath: CLOSED }}
         // Os dois valores sempre no alvo: se a preferência chegar depois da hidratação, o papel abre do mesmo jeito
@@ -112,16 +112,11 @@ export default function Scroll({
         onPointerMove={(e) => point(e, false)}
         onPointerLeave={() => glow.set(0)}
       >
-        {/* fibra e manchas do papel */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ backgroundImage: FIBER, opacity: 0.08 }} />
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ backgroundImage: MOTTLE, backgroundSize: "440px 440px", opacity: 0.07 }} />
-        {/* pontas enroladas */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-3 bg-gradient-to-b from-[rgba(80,52,18,0.22)] to-transparent" />
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-3 bg-gradient-to-t from-[rgba(80,52,18,0.26)] to-transparent" />
-        {candle && <motion.div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: light, opacity: glow }} />}
+        <BurntPaper seed={seedOf(title ?? "pergaminho")} edge={EDGE} />
+        {candle && <motion.div aria-hidden="true" className="pointer-events-none absolute" style={{ inset: EDGE + 6, background: light, opacity: glow }} />}
 
         <motion.div
-          className="relative flex flex-col gap-6 px-6 pb-10 pt-8 sm:px-10 sm:pb-12 sm:pt-10"
+          className="relative flex flex-col gap-6 px-9 pb-12 pt-11 sm:px-14 sm:pb-14 sm:pt-14"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={reduce ? { duration: DURATION.reduced } : { duration: DURATION.base, delay: DURATION.micro, ease: EASE }}
@@ -156,7 +151,7 @@ export default function Scroll({
       {!reduce && (
         <motion.div
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-x-1.5 h-3 -translate-y-1/2 rounded-full"
+          className="pointer-events-none absolute inset-x-1 h-3 -translate-y-1/2 rounded-full"
           style={{
             background: "linear-gradient(180deg, #b89a62 0%, #efe3c6 38%, #d9c59b 70%, #9c7d45 100%)",
             boxShadow: "0 6px 12px -2px rgba(0,0,0,0.5)",
@@ -172,7 +167,7 @@ export default function Scroll({
           <motion.div
             key="seal"
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-4 right-4 sm:-bottom-5 sm:right-8"
+            className="pointer-events-none absolute -bottom-2 right-5 sm:-bottom-3 sm:right-10"
             initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 1.35, rotate: -8 }}
             animate={{ opacity: 1, scale: 1, rotate: 0 }}
             exit={{ opacity: 0, transition: { duration: DURATION.micro } }}

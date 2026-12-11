@@ -12,7 +12,7 @@ export const CHAPTERS: ChapterContent[] = [
   {
     n: 1,
     title: "Cinquenta e Duas Torres",
-    image: "/images/lenda/cap-1.png",
+    image: "/images/lenda/cap-1.svg",
     story: [
       "Muito antes de ser fortaleza, o morro sobre o rio Aude já era habitado. Os romanos ergueram ali as primeiras muralhas, os visigodos vieram depois, e a cidade atravessou mais de dois mil anos de cercos e reconstruções.",
       "Terminou cercada por duas muralhas, uma dentro da outra, que somam cerca de três quilômetros e cinquenta e duas torres. Em 1849, o governo francês chegou a decidir pela demolição. Os moradores protestaram, e a cidade ficou de pé.",

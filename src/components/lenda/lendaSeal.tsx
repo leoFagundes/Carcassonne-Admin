@@ -19,9 +19,10 @@ import type { SealSpot } from "@/lenda/core";
 import { useAlert } from "@/contexts/alertProvider";
 import { useLenda } from "@/contexts/lendaProvider";
 import { lendaApi } from "@/services/rentalApi";
+import BurntPaper from "./burntPaper";
 import WaxSeal from "./waxSeal";
 import { ScrollOrnament } from "./scroll";
-import { DURATION, EASE, grain, INK, INK_GOLD, LendaFont, useReducedMotionSafe } from "./shared";
+import { DURATION, EASE, INK, INK_GOLD, LendaFont, useReducedMotionSafe } from "./shared";
 
 // Selo escondido da Lenda: só aparece para quem está no capítulo que aponta
 // para este lugar. Pequeno (12 px, área de toque de 32 px), com um reflexo
@@ -33,8 +34,6 @@ import { DURATION, EASE, grain, INK, INK_GOLD, LendaFont, useReducedMotionSafe }
 // empurra o layout. Cliques, toques e o espaço não sobem para quem está em
 // volta (o tabuleiro da cobrinha pausaria o jogo).
 
-const PAPER = "linear-gradient(180deg, #efe3c6 0%, #e7d8b6 55%, #d9c59b 100%)";
-const FIBER = grain(0.85, 3, [90, 60, 20]);
 const ROD = "linear-gradient(180deg, #b89a62 0%, #efe3c6 38%, #d9c59b 70%, #9c7d45 100%)";
 const OPEN = "inset(0% 0% 0% 0%)";
 const SHADOW = "drop-shadow(0 10px 12px rgba(0,0,0,0.42)) drop-shadow(0 2px 3px rgba(0,0,0,0.4))";
@@ -184,18 +183,13 @@ function HiddenSeal({
                     key={up ? "up" : "down"}
                     ref={paperRef}
                     tabIndex={-1}
-                    className="relative overflow-hidden px-5 pb-4 pt-4 text-center outline-none"
-                    style={{
-                      color: INK,
-                      background: PAPER,
-                      boxShadow: "inset 0 0 28px rgba(90,60,20,0.35), inset 0 0 2px rgba(70,45,15,0.55)",
-                      borderRadius: up ? "4px 4px 0 0" : "0 0 4px 4px",
-                    }}
+                    className="relative overflow-hidden px-6 pb-6 pt-5 text-center outline-none"
+                    style={{ color: INK }}
                     initial={reduce ? { opacity: 0, clipPath: OPEN } : { opacity: 1, clipPath: closed }}
                     animate={{ opacity: 1, clipPath: OPEN }}
                     transition={reduce ? { duration: DURATION.reduced } : { duration: DURATION.scene, ease: EASE }}
                   >
-                    <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ backgroundImage: FIBER, opacity: 0.08 }} />
+                    <BurntPaper seed={31} edge={3} ragged={9} />
                     <motion.div
                       className="relative flex flex-col items-center gap-2.5"
                       initial={{ opacity: 0 }}

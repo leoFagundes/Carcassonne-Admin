@@ -9,6 +9,7 @@ import LendaRepository from "@/services/repositories/LendaRepository";
 import { lendaApi } from "@/services/rentalApi";
 import type { AdminType } from "@/types";
 import { adminDisplayName } from "@/utils/adminName";
+import BurntPaper from "./burntPaper";
 import Wall from "./wall";
 import WaxSeal from "./waxSeal";
 import { DURATION, EASE, ENGRAVED, grain, LendaFont, SETTLE, useMedia, useReducedMotionSafe } from "./shared";
@@ -476,14 +477,15 @@ function ClosingCard({
         <h2 className="font-cinzel text-[22px] font-semibold tracking-[0.08em] text-primary-gold">Guardião da Muralha</h2>
       </div>
 
-      <figure className="w-full rounded-[6px] p-2" style={{ background: "linear-gradient(180deg, #efe3c6, #d9c59b)", boxShadow: "inset 0 0 30px rgba(90,60,20,0.35), 0 20px 44px -16px rgba(0,0,0,0.9)" }}>
+      <figure className="relative w-full p-4" style={{ filter: "drop-shadow(0 16px 20px rgba(0,0,0,0.75))" }}>
+        <BurntPaper seed={53} edge={2} ragged={11} />
         <img
           src="/images/lenda/cap-5.png"
           alt="Fábio e Salimar, fundadores do Carcassonne Pub"
-          className="block max-h-[38vh] w-full rounded-[3px] object-cover"
+          className="relative block max-h-[38vh] w-full rounded-[2px] object-cover"
           style={{ filter: "sepia(0.18) saturate(0.92)" }}
         />
-        <figcaption className="lenda-serif px-2 pb-1 pt-2.5 text-[13px] italic leading-snug" style={{ color: "#2b2116" }}>
+        <figcaption className="lenda-serif relative px-2 pb-1 pt-2.5 text-[13px] italic leading-snug" style={{ color: "#2b2116" }}>
           Fábio e Salimar abriram as portas do Carcassonne em 2013. Cada nome na muralha é mais uma pedra dessa história.
         </figcaption>
       </figure>
