@@ -690,7 +690,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
                 enterKeyHint="go"
                 placeholder="1001,5"
                 disabled={sending}
-                className="h-14 min-w-0 flex-1 rounded-xl border border-primary-gold/30 bg-primary-black/60 px-4 font-mono text-2xl font-semibold tracking-wide text-primary-gold outline-none placeholder:text-primary-gold/25 focus:border-primary-gold"
+                className="h-14 min-w-0 flex-1 rounded-xl border border-primary-gold/30 bg-secondary-black/85 px-4 font-mono text-2xl backdrop-blur-md font-semibold tracking-wide text-primary-gold outline-none placeholder:text-primary-gold/25 focus:border-primary-gold"
               />
               <button
                 type="submit"

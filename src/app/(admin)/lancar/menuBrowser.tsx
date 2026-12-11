@@ -172,7 +172,7 @@ function ComboRow({ combo, count, onAdd, disabled }: { combo: LaunchCombo; count
 }
 
 const tileClass =
-  "relative flex min-h-[4.5rem] cursor-pointer flex-col items-start justify-center gap-0.5 rounded-2xl border border-primary-gold/15 bg-secondary-black/55 px-4 py-3 text-left transition-colors active:scale-[0.98] active:bg-primary-gold/10 hover:border-primary-gold/45";
+  "relative flex min-h-[4.5rem] cursor-pointer flex-col items-start justify-center gap-0.5 rounded-2xl border border-primary-gold/15 bg-secondary-black/75 px-4 py-3 text-left backdrop-blur-sm transition-colors active:scale-[0.98] active:bg-primary-gold/10 hover:border-primary-gold/45";
 
 const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ menu, counts, onAddItem, onAddCombo, onSubmitSearch, halfPreview, onSubmitHalf, onAddHalf, onEscape, disabled, actions }, searchRef) {
   const tabs = useMemo(() => [...menu.categories.map((c) => c.name), ...(menu.combos.length ? [COMBOS] : [])], [menu]);
@@ -219,8 +219,8 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
 
   return (
     <div ref={top} className="flex scroll-mt-2 flex-col gap-3">
-      {/* Busca (e a categoria aberta), presas no alto ao rolar */}
-      <div className="sticky top-0 z-20 -mx-3 flex flex-col gap-2 bg-primary-black/95 px-3 pb-2 pt-1 backdrop-blur sm:-mx-0 sm:px-0">
+      {/* Busca (e a categoria aberta), presas no alto ao rolar. Sem faixa de fundo: o cenário do tema aparece; só os controles têm fundo próprio */}
+      <div className="pointer-events-none sticky top-0 z-20 flex flex-col gap-2 pb-2 pt-1 [&>*]:pointer-events-auto">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -246,7 +246,7 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
           }}
           className="flex flex-col gap-1"
         >
-          <label className="flex h-12 items-center gap-2 rounded-xl border border-primary-gold/25 bg-secondary-black/70 px-3 focus-within:border-primary-gold">
+          <label className="flex h-12 items-center gap-2 rounded-xl border border-primary-gold/30 bg-secondary-black/90 px-3 shadow-[0_4px_14px_rgba(0,0,0,0.35)] backdrop-blur-md focus-within:border-primary-gold">
             <LuSearch size={17} className="shrink-0 text-primary-gold/45" />
             <input
               ref={searchRef}
@@ -288,10 +288,10 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
             )}
           </label>
           {error ? (
-            <span className="text-xs text-orange-300">{error}</span>
+            <span className="self-start rounded-md bg-secondary-black/90 px-2 py-0.5 text-xs text-orange-300 backdrop-blur-md">{error}</span>
           ) : (
             half && (
-              <span className={`text-xs ${half.ok ? "text-primary-gold/70" : "text-orange-300"}`} aria-live="polite">
+              <span className={`self-start rounded-md bg-secondary-black/90 px-2 py-0.5 text-xs backdrop-blur-md ${half.ok ? "text-primary-gold/70" : "text-orange-300"}`} aria-live="polite">
                 {half.ok ? (
                   <>
                     Enter lança <strong className="font-semibold text-primary-gold">{half.name}</strong>
@@ -309,11 +309,11 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
             <button
               type="button"
               onClick={() => setChosen(null)}
-              className="flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-primary-gold/25 pl-2 pr-3 text-sm font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold/60 hover:text-primary-gold active:bg-primary-gold/10"
+              className="flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-primary-gold/30 bg-secondary-black/90 pl-2 pr-3 text-sm font-semibold text-primary-gold/85 shadow-[0_4px_14px_rgba(0,0,0,0.35)] backdrop-blur-md transition-colors hover:border-primary-gold/60 hover:text-primary-gold active:bg-primary-gold/15"
             >
               <LuChevronLeft size={18} /> Categorias
             </button>
-            <h2 className="min-w-0 flex-1 truncate text-right text-base font-semibold text-primary-gold">{label(active)}</h2>
+            <h2 className="ml-auto min-w-0 truncate rounded-xl bg-secondary-black/90 px-3 py-2 text-base font-semibold text-primary-gold shadow-[0_4px_14px_rgba(0,0,0,0.35)] backdrop-blur-md">{label(active)}</h2>
           </div>
         )}
       </div>
