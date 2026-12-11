@@ -69,7 +69,7 @@ export const CHAPTERS: ChapterContent[] = [
       "Bata no brasão do alto do menu tantas vezes quantos são os dedos de uma mão, sem pausa. Alimente a serpente até o número do azar, e ela ditará o caminho. Siga-o num papel quadriculado, erguendo a pena a cada barra.",
     hints: [
       "O brasão fica no topo do menu lateral. Os toques precisam ser rápidos, um atrás do outro.",
-      "O número do azar é o da sexta-feira temida. O selo só aparece quando o placar chega nele.",
+      "O número do azar é o da sexta-feira temida. Quando o placar chega nele, aparece no fosso algo que não é comida comum.",
       "N sobe, S desce, L vai para a direita, O para a esquerda. Cada trecho entre barras é uma letra; o número é quantos quadradinhos andar.",
     ],
     spot: "fosso",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { LuGauge, LuTrophy, LuX } from "react-icons/lu";
 import Confetti from "react-confetti";
 import { useWindowSize } from "react-use";
@@ -9,6 +9,7 @@ import { speedMultiplierForScore, speedPercentForScore } from "./gameLogic";
 import { useSnakeLeaderboard } from "./useSnakeLeaderboard";
 import { useAlert } from "@/contexts/alertProvider";
 import LendaSeal from "@/components/lenda/lendaSeal";
+import { useLenda } from "@/contexts/lendaProvider";
 import type { SnakeMode } from "@/types";
 
 const MODES: { key: SnakeMode; label: string }[] = [
@@ -27,6 +28,26 @@ export default function SnakePage() {
   const [submittingName, setSubmittingName] = useState(false);
   // Lenda: com o pergaminho do selo aberto, o jogo congela
   const [sealOpen, setSealOpen] = useState(false);
+  // O selo é comida: surge aos 13 pontos e, comido, abre o pergaminho
+  const { progress: lenda } = useLenda();
+  const sealHere = lenda?.spot === "fosso";
+  const alreadySealed = !!lenda?.seals.includes("fosso");
+  const [sealEaten, setSealEaten] = useState(false);
+  // Entre comer e o pergaminho abrir (pedido ao servidor), a cobrinha espera
+  const [sealArriving, setSealArriving] = useState(false);
+  useEffect(() => {
+    if (!sealArriving) return;
+    const t = window.setTimeout(() => setSealArriving(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [sealArriving]);
+  const onSealEaten = useCallback(() => {
+    setSealEaten(true);
+    setSealArriving(true);
+  }, []);
+  const onSealOpenChange = useCallback((open: boolean) => {
+    setSealOpen(open);
+    if (open) setSealArriving(false);
+  }, []);
 
   const { leaderboard, topScore, loading, isNewRecord, submitScore } =
     useSnakeLeaderboard(mode);
@@ -128,9 +149,19 @@ export default function SnakePage() {
           onScoreChange={setScore}
           onGameOver={handleGameOver}
           // Com o pergaminho do selo aberto, o relógio do jogo para (a cobrinha não morre enquanto se lê)
-          inputDisabled={pendingRecordScore != null || sealOpen}
-          // Lenda da Muralha: o selo surge no tabuleiro (só para quem está no capítulo)
-          boardOverlay={<LendaSeal spot="fosso" when={score >= 13} onOpenChange={setSealOpen} className="absolute bottom-1.5 right-1.5 z-10" />}
+          inputDisabled={pendingRecordScore != null || sealOpen || sealArriving}
+          // Lenda da Muralha (só para quem está no capítulo): aos 13 pontos, um selo de cera vira comida
+          bonusAt={sealHere && !sealEaten && !alreadySealed ? 13 : null}
+          onBonus={onSealEaten}
+          boardOverlay={
+            <LendaSeal
+              spot="fosso"
+              when={sealEaten || alreadySealed}
+              openOnMount={sealEaten}
+              onOpenChange={onSealOpenChange}
+              className="absolute bottom-1.5 right-1.5 z-10"
+            />
+          }
         />
 
         <div className="flex flex-col gap-5 w-full max-w-xs text-center sm:max-w-none sm:w-64 sm:text-left">

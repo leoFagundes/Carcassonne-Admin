@@ -14,6 +14,7 @@ import {
   isOpposite,
   step,
   tickDurationForScore,
+  withBonus,
   type Direction,
   type GameState,
   type Point,
@@ -61,6 +62,10 @@ interface SnakeGameProps {
   inputDisabled?: boolean;
   /** Algo por cima do tabuleiro, posicionado pela página (ex.: o selo da Lenda). */
   boardOverlay?: ReactNode;
+  /** Pontuação em que surge a comida especial (o selo de cera da Lenda); null = nunca. */
+  bonusAt?: number | null;
+  /** A cobra comeu a comida especial. */
+  onBonus?: () => void;
 }
 
 // Monte com `key={mode}` no componente pai — troca de modo força remontagem
@@ -71,6 +76,8 @@ export default function SnakeGame({
   onGameOver,
   inputDisabled = false,
   boardOverlay,
+  bonusAt = null,
+  onBonus,
 }: SnakeGameProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [status, setStatusState] = useState<Status>("idle");
@@ -89,11 +96,36 @@ export default function SnakeGame({
   const onScoreChangeRef = useRef(onScoreChange);
   const onGameOverRef = useRef(onGameOver);
   const inputDisabledRef = useRef(inputDisabled);
+  const bonusAtRef = useRef(bonusAt);
+  const onBonusRef = useRef(onBonus);
+  // O selo surge uma vez por partida
+  const bonusSpawnedRef = useRef(false);
   useEffect(() => {
     onScoreChangeRef.current = onScoreChange;
     onGameOverRef.current = onGameOver;
     inputDisabledRef.current = inputDisabled;
-  }, [onScoreChange, onGameOver, inputDisabled]);
+    bonusAtRef.current = bonusAt;
+    onBonusRef.current = onBonus;
+  }, [onScoreChange, onGameOver, inputDisabled, bonusAt, onBonus]);
+
+  /** Depois de cada passo: placar, comida especial e fim de jogo. Devolve se acabou. */
+  function afterStep(): boolean {
+    let s = stateRef.current;
+    if (s.score !== lastReportedScoreRef.current) reportScore(s.score);
+    if (s.bonusEaten) onBonusRef.current?.();
+    const at = bonusAtRef.current;
+    if (at !== null && !bonusSpawnedRef.current && !s.gameOver && s.score >= at) {
+      bonusSpawnedRef.current = true;
+      s = withBonus(s);
+      stateRef.current = s;
+    }
+    if (s.gameOver) {
+      setStatus("over");
+      onGameOverRef.current(s.score);
+      return true;
+    }
+    return false;
+  }
 
   function queueDirection(dir: Direction) {
     const queue = directionQueueRef.current;
@@ -139,15 +171,7 @@ export default function SnakeGame({
     lastTickRef.current = now;
     directionQueueRef.current = []; // a virada já foi aplicada, fila antiga fica obsoleta
     stateRef.current = step(s, newDirection);
-
-    if (stateRef.current.score !== lastReportedScoreRef.current) {
-      reportScore(stateRef.current.score);
-    }
-    if (stateRef.current.gameOver) {
-      setStatus("over");
-      onGameOverRef.current(stateRef.current.score);
-    }
-
+    afterStep();
     return true;
   }
 
@@ -182,6 +206,7 @@ export default function SnakeGame({
 
   function restartGame() {
     stateRef.current = createInitialState(GRID_SIZE, mode);
+    bonusSpawnedRef.current = false;
     prevSnakeRef.current = stateRef.current.snake;
     directionQueueRef.current = [];
     lastTickRef.current = null;
@@ -308,6 +333,41 @@ export default function SnakeGame({
       ctx.fill();
       ctx.restore();
 
+      // Selo de cera (Lenda): cera vermelha, borda em gomos e um brilho dourado que respira
+      if (s.bonus) {
+        const bx = s.bonus.x * CELL + CELL / 2;
+        const by = s.bonus.y * CELL + CELL / 2;
+        const breathe = Math.sin(timestamp / 420);
+        const r = CELL * 0.4;
+        ctx.save();
+        ctx.shadowColor = "rgba(230,197,107,0.75)";
+        ctx.shadowBlur = 10 + breathe * 5;
+        ctx.fillStyle = "#8f1d17";
+        ctx.beginPath();
+        for (let k = 0; k <= 24; k++) {
+          const a = (k / 24) * Math.PI * 2;
+          const rr = r * (1 + 0.07 * Math.sin(a * 7 + 1.3));
+          if (k === 0) ctx.moveTo(bx + rr * Math.cos(a), by + rr * Math.sin(a));
+          else ctx.lineTo(bx + rr * Math.cos(a), by + rr * Math.sin(a));
+        }
+        ctx.fill();
+        ctx.restore();
+        ctx.save();
+        const g = ctx.createRadialGradient(bx - r * 0.3, by - r * 0.35, 1, bx, by, r * 0.75);
+        g.addColorStop(0, "#d2493d");
+        g.addColorStop(1, "#7a1712");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, r * 0.68, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(230,197,107,0.7)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(bx, by, r * 0.42, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Cobra — cada segmento desliza suavemente da posição anterior até a atual
       s.snake.forEach((seg, i) => {
         const from = prevSnake[i] ?? prevSnake[prevSnake.length - 1] ?? seg;
@@ -347,16 +407,7 @@ export default function SnakeGame({
             directionQueueRef.current.shift() ?? stateRef.current.direction;
           stateRef.current = step(stateRef.current, nextDirection);
           progress = 0;
-
-          if (stateRef.current.score !== lastReportedScoreRef.current) {
-            reportScore(stateRef.current.score);
-          }
-
-          if (stateRef.current.gameOver) {
-            progress = 1;
-            setStatus("over");
-            onGameOverRef.current(stateRef.current.score);
-          }
+          if (afterStep()) progress = 1;
         }
       } else if (statusRef.current === "playing") {
         // input travado (prompt de recorde aberto) — segura o relógio do tick

@@ -17,6 +17,10 @@ export interface GameState {
   gameOver: boolean;
   gridSize: number;
   mode: SnakeMode;
+  /** Comida especial (o selo da Lenda): não vale ponto nem faz crescer; só some e avisa. */
+  bonus?: Point | null;
+  /** Verdadeiro só no passo em que a cobra comeu o bônus. */
+  bonusEaten?: boolean;
 }
 
 const OPPOSITE: Record<Direction, Direction> = {
@@ -94,6 +98,12 @@ export function pickObstacleCell(
   return pickFreeCell(gridSize, occupied) ?? pickFreeCell(gridSize, [...snake, ...obstacles, food]);
 }
 
+/** Põe o bônus numa casa livre, longe da cabeça (mesma folga dos obstáculos). */
+export function withBonus(state: GameState): GameState {
+  const cell = pickObstacleCell(state.snake, state.gridSize, state.obstacles, state.food);
+  return cell ? { ...state, bonus: cell } : state;
+}
+
 export function createInitialState(gridSize: number, mode: SnakeMode): GameState {
   const mid = Math.floor(gridSize / 2);
   const snake: Point[] = [
@@ -139,10 +149,12 @@ export function step(
     newHead.y >= state.gridSize;
 
   if (hitWall) {
-    return { ...state, direction, gameOver: true };
+    return { ...state, direction, gameOver: true, bonusEaten: false };
   }
 
   const eating = newHead.x === state.food.x && newHead.y === state.food.y;
+  const bonus = state.bonus ?? null;
+  const bonusEaten = !!bonus && newHead.x === bonus.x && newHead.y === bonus.y;
 
   // Quando NÃO come, a cauda anda junto (o último segmento libera a célula
   // no mesmo instante) — por isso ela precisa ser excluída da checagem de
@@ -153,7 +165,7 @@ export function step(
   );
 
   if (hitSelf) {
-    return { ...state, direction, gameOver: true };
+    return { ...state, direction, gameOver: true, bonusEaten: false };
   }
 
   const hitObstacle = state.obstacles.some(
@@ -161,7 +173,7 @@ export function step(
   );
 
   if (hitObstacle) {
-    return { ...state, direction, gameOver: true };
+    return { ...state, direction, gameOver: true, bonusEaten: false };
   }
 
   const newSnake = eating
@@ -170,8 +182,10 @@ export function step(
   const newScore = eating ? state.score + 1 : state.score;
 
   let obstacles = state.obstacles;
+  const nextBonus = bonusEaten ? null : bonus;
+  const blocked = nextBonus ? [...obstacles, nextBonus] : obstacles;
   const food = eating
-    ? pickFoodCell(newSnake, state.gridSize, obstacles)
+    ? pickFoodCell(newSnake, state.gridSize, blocked)
     : state.food;
 
   if (
@@ -179,7 +193,7 @@ export function step(
     state.mode === "obstacles" &&
     newScore % OBSTACLE_EVERY_N_FOODS === 0
   ) {
-    const newObstacle = pickObstacleCell(newSnake, state.gridSize, obstacles, food);
+    const newObstacle = pickObstacleCell(newSnake, state.gridSize, blocked, food);
     if (newObstacle) obstacles = [...obstacles, newObstacle];
   }
 
@@ -190,6 +204,8 @@ export function step(
     score: newScore,
     food,
     obstacles,
+    bonus: nextBonus,
+    bonusEaten,
   };
 }
 
