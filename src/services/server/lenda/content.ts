@@ -96,7 +96,7 @@ export const CHAPTERS: ChapterContent[] = [
       "Fábio Almeida e Salimar Morais eram um casal apaixonado por gastronomia e por tudo o que reúne gente em volta de uma mesa.",
       "Numa viagem pela Europa, entraram em pubs que guardavam uma surpresa: livros à disposição dos clientes. Qualquer um podia escolher um, levar para a mesa e ler entre um gole e outro.",
       "Do caderno da viagem sobrou a página abaixo: oito dias em oito linhas, uma parada por coluna, tudo em letras miúdas. Na margem, a lápis: “foi no terceiro dia, a partir da quarta parada, que tudo começou”.",
-      "A ideia voltou com eles para Brasília. Faltava decidir o que mudar nela.",
+      "A ideia voltou com eles para Brasília — mas, em vez de histórias em papel, o que precisava de abrigo ali eram caixas e tabuleiros.",
     ],
     riddle:
       "Letras soltas não dizem nada. Falta o que se põe entre as páginas para não perder o lugar. Este se perdeu de vez e foi parar na página que não existe.",
