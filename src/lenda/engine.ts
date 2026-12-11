@@ -4,8 +4,10 @@
 import {
   ANSWER_COOLDOWN_MS,
   CHAPTER_COUNT,
+  HINT_AFTER_MIN,
   LENDA_SEASON,
   normalizeAnswer,
+  type ChapterTool,
   type LendaProgress,
   type LendaState,
   type SealSpot,
@@ -16,9 +18,18 @@ export type ChapterContent = {
   title: string;
   story: string[];
   riddle: string;
+  /** Imagem do capítulo em aberto. */
   image: string | null;
-  // "solved": a imagem entrega a resposta, então só vai depois do capítulo resolvido
-  imageWhen?: "solved";
+  /** Imagem depois de resolvido (no lugar da de cima), ex.: a foto que entregaria a resposta. */
+  imageAfter?: string;
+  /** Com o selo achado, a imagem vira esta (ex.: a gravura com as letras miúdas da lente). */
+  imageWithTool?: string;
+  /** Grade de letras mostrada no pergaminho. */
+  grid?: string[];
+  /** O que o selo entrega além da palavra. */
+  tool?: ChapterTool;
+  /** Dicas, uma para cada marca de HINT_AFTER_MIN. */
+  hints: string[];
   spot: SealSpot | null;
   fragment: string | null;
   answers: string[];
@@ -33,28 +44,46 @@ export function newProgress(now: number, chapters: ChapterContent[]): LendaProgr
     spot: chapterAt(chapters, 1)?.spot ?? null,
     seals: [],
     startedAt: now,
+    chapterAt: now,
     lastTryAt: 0,
     finishedAt: null,
   };
 }
 
+/** Dicas liberadas pelo tempo desde que o capítulo abriu, e quando sai a próxima. */
+export function hintsAt(hints: string[], openedAt: number, now: number): { hints: string[]; nextHintAt: number | null } {
+  const marks = HINT_AFTER_MIN.slice(0, hints.length).map((m) => openedAt + m * 60_000);
+  const shown = marks.filter((t) => now >= t).length;
+  return { hints: hints.slice(0, shown), nextHintAt: marks[shown] ?? null };
+}
+
 // Só os capítulos liberados; respostas e lugares dos selos nunca saem daqui
-export function viewFor(progress: LendaProgress | null, chapters: ChapterContent[]): LendaState {
+export function viewFor(progress: LendaProgress | null, chapters: ChapterContent[], now: number): LendaState {
   if (!progress) return { progress: null, chapters: [] };
   const open = Math.min(progress.chapter, chapters.length, CHAPTER_COUNT);
   return {
     progress,
     chapters: chapters
       .filter((c) => c.n <= open)
-      .map((c) => ({
-        n: c.n,
-        title: c.title,
-        story: c.story,
-        riddle: c.riddle,
-        image: c.imageWhen === "solved" && c.n >= progress.chapter ? null : c.image,
-        solved: c.n < progress.chapter,
-        fragment: c.spot && progress.seals.includes(c.spot) ? c.fragment : null,
-      })),
+      .map((c) => {
+        const solved = c.n < progress.chapter;
+        const sealed = !!c.spot && progress.seals.includes(c.spot);
+        // Capítulo sem selo: a ferramenta (se houver) já vem junto
+        const hasTool = !c.spot || sealed;
+        const hint = solved ? { hints: [], nextHintAt: null } : hintsAt(c.hints, progress.chapterAt, now);
+        return {
+          n: c.n,
+          title: c.title,
+          story: c.story,
+          riddle: c.riddle,
+          image: solved && c.imageAfter ? c.imageAfter : hasTool && c.imageWithTool ? c.imageWithTool : c.image,
+          solved,
+          fragment: sealed ? c.fragment : null,
+          grid: c.grid ?? null,
+          tool: hasTool ? (c.tool ?? null) : null,
+          ...hint,
+        };
+      }),
   };
 }
 
@@ -87,7 +116,7 @@ export function applyAnswer(
 
   const next = p.chapter + 1;
   return {
-    progress: { ...p, chapter: next, spot: chapterAt(chapters, next)?.spot ?? null, lastTryAt: now },
+    progress: { ...p, chapter: next, spot: chapterAt(chapters, next)?.spot ?? null, chapterAt: now, lastTryAt: now },
     correct: true,
   };
 }

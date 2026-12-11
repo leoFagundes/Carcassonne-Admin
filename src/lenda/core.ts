@@ -1,12 +1,15 @@
 // Núcleo da Lenda da Muralha: tipos e funções puras, usado no cliente e no servidor.
 // Sem imports com efeito colateral.
 
-export const LENDA_SEASON = 1;
+// Temporada 2: enigmas novos (o progresso da 1 não vale mais; a muralha fica)
+export const LENDA_SEASON = 2;
 export const CHAPTER_COUNT = 5;
 export const ACHIEVEMENT_ID = "muralha";
 export const STARTED_KEY = "lenda_started";
 export const WALL_NAME_MAX = 30;
 export const ANSWER_COOLDOWN_MS = 2000;
+/** Minutos depois de o capítulo abrir em que cada dica aparece. */
+export const HINT_AFTER_MIN = [30, 60, 90];
 
 export type SealSpot = "ajuda" | "fosso" | "retrato";
 const SEAL_SPOTS: SealSpot[] = ["ajuda", "fosso", "retrato"];
@@ -18,9 +21,14 @@ export type LendaProgress = {
   spot: SealSpot | null;
   seals: SealSpot[];
   startedAt: number;
+  /** Quando o capítulo atual abriu (conta o tempo das dicas). */
+  chapterAt: number;
   lastTryAt: number;
   finishedAt: number | null;
 };
+
+/** O que o selo do capítulo entrega, além da palavra: a lente (gravura) ou o marcador vazado (grade). */
+export type ChapterTool = { kind: "lente" } | { kind: "marcador"; holes: [number, number][] };
 
 export type ChapterView = {
   n: number;
@@ -30,6 +38,14 @@ export type ChapterView = {
   image: string | null;
   solved: boolean;
   fragment: string | null;
+  /** Grade de letras do capítulo (uma linha por texto). */
+  grid: string[] | null;
+  /** Ferramenta do selo, depois de achado. */
+  tool: ChapterTool | null;
+  /** Dicas já liberadas pelo tempo. */
+  hints: string[];
+  /** Quando sai a próxima dica (null = não há mais). */
+  nextHintAt: number | null;
 };
 
 export type LendaState = { progress: LendaProgress | null; chapters: ChapterView[] };
@@ -64,7 +80,8 @@ export function wallNameFor(freeName: string | null, adminNames: string[]): stri
 }
 
 export function sanitizeProgress(raw: unknown): LendaProgress | null {
-  if (!isObj(raw)) return null;
+  // Progresso de outra temporada não vale: começa de novo
+  if (!isObj(raw) || raw.season !== LENDA_SEASON) return null;
   const chapter = Math.min(CHAPTER_COUNT + 1, Math.max(1, Math.floor(num(raw.chapter, 1))));
   const seals = Array.isArray(raw.seals)
     ? SEAL_SPOTS.filter((s) => (raw.seals as unknown[]).includes(s))
@@ -76,6 +93,7 @@ export function sanitizeProgress(raw: unknown): LendaProgress | null {
     spot,
     seals,
     startedAt: num(raw.startedAt, 0),
+    chapterAt: num(raw.chapterAt, num(raw.startedAt, 0)),
     lastTryAt: num(raw.lastTryAt, 0),
     finishedAt: typeof raw.finishedAt === "number" && Number.isFinite(raw.finishedAt) ? raw.finishedAt : null,
   };

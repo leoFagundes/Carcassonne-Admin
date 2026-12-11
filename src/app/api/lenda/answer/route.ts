@@ -15,5 +15,5 @@ export const POST = withApi(async (req) => {
     const out = applyAnswer(p, answer, now, CHAPTERS);
     return "error" in out ? out : { progress: out.progress, result: out.correct };
   });
-  return { correct: result, state: viewFor(progress, CHAPTERS) };
+  return { correct: result, state: viewFor(progress, CHAPTERS, Date.now()) };
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import {
   AnimatePresence,
   motion,
@@ -25,6 +25,110 @@ const seedOf = (s: string) => [...s].reduce((h, c) => (Math.imul(h, 31) + c.char
 const CLOSED = "inset(0% 0% 100% 0%)";
 const OPEN = "inset(0% 0% 0% 0%)";
 
+/** Pixels de tela por unidade da imagem dentro da lente (as letras miúdas têm 3 unidades). */
+const LENS_PX_PER_UNIT = 5;
+const LENS_SIZE = 150;
+
+/**
+ * Gravura do capítulo. Com a lente (selo achado), passar o ponteiro ou o dedo
+ * mostra um círculo de vidro com a imagem bem ampliada; no toque, o vidro
+ * fica acima do dedo para não ser tapado por ele.
+ */
+function Plate({ src, alt, lens }: { src: string; alt: string; lens: boolean }) {
+  const imgRef = useRef<HTMLImageElement>(null);
+  const [at, setAt] = useState<{ x: number; y: number; w: number; h: number; touch: boolean } | null>(null);
+  const imgStyle = { filter: "sepia(0.22) saturate(0.9) contrast(1.02)" };
+
+  const move = (e: PointerEvent<HTMLElement>) => {
+    const img = imgRef.current;
+    if (!lens || !img) return;
+    const r = img.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    if (x < 0 || y < 0 || x > r.width || y > r.height) return setAt(null);
+    setAt({ x, y, w: r.width, h: r.height, touch: e.pointerType !== "mouse" });
+  };
+
+  const img = (
+    <img
+      ref={imgRef}
+      src={src}
+      alt={alt}
+      draggable={false}
+      className="mx-auto block max-h-[460px] w-auto max-w-full select-none rounded-[2px] mix-blend-multiply"
+      style={imgStyle}
+    />
+  );
+
+  if (!lens) {
+    return (
+      <figure className="mx-auto flex w-full flex-col items-center gap-1.5">
+        <div className="rounded-[3px] p-1.5" style={{ boxShadow: "inset 0 0 0 1px rgba(122,84,24,0.35)" }}>
+          {img}
+        </div>
+        <a
+          href={src}
+          target="_blank"
+          rel="noreferrer"
+          className="lenda-serif text-[12px] italic underline decoration-1 underline-offset-2 opacity-70 hover:opacity-100"
+          style={{ color: INK_GOLD }}
+        >
+          Ver em tamanho grande
+        </a>
+      </figure>
+    );
+  }
+
+  // Ampliação: a imagem inteira de fundo, deslocada para o ponto sob a lente
+  const natural = imgRef.current?.naturalWidth || 640;
+  const zoom = at ? (LENS_PX_PER_UNIT * natural) / at.w : 1;
+  const lift = at?.touch ? LENS_SIZE * 0.75 : 0;
+
+  return (
+    <figure className="mx-auto flex w-full flex-col items-center gap-1.5">
+      <div
+        className="relative cursor-none touch-none rounded-[3px] p-1.5"
+        style={{ boxShadow: "inset 0 0 0 1px rgba(122,84,24,0.35)" }}
+        onPointerDown={move}
+        onPointerMove={move}
+        onPointerLeave={() => setAt(null)}
+        onPointerUp={(e) => e.pointerType !== "mouse" && setAt(null)}
+        onPointerCancel={() => setAt(null)}
+      >
+        {img}
+        {at && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute rounded-full"
+            style={{
+              width: LENS_SIZE,
+              height: LENS_SIZE,
+              left: 6 + at.x - LENS_SIZE / 2,
+              top: 6 + at.y - LENS_SIZE / 2 - lift,
+              backgroundColor: "#efe2c2",
+              backgroundImage: `url("${src}")`,
+              backgroundRepeat: "no-repeat",
+              backgroundSize: `${at.w * zoom}px ${at.h * zoom}px`,
+              backgroundPosition: `${LENS_SIZE / 2 - at.x * zoom}px ${LENS_SIZE / 2 - at.y * zoom}px`,
+              ...imgStyle,
+              boxShadow:
+                "0 0 0 3px #8a6a2e, 0 0 0 5px #c9a85c, 0 0 0 6px #5a4316, 0 10px 24px rgba(0,0,0,0.45), inset 0 0 18px rgba(80,50,10,0.35)",
+            }}
+          >
+            <span
+              className="absolute inset-0 rounded-full"
+              style={{ background: "radial-gradient(circle at 32% 28%, rgba(255,255,255,0.35), transparent 38%)" }}
+            />
+          </div>
+        )}
+      </div>
+      <figcaption className="lenda-serif text-[12px] italic opacity-70" style={{ color: INK_GOLD }}>
+        Com a lente: passe o ponteiro ou o dedo sobre a gravura.
+      </figcaption>
+    </figure>
+  );
+}
+
 /** Losango dourado entre dois filetes (título e enigma). */
 export function ScrollOrnament({ className = "" }: { className?: string }) {
   return (
@@ -40,11 +144,14 @@ export default function Scroll({
   title,
   children,
   image,
+  lens = false,
   stamped = false,
 }: {
   title?: string;
   children: ReactNode;
   image?: string | null;
+  /** A lente do capítulo 1: amplia a gravura sob o ponteiro. */
+  lens?: boolean;
   stamped?: boolean;
 }) {
   const reduce = useReducedMotionSafe();
@@ -121,18 +228,7 @@ export default function Scroll({
           animate={{ opacity: 1 }}
           transition={reduce ? { duration: DURATION.reduced } : { duration: DURATION.base, delay: DURATION.micro, ease: EASE }}
         >
-          {image && (
-            <figure className="mx-auto w-full max-w-md">
-              <div className="rounded-[3px] p-1.5" style={{ boxShadow: "inset 0 0 0 1px rgba(122,84,24,0.35)" }}>
-                <img
-                  src={image}
-                  alt={title ?? ""}
-                  className="mx-auto block max-h-[260px] w-auto max-w-full rounded-[2px] mix-blend-multiply"
-                  style={{ filter: "sepia(0.22) saturate(0.9) contrast(1.02)" }}
-                />
-              </div>
-            </figure>
-          )}
+          {image && <Plate key={image} src={image} alt={title ?? ""} lens={lens} />}
 
           {title && (
             <header className="flex flex-col items-center gap-3 text-center">

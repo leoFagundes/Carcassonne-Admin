@@ -9,5 +9,5 @@ export const POST = withApi(async (req) => {
     progress: p ?? newProgress(Date.now(), CHAPTERS),
     result: null,
   }));
-  return viewFor(progress, CHAPTERS);
+  return viewFor(progress, CHAPTERS, Date.now());
 });

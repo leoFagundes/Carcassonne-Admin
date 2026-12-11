@@ -20,8 +20,8 @@ describe("lenda core", () => {
   });
   it("sanitizeProgress recusa lixo e limita o capítulo", () => {
     expect(sanitizeProgress(null)).toBeNull();
-    expect(sanitizeProgress({ season: 1, chapter: 9, seals: ["x"], startedAt: 1 })?.chapter).toBe(6);
-    expect(sanitizeProgress({ season: 1, chapter: 2, seals: ["ajuda", "zzz"], startedAt: 1 })?.seals).toEqual(["ajuda"]);
+    expect(sanitizeProgress({ season: 2, chapter: 9, seals: ["x"], startedAt: 1 })?.chapter).toBe(6);
+    expect(sanitizeProgress({ season: 2, chapter: 2, seals: ["ajuda", "zzz"], startedAt: 1 })?.seals).toEqual(["ajuda"]);
   });
   it("splitRich separa os trechos dourados", () => {
     expect(splitRich("mar[[K]]ada")).toEqual([{ text: "mar", gold: false }, { text: "K", gold: true }, { text: "ada", gold: false }]);

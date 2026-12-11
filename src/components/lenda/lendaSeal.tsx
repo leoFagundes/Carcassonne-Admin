@@ -200,7 +200,15 @@ function HiddenSeal({
                         Sob o selo
                       </span>
                       <ScrollOrnament />
-                      <p className="font-cinzel break-words text-[21px] font-semibold uppercase leading-tight tracking-[0.16em]">{fragment}</p>
+                      <p
+                        className={
+                          fragment.length > 16
+                            ? "lenda-serif break-words text-center text-[16px] font-semibold leading-snug"
+                            : "font-cinzel break-words text-[21px] font-semibold uppercase leading-tight tracking-[0.16em]"
+                        }
+                      >
+                        {fragment}
+                      </p>
                       <p className="lenda-serif text-[12.5px] italic leading-snug" style={{ color: INK }}>
                         Guardado no{" "}
                         <Link

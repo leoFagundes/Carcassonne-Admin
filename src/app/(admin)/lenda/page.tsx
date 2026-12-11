@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, useAnimate } from "framer-motion";
 import { LuChevronDown, LuTrash2 } from "react-icons/lu";
 import Ceremony from "@/components/lenda/ceremony";
+import LetterGrid from "@/components/lenda/letterGrid";
 import RichText from "@/components/lenda/richText";
 import Scroll, { ScrollOrnament } from "@/components/lenda/scroll";
 import { DURATION, EASE, formatDay, INK_GOLD, LendaFont, useMedia, useReducedMotionSafe } from "@/components/lenda/shared";
@@ -28,8 +29,53 @@ const focusGold = "outline-hidden focus-visible:outline-2 focus-visible:outline-
 const chapterTitle = (c: ChapterView) => `Capítulo ${c.n} · ${c.title}`;
 const syncKey = (p: LendaProgress | null) => (p ? `${p.chapter}|${p.seals.join(",")}|${p.finishedAt ?? ""}` : "");
 
-/** Conteúdo do capítulo no pergaminho: história, ornamento, enigma e o achado. */
+const ROMAN = ["I", "II", "III", "IV", "V"];
+
+/** Minutos que faltam até `at` (relógio que anda de 20 em 20 s). */
+function useMinutesUntil(at: number | null): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (at === null) return;
+    const t = window.setInterval(() => setNow(Date.now()), 20_000);
+    return () => window.clearInterval(t);
+  }, [at]);
+  return at === null ? null : Math.max(1, Math.ceil((at - now) / 60_000));
+}
+
+/** Dicas do capítulo aberto: aparecem com o tempo, como tinta que vai surgindo. */
+function Hints({ hints, nextHintAt }: { hints: string[]; nextHintAt: number | null }) {
+  const reduce = useReducedMotionSafe();
+  const minutes = useMinutesUntil(nextHintAt);
+  if (hints.length === 0 && minutes === null) return null;
+  return (
+    <div className="mt-7 flex flex-col gap-3">
+      {hints.map((h, i) => (
+        <motion.p
+          key={i}
+          className="flex gap-3 text-[14px] leading-relaxed sm:text-[15px]"
+          initial={reduce ? { opacity: 0 } : { opacity: 0, filter: "blur(3px)" }}
+          animate={{ opacity: 1, filter: "blur(0px)" }}
+          transition={reduce ? { duration: DURATION.reduced } : { duration: 1.2, ease: EASE }}
+        >
+          <span className="font-cinzel mt-[3px] w-6 shrink-0 text-right text-[11px] font-semibold tracking-[0.1em]" style={{ color: INK_GOLD }}>
+            {ROMAN[i]}
+          </span>
+          <span className="italic">{h}</span>
+        </motion.p>
+      ))}
+      {minutes !== null && (
+        <p className="font-cinzel text-center text-[10px] font-semibold uppercase tracking-[0.24em] opacity-60" style={{ color: INK_GOLD }}>
+          {hints.length === 0 ? "Primeira dica" : "Próxima dica"} em {minutes} min
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Conteúdo do capítulo no pergaminho: história, página de letras, enigma, achado e dicas. */
 function ChapterBody({ chapter }: { chapter: ChapterView }) {
+  const holes = chapter.tool?.kind === "marcador" ? chapter.tool.holes : null;
+  const longFragment = (chapter.fragment?.length ?? 0) > 16;
   return (
     <div className="flex flex-col">
       <div className="flex flex-col gap-4">
@@ -39,21 +85,31 @@ function ChapterBody({ chapter }: { chapter: ChapterView }) {
           </p>
         ))}
       </div>
+      {chapter.grid && <div className="mt-5"><LetterGrid rows={chapter.grid} holes={chapter.solved ? null : holes} /></div>}
       <ScrollOrnament className="my-6" />
       <p className="whitespace-pre-line text-center italic">
         <RichText text={chapter.riddle} />
       </p>
       {chapter.fragment && (
         <p
-          className="mx-auto mt-6 flex items-baseline gap-2 rounded-[3px] px-3 py-1.5"
+          className={`mx-auto mt-6 flex max-w-full gap-2 rounded-[3px] px-3 py-1.5 ${longFragment ? "flex-col items-center text-center" : "items-baseline"}`}
           style={{ boxShadow: "inset 0 0 0 1px rgba(125,84,8,0.4)" }}
         >
           <span className="font-cinzel text-[10px] font-semibold uppercase tracking-[0.26em]" style={{ color: INK_GOLD }}>
             Achado:
           </span>
-          <span className="font-cinzel text-[15px] font-semibold uppercase tracking-[0.14em]">{chapter.fragment}</span>
+          <span
+            className={
+              longFragment
+                ? "break-words text-[15px] font-semibold tracking-[0.04em]"
+                : "font-cinzel text-[15px] font-semibold uppercase tracking-[0.14em]"
+            }
+          >
+            {chapter.fragment}
+          </span>
         </p>
       )}
+      {!chapter.solved && <Hints hints={chapter.hints} nextHintAt={chapter.nextHintAt} />}
     </div>
   );
 }
@@ -149,7 +205,7 @@ function BookEntry({ chapter }: { chapter: ChapterView }) {
       </summary>
       {open && (
         <div className="px-1 pb-8 pt-3">
-          <Scroll title={chapterTitle(chapter)} image={chapter.image} stamped>
+          <Scroll title={chapterTitle(chapter)} image={chapter.image} lens={chapter.tool?.kind === "lente"} stamped>
             <ChapterBody chapter={chapter} />
           </Scroll>
         </div>
@@ -305,6 +361,19 @@ export default function LendaPage() {
     chapterRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
   }, [current?.n, reduce]);
 
+  // Hora da próxima dica: pede o estado de novo (o servidor é quem libera)
+  const nextHintAt = current?.nextHintAt ?? null;
+  useEffect(() => {
+    if (nextHintAt === null) return;
+    const wait = Math.min(2 ** 31 - 1, Math.max(1000, nextHintAt - Date.now() + 1500));
+    const t = window.setTimeout(() => {
+      lendaApi.state().then((result) => {
+        if (result.ok) setView(result.data);
+      });
+    }, wait);
+    return () => window.clearTimeout(t);
+  }, [nextHintAt]);
+
   async function answer(text: string): Promise<Verdict> {
     const result = await lendaApi.answer(text);
     if (!result.ok) return { kind: "error", message: result.code === "cooldown" ? "Aguarde um instante." : result.message };
@@ -383,7 +452,7 @@ export default function LendaPage() {
       {progress && progress.chapter <= CHAPTER_COUNT && current && (
         <div className="flex w-full max-w-2xl flex-col gap-10">
           <div ref={chapterRef} className="scroll-mt-4">
-            <Scroll key={current.n} title={chapterTitle(current)} image={current.image} stamped={stamped}>
+            <Scroll key={current.n} title={chapterTitle(current)} image={current.image} lens={current.tool?.kind === "lente"} stamped={stamped}>
               <ChapterBody chapter={current} />
             </Scroll>
           </div>

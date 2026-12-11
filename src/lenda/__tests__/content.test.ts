@@ -18,33 +18,35 @@ describe("lenda: conteúdo real", () => {
     }
   });
 
-  it("lugares, fragmentos e imagens como no desenho", () => {
+  it("lugares, ferramentas e imagens como no desenho", () => {
     expect(CHAPTERS.map((c) => c.spot)).toEqual(["ajuda", null, "fosso", "retrato", null]);
-    expect(CHAPTERS.map((c) => c.fragment)).toEqual(["CITÉ", null, "TREZE", "ESTANTE", null]);
+    expect(CHAPTERS.map((c) => c.tool?.kind ?? null)).toEqual(["lente", null, null, "marcador", null]);
     expect(CHAPTERS.map((c) => c.image)).toEqual([
       "/images/lenda/cap-1.svg",
-      "/images/lenda/cap-2.png",
+      "/images/lenda/cap-2-tabuleiro.svg",
       null,
       null,
-      "/images/lenda/cap-5.png",
+      "/images/lenda/cap-5-salao.svg",
     ]);
-    expect(CHAPTERS[0].answers).toContain("CITE");
-    expect(CHAPTERS[1].answers).toContain("KLAUS JURGEN");
-    expect(CHAPTERS[2].answers).toContain("TREZE");
-    expect(CHAPTERS[3].answers).toContain("ESTANTE");
-    expect(CHAPTERS[4].answers).toEqual(expect.arrayContaining(["JOGOS", "JOGOS DE TABULEIRO"]));
+    // as fotos que entregam a resposta só depois de resolvido
+    expect(CHAPTERS.map((c) => c.imageAfter ?? null)).toEqual([null, "/images/lenda/cap-2.png", null, null, "/images/lenda/cap-5.png"]);
+    for (const c of CHAPTERS) expect(c.hints).toHaveLength(3);
   });
 
-  it("capítulo 2: a foto (que mostra o nome) só vai depois de resolvido", () => {
-    const base = { season: 1, spot: null, seals: [], startedAt: 0, lastTryAt: 0, finishedAt: null };
-    expect(viewFor({ ...base, chapter: 2 }, CHAPTERS).chapters[1].image).toBeNull();
-    expect(viewFor({ ...base, chapter: 3 }, CHAPTERS).chapters[1].image).toBe("/images/lenda/cap-2.png");
+  it("capítulo 1: a gravura com as letras só vai depois do selo", () => {
+    const base = { season: 2, chapter: 1, spot: "ajuda" as const, seals: [], startedAt: 0, chapterAt: 0, lastTryAt: 0, finishedAt: null };
+    expect(viewFor(base, CHAPTERS, 0).chapters[0].image).toBe("/images/lenda/cap-1.svg");
+    expect(viewFor({ ...base, seals: ["ajuda"] }, CHAPTERS, 0).chapters[0].image).toBe(CHAPTERS[0].imageWithTool);
   });
 
-  it("o fragmento de cada selo é aceito como resposta", () => {
-    for (const c of CHAPTERS) {
-      if (c.fragment) expect(c.answers).toContain(normalizeAnswer(c.fragment));
-    }
+  it("capítulo 4: pelos furos do marcador, na casa certa, sai a resposta (e só nela)", () => {
+    const c = CHAPTERS[3];
+    const grid = c.grid!;
+    const holes = c.tool!.kind === "marcador" ? c.tool!.holes : [];
+    const read = (r0: number, c0: number) => holes.map(([r, k]) => grid[r0 + r][c0 + k]).join("");
+    expect(read(2, 3)).toBe(c.answers[0]);
+    for (let r = 0; r + 5 <= grid.length; r++)
+      for (let k = 0; k + 5 <= grid[0].length; k++) if (r !== 2 || k !== 3) expect(c.answers).not.toContain(read(r, k));
   });
 
   it("nada que vai para o navegador (título, história, enigma, imagem) entrega a própria resposta", () => {
@@ -55,6 +57,8 @@ describe("lenda: conteúdo real", () => {
         enigma: c.riddle,
         // nome do arquivo com separadores virando espaço ("klaus-jurgen.png" pegaria)
         imagem: (c.image ?? "").replace(/[/_.&-]+/g, " "),
+        dicas: c.hints.join(" "),
+        "achado do selo": c.fragment ?? "",
       };
       // cada resposta aceita inteira, e cada palavra da principal (ex.: "KLAUS" sozinho)
       const needles = new Set<string>(c.answers);
@@ -62,40 +66,22 @@ describe("lenda: conteúdo real", () => {
       for (const [field, text] of Object.entries(fields)) {
         for (const n of needles) expect(containsWords(text, n), `capítulo ${c.n}, ${field}: ${n}`).toBe(false);
       }
-      expect(c.image === null || /^\/images\/lenda\/cap-\d\.(png|svg)$/.test(c.image)).toBe(true);
+      expect(c.image === null || /^\/images\/lenda\/cap-\d(-[a-z0-9]+)?\.(png|svg)$/.test(c.image)).toBe(true);
     }
   });
 
-  it("histórias de 2 a 4 parágrafos (o capítulo 2 leva as seis frases), sem você/vocês", () => {
+  it("histórias de 2 a 4 parágrafos, sem você/vocês", () => {
     for (const c of CHAPTERS) {
-      if (c.n !== 2) {
-        expect(c.story.length).toBeGreaterThanOrEqual(2);
-        expect(c.story.length).toBeLessThanOrEqual(4);
-      }
-      for (const p of c.story) expect(p).not.toMatch(/\bvoc[eê]s?\b/i);
+      expect(c.story.length).toBeGreaterThanOrEqual(2);
+      expect(c.story.length).toBeLessThanOrEqual(4);
+      for (const p of [...c.story, ...c.hints, c.riddle]) expect(p).not.toMatch(/\bvoc[eê]s?\b/i);
       expect(c.title.length).toBeGreaterThan(0);
       expect(c.riddle.length).toBeGreaterThan(0);
     }
   });
 
-  it("capítulo 2: as letras douradas, na ordem anotada, formam a resposta", () => {
-    const c = CHAPTERS[1];
-    const facts = new Map<number, string>();
-    for (const p of c.story) {
-      const m = /^(\d)\.\s/.exec(p);
-      if (m) facts.set(Number(m[1]), splitRich(p).filter((s) => s.gold).map((s) => s.text).join(""));
-    }
-    expect([...facts.keys()].sort()).toEqual([1, 2, 3, 4, 5, 6]);
-    for (const golden of facts.values()) expect(golden.length).toBeGreaterThan(0);
-
-    const orderLine = c.story.find((p) => /espaço/.test(p) && !/^\d\.\s/.test(p));
-    expect(orderLine).toBeDefined();
-    const [first, second] = orderLine!.split("espaço").map((part) => (part.match(/\d/g) ?? []).map(Number));
-    expect(first).toEqual([4, 1, 3]);
-    expect(second).toEqual([6, 2, 5]);
-
-    const word = (ns: number[]) => ns.map((n) => facts.get(n)).join("");
-    expect(`${word(first)} ${word(second)}`).toBe("KLAUS JÜRGEN");
-    expect(c.answers).toContain(normalizeAnswer(`${word(first)} ${word(second)}`));
+  it("capítulo 5: as quatro respostas anteriores estão no chão do salão", () => {
+    const words = CHAPTERS.slice(0, 4).map((c) => c.answers[0]);
+    expect(words).toEqual(["CITE", "KLAUS", "LICAS", "ESTANTE"]);
   });
 });

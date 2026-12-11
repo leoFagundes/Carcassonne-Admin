@@ -4,5 +4,5 @@ import { CHAPTERS, readProgress } from "@/services/server/lenda/store";
 
 export const GET = withApi(async (req) => {
   const user = await requireAdmin(req);
-  return viewFor(await readProgress(user.uid), CHAPTERS);
+  return viewFor(await readProgress(user.uid), CHAPTERS, Date.now());
 });

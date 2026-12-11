@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applyAnswer, applySeal, checkEngrave, newProgress, viewFor, type ChapterContent } from "../engine";
-import { LENDA_SEASON } from "../core";
+import { applyAnswer, applySeal, checkEngrave, hintsAt, newProgress, viewFor, type ChapterContent } from "../engine";
+import { LENDA_SEASON, sanitizeProgress } from "../core";
 
 const FAKE: ChapterContent[] = [
-  { n: 1, title: "A", story: ["s"], riddle: "r", image: null, spot: "ajuda", fragment: "PEDRA", answers: ["PEDRA"] },
-  { n: 2, title: "B", story: ["s"], riddle: "r", image: null, spot: null, fragment: null, answers: ["TORRE", "A TORRE"] },
+  { n: 1, title: "A", story: ["s"], riddle: "r", image: null, hints: ["h1", "h2", "h3"], spot: "ajuda", fragment: "PEDRA", answers: ["PEDRA"] },
+  { n: 2, title: "B", story: ["s"], riddle: "r", image: null, hints: [], spot: null, fragment: null, answers: ["TORRE", "A TORRE"] },
 ];
 
 describe("lenda engine", () => {
@@ -15,6 +15,7 @@ describe("lenda engine", () => {
       spot: "ajuda",
       seals: [],
       startedAt: 42,
+      chapterAt: 42,
       lastTryAt: 0,
       finishedAt: null,
     });
@@ -22,34 +23,66 @@ describe("lenda engine", () => {
 
   it("viewFor mostra só os capítulos liberados", () => {
     const p = { ...newProgress(0, FAKE) };
-    expect(viewFor(p, FAKE).chapters.map((c) => c.n)).toEqual([1]);
-    expect(viewFor(null, FAKE).chapters).toEqual([]);
+    expect(viewFor(p, FAKE, 0).chapters.map((c) => c.n)).toEqual([1]);
+    expect(viewFor(null, FAKE, 0).chapters).toEqual([]);
   });
 
   it("viewFor: resolvidos marcados, fragmento só com o selo achado, nada de respostas", () => {
     const p = { ...newProgress(0, FAKE), chapter: 2 };
-    const v = viewFor(p, FAKE);
+    const v = viewFor(p, FAKE, 0);
     expect(v.chapters.map((c) => [c.n, c.solved, c.fragment])).toEqual([
       [1, true, null],
       [2, false, null],
     ]);
-    expect(viewFor({ ...p, seals: ["ajuda"] }, FAKE).chapters[0].fragment).toBe("PEDRA");
+    expect(viewFor({ ...p, seals: ["ajuda"] }, FAKE, 0).chapters[0].fragment).toBe("PEDRA");
     expect(JSON.stringify(v.chapters)).not.toContain("answers");
     expect(JSON.stringify(v.chapters)).not.toContain("TORRE");
     // tudo resolvido: os capítulos continuam legíveis, sem passar do total
-    expect(viewFor({ ...p, chapter: 3 }, FAKE).chapters.map((c) => c.solved)).toEqual([true, true]);
+    expect(viewFor({ ...p, chapter: 3 }, FAKE, 0).chapters.map((c) => c.solved)).toEqual([true, true]);
   });
 
-  it("viewFor: imagem marcada 'solved' só vai depois do capítulo resolvido", () => {
+  it("viewFor: imagem depois de resolvido e imagem com a ferramenta do selo", () => {
     const withImages: ChapterContent[] = [
-      { ...FAKE[0], image: "/a.png", imageWhen: "solved" },
-      { ...FAKE[1], image: "/b.png" },
+      { ...FAKE[0], image: "/a.png", imageWithTool: "/a-lente.png", imageAfter: "/a-foto.png", tool: { kind: "lente" } },
+      { ...FAKE[1], image: "/b.png", grid: ["AB", "CD"], tool: { kind: "marcador", holes: [[0, 1]] } },
     ];
-    const open = { ...newProgress(0, withImages), chapter: 1 };
-    expect(viewFor(open, withImages).chapters[0].image).toBeNull();
-    const solved = { ...open, chapter: 2 };
-    expect(viewFor(solved, withImages).chapters.map((c) => c.image)).toEqual(["/a.png", "/b.png"]);
-    expect(JSON.stringify(viewFor(solved, withImages).chapters)).not.toContain("imageWhen");
+    const open = newProgress(0, withImages);
+    const v0 = viewFor(open, withImages, 0).chapters[0];
+    expect([v0.image, v0.tool]).toEqual(["/a.png", null]);
+    const v1 = viewFor({ ...open, seals: ["ajuda"] }, withImages, 0).chapters[0];
+    expect([v1.image, v1.tool]).toEqual(["/a-lente.png", { kind: "lente" }]);
+    const solved = viewFor({ ...open, chapter: 2, seals: ["ajuda"] }, withImages, 0).chapters;
+    expect(solved[0].image).toBe("/a-foto.png");
+    // capítulo sem selo: a ferramenta já vem junto, e a grade sempre
+    expect([solved[1].grid, solved[1].tool]).toEqual([["AB", "CD"], { kind: "marcador", holes: [[0, 1]] }]);
+    expect(JSON.stringify(solved)).not.toContain("imageWithTool");
+    expect(JSON.stringify(solved)).not.toContain("imageAfter");
+  });
+
+  it("hintsAt: uma dica a cada marca de tempo, e quando sai a próxima", () => {
+    const min = 60_000;
+    expect(hintsAt(["a", "b", "c"], 0, 29 * min)).toEqual({ hints: [], nextHintAt: 30 * min });
+    expect(hintsAt(["a", "b", "c"], 0, 30 * min)).toEqual({ hints: ["a"], nextHintAt: 60 * min });
+    expect(hintsAt(["a", "b", "c"], 1000, 95 * min)).toEqual({ hints: ["a", "b", "c"], nextHintAt: null });
+    expect(hintsAt(["a"], 0, 0)).toEqual({ hints: [], nextHintAt: 30 * min });
+    expect(hintsAt([], 0, 0)).toEqual({ hints: [], nextHintAt: null });
+  });
+
+  it("viewFor: dicas contam desde a abertura do capítulo, e somem depois de resolvido", () => {
+    const p = { ...newProgress(0, FAKE), chapterAt: 10 * 60_000 };
+    expect(viewFor(p, FAKE, 45 * 60_000).chapters[0].hints).toEqual(["h1"]);
+    expect(viewFor({ ...p, chapter: 2 }, FAKE, 999 * 60_000).chapters[0]).toMatchObject({ hints: [], nextHintAt: null });
+  });
+
+  it("acertar reinicia o relógio das dicas", () => {
+    const r = applyAnswer(newProgress(0, FAKE), "PEDRA", 7000, FAKE);
+    expect("progress" in r && r.progress.chapterAt).toBe(7000);
+  });
+
+  it("progresso de outra temporada não vale (começa de novo)", () => {
+    const p = newProgress(5, FAKE);
+    expect(sanitizeProgress(p)).toEqual(p);
+    expect(sanitizeProgress({ ...p, season: LENDA_SEASON - 1 })).toBeNull();
   });
 
   it("applySeal: só o selo do capítulo atual devolve o fragmento", () => {
