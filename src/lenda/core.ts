@@ -20,6 +20,8 @@ export type LendaProgress = {
   chapter: number;
   spot: SealSpot | null;
   seals: SealSpot[];
+  /** Selos de capítulos já resolvidos que foram esquecidos: voltam ao lugar para achar de novo. */
+  retry: SealSpot[];
   startedAt: number;
   /** Quando o capítulo atual abriu (conta o tempo das dicas). */
   chapterAt: number;
@@ -54,6 +56,12 @@ export type WallStone = { id: string; name: string; adminIds: string[]; solvedAt
 
 export type Achievement = { id: string; at: number };
 
+/** Lugares em que o selo aparece agora: o do capítulo aberto e os esquecidos. */
+export function sealSpotsOpen(p: LendaProgress | null): SealSpot[] {
+  if (!p) return [];
+  return [...(p.spot ? [p.spot] : []), ...p.retry.filter((s) => s !== p.spot)];
+}
+
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
 
@@ -87,11 +95,13 @@ export function sanitizeProgress(raw: unknown): LendaProgress | null {
     ? SEAL_SPOTS.filter((s) => (raw.seals as unknown[]).includes(s))
     : [];
   const spot = SEAL_SPOTS.includes(raw.spot as SealSpot) ? (raw.spot as SealSpot) : null;
+  const retry = Array.isArray(raw.retry) ? SEAL_SPOTS.filter((s) => (raw.retry as unknown[]).includes(s)) : [];
   return {
     season: num(raw.season, LENDA_SEASON),
     chapter,
     spot,
     seals,
+    retry,
     startedAt: num(raw.startedAt, 0),
     chapterAt: num(raw.chapterAt, num(raw.startedAt, 0)),
     lastTryAt: num(raw.lastTryAt, 0),

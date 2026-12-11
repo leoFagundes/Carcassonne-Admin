@@ -15,7 +15,7 @@ import {
   useInteractions,
   useRole,
 } from "@floating-ui/react";
-import type { SealSpot } from "@/lenda/core";
+import { sealSpotsOpen, type SealSpot } from "@/lenda/core";
 import { useAlert } from "@/contexts/alertProvider";
 import { useLenda } from "@/contexts/lendaProvider";
 import { lendaApi } from "@/services/rentalApi";
@@ -59,7 +59,7 @@ export default function LendaSeal({
   openOnMount?: boolean;
 }) {
   const { progress } = useLenda();
-  if (progress?.spot !== spot || when === false) return null;
+  if (!sealSpotsOpen(progress).includes(spot) || when === false) return null;
   return <HiddenSeal spot={spot} className={className} onOpenChange={onOpenChange} openOnMount={openOnMount} />;
 }
 

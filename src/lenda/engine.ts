@@ -43,6 +43,7 @@ export function newProgress(now: number, chapters: ChapterContent[]): LendaProgr
     chapter: 1,
     spot: chapterAt(chapters, 1)?.spot ?? null,
     seals: [],
+    retry: [],
     startedAt: now,
     chapterAt: now,
     lastTryAt: 0,
@@ -92,22 +93,35 @@ export function applySeal(
   spot: string,
   chapters: ChapterContent[],
 ): { progress: LendaProgress; fragment: string } | { error: "wrong_spot" } {
+  // O selo do capítulo aberto, ou o de um resolvido que foi esquecido
   const current = chapterAt(chapters, p.chapter);
-  if (!current || !current.spot || current.spot !== spot || current.fragment === null) {
-    return { error: "wrong_spot" };
-  }
-  const seals = p.seals.includes(current.spot) ? p.seals : [...p.seals, current.spot];
-  return { progress: { ...p, seals }, fragment: current.fragment };
+  const target =
+    current?.spot === spot
+      ? current
+      : (p.retry as string[]).includes(spot)
+        ? (chapters.find((c) => c.spot === spot && c.n < p.chapter) ?? null)
+        : null;
+  if (!target || !target.spot || target.fragment === null) return { error: "wrong_spot" };
+  const seals = p.seals.includes(target.spot) ? p.seals : [...p.seals, target.spot];
+  const retry = p.retry.filter((s) => s !== target.spot);
+  return { progress: { ...p, seals, retry }, fragment: target.fragment };
 }
 
-/** Devolve o selo do capítulo atual: a ferramenta some e o selo pode ser achado de novo. */
+/**
+ * Esquece o selo de um capítulo já aberto (o atual ou um resolvido): o achado e
+ * a ferramenta somem, e o selo volta ao lugar para ser achado de novo.
+ */
 export function forgetSeal(
   p: LendaProgress,
+  n: number,
   chapters: ChapterContent[],
 ): { progress: LendaProgress } | { error: "no_seal" } {
-  const spot = chapterAt(chapters, p.chapter)?.spot;
+  const c = n <= p.chapter ? chapterAt(chapters, n) : null;
+  const spot = c?.spot;
   if (!spot || !p.seals.includes(spot)) return { error: "no_seal" };
-  return { progress: { ...p, seals: p.seals.filter((s) => s !== spot) } };
+  const seals = p.seals.filter((s) => s !== spot);
+  const retry = n < p.chapter && !p.retry.includes(spot) ? [...p.retry, spot] : p.retry;
+  return { progress: { ...p, seals, retry } };
 }
 
 export function applyAnswer(

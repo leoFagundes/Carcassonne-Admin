@@ -34,7 +34,7 @@ describe("lenda: conteúdo real", () => {
   });
 
   it("capítulo 1: a gravura com as letras só vai depois do selo", () => {
-    const base = { season: 2, chapter: 1, spot: "ajuda" as const, seals: [], startedAt: 0, chapterAt: 0, lastTryAt: 0, finishedAt: null };
+    const base = { season: 2, chapter: 1, spot: "ajuda" as const, seals: [], retry: [], startedAt: 0, chapterAt: 0, lastTryAt: 0, finishedAt: null };
     expect(viewFor(base, CHAPTERS, 0).chapters[0].image).toBe("/images/lenda/cap-1.svg");
     expect(viewFor({ ...base, seals: ["ajuda"] }, CHAPTERS, 0).chapters[0].image).toBe(CHAPTERS[0].imageWithTool);
   });

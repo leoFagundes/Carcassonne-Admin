@@ -14,6 +14,7 @@ describe("lenda engine", () => {
       chapter: 1,
       spot: "ajuda",
       seals: [],
+      retry: [],
       startedAt: 42,
       chapterAt: 42,
       lastTryAt: 0,
@@ -100,13 +101,25 @@ describe("lenda engine", () => {
     expect("progress" in r && r.progress.seals).toEqual(["ajuda"]);
   });
 
-  it("forgetSeal: devolve só o selo do capítulo atual; sem selo achado → no_seal", () => {
+  it("forgetSeal no capítulo aberto: o selo volta ao lugar de sempre", () => {
     const p = { ...newProgress(0, FAKE), seals: ["ajuda" as const] };
-    const r = forgetSeal(p, FAKE);
-    expect("progress" in r && r.progress.seals).toEqual([]);
-    expect(forgetSeal({ ...p, seals: [] }, FAKE)).toEqual({ error: "no_seal" });
-    // capítulo 2 não tem selo: o do 1 (já resolvido) fica
-    expect(forgetSeal({ ...p, chapter: 2 }, FAKE)).toEqual({ error: "no_seal" });
+    const r = forgetSeal(p, 1, FAKE);
+    expect("progress" in r && [r.progress.seals, r.progress.retry]).toEqual([[], []]);
+    expect(forgetSeal({ ...p, seals: [] }, 1, FAKE)).toEqual({ error: "no_seal" });
+    expect(forgetSeal(p, 2, FAKE)).toEqual({ error: "no_seal" });
+  });
+
+  it("forgetSeal num capítulo resolvido: o selo volta e pode ser achado de novo", () => {
+    const p = { ...newProgress(0, FAKE), chapter: 2, spot: null, seals: ["ajuda" as const] };
+    const r = forgetSeal(p, 1, FAKE);
+    if (!("progress" in r)) throw new Error("esperava progresso");
+    expect([r.progress.seals, r.progress.retry]).toEqual([[], ["ajuda"]]);
+    expect(viewFor(r.progress, FAKE, 0).chapters[0].fragment).toBeNull();
+    const again = applySeal(r.progress, "ajuda", FAKE);
+    expect("fragment" in again && again.fragment).toBe("PEDRA");
+    expect("progress" in again && [again.progress.seals, again.progress.retry]).toEqual([["ajuda"], []]);
+    // sem esquecer, o selo de capítulo resolvido não abre
+    expect(applySeal(p, "ajuda", FAKE)).toEqual({ error: "wrong_spot" });
   });
 
   it("applySeal: capítulo sem selo ou já tudo resolvido → wrong_spot", () => {

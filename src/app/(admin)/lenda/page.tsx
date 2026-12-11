@@ -200,7 +200,7 @@ function Lock({ onAnswer, locked }: { onAnswer: (answer: string) => Promise<Verd
 }
 
 /** Um capítulo resolvido no livro: abrir desenrola o pergaminho. */
-function BookEntry({ chapter }: { chapter: ChapterView }) {
+function BookEntry({ chapter, onForget }: { chapter: ChapterView; onForget?: (n: number) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <details className="group" onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -216,7 +216,7 @@ function BookEntry({ chapter }: { chapter: ChapterView }) {
       {open && (
         <div className="px-1 pb-8 pt-3">
           <Scroll title={chapterTitle(chapter)} image={chapter.image} lens={chapter.tool?.kind === "lente"} stamped>
-            <ChapterBody chapter={chapter} />
+            <ChapterBody chapter={chapter} onForget={onForget && (() => onForget(chapter.n))} />
           </Scroll>
         </div>
       )}
@@ -224,7 +224,7 @@ function BookEntry({ chapter }: { chapter: ChapterView }) {
   );
 }
 
-function Book({ chapters }: { chapters: ChapterView[] }) {
+function Book({ chapters, onForget }: { chapters: ChapterView[]; onForget?: (n: number) => void }) {
   const solved = chapters.filter((c) => c.solved);
   if (solved.length === 0) return null;
   return (
@@ -236,7 +236,7 @@ function Book({ chapters }: { chapters: ChapterView[] }) {
       </div>
       <div className="flex flex-col divide-y divide-primary-gold/10 rounded-xl border border-primary-gold/12 bg-secondary-black/40">
         {solved.map((c) => (
-          <BookEntry key={c.n} chapter={c} />
+          <BookEntry key={c.n} chapter={c} onForget={onForget} />
         ))}
       </div>
     </section>
@@ -386,14 +386,14 @@ export default function LendaPage() {
 
   const askForget = useConfirm();
   const { addAlert: alertForget } = useAlert();
-  async function forget() {
+  async function forget(n: number) {
     const ok = await askForget({
       title: "Esquecer o selo?",
       message: "O achado e o que ele trouxe somem deste capítulo. O selo volta para o mesmo lugar, para ser achado de novo.",
       confirmLabel: "Esquecer",
     });
     if (!ok) return;
-    const result = await lendaApi.forgetSeal();
+    const result = await lendaApi.forgetSeal(n);
     if (result.ok) setView(result.data);
     else alertForget(result.message, { tone: "error" });
   }
@@ -477,11 +477,11 @@ export default function LendaPage() {
         <div className="flex w-full max-w-2xl flex-col gap-10">
           <div ref={chapterRef} className="scroll-mt-4">
             <Scroll key={current.n} title={chapterTitle(current)} image={current.image} lens={current.tool?.kind === "lente"} stamped={stamped}>
-              <ChapterBody chapter={current} onForget={forget} />
+              <ChapterBody chapter={current} onForget={() => forget(current.n)} />
             </Scroll>
           </div>
           <Lock onAnswer={answer} locked={advancing} />
-          <Book chapters={view!.chapters} />
+          <Book chapters={view!.chapters} onForget={forget} />
         </div>
       )}
 
@@ -510,7 +510,7 @@ export default function LendaPage() {
                 Gravar na muralha
               </button>
             </div>
-            <Book chapters={view!.chapters} />
+            <Book chapters={view!.chapters} onForget={forget} />
           </div>
         </>
       )}
@@ -528,7 +528,7 @@ export default function LendaPage() {
           </p>
           <Wall stones={stones} variant="full" />
           <div className="flex w-full max-w-2xl flex-col gap-10">
-            <Book chapters={view!.chapters} />
+            <Book chapters={view!.chapters} onForget={forget} />
             {access.kind === "master" && stones && <Engravings stones={stones} />}
           </div>
         </motion.div>

@@ -10,6 +10,7 @@ import { useSnakeLeaderboard } from "./useSnakeLeaderboard";
 import { useAlert } from "@/contexts/alertProvider";
 import LendaSeal from "@/components/lenda/lendaSeal";
 import { useLenda } from "@/contexts/lendaProvider";
+import { sealSpotsOpen } from "@/lenda/core";
 import type { SnakeMode } from "@/types";
 
 const MODES: { key: SnakeMode; label: string }[] = [
@@ -30,7 +31,7 @@ export default function SnakePage() {
   const [sealOpen, setSealOpen] = useState(false);
   // O selo é comida: surge aos 13 pontos e, comido, abre o pergaminho
   const { progress: lenda } = useLenda();
-  const sealHere = lenda?.spot === "fosso";
+  const sealHere = sealSpotsOpen(lenda).includes("fosso");
   const alreadySealed = !!lenda?.seals.includes("fosso");
   const [sealEaten, setSealEaten] = useState(false);
   // Entre comer e o pergaminho abrir (pedido ao servidor), a cobrinha espera
