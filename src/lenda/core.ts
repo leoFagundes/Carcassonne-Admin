@@ -11,10 +11,10 @@ export const ANSWER_COOLDOWN_MS = 2000;
 /** Minutos depois de o capítulo abrir em que cada dica aparece. */
 export const HINT_AFTER_MIN = [30, 60, 90];
 
-export type SealSpot = "ajuda" | "fosso" | "retrato";
-const SEAL_SPOTS: SealSpot[] = ["ajuda", "fosso", "retrato"];
+export type SealSpot = "ajuda" | "fosso" | "perdida";
+const SEAL_SPOTS: SealSpot[] = ["ajuda", "fosso", "perdida"];
 /** Capítulo de cada selo (o teste de conteúdo confere com os capítulos). */
-export const SPOT_CHAPTER: Record<SealSpot, number> = { ajuda: 1, fosso: 3, retrato: 4 };
+export const SPOT_CHAPTER: Record<SealSpot, number> = { ajuda: 1, fosso: 3, perdida: 4 };
 
 // chapter: 1–5 em aberto, 6 = todos resolvidos
 export type LendaProgress = {

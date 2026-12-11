@@ -46,7 +46,8 @@ export const CHAPTERS: ChapterContent[] = [
       "Acima, uma partida de cinco que terminou na última peça e ficou assim, intocada. Jogavam nesta ordem: vermelho, azul, amarelo, verde e preto.",
       "Quem marcava os pontos era um velho copista, que nunca confiou em algarismos: para ele, um era A.",
     ],
-    riddle: "A contagem final ainda não foi feita. Quando for, o que o copista vai escrever na folha, um jogador depois do outro?",
+    riddle:
+      "A contagem final ainda não foi feita. Quando for, o que o copista vai escrever na folha, um jogador depois do outro?",
     hints: [
       "É a contagem do fim do jogo, obra por obra, com o que cada boneco ainda tem embaixo de si.",
       "Com boneco em cima, há três cidades, cinco estradas e dois mosteiros. Atenção às obras divididas e às que ficaram incompletas.",
@@ -63,7 +64,7 @@ export const CHAPTERS: ChapterContent[] = [
     story: [
       "Entre as duas muralhas da cidade velha corre um corredor de terra batida, largo o bastante para cavalos. Na Idade Média, era ali que os cavaleiros treinavam e disputavam torneios, protegidos pela muralha de fora e vigiados pela de dentro.",
       "Toda fortaleza tem também um fosso. O deste admin não aparece em menu nenhum, e quem mora nele é uma serpente velha, que já corria num fliperama de 1976 e passou os anos noventa morando em milhões de celulares.",
-      "A serpente não conhece letras. Conhece só os quatro ventos, norte, sul, leste e oeste, e quantos passos dar em cada um. Quando fala, desenha.",
+      "A serpente não conhece letras. Conhece só os quatro ventos, norte, sul, leste e oeste, e quantos passos dar em cada um.",
     ],
     riddle:
       "Bata no brasão do alto do menu tantas vezes quantos são os dedos de uma mão, sem pausa. Alimente a serpente até o número do azar, e ela ditará o caminho. Siga-o num papel quadriculado, erguendo a pena a cada barra.",
@@ -73,15 +74,36 @@ export const CHAPTERS: ChapterContent[] = [
       "N sobe, S desce, L vai para a direita, O para a esquerda. Cada trecho entre barras é uma letra; o número é quantos quadradinhos andar.",
     ],
     spot: "fosso",
-    fragment: "S4 L3 | S4 | O3 S4 L1 S1 L1 N1 L1 | N4 L3 S4 N2 O3 | O3 S2 L3 S2 O3",
+    fragment:
+      "S4 L3 | S4 | O3 S4 L1 S1 L1 N1 L1 | N4 L3 S4 N2 O3 | O3 S2 L3 S2 O3",
     answers: ["LICAS", "AS LICAS"],
   },
   {
     n: 4,
     title: "A Viagem",
     image: null,
-    grid: ["GNSDAZLLA", "NSPCRRVCI", "EHLAECHSM", "ICHNGTOOI", "ISAAUDQDG", "CEBTDANZR", "ENVETRAED", "PTAPNEAVS"],
-    tool: { kind: "marcador", holes: [[0, 1], [0, 4], [1, 2], [2, 0], [3, 3], [4, 1], [4, 4]] },
+    grid: [
+      "GNSDAZLLA",
+      "NSPCRRVCI",
+      "EHLAECHSM",
+      "ICHNGTOOI",
+      "ISAAUDQDG",
+      "CEBTDANZR",
+      "ENVETRAED",
+      "PTAPNEAVS",
+    ],
+    tool: {
+      kind: "marcador",
+      holes: [
+        [0, 1],
+        [0, 4],
+        [1, 2],
+        [2, 0],
+        [3, 3],
+        [4, 1],
+        [4, 4],
+      ],
+    },
     story: [
       "Fábio Almeida e Salimar Morais eram um casal apaixonado por gastronomia e por tudo o que reúne gente em volta de uma mesa.",
       "Numa viagem pela Europa, entraram em pubs que guardavam uma surpresa: livros à disposição dos clientes. Qualquer um podia escolher um, levar para a mesa e ler entre um gole e outro.",
@@ -89,13 +111,13 @@ export const CHAPTERS: ChapterContent[] = [
       "A ideia voltou com eles para Brasília. Faltava decidir o que mudar nela.",
     ],
     riddle:
-      "Letras soltas não dizem nada. Falta o que se põe entre as páginas para não perder o lugar, e ele está guardado no retrato de quem lê.",
+      "Letras soltas não dizem nada. Falta o que se põe entre as páginas para não perder o lugar. Este se perdeu de vez e foi parar na página que não existe.",
     hints: [
-      "O retrato fica na página da própria conta. Vale olhar com atenção ao redor do nome.",
-      "O marcador se arrasta por cima da página. Pelos furos, só algumas letras aparecem.",
+      "Quem perde o lugar no livro acaba numa página que não está em índice nenhum, nem no menu.",
+      "Um endereço inventado, digitado na barra do navegador, leva até lá. Com o marcador em mãos, ele se arrasta por cima da página de letras.",
       "O canto de cima, à esquerda, do marcador vai no terceiro dia, na quarta parada. Os furos se leem como um livro: linha a linha, da esquerda para a direita.",
     ],
-    spot: "retrato",
+    spot: "perdida",
     fragment: "Um marcador de páginas, furado.",
     answers: ["ESTANTE", "A ESTANTE"],
   },

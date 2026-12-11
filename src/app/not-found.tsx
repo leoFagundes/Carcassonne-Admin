@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { FiSkipBack } from "react-icons/fi";
+import LostBookmark from "@/components/lenda/lostBookmark";
 
 export default function NotFound() {
   const router = useRouter();
@@ -70,8 +71,9 @@ export default function NotFound() {
             404
           </span>
 
-          {/* Divider */}
-          <div className="flex items-center gap-3 w-full">
+          {/* Divider (a Lenda da Muralha esconde algo pendurado nele) */}
+          <div className="relative flex items-center gap-3 w-full">
+            <LostBookmark className="absolute right-3 top-1/2 z-10" />
             <div className="flex-1 h-px bg-gradient-to-r from-transparent to-primary-gold/40" />
             <svg width="8" height="8" viewBox="0 0 10 10" className="text-primary-gold/50 shrink-0">
               <polygon points="5,0 6.5,3.5 10,3.5 7.5,5.5 8.5,9 5,7 1.5,9 2.5,5.5 0,3.5 3.5,3.5" fill="currentColor" />

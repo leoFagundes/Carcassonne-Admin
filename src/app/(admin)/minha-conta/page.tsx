@@ -11,7 +11,6 @@ import { LuAward, LuCrown, LuKeyRound, LuLogOut, LuMonitorSmartphone, LuPencil, 
 import AdminNameEditor from "@/components/adminNameEditor";
 import FreelancerPhotoPicker from "@/components/freelancerPhotoPicker";
 import AchievementSeal, { ACHIEVEMENT_BAIT, ACHIEVEMENT_NAME } from "@/components/lenda/achievementSeal";
-import LendaSeal from "@/components/lenda/lendaSeal";
 import WaxSeal from "@/components/lenda/waxSeal";
 import { useLenda } from "@/contexts/lendaProvider";
 import Link from "next/link";
@@ -189,8 +188,6 @@ export default function MinhaContaPage() {
                 <div className={savingPhoto ? "pointer-events-none opacity-60" : undefined}>
                   <FreelancerPhotoPicker photoUrl={me.photoUrl ?? undefined} onChange={changePhoto} size={104} folder="admins" alt="Sua foto" />
                 </div>
-                {/* Lenda da Muralha: selo junto ao retrato, fora da área da foto (só para quem está no capítulo) */}
-                <LendaSeal spot="retrato" className="absolute bottom-0 left-full" />
               </div>
               <span className="text-[11px] text-primary-gold/40">{savingPhoto ? "Salvando…" : "Toque para trocar"}</span>
             </div>

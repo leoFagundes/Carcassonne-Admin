@@ -19,7 +19,7 @@ describe("lenda: conteúdo real", () => {
   });
 
   it("lugares, ferramentas e imagens como no desenho", () => {
-    expect(CHAPTERS.map((c) => c.spot)).toEqual(["ajuda", null, "fosso", "retrato", null]);
+    expect(CHAPTERS.map((c) => c.spot)).toEqual(["ajuda", null, "fosso", "perdida", null]);
     expect(CHAPTERS.map((c) => c.tool?.kind ?? null)).toEqual(["lente", null, null, "marcador", null]);
     expect(CHAPTERS.map((c) => c.image)).toEqual([
       "/images/lenda/cap-1.svg",
