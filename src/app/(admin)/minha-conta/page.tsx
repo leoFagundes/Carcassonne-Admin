@@ -12,6 +12,9 @@ import AdminNameEditor from "@/components/adminNameEditor";
 import FreelancerPhotoPicker from "@/components/freelancerPhotoPicker";
 import AchievementSeal, { ACHIEVEMENT_BAIT, ACHIEVEMENT_NAME } from "@/components/lenda/achievementSeal";
 import LendaSeal from "@/components/lenda/lendaSeal";
+import WaxSeal from "@/components/lenda/waxSeal";
+import { useLenda } from "@/contexts/lendaProvider";
+import Link from "next/link";
 import { formatDay } from "@/components/lenda/shared";
 import { hasAchievement } from "@/lenda/core";
 import { useAlert } from "@/contexts/alertProvider";
@@ -91,6 +94,7 @@ export default function MinhaContaPage() {
   const { addAlert } = useAlert();
   const configs = useSiteConfig();
   const { ready, uid, me, access } = usePermissions();
+  const lenda = useLenda();
   const [editingName, setEditingName] = useState(false);
   const [savingPhoto, setSavingPhoto] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
@@ -118,6 +122,7 @@ export default function MinhaContaPage() {
   const idleHours = sessionHours(configs?.adminSessionHours);
   const role = accessLabel(access);
   const guardian = hasAchievement(me.achievements);
+  const lendaDone = !!lenda.progress?.finishedAt || !!guardian;
 
   async function changePhoto(photo: { url: string; source: "upload" | "mural" } | null) {
     if (!uid) return;
@@ -207,7 +212,25 @@ export default function MinhaContaPage() {
               ) : (
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 flex-col">
-                    <span className="truncate text-xl font-semibold text-primary-gold">{adminDisplayName({ name: me.name, email: me.email, id: uid })}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-xl font-semibold text-primary-gold">{adminDisplayName({ name: me.name, email: me.email, id: uid })}</span>
+                      {/* Lenda da Muralha: atalho de volta ao pergaminho, só para quem já começou; acende quando termina */}
+                      {lenda.started && (
+                        <Link
+                          href="/lenda"
+                          aria-label="A Lenda da Muralha"
+                          title="A Lenda da Muralha"
+                          className="group/seal grid size-8 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary-gold"
+                        >
+                          <span
+                            className={`block -rotate-[10deg] transition-[rotate,scale,opacity] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-safe:group-hover/seal:-rotate-[4deg] motion-safe:group-hover/seal:scale-110 ${lendaDone ? "opacity-100" : "opacity-80 group-hover/seal:opacity-100"}`}
+                            style={{ filter: "drop-shadow(0 1.5px 1.5px rgba(0,0,0,0.55))" }}
+                          >
+                            <WaxSeal size={22} lit={lendaDone} className="block" />
+                          </span>
+                        </Link>
+                      )}
+                    </span>
                     {!me.name && <span className="text-xs text-orange-300/80">Sem nome: aparece o começo do e-mail.</span>}
                   </div>
                   <button type="button" onClick={() => setEditingName(true)} className={`${btnGold} min-h-9 shrink-0 px-3 py-1.5`}>
