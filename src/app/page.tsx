@@ -186,7 +186,7 @@ export default function Home() {
       {/* Instalar o admin no celular (o React põe no <head>) */}
       <link rel="manifest" href="/admin.webmanifest" />
       <meta name="theme-color" content="#121111" />
-      <div className="flex min-h-[100dvh] w-full flex-col">
+      <div className="flex min-h-[100dvh] w-full flex-col overflow-x-clip">
         {/* Cena de fundo viva na tela inteira (o login não usa o tema do site) */}
         <AuthBackground image={AUTH_SCENE.image} lights={AUTH_SCENE.lights} />
 
@@ -286,7 +286,8 @@ export default function Home() {
         </div>
 
         {/* ── MURALHA: faixa no pé da tela, no fluxo da página (nunca cobre o formulário) ── */}
-        <div ref={wallRef} className="auth-wall relative w-full">
+        {/* as ameias sobem sobre o respiro do conteúdo: a página não fica mais alta que a tela */}
+        <div ref={wallRef} className="auth-wall relative -mt-7 w-full sm:-mt-9">
           <Wall
             variant="login"
             stones={stones}

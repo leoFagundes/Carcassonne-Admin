@@ -43,6 +43,37 @@ function Tuft({ size, flip, className }: { size: number; flip?: boolean; classNa
   );
 }
 
+/** Hera pendurada do parapeito: caule que serpenteia e folhas de três pontas, acesas na borda. */
+const IVY_LEAVES: [number, number, number, number][] = [
+  // x, y, tamanho, giro
+  [7, 6, 5.5, -30], [13, 11, 4.5, 25], [5, 17, 6, -50], [12, 24, 5, 15], [6, 31, 4.5, -20], [11, 38, 5.5, 35], [5, 45, 4, -40], [10, 52, 4.5, 10], [7, 59, 3.5, -15],
+];
+function Ivy({ length, flip, className }: { length: number; flip?: boolean; className?: string }) {
+  const leaves = IVY_LEAVES.filter(([, y]) => y <= length - 2);
+  return (
+    <svg aria-hidden="true" viewBox={`0 0 18 ${length}`} width={18 * 1.6} height={length * 1.6} className={className} style={flip ? { transform: "scaleX(-1)" } : undefined}>
+      <defs>
+        <linearGradient id="lenda-ivy" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#6b7d36" />
+          <stop offset="0.5" stopColor="#40501f" />
+          <stop offset="1" stopColor="#263015" />
+        </linearGradient>
+      </defs>
+      <path d={`M9 0 C5 ${length * 0.15} 13 ${length * 0.3} 8 ${length * 0.48} S11 ${length * 0.8} 8 ${length - 1}`} fill="none" stroke="#3a3420" strokeWidth="0.8" strokeLinecap="round" />
+      {leaves.map(([x, y, size, rot], i) => (
+        <path
+          key={i}
+          transform={`translate(${x} ${y}) rotate(${rot}) scale(${size / 6})`}
+          d="M0 3 C-2 2 -4 1 -3.5 -1 C-2.5 -0.5 -1.5 -1 -1 -3 C0 -2 1 -2 1.2 -3.2 C1.8 -1.2 3 -0.6 3.8 -1 C4 1 2 2 0 3 Z"
+          fill="url(#lenda-ivy)"
+          stroke="rgba(176,186,96,0.35)"
+          strokeWidth="0.35"
+        />
+      ))}
+    </svg>
+  );
+}
+
 /** Ameias: blocos altos com vãos (a cena aparece entre eles) e o parapeito embaixo. */
 function Battlements({ width }: { width: number }) {
   const n = Math.max(5, Math.round(width / 84));
@@ -55,21 +86,34 @@ function Battlements({ width }: { width: number }) {
               className="relative h-full w-[58%]"
               style={{
                 background: `${LIT_TOP}, ${LIT_SIDE}, ${TONES[(i * 3) % TONES.length]}`,
-                borderRadius: "2px 3px 0 0",
-                boxShadow: "inset 0 1px 0 rgba(255,214,150,0.22), inset 0 -6px 8px -4px rgba(0,0,0,0.45)",
+                borderRadius: "1px 2px 0 0",
+                boxShadow: "inset 0 -6px 8px -4px rgba(0,0,0,0.45), 2px 0 3px -1px rgba(0,0,0,0.5)",
               }}
             >
-              {/* junta no meio do bloco */}
-              <span className="absolute inset-x-0 top-[48%] h-px bg-black/45" />
-              {i % 3 === 1 && <Tuft size={16} className="absolute -top-[6px] left-0.5" />}
+              {/* capa: laje um pouco mais larga, com a quina no sol */}
+              <span
+                className="absolute -inset-x-[2px] top-0 h-[5px] rounded-[1px]"
+                style={{ background: `linear-gradient(180deg, rgba(255,214,150,0.28), rgba(255,214,150,0.06) 2px, rgba(0,0,0,0.3)), ${TONES[3]}`, boxShadow: "0 2px 2px -1px rgba(0,0,0,0.6)" }}
+              />
+              {/* juntas: uma fiada no meio e uma vertical desencontrada */}
+              <span className="absolute inset-x-0 top-[52%] h-px bg-black/50" />
+              <span className="absolute top-[52%] bottom-0 w-px bg-black/40" style={{ left: `${30 + ((i * 37) % 40)}%` }} />
+              {/* seteira em algumas ameias */}
+              {i % 3 === 0 && (
+                <span
+                  className="absolute left-1/2 top-[22%] h-[46%] w-[3px] -translate-x-1/2 rounded-full"
+                  style={{ background: "linear-gradient(180deg, #050403, #0d0a08)", boxShadow: "1px 0 0 rgba(255,214,150,0.1), -1px 0 0 rgba(0,0,0,0.4)" }}
+                />
+              )}
+              {i % 3 === 1 && <Tuft size={16} className="absolute -top-[9px] left-0.5" />}
             </div>
-            {i % 4 === 2 && <Tuft size={20} flip className="absolute bottom-0 right-0 translate-x-1/2" />}
+            {i % 4 === 2 && i < n - 1 && <Tuft size={20} flip className="absolute bottom-0 right-0 translate-x-1/2" />}
           </div>
         ))}
       </div>
       {/* parapeito: a quina que pega o sol */}
       <div
-        className="h-[6px]"
+        className="relative z-[2] h-[6px]"
         style={{
           background: `linear-gradient(180deg, rgba(255,210,140,0.22), rgba(255,210,140,0.06) 2px, rgba(0,0,0,0.35)), ${TONES[1]}`,
           boxShadow: "0 2px 3px rgba(0,0,0,0.55)",
@@ -79,11 +123,30 @@ function Battlements({ width }: { width: number }) {
   );
 }
 
+const svg = (body: string) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20' preserveAspectRatio='none'>${body}</svg>`)}")`;
+// Trinca: o risco escuro e, logo abaixo, o fio que pega luz
+const CRACKS = [
+  svg("<path d='M1 5 L9 8 L13 7 L18 12 L25 11 L29 15' fill='none' stroke='rgba(0,0,0,0.6)' stroke-width='0.7'/><path d='M1 5.8 L9 8.8 L13 7.8 L18 12.8 L25 11.8' fill='none' stroke='rgba(255,214,150,0.09)' stroke-width='0.5'/><path d='M13 7 L15 3' fill='none' stroke='rgba(0,0,0,0.5)' stroke-width='0.5'/>"),
+  svg("<path d='M39 3 L32 6 L30 10 L24 12 L22 17' fill='none' stroke='rgba(0,0,0,0.6)' stroke-width='0.7'/><path d='M39 3.8 L32 6.8 L30 10.8 L24 12.8' fill='none' stroke='rgba(255,214,150,0.08)' stroke-width='0.5'/>"),
+];
+
+/** Marcas do tempo nas pedras vazias (as gravadas ficam limpas, para o nome): musgo na base, escorrido, trinca, lasca. */
+function weather(seed: number): string[] {
+  const out: string[] = [];
+  const x = 15 + ((seed >>> 3) % 70);
+  if (seed % 4 === 0) out.push(`radial-gradient(ellipse 55% 38% at ${x}% 104%, rgba(92,108,46,0.32), rgba(70,84,34,0.12) 55%, rgba(0,0,0,0) 72%)`);
+  if (seed % 5 === 1) out.push(`radial-gradient(ellipse 22% 30% at ${100 - x}% -6%, rgba(104,120,52,0.28), rgba(0,0,0,0) 70%)`);
+  if (seed % 6 === 2) out.push(`linear-gradient(90deg, rgba(0,0,0,0) ${x}%, rgba(0,0,0,0.16) ${x + 2}%, rgba(0,0,0,0.05) ${x + 5}%, rgba(0,0,0,0) ${x + 8}%)`);
+  if (seed % 7 === 3) out.push(`${CRACKS[(seed >>> 9) % CRACKS.length]} no-repeat ${x}% 40% / 58% 80%`);
+  if (seed % 9 === 5) out.push(`radial-gradient(circle at ${x}% 0%, rgba(0,0,0,0.45) 0 5px, rgba(0,0,0,0) 6px)`);
+  return out;
+}
+
 /** Cara da pedra a partir da semente: tom, cantos e assentamento um pouco irregulares. */
-function face(seed: number, uneven = true): CSSProperties {
+function face(seed: number, uneven = true, weathered = false): CSSProperties {
   const r = (shift: number) => 2 + ((seed >>> shift) % 5);
   return {
-    background: `linear-gradient(${172 + (seed % 14)}deg, rgba(255,240,215,0.045), rgba(0,0,0,0) 42%, rgba(0,0,0,0.24)), ${TONES[seed % TONES.length]}`,
+    background: [...(weathered ? weather(seed) : []), `linear-gradient(${172 + (seed % 14)}deg, rgba(255,240,215,0.045), rgba(0,0,0,0) 42%, rgba(0,0,0,0.24))`, TONES[seed % TONES.length]].join(", "),
     borderRadius: `${r(2)}px ${r(5)}px ${r(8)}px ${r(11)}px / ${r(14)}px ${r(17)}px ${r(20)}px ${r(23)}px`,
     marginTop: uneven ? (seed >>> 26) % 2 : 0,
     marginBottom: uneven ? (seed >>> 28) % 2 : 0,
@@ -181,7 +244,7 @@ export default function Wall({
   const isNew = (id: string) => known.current !== null && !known.current.has(id);
 
   return (
-    <section aria-label="Muralha" className="relative w-full select-none">
+    <section aria-label="Muralha" className="relative w-full select-none overflow-x-clip">
       <LendaFont />
 
       <Battlements width={width} />
@@ -202,7 +265,7 @@ export default function Wall({
                 return looseStone ? <LooseStone key="loose" piece={piece} label={looseStone.label} onOpen={looseStone.onOpen} open={looseStone.open} reduce={reduce} /> : null;
               }
               if (piece.kind === "empty") {
-                return <div key={piece.key} aria-hidden="true" style={{ ...face(piece.seed), gridColumn: `span ${piece.span}` }} />;
+                return <div key={piece.key} aria-hidden="true" style={{ ...face(piece.seed, true, true), gridColumn: `span ${piece.span}` }} />;
               }
               const { stone } = piece;
               const day = formatDay(stone.solvedAt);
@@ -232,6 +295,9 @@ export default function Wall({
 
         {/* grão da pedra */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ backgroundImage: GRIT, opacity: 0.07 }} />
+        {/* hera nas pontas (longe do meio, onde ficam os nomes) */}
+        <Ivy length={44} className="pointer-events-none absolute left-[3%] top-0 z-[2] opacity-90" />
+        {width > 900 && <Ivy length={34} flip className="pointer-events-none absolute right-[2.5%] top-0 z-[2] opacity-90" />}
         {/* luz da cena: mais quente no alto e à esquerda, a base afunda na sombra */}
         <div
           aria-hidden="true"
