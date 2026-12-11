@@ -18,6 +18,7 @@ import {
 } from "framer-motion";
 import BurntPaper from "./burntPaper";
 import WaxSeal from "./waxSeal";
+import { lensPlacement } from "@/lenda/lensPlacement";
 import {
   DURATION,
   EASE,
@@ -45,6 +46,7 @@ const OPEN = "inset(0% 0% 0% 0%)";
 /** Pixels de tela por unidade da imagem dentro da lente (as letras miúdas têm 3 unidades). */
 const LENS_PX_PER_UNIT = 5;
 const LENS_SIZE = 150;
+const LENS_SIZE_TOUCH = 120;
 
 /**
  * Gravura do capítulo. Com a lente (selo achado), passar o ponteiro ou o dedo
@@ -82,10 +84,15 @@ function Plate({
     const img = imgRef.current;
     if (!lens || !img) return;
     const r = img.getBoundingClientRect();
-    const x = e.clientX - r.left;
-    const y = e.clientY - r.top;
-    if (x < 0 || y < 0 || x > r.width || y > r.height) return setAt(null);
-    setAt({ x, y, w: r.width, h: r.height, touch: e.pointerType !== "mouse" });
+    const touch = e.pointerType !== "mouse";
+    let x = e.clientX - r.left;
+    let y = e.clientY - r.top;
+    const outside = x < 0 || y < 0 || x > r.width || y > r.height;
+    // Mouse fora da gravura: some. Dedo fora: a lente fica presa na borda
+    if (outside && !touch) return setAt(null);
+    x = Math.min(r.width, Math.max(0, x));
+    y = Math.min(r.height, Math.max(0, y));
+    setAt({ x, y, w: r.width, h: r.height, touch });
   };
 
   const img = (
@@ -115,35 +122,41 @@ function Plate({
   // Ampliação: a imagem inteira de fundo, deslocada para o ponto sob a lente
   const natural = imgRef.current?.naturalWidth || 640;
   const zoom = at ? (LENS_PX_PER_UNIT * natural) / at.w : 1;
-  const lift = at?.touch ? LENS_SIZE * 0.75 : 0;
+  // No toque a lente é menor e fica ao lado/acima do dedo, sempre dentro do papel
+  const size = at?.touch ? LENS_SIZE_TOUCH : LENS_SIZE;
+  const spot = at ? lensPlacement(at, size) : null;
 
   return (
     <figure className="mx-auto flex w-full flex-col items-center gap-1.5">
       <div
         className="relative cursor-none touch-none rounded-[3px] p-1.5"
         style={{ boxShadow: "inset 0 0 0 1px rgba(122,84,24,0.35)" }}
-        onPointerDown={move}
+        onPointerDown={(e) => {
+          // o dedo segue mandando a posição mesmo fora da gravura
+          if (e.pointerType !== "mouse") e.currentTarget.setPointerCapture(e.pointerId);
+          move(e);
+        }}
         onPointerMove={move}
-        onPointerLeave={() => setAt(null)}
+        onPointerLeave={(e) => e.pointerType === "mouse" && setAt(null)}
         onPointerUp={(e) => e.pointerType !== "mouse" && setAt(null)}
         onPointerCancel={() => setAt(null)}
       >
         {img}
-        {at && (
+        {at && spot && (
           // Cabo da lente: sai do aro para baixo e à direita (virola de latão + madeira)
           <div
             aria-hidden="true"
             className="pointer-events-none absolute h-0 w-0"
             style={{
-              left: 6 + at.x,
-              top: 6 + at.y - lift,
+              left: 6 + spot.cx,
+              top: 6 + spot.cy,
               transform: "rotate(45deg)",
             }}
           >
             <div
               className="absolute top-[-7px] flex h-[14px] items-center"
               style={{
-                left: LENS_SIZE / 2 + 1,
+                left: size / 2 + 1,
                 filter: "drop-shadow(0 6px 8px rgba(0,0,0,0.4))",
               }}
             >
@@ -167,20 +180,20 @@ function Plate({
             </div>
           </div>
         )}
-        {at && (
+        {at && spot && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute rounded-full"
             style={{
-              width: LENS_SIZE,
-              height: LENS_SIZE,
-              left: 6 + at.x - LENS_SIZE / 2,
-              top: 6 + at.y - LENS_SIZE / 2 - lift,
+              width: size,
+              height: size,
+              left: 6 + spot.cx - size / 2,
+              top: 6 + spot.cy - size / 2,
               backgroundColor: "#efe2c2",
               backgroundImage: `url("${lensSrc}")`,
               backgroundRepeat: "no-repeat",
               backgroundSize: `${at.w * zoom}px ${at.h * zoom}px`,
-              backgroundPosition: `${LENS_SIZE / 2 - at.x * zoom}px ${LENS_SIZE / 2 - at.y * zoom}px`,
+              backgroundPosition: `${size / 2 - at.x * zoom}px ${size / 2 - at.y * zoom}px`,
               ...imgStyle,
               boxShadow:
                 "0 0 0 3px #8a6a2e, 0 0 0 5px #c9a85c, 0 0 0 6px #5a4316, 0 10px 24px rgba(0,0,0,0.45), inset 0 0 18px rgba(80,50,10,0.35)",
