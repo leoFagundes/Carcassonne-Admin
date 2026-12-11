@@ -41,7 +41,7 @@ function Tower({ index, lit, reduce }: { index: number; lit: boolean; reduce: bo
             key="halo"
             aria-hidden="true"
             className="pointer-events-none absolute left-1/2 top-0 size-24 -translate-x-1/2 -translate-y-[38%] rounded-full sm:size-28"
-            style={{ background: "radial-gradient(circle, rgba(230,197,107,0.2), rgba(230,197,107,0.06) 42%, transparent 70%)" }}
+            style={{ background: "radial-gradient(circle, rgba(230,197,107,0.3), rgba(230,197,107,0.09) 42%, transparent 70%)" }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -50,12 +50,19 @@ function Tower({ index, lit, reduce }: { index: number; lit: boolean; reduce: bo
         )}
       </AnimatePresence>
 
-      <svg viewBox="0 0 40 64" className="relative h-14 w-[35px] overflow-visible sm:h-16 sm:w-10" aria-hidden="true" focusable="false">
+      <svg viewBox="0 0 40 64" className="relative h-14 w-[35px] overflow-visible drop-shadow-[0_3px_4px_rgba(0,0,0,0.6)] sm:h-16 sm:w-10" aria-hidden="true" focusable="false">
         <defs>
+          {/* acesa: pedra quente, iluminada pela chama */}
           <linearGradient id={`stone${id}`} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#3a312a" />
-            <stop offset="0.5" stopColor="#2a2420" />
-            <stop offset="1" stopColor="#1f1a16" />
+            <stop offset="0" stopColor="#7a6248" />
+            <stop offset="0.5" stopColor="#5a4734" />
+            <stop offset="1" stopColor="#3b2f24" />
+          </linearGradient>
+          {/* apagada: pedra fria, ainda legível sobre o céu escuro */}
+          <linearGradient id={`cold${id}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#4d4640" />
+            <stop offset="0.55" stopColor="#3a342f" />
+            <stop offset="1" stopColor="#2a2622" />
           </linearGradient>
           <linearGradient id={`flame${id}`} x1="0" y1="1" x2="0" y2="0">
             <stop offset="0" stopColor="#b47a22" />
@@ -68,12 +75,15 @@ function Tower({ index, lit, reduce }: { index: number; lit: boolean; reduce: bo
           </radialGradient>
         </defs>
 
-        <g stroke="#e6c56b" strokeWidth="0.8" strokeLinejoin="round" strokeOpacity={lit ? 0.55 : 0.22} style={tone}>
-          <path d={BODY} fill={lit ? `url(#stone${id})` : "#1a1613"} style={tone} />
-          <path d={PARAPET} fill={lit ? `url(#stone${id})` : "#1a1613"} style={tone} />
+        <g stroke="#e6c56b" strokeWidth="0.9" strokeLinejoin="round" strokeOpacity={lit ? 0.85 : 0.45} style={tone}>
+          <path d={BODY} fill={lit ? `url(#stone${id})` : `url(#cold${id})`} />
+          <path d={PARAPET} fill={lit ? `url(#stone${id})` : `url(#cold${id})`} />
         </g>
-        <path d={DOOR} fill="#0d0b09" stroke={gold(lit ? 0.3 : 0.12)} strokeWidth="0.6" />
-        <path d={SLIT} fill={lit ? gold(0.85) : "#0d0b09"} stroke={gold(lit ? 0 : 0.14)} strokeWidth="0.6" style={tone} />
+        {/* fiadas de pedra e a quina que pega luz */}
+        <path d="M9.2 30H30.8M8.9 38H31.1M8.6 46H31.4M8.3 54H31.7" stroke="#000" strokeOpacity="0.28" strokeWidth="0.6" />
+        <path d="M10.2 22.5L8.8 59.5" stroke={lit ? "#ffd98a" : "#c9c2b8"} strokeOpacity={lit ? 0.45 : 0.25} strokeWidth="0.8" style={tone} />
+        <path d={DOOR} fill="#0d0b09" stroke={gold(lit ? 0.55 : 0.3)} strokeWidth="0.6" />
+        <path d={SLIT} fill={lit ? gold(0.95) : "#0d0b09"} stroke={gold(lit ? 0 : 0.3)} strokeWidth="0.6" style={tone} />
 
         <AnimatePresence initial={false}>
           {lit && (
@@ -110,8 +120,8 @@ function Tower({ index, lit, reduce }: { index: number; lit: boolean; reduce: bo
 
       <span
         aria-hidden="true"
-        className="font-cinzel absolute top-full mt-1.5 text-[11px] font-semibold tracking-[0.18em]"
-        style={{ color: gold(lit ? 0.75 : 0.28), transition: "color 420ms cubic-bezier(0.22,1,0.36,1)" }}
+        className="font-cinzel absolute top-full mt-1.5 text-[12px] font-semibold tracking-[0.18em] [text-shadow:0_1px_3px_rgba(0,0,0,0.8)]"
+        style={{ color: gold(lit ? 1 : 0.6), transition: "color 420ms cubic-bezier(0.22,1,0.36,1)" }}
       >
         {roman(index + 1)}
       </span>
@@ -126,13 +136,14 @@ function Curtain({ lit }: { lit: boolean }) {
     <div aria-hidden="true" className="relative -mx-px h-[15px] w-5 sm:h-[17px] sm:w-9">
       <div
         className="absolute inset-x-0 top-0 h-[4px]"
-        style={{ backgroundImage: "repeating-linear-gradient(90deg, #1f1a16 0 4px, transparent 4px 7px)" }}
+        style={{ backgroundImage: `repeating-linear-gradient(90deg, ${lit ? "#5a4734" : "#3a342f"} 0 4px, transparent 4px 7px)` }}
       />
       <div
         className="absolute inset-x-0 bottom-0 top-[4px]"
         style={{
-          background: lit ? "#2a2420" : "#1a1613",
-          borderTop: `1px solid rgba(230,197,107,${lit ? 0.42 : 0.16})`,
+          background: lit ? "linear-gradient(180deg, #6a5440, #3b2f24)" : "linear-gradient(180deg, #45403a, #2a2622)",
+          borderTop: `1px solid rgba(230,197,107,${lit ? 0.75 : 0.4})`,
+          boxShadow: "0 3px 4px rgba(0,0,0,0.5)",
           transition: `background ${ease}, border-color ${ease}`,
         }}
       />
