@@ -48,11 +48,12 @@ describe("lenda engine", () => {
     ];
     const open = newProgress(0, withImages);
     const v0 = viewFor(open, withImages, 0).chapters[0];
-    expect([v0.image, v0.tool]).toEqual(["/a.png", null]);
+    expect([v0.image, v0.lensImage, v0.tool]).toEqual(["/a.png", null, null]);
     const v1 = viewFor({ ...open, seals: ["ajuda"] }, withImages, 0).chapters[0];
-    expect([v1.image, v1.tool]).toEqual(["/a-lente.png", { kind: "lente" }]);
+    // a gravura à mostra continua a limpa; a das letras só vai para dentro da lente
+    expect([v1.image, v1.lensImage, v1.tool]).toEqual(["/a.png", "/a-lente.png", { kind: "lente" }]);
     const solved = viewFor({ ...open, chapter: 2, seals: ["ajuda"] }, withImages, 0).chapters;
-    expect(solved[0].image).toBe("/a-foto.png");
+    expect([solved[0].image, solved[0].lensImage]).toEqual(["/a-foto.png", null]);
     // capítulo sem selo: a ferramenta já vem junto, e a grade sempre
     expect([solved[1].grid, solved[1].tool]).toEqual([["AB", "CD"], { kind: "marcador", holes: [[0, 1]] }]);
     expect(JSON.stringify(solved)).not.toContain("imageWithTool");

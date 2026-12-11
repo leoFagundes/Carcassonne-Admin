@@ -38,6 +38,8 @@ export type ChapterView = {
   story: string[];
   riddle: string;
   image: string | null;
+  /** O que a lente amplia (só dentro do vidro, nunca à mostra). */
+  lensImage: string | null;
   solved: boolean;
   fragment: string | null;
   /** Grade de letras do capítulo (uma linha por texto). */
@@ -60,6 +62,14 @@ export type Achievement = { id: string; at: number };
 export function sealSpotsOpen(p: LendaProgress | null): SealSpot[] {
   if (!p) return [];
   return SEAL_SPOTS.filter((s) => SPOT_CHAPTER[s] <= p.chapter);
+}
+
+/** Linhas do achado: cada grupo separado por "|" fica numa linha, inteiro (ex.: o caminho da serpente). */
+export function fragmentLines(fragment: string): string[] {
+  return fragment
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

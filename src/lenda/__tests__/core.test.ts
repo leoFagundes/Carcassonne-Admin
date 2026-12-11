@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { cleanWallName, hasAchievement, normalizeAnswer, sanitizeProgress, splitRich, wallNameFor } from "../core";
+import { cleanWallName, fragmentLines, hasAchievement, normalizeAnswer, sanitizeProgress, splitRich, wallNameFor } from "../core";
 
 describe("lenda core", () => {
+  it("fragmentLines: cada grupo separado por | vira uma linha; sem barra, uma linha só", () => {
+    expect(fragmentLines("S4 L3 | S4 |  O3 S4 L1 ")).toEqual(["S4 L3", "S4", "O3 S4 L1"]);
+    expect(fragmentLines("Um marcador de páginas, furado.")).toEqual(["Um marcador de páginas, furado."]);
+    expect(fragmentLines("A | | B")).toEqual(["A", "B"]);
+  });
+
   it("normalizeAnswer ignora maiúsculas, acentos e espaços extras", () => {
     expect(normalizeAnswer("  Klaus   Jürgen ")).toBe("KLAUS JURGEN");
     expect(normalizeAnswer("cité")).toBe("CITE");

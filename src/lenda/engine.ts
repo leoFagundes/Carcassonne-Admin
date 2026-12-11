@@ -24,7 +24,7 @@ export type ChapterContent = {
   image: string | null;
   /** Imagem depois de resolvido (no lugar da de cima), ex.: a foto que entregaria a resposta. */
   imageAfter?: string;
-  /** Com o selo achado, a imagem vira esta (ex.: a gravura com as letras miúdas da lente). */
+  /** Com o selo achado, a lente amplia esta no lugar da imagem (ex.: a gravura com as letras miúdas). Nunca fica à mostra. */
   imageWithTool?: string;
   /** Grade de letras mostrada no pergaminho. */
   grid?: string[];
@@ -78,7 +78,9 @@ export function viewFor(progress: LendaProgress | null, chapters: ChapterContent
           title: c.title,
           story: c.story,
           riddle: c.riddle,
-          image: solved && c.imageAfter ? c.imageAfter : hasTool && c.imageWithTool ? c.imageWithTool : c.image,
+          image: solved && c.imageAfter ? c.imageAfter : c.image,
+          // a versão com as letras só vai para dentro da lente: salvar a imagem e dar zoom não mostra nada
+          lensImage: hasTool && c.imageWithTool && !(solved && c.imageAfter) ? c.imageWithTool : null,
           solved,
           fragment: sealed ? c.fragment : null,
           grid: c.grid ?? null,

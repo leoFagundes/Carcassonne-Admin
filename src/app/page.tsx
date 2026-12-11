@@ -22,6 +22,7 @@ import { sessionDuration } from "./(admin)/sessionTimer";
 import { JUST_SIGNED_IN } from "@/permissions/catalog";
 import Wall from "@/components/lenda/wall";
 import Prologue from "@/components/lenda/prologue";
+import WallReveal from "@/components/lenda/wallReveal";
 import { DURATION, useReducedMotionSafe } from "@/components/lenda/shared";
 
 // A faixa do login mostra só 2 fiadas: não precisa ler a muralha inteira
@@ -280,14 +281,15 @@ export default function Home() {
         </div>
 
         {/* ── MURALHA: faixa no pé da tela, no fluxo da página (nunca cobre o formulário) ── */}
+        {/* Começa escondida (só uma pedrinha no chão); clicar faz a muralha subir. */}
         {/* as ameias sobem sobre o respiro do conteúdo: a página não fica mais alta que a tela */}
-        <div ref={wallRef} className="auth-wall relative -mt-7 w-full sm:-mt-9">
+        <WallReveal wallRef={wallRef} className="relative -mt-7 w-full sm:-mt-9">
           <Wall
             variant="login"
             stones={NO_STONES}
             looseStone={{ label: "Pedra solta", onOpen: openPrologue, open: stoneOpen }}
           />
-        </div>
+        </WallReveal>
       </div>
 
       <Prologue open={prologueOpen} onClose={closePrologue} />

@@ -19,7 +19,9 @@ import WaxSeal from "@/components/lenda/waxSeal";
 import { useAlert } from "@/contexts/alertProvider";
 import { useConfirm } from "@/contexts/confirmProvider";
 import { markLendaStarted, useLenda } from "@/contexts/lendaProvider";
-import { CHAPTER_COUNT, type ChapterView, type LendaProgress, type LendaState, type WallStone } from "@/lenda/core";
+import FragmentText from "@/components/lenda/fragmentText";
+import ItemSketch from "@/components/lenda/itemSketch";
+import { CHAPTER_COUNT, SPOT_CHAPTER, type ChapterView, type SealSpot, type LendaProgress, type LendaState, type WallStone } from "@/lenda/core";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import LendaRepository from "@/services/repositories/LendaRepository";
 import { lendaApi } from "@/services/rentalApi";
@@ -76,6 +78,7 @@ function Hints({ hints, nextHintAt }: { hints: string[]; nextHintAt: number | nu
 function ChapterBody({ chapter, onRewind }: { chapter: ChapterView; onRewind?: () => void }) {
   const holes = chapter.tool?.kind === "marcador" ? chapter.tool.holes : null;
   const longFragment = (chapter.fragment?.length ?? 0) > 16;
+  const spot = (Object.keys(SPOT_CHAPTER) as SealSpot[]).find((s) => SPOT_CHAPTER[s] === chapter.n);
   return (
     <div className="flex flex-col">
       <div className="flex flex-col gap-4">
@@ -90,9 +93,10 @@ function ChapterBody({ chapter, onRewind }: { chapter: ChapterView; onRewind?: (
       <p className="whitespace-pre-line text-center italic">
         <RichText text={chapter.riddle} />
       </p>
+      {chapter.fragment && spot && <ItemSketch spot={spot} className="mx-auto mt-6 h-[64px]" />}
       {chapter.fragment && (
         <p
-          className={`mx-auto mt-6 flex max-w-full gap-2 rounded-[3px] px-3 py-1.5 ${longFragment ? "flex-col items-center text-center" : "items-baseline"}`}
+          className={`mx-auto ${spot ? "mt-2" : "mt-6"} flex max-w-full gap-2 rounded-[3px] px-3 py-1.5 ${longFragment ? "flex-col items-center text-center" : "items-baseline"}`}
           style={{ boxShadow: "inset 0 0 0 1px rgba(125,84,8,0.4)" }}
         >
           <span className="font-cinzel text-[10px] font-semibold uppercase tracking-[0.26em]" style={{ color: INK_GOLD }}>
@@ -105,7 +109,7 @@ function ChapterBody({ chapter, onRewind }: { chapter: ChapterView; onRewind?: (
                 : "font-cinzel text-[15px] font-semibold uppercase tracking-[0.14em]"
             }
           >
-            {chapter.fragment}
+            <FragmentText text={chapter.fragment} />
           </span>
         </p>
       )}
@@ -216,7 +220,7 @@ function BookEntry({ chapter, onRewind }: { chapter: ChapterView; onRewind?: (n:
       </summary>
       {open && (
         <div className="px-1 pb-8 pt-3">
-          <Scroll title={chapterTitle(chapter)} image={chapter.image} lens={chapter.tool?.kind === "lente"} stamped>
+          <Scroll title={chapterTitle(chapter)} image={chapter.image} lensImage={chapter.lensImage} lens={chapter.tool?.kind === "lente"} stamped>
             <ChapterBody chapter={chapter} onRewind={onRewind && (() => onRewind(chapter.n))} />
           </Scroll>
         </div>
@@ -486,7 +490,7 @@ export default function LendaPage() {
       {progress && progress.chapter <= CHAPTER_COUNT && current && (
         <div className="flex w-full max-w-2xl flex-col gap-10">
           <div ref={chapterRef} className="scroll-mt-4">
-            <Scroll key={current.n} title={chapterTitle(current)} image={current.image} lens={current.tool?.kind === "lente"} stamped={stamped}>
+            <Scroll key={current.n} title={chapterTitle(current)} image={current.image} lensImage={current.lensImage} lens={current.tool?.kind === "lente"} stamped={stamped}>
               <ChapterBody chapter={current} onRewind={() => rewind(current.n)} />
             </Scroll>
           </div>
