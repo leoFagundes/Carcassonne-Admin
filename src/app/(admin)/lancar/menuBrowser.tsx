@@ -1,21 +1,21 @@
 "use client";
 
 /**
- * O cardápio para tocar: categorias (faixa que rola de lado) e os itens da
- * categoria. Tocar num item põe na comanda. A busca acha por nome (sem
- * acento) ou pelo código; no computador, código + Enter lança direto.
- * "3*101" (ou "3x chopp") lança 3 de uma vez. "Mais pedidos" (primeira aba):
- * o que mais sai neste computador.
+ * O cardápio para tocar, em dois passos: primeiro só as categorias (grade
+ * grande, fácil no dedo); tocar numa abre os itens dela, com "Categorias"
+ * para voltar. Tocar num item põe na comanda. A busca (sempre no alto) acha
+ * por nome (sem acento) ou pelo código em todas as categorias; no computador,
+ * código + Enter lança direto. "3*101" (ou "3x chopp") lança 3 de uma vez.
+ * Pizza que divide tem o botão "½": escolhe a outra metade na hora.
  */
-import { forwardRef, useMemo, useState } from "react";
-import { LuPackage, LuSearch, LuStar, LuX } from "react-icons/lu";
+import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
+import { LuChevronLeft, LuChevronRight, LuPackage, LuSearch, LuX } from "react-icons/lu";
 import { EXTRA_PREFIX, matchesSearch, unavailableWord, type LaunchCombo, type LaunchGroup, type LaunchItem, type LaunchMenu } from "@/pedidos/orders";
 import { parseHalfTerm } from "@/pedidos/halfPizza";
 import { parseQtyTerm } from "@/pedidos/quick";
 import { formatBRL } from "@/rental/money";
 
 const COMBOS = "__combos";
-const FAVORITES = "__mais";
 
 type Props = {
   menu: LaunchMenu;
@@ -29,12 +29,12 @@ type Props = {
   halfPreview?: (a: number, b: number) => { ok: true; name: string } | { ok: false; error: string };
   /** Enter com "43/47": lança a meio a meio. Devolve a mensagem de erro, se houver. */
   onSubmitHalf?: (a: number, b: number, qty: number) => string | null;
-  /** Os mais pedidos neste computador (primeira aba, se houver). */
-  favorites?: (LaunchItem | LaunchCombo)[];
+  /** "½": lança a pizza e abre a escolha da outra metade. */
+  onAddHalf?: (entry: LaunchItem) => void;
   /** Esc com a busca vazia. */
   onEscape: () => void;
   disabled?: boolean;
-  /** Botões no fim da faixa de categorias (item avulso, observação). */
+  /** Botões embaixo das categorias (item avulso, observação). */
   actions?: React.ReactNode;
 };
 
@@ -47,13 +47,19 @@ function Count({ n }: { n: number | undefined }) {
   );
 }
 
-function ItemRow({ group, counts, onAdd, disabled }: { group: LaunchGroup; counts: Map<number, number>; onAdd: (e: LaunchItem) => void; disabled?: boolean }) {
+const halfBtn =
+  "flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-sky-300/30 text-sm font-bold text-sky-200/85 transition-colors hover:border-sky-300/60 hover:bg-sky-300/10 active:bg-sky-300/15 disabled:cursor-default disabled:opacity-40";
+
+function ItemRow({ group, counts, onAdd, onHalf, disabled }: { group: LaunchGroup; counts: Map<number, number>; onAdd: (e: LaunchItem) => void; onHalf?: (e: LaunchItem) => void; disabled?: boolean }) {
   const single = group.options.length === 1 ? group.options[0] : null;
+  // Meio a meio: com várias opções (tamanhos), "½" arma e o toque na opção escolhe o tamanho
+  const canHalf = !!onHalf && group.options.some((o) => o.half && !o.soldOut);
+  const [halfArmed, setHalfArmed] = useState(false);
   const extrasHint = (o: LaunchItem) => (o.sides.length ? (o.refId.startsWith(EXTRA_PREFIX) ? "escolher qual" : "escolher acompanhamento") : o.addons.length ? "tem extras" : "");
 
   if (single) {
     return (
-      <li>
+      <li className="flex gap-2">
         <button
           type="button"
           disabled={disabled || single.soldOut}
@@ -72,29 +78,59 @@ function ItemRow({ group, counts, onAdd, disabled }: { group: LaunchGroup; count
           <Count n={counts.get(single.code)} />
           <span className="shrink-0 text-[15px] font-semibold text-primary-gold tabular-nums">{formatBRL(single.priceCents)}</span>
         </button>
+        {canHalf && single.half && (
+          <button type="button" disabled={disabled || single.soldOut} onClick={() => onHalf?.(single)} aria-label={`${group.name} meio a meio`} title="Meio a meio" className={`${halfBtn} w-12`}>
+            ½
+          </button>
+        )}
       </li>
     );
   }
 
   return (
     <li className="flex flex-col gap-2 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5">
-      <span className="flex flex-col leading-tight">
-        <span className="text-[15px] font-medium text-primary-gold/95">{group.name}</span>
-        {group.subtype && <span className="mt-0.5 text-[11px] text-primary-gold/40">{group.subtype}</span>}
+      <span className="flex items-start gap-2">
+        <span className="flex min-w-0 flex-1 flex-col leading-tight">
+          <span className="text-[15px] font-medium text-primary-gold/95">{group.name}</span>
+          <span className="mt-0.5 text-[11px] text-primary-gold/40">{halfArmed ? <span className="text-sky-200/80">Meio a meio: toque no tamanho</span> : group.subtype}</span>
+        </span>
+        {canHalf && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => setHalfArmed((v) => !v)}
+            aria-pressed={halfArmed}
+            title="Meio a meio"
+            className={`${halfBtn} h-9 gap-1 px-2.5 ${halfArmed ? "border-sky-300 bg-sky-300/20 text-sky-100" : ""}`}
+          >
+            ½ <span className="text-xs font-semibold">{halfArmed ? "Cancelar" : "Meio a meio"}</span>
+          </button>
+        )}
       </span>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {group.options.map((o) => {
           const label = o.name.startsWith(`${group.name} (`) ? o.name.slice(group.name.length + 2, -1) : o.name;
+          const asHalf = halfArmed && !!o.half;
           return (
             <button
               key={o.code}
               type="button"
-              disabled={disabled || o.soldOut}
-              aria-label={o.soldOut ? `${o.name}: ${unavailableWord(o)}` : undefined}
-              onClick={() => onAdd(o)}
-              className="relative flex min-h-12 cursor-pointer flex-col items-start justify-center rounded-lg border border-primary-gold/25 px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] active:bg-primary-gold/10 hover:border-primary-gold/60 disabled:cursor-default disabled:opacity-40"
+              disabled={disabled || o.soldOut || (halfArmed && !o.half)}
+              aria-label={o.soldOut ? `${o.name}: ${unavailableWord(o)}` : asHalf ? `${o.name} meio a meio` : undefined}
+              onClick={() => {
+                if (asHalf) {
+                  setHalfArmed(false);
+                  onHalf?.(o);
+                } else onAdd(o);
+              }}
+              className={`relative flex min-h-12 cursor-pointer flex-col items-start justify-center rounded-lg border px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] disabled:cursor-default disabled:opacity-40 ${
+                asHalf ? "border-sky-300/60 bg-sky-300/10 active:bg-sky-300/20" : "border-primary-gold/25 hover:border-primary-gold/60 active:bg-primary-gold/10"
+              }`}
             >
-              <span className="text-sm font-medium leading-tight text-primary-gold/90">{label}</span>
+              <span className="text-sm font-medium leading-tight text-primary-gold/90">
+                {asHalf && <span className="mr-1 text-sky-200">½</span>}
+                {label}
+              </span>
               <span className="text-xs text-primary-gold/60 tabular-nums">
                 <span className="font-mono text-primary-gold/35">{o.code}</span> · {o.soldOut ? <span className="font-semibold text-orange-300">{o.offMenu ? "Indisponível" : "em falta"}</span> : formatBRL(o.priceCents)}
               </span>
@@ -135,19 +171,29 @@ function ComboRow({ combo, count, onAdd, disabled }: { combo: LaunchCombo; count
   );
 }
 
-const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ menu, counts, onAddItem, onAddCombo, onSubmitSearch, halfPreview, onSubmitHalf, onEscape, disabled, actions, favorites = [] }, searchRef) {
-  const hasFavorites = favorites.length > 0;
-  const tabs = useMemo(() => [...(hasFavorites ? [FAVORITES] : []), ...menu.categories.map((c) => c.name), ...(menu.combos.length ? [COMBOS] : [])], [menu, hasFavorites]);
+const tileClass =
+  "relative flex min-h-[4.5rem] cursor-pointer flex-col items-start justify-center gap-0.5 rounded-2xl border border-primary-gold/15 bg-secondary-black/55 px-4 py-3 text-left transition-colors active:scale-[0.98] active:bg-primary-gold/10 hover:border-primary-gold/45";
+
+const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ menu, counts, onAddItem, onAddCombo, onSubmitSearch, halfPreview, onSubmitHalf, onAddHalf, onEscape, disabled, actions }, searchRef) {
+  const tabs = useMemo(() => [...menu.categories.map((c) => c.name), ...(menu.combos.length ? [COMBOS] : [])], [menu]);
+  // Categoria aberta (null = a grade de categorias)
   const [chosen, setChosen] = useState<string | null>(null);
   const [rawTerm, setTerm] = useState("");
   const [error, setError] = useState("");
-  const active = chosen && tabs.includes(chosen) ? chosen : tabs[0];
+  const top = useRef<HTMLDivElement>(null);
+  const active = chosen && tabs.includes(chosen) ? chosen : null;
   // "3*101": quantidade + o que buscar
   const { qty, term } = parseQtyTerm(rawTerm);
   const searching = term.length > 0 && rawTerm.trim().length > 0;
   // "43/47": pizza meio a meio
   const pair = onSubmitHalf ? parseHalfTerm(term) : null;
   const half = pair && halfPreview ? halfPreview(pair[0], pair[1]) : null;
+
+  // Abrir/fechar categoria: volta ao começo da lista (a busca fica à vista)
+  useEffect(() => {
+    const el = top.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" });
+  }, [active]);
 
   // Busca: grupos de todas as categorias com alguma variação que bate
   const found = useMemo(() => {
@@ -159,11 +205,21 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
     return { groups, combos };
   }, [menu, term, searching]);
 
+  // Quantos de cada categoria já estão na comanda (bolinha na grade)
+  const inCategory = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of menu.categories) m.set(c.name, c.groups.reduce((n, g) => n + g.options.reduce((k, o) => k + (counts.get(o.code) ?? 0), 0), 0));
+    m.set(COMBOS, menu.combos.reduce((n, c) => n + (counts.get(c.code) ?? 0), 0));
+    return m;
+  }, [menu, counts]);
+
   const category = menu.categories.find((c) => c.name === active);
+  const label = (t: string) => (t === COMBOS ? "Combos" : t);
+  const size = (t: string) => (t === COMBOS ? menu.combos.length : (menu.categories.find((c) => c.name === t)?.groups.length ?? 0));
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* Busca + categorias, presas no alto ao rolar */}
+    <div ref={top} className="flex scroll-mt-2 flex-col gap-3">
+      {/* Busca (e a categoria aberta), presas no alto ao rolar */}
       <div className="sticky top-0 z-20 -mx-3 flex flex-col gap-2 bg-primary-black/95 px-3 pb-2 pt-1 backdrop-blur sm:-mx-0 sm:px-0">
         <form
           onSubmit={(e) => {
@@ -206,7 +262,8 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
                 if (rawTerm) {
                   setTerm("");
                   setError("");
-                } else onEscape();
+                } else if (active) setChosen(null);
+                else onEscape();
               }}
               disabled={disabled}
               autoComplete="off"
@@ -247,35 +304,16 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
           )}
         </form>
 
-        {!searching && (tabs.length > 1 || actions) && (
-          <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap">
-            {tabs.length > 1 && (
-              <div role="tablist" aria-label="Categorias" className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none] sm:contents">
-                {tabs.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    role="tab"
-                    aria-selected={t === active}
-                    onClick={() => setChosen(t)}
-                    className={`h-10 shrink-0 cursor-pointer rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors ${
-                      t === active ? "border-primary-gold bg-primary-gold text-primary-black" : "border-primary-gold/20 text-primary-gold/70 hover:border-primary-gold/50"
-                    }`}
-                  >
-                    {t === COMBOS ? (
-                      "Combos"
-                    ) : t === FAVORITES ? (
-                      <span className="flex items-center gap-1.5">
-                        <LuStar size={13} /> Mais pedidos
-                      </span>
-                    ) : (
-                      t
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
-            {actions && <div className="flex gap-1.5 sm:contents">{actions}</div>}
+        {!searching && active && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setChosen(null)}
+              className="flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-primary-gold/25 pl-2 pr-3 text-sm font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold/60 hover:text-primary-gold active:bg-primary-gold/10"
+            >
+              <LuChevronLeft size={18} /> Categorias
+            </button>
+            <h2 className="min-w-0 flex-1 truncate text-right text-base font-semibold text-primary-gold">{label(active)}</h2>
           </div>
         )}
       </div>
@@ -286,35 +324,52 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
         ) : (
           <ul className="flex flex-col gap-2">
             {found.groups.map((g) => (
-              <ItemRow key={g.itemId} group={g} counts={counts} onAdd={onAddItem} disabled={disabled} />
+              <ItemRow key={g.itemId} group={g} counts={counts} onAdd={onAddItem} onHalf={onAddHalf} disabled={disabled} />
             ))}
             {found.combos.map((c) => (
               <ComboRow key={c.code} combo={c} count={counts.get(c.code)} onAdd={() => onAddCombo(c)} disabled={disabled} />
             ))}
           </ul>
         )
-      ) : active === FAVORITES ? (
-        <ul className="flex flex-col gap-2">
-          {favorites.map((f) =>
-            f.kind === "combo" ? (
-              <ComboRow key={f.code} combo={f} count={counts.get(f.code)} onAdd={() => onAddCombo(f)} disabled={disabled} />
-            ) : (
-              <ItemRow key={f.code} group={{ itemId: f.refId, name: f.name, subtype: "", options: [f] }} counts={counts} onAdd={onAddItem} disabled={disabled} />
-            ),
-          )}
-        </ul>
       ) : active === COMBOS ? (
         <ul className="flex flex-col gap-2">
           {menu.combos.map((c) => (
             <ComboRow key={c.code} combo={c} count={counts.get(c.code)} onAdd={() => onAddCombo(c)} disabled={disabled} />
           ))}
         </ul>
-      ) : (
+      ) : category ? (
         <ul className="flex flex-col gap-2">
-          {category?.groups.map((g) => (
-            <ItemRow key={g.itemId} group={g} counts={counts} onAdd={onAddItem} disabled={disabled} />
+          {category.groups.map((g) => (
+            <ItemRow key={g.itemId} group={g} counts={counts} onAdd={onAddItem} onHalf={onAddHalf} disabled={disabled} />
           ))}
         </ul>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <nav aria-label="Categorias" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+            {tabs.map((t) => {
+              const n = inCategory.get(t) ?? 0;
+              return (
+                <button key={t} type="button" onClick={() => setChosen(t)} className={tileClass}>
+                  <span className="flex w-full items-center gap-1.5">
+                    {t === COMBOS && <LuPackage size={15} className="shrink-0 text-primary-gold/50" />}
+                    <span className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-primary-gold/95">{label(t)}</span>
+                    <LuChevronRight size={15} className="shrink-0 text-primary-gold/30" />
+                  </span>
+                  <span className="text-[11px] text-primary-gold/40">
+                    {size(t)} {size(t) === 1 ? "item" : "itens"}
+                  </span>
+                  {n > 0 && (
+                    <span className="absolute -right-1.5 -top-1.5">
+                      <Count n={n} />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+          {tabs.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/50">Cardápio vazio.</p>}
+          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        </div>
       )}
     </div>
   );

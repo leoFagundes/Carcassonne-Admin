@@ -25,6 +25,8 @@ type Props = {
   index: Map<number, LaunchEntry>;
   /** Acabou de entrar na comanda (muda o texto do botão de tirar). */
   justAdded?: boolean;
+  /** Veio do "½": abre na escolha da outra metade, e escolher já fecha (se não faltar mais nada). */
+  halfFirst?: boolean;
   onChange: (line: OrderLine) => void;
   onRemove: () => void;
   onClose: () => void;
@@ -42,7 +44,7 @@ function Section({ title, hint, children }: { title: string; hint?: React.ReactN
   );
 }
 
-export default function LineEditor({ line, index, justAdded, onChange, onRemove, onClose }: Props) {
+export default function LineEditor({ line, index, justAdded, halfFirst, onChange, onRemove, onClose }: Props) {
   const entry = index.get(line.code);
   const sides = entry?.kind === "item" ? entry.sides : [];
   const sidesOut = entry?.kind === "item" ? entry.sidesOut : [];
@@ -80,6 +82,7 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
     if (!halfEntry) return;
     onChange(withHalf(line, halfEntry, p));
     setHalfTerm("");
+    if (halfFirst && justAdded && addons.length === 0 && (sides.length === 0 || line.side)) onClose();
   };
   const addNote = (note: string) => set({ notes: line.notes ? (line.notes.toLowerCase().includes(note) ? line.notes : `${line.notes}, ${note}`) : note });
 
@@ -93,7 +96,7 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
         </span>
       }
       onClose={onClose}
-      autoFocus={sides.length && !line.side ? "[data-side]" : "[data-done]"}
+      autoFocus={halfFirst && !line.half ? "[data-half-first]" : sides.length && !line.side ? "[data-side]" : "[data-done]"}
       footer={
         <div className="flex items-center gap-2">
           <button
@@ -203,6 +206,7 @@ export default function LineEditor({ line, index, justAdded, onChange, onRemove,
                     role="radio"
                     aria-checked={on}
                     disabled={!!out}
+                    data-half-first={p.code === shownOpen[0]?.code ? "" : undefined}
                     aria-label={`Metade ${flavorOf(p)}, código ${p.code}${out ? `: ${out}` : ""}`}
                     onClick={() => pickHalf(p)}
                     className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm leading-snug transition-colors disabled:cursor-default ${

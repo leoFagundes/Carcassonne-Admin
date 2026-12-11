@@ -19,6 +19,7 @@ import {
   type ComboSale,
   type MenuSale,
 } from "./catalog";
+import { byItemOrder, type ItemOrder } from "./itemOrder";
 import { NO_PRINT, resolveSector, type PedidosConfig } from "./config";
 import { extraProblems, type InternalItem } from "./extras";
 import { paperText, type PrintJobItem } from "./printJobs";
@@ -534,6 +535,8 @@ export function buildLaunchMenu(
   catalog: { items: LaunchSourceItem[]; combos: { id: string; name: string }[] },
   index: Map<number, LaunchEntry>,
   categories: { name: string; order: number; subtypes: { name: string; order: number }[] }[],
+  /** Posição dos itens na categoria (Cardápio de vendas). */
+  itemOrder: ItemOrder = {},
 ): LaunchMenu {
   const entries = [...index.values()];
   const catOrder = (name: string) => categories.find((c) => c.name === name)?.order ?? 999;
@@ -555,7 +558,10 @@ export function buildLaunchMenu(
   const result = [...map.entries()]
     .sort((a, b) => catOrder(a[0]) - catOrder(b[0]) || a[0].localeCompare(b[0], "pt-BR"))
     // Invisível no cardápio sempre no fim da categoria
-    .map(([name, groups]) => ({ name, groups: groups.sort((a, b) => Number(allOff(a)) - Number(allOff(b)) || subOrder(name, a.subtype) - subOrder(name, b.subtype) || byName(a, b)) }));
+    .map(([name, groups]) => {
+      const custom = byItemOrder<LaunchGroup>(itemOrder[name], (g) => g.itemId, (a, b) => subOrder(name, a.subtype) - subOrder(name, b.subtype) || byName(a, b));
+      return { name, groups: groups.sort((a, b) => Number(allOff(a)) - Number(allOff(b)) || custom(a, b)) };
+    });
   if (internal.length) result.push({ name: INTERNAL_CATEGORY, groups: internal });
   const combos = entries.filter((e): e is LaunchCombo => e.kind === "combo").sort(byName);
   return { categories: result, combos };

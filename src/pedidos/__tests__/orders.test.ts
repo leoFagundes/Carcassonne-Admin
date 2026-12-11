@@ -400,6 +400,12 @@ describe("cardápio para tocar (categorias)", () => {
     expect(menu.combos.map((c) => c.code)).toEqual([900]);
   });
 
+  it("posição escolhida no Cardápio de vendas vale na categoria", () => {
+    const ids = buildLaunchMenu(catalog, index, categories).categories[0].groups.map((g) => g.itemId);
+    const menu = buildLaunchMenu(catalog, index, categories, { Bebidas: [...ids].reverse() });
+    expect(menu.categories[0].groups.map((g) => g.name)).toEqual(["Chopp", "Caipirinha"]);
+  });
+
   it("busca sem acento, por nome ou começo do código", () => {
     expect(matchesSearch("Caipirinha de limão", 110, "limao")).toBe(true);
     expect(matchesSearch("Caipirinha de limão", 110, "11")).toBe(true);

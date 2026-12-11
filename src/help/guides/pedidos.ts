@@ -19,7 +19,7 @@ export const pedidosGuides: Guide[] = [
     steps: [
       "Em **Lançar pedidos**, digite a comanda e a mesa no mesmo campo: **1001,5** (vírgula ou ponto). Comanda já aberta aceita só o número: **1001** usa a última mesa dela.",
       "Enter abre a comanda. Comanda nova sem mesa mostra um aviso.",
-      "Escolha os itens pelas **categorias** ou pela busca (nome sem acento ou código). Código + Enter lança direto; repetir o código soma na quantidade.",
+      "Toque numa **categoria** para ver os itens dela (**Categorias** volta para a lista) ou use a busca, que procura em todas (nome sem acento ou código). Código + Enter lança direto; repetir o código soma na quantidade.",
       "Item com acompanhamento ou extras abre os **Detalhes** na hora. Os outros entram direto, com **Desfazer** e **Detalhes** logo abaixo.",
       "Toque num item da comanda para mudar a quantidade, a observação ou tirar.",
       "**Enviar** (ou Ctrl+Enter). A tela mostra a situação de cada setor (esperando, saiu ou erro) e fica pronta para a próxima comanda.",
@@ -28,9 +28,10 @@ export const pedidosGuides: Guide[] = [
       "O nome de quem lançou sai na comanda impressa.",
       "Item **Em falta** aparece apagado e não entra. Linha sem acompanhamento escolhido impede o envio.",
       "**Item avulso** (Alt+A) é algo fora do cardápio: nome, preço e impressora digitados na hora. **Observação na comanda** (Alt+B) sai no papel.",
+      "**Rascunho**: os itens ainda não enviados ficam guardados no aparelho. Se a tela recarregar sem querer, a comanda volta como estava. Enviar ou limpar a comanda apaga o rascunho.",
       "**Sem internet**: o pedido fica guardado no aparelho (aviso no topo do Lançar) e sai sozinho quando a conexão volta, mesmo em outra tela do admin. Mandar de novo não duplica. Pedido recusado pelo banco (ex.: comanda nova sem mesa) aparece em vermelho: **Pôr de volta na tela**, **Tentar de novo** ou **Descartar**.",
     ],
-    tips: ["? mostra todos os atalhos.", "/ vai para a busca de itens; Esc limpa a busca e, vazia, volta para o campo da comanda."],
+    tips: ["? mostra todos os atalhos.", "Para fechar uma gaveta no celular, basta arrastar para baixo.", "/ vai para a busca de itens; Esc limpa a busca, depois volta para as categorias e, por fim, para o campo da comanda."],
     keywords: ["lançar", "garçom", "pedido", "comanda", "mesa", "enviar", "código", "catedral", "anotar pedido", "sem internet", "offline", "fila"],
     link: LANCAR,
     related: ["consultar-comanda", "atalhos-pedidos", "impressao-pedidos"],
@@ -89,6 +90,7 @@ export const pedidosGuides: Guide[] = [
     title: "Lançar pizza meio a meio",
     summary: "Metade de um sabor e metade de outro, na mesma pizza: sai assim na cozinha, na conta e nas estatísticas.",
     steps: [
+      "Na categoria, toque em **½** ao lado da pizza (com tamanhos: **½ Meio a meio** e depois o tamanho) e escolha a outra metade com um toque.",
       "Na busca, digite os dois códigos separados por barra: **43/47** + Enter. Antes do Enter, a tela mostra o nome que vai entrar (ex.: **Pizza ½ Cinco Queijos + ½ Calabresa (Grande)**).",
       "Ou lance a pizza normalmente, toque nela na comanda e, em **Meio a meio**, escolha a outra metade (código ou sabor + Enter, ou um toque).",
       "Para desfazer, escolha **Inteira** no mesmo lugar.",
@@ -287,6 +289,7 @@ export const pedidosGuides: Guide[] = [
       "Confira o código, o preço e o setor de cada item. Enter salva o item; Esc desfaz.",
       "Nos combos, marque **Juntar sozinho no fechamento** para o combo se formar sozinho na conta quando os itens aparecem juntos.",
       "Use **Salvar tudo** (Ctrl+S) no fim.",
+      "As **setas** ao lado de cada item mudam a posição dele dentro da categoria. A ordem vale na tela de lançar e é salva na hora.",
     ],
     points: [
       "Item sem código, ou com algum problema, não aparece para lançar.",

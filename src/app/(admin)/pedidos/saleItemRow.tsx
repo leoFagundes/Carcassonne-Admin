@@ -6,7 +6,7 @@
  * Teclado: Enter abre/salva, Esc desfaz o que não foi salvo (ou fecha).
  */
 import { useEffect, useRef, useState } from "react";
-import { LuChevronDown, LuEyeOff, LuPencil, LuPrinter, LuTrash2 } from "react-icons/lu";
+import { LuArrowDown, LuArrowUp, LuChevronDown, LuEyeOff, LuPencil, LuPrinter, LuTrash2 } from "react-icons/lu";
 import { formatBRL } from "@/rental/money";
 import { suggestMenuSale, type MenuSale, type SaleStatus } from "@/pedidos/catalog";
 import { NO_PRINT, sectorLabel } from "@/pedidos/config";
@@ -48,6 +48,8 @@ type Props = {
   onSave: () => void;
   onDiscard: () => void;
   onRemove: () => void;
+  /** Setas de posição na categoria (null = já está na ponta). */
+  move?: { up: (() => void) | null; down: (() => void) | null };
 };
 
 /** Resumo de uma linha: "101 meia R$ 25,00 · 102 inteira R$ 40,00". */
@@ -69,7 +71,7 @@ function Summary({ sale, printsAt }: { sale: MenuSale; printsAt: string | null }
   );
 }
 
-export default function SaleItemRow({ item, sale, dirty, saving, problems, status, categorySector, sectors, usage, suggestFrom, canEdit, onChange, onSave, onDiscard, onRemove }: Props) {
+export default function SaleItemRow({ item, sale, dirty, saving, problems, status, categorySector, sectors, usage, suggestFrom, canEdit, onChange, onSave, onDiscard, onRemove, move }: Props) {
   const box = useRef<HTMLFormElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const focusFirst = useRef(false);
@@ -143,13 +145,30 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
   // ── Fechado: resumo ──
   if (!expanded) {
     return (
-      <li className="rounded-xl border border-primary-gold/10 bg-primary-black/30">
+      <li className="flex items-stretch rounded-xl border border-primary-gold/10 bg-primary-black/30">
+        {move && (
+          <span className="flex shrink-0 flex-col justify-center gap-0.5 border-r border-primary-gold/10 px-1">
+            {(["up", "down"] as const).map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={move[d] ?? undefined}
+                disabled={!move[d]}
+                aria-label={d === "up" ? `Subir ${item.name}` : `Descer ${item.name}`}
+                title={d === "up" ? "Subir na categoria" : "Descer na categoria"}
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-primary-gold/45 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold disabled:cursor-default disabled:opacity-20 disabled:hover:bg-transparent"
+              >
+                {d === "up" ? <LuArrowUp size={14} /> : <LuArrowDown size={14} />}
+              </button>
+            ))}
+          </span>
+        )}
         <button
           ref={opener}
           type="button"
           onClick={openEditor}
           aria-expanded={false}
-          className="flex w-full cursor-pointer flex-col gap-1.5 rounded-xl px-3.5 py-2.5 text-left transition-colors hover:bg-primary-gold/[0.04] focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary-gold/60"
+          className="flex min-w-0 flex-1 cursor-pointer flex-col gap-1.5 rounded-xl px-3.5 py-2.5 text-left transition-colors hover:bg-primary-gold/[0.04] focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary-gold/60"
         >
           <span className="flex w-full items-center gap-2">
             {title}

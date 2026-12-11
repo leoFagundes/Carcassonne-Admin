@@ -5,6 +5,7 @@
  * Sem imports com "@/": o programa de impressão (print-agent/) também lê os
  * setores daqui.
  */
+import { sanitizeItemOrder, type ItemOrder } from "./itemOrder";
 
 export const PEDIDOS_CONFIG_COLLECTION = "pedidosConfig";
 export const PEDIDOS_CONFIG_DOC = "geral";
@@ -16,6 +17,8 @@ export type PedidosConfig = {
   categorySectors: Record<string, string>;
   /** Categoria → faixa de códigos reservada (ex.: Snacks 1 a 20). Item novo nela pega o próximo livre. */
   codeRanges: Record<string, CodeRange>;
+  /** Categoria → ids dos itens na ordem escolhida (setas no Cardápio de vendas). */
+  itemOrder?: ItemOrder;
 };
 
 export type CodeRange = { start: number; end: number };
@@ -27,7 +30,7 @@ const MAX_RANGE_CODE = 99_999;
  */
 export const NO_PRINT = "-";
 
-export const DEFAULT_PEDIDOS_CONFIG: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: {}, codeRanges: {} };
+export const DEFAULT_PEDIDOS_CONFIG: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: {}, codeRanges: {}, itemOrder: {} };
 export const MAX_SECTORS = 12;
 
 const clean = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
@@ -63,7 +66,7 @@ export function sanitizePedidosConfig(raw: unknown): PedidosConfig {
       if (category.trim() && ok(x.start) && ok(x.end) && x.end >= x.start) codeRanges[category.trim().slice(0, 60)] = { start: x.start, end: x.end };
     }
   }
-  return { sectors: list, categorySectors, codeRanges };
+  return { sectors: list, categorySectors, codeRanges, itemOrder: sanitizeItemOrder(r.itemOrder) };
 }
 
 /** Setor que existe na lista (com a grafia da lista), ou null. NO_PRINT não é setor: ver resolveSector. */

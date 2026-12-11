@@ -119,6 +119,18 @@ export async function saveCodeRange(category: string, range: CodeRange | null): 
   }
 }
 
+/** Grava a ordem dos itens de uma categoria (setas do Cardápio de vendas). Só esse campo muda. */
+export async function saveItemOrder(category: string, ids: string[]): Promise<void> {
+  const ref = doc(db, PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC);
+  const path = new FieldPath("itemOrder", category);
+  try {
+    await updateDoc(ref, path, ids);
+  } catch (e) {
+    if ((e as { code?: string })?.code !== "not-found") throw e;
+    await setDoc(ref, { itemOrder: { [category]: ids } }, { merge: true });
+  }
+}
+
 /** Itens internos (fora do cardápio: embalagem, dose extra…), ao vivo. */
 export function subscribeExtras(onData: (items: InternalItem[]) => void, onError: (e: Error) => void) {
   return onSnapshot(

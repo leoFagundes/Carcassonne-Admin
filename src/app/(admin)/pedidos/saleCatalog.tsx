@@ -29,7 +29,8 @@ import {
   type SaleStatus,
 } from "@/pedidos/catalog";
 import { resolveSector, sectorLabel, type CodeRange, type PedidosConfig } from "@/pedidos/config";
-import { saveCodeRange, saveComboSale, saveItemSale, type CategoryOrder, type SaleCombo, type SaleItem } from "@/services/repositories/SaleCatalogRepository";
+import { byItemOrder, moveInOrder } from "@/pedidos/itemOrder";
+import { saveCodeRange, saveComboSale, saveItemOrder, saveItemSale, type CategoryOrder, type SaleCombo, type SaleItem } from "@/services/repositories/SaleCatalogRepository";
 import InternalItems, { type ExtrasServices } from "./internalItems";
 import NumberCodes from "./numberCodes";
 import OptionLabelsPanel from "./optionLabelsPanel";
@@ -154,10 +155,25 @@ export default function SaleCatalog({
     return m;
   }, [rows]);
 
-  const byListOrder = (cat: string) => (a: (typeof rows)[number], b: (typeof rows)[number]) =>
-    (subOrder.get(`${cat}›${a.item.subtype}`) ?? 999) - (subOrder.get(`${cat}›${b.item.subtype}`) ?? 999) ||
-    a.item.subtype.localeCompare(b.item.subtype, "pt-BR") ||
-    a.item.name.localeCompare(b.item.name, "pt-BR");
+  // Posição escolhida nas setas primeiro; o resto por subcategoria e nome
+  const byListOrder = (cat: string) =>
+    byItemOrder<(typeof rows)[number]>(
+      config.itemOrder?.[cat],
+      (r) => r.item.id,
+      (a, b) =>
+        (subOrder.get(`${cat}›${a.item.subtype}`) ?? 999) - (subOrder.get(`${cat}›${b.item.subtype}`) ?? 999) ||
+        a.item.subtype.localeCompare(b.item.subtype, "pt-BR") ||
+        a.item.name.localeCompare(b.item.name, "pt-BR"),
+    );
+  /** Setas: troca o item com o vizinho (entre os configurados da categoria inteira) e grava a ordem. */
+  const moveItem = (cat: string, id: string, dir: -1 | 1) => {
+    const next = moveInOrder(catItems(cat).map((r) => r.item.id), id, dir);
+    if (!next) return;
+    saveItemOrder(cat, next).catch((e) => {
+      console.error("Erro ao gravar a ordem:", e);
+      addAlert("Não deu para mudar a posição. Confira a internet.");
+    });
+  };
   const groups = categoryList
     .map((cat) => ({ cat, rows: visible.filter((r) => r.item.type === cat).sort(byListOrder(cat)) }))
     .filter((g) => g.rows.length);
@@ -547,6 +563,15 @@ export default function SaleCatalog({
                   onSave={() => r.sale && void saveItem(r.item.id, r.sale)}
                   onDiscard={() => dropDraft(r.item.id)}
                   onRemove={() => void saveItem(r.item.id, null)}
+                  move={
+                    canEdit && r.sale
+                      ? (() => {
+                          const ids = catItems(cat).map((x) => x.item.id);
+                          const i = ids.indexOf(r.item.id);
+                          return { up: i > 0 ? () => moveItem(cat, r.item.id, -1) : null, down: i >= 0 && i < ids.length - 1 ? () => moveItem(cat, r.item.id, 1) : null };
+                        })()
+                      : undefined
+                  }
                 />
               ))}
             </ul>

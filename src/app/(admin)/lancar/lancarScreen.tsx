@@ -11,6 +11,8 @@
  * Atalhos (dá para trocar; "?" mostra todos): ver @/pedidos/shortcuts.
  * Cada item sai na impressora do seu setor (ou em nenhuma: "Não imprimir").
  * Consultar (Shift+Enter no número): a comanda só para ler, com a prévia da conta.
+ * Rascunho: os itens ainda não enviados ficam guardados no aparelho; se a tela
+ * recarregar sem querer, a comanda volta como estava (enviar ou limpar apaga).
  */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -47,7 +49,8 @@ import { dequeue, enqueue, isNetworkError, SEND_TIMEOUT_MS, sendErrorMessage, wi
 import type { loadSaleCatalog, subscribeExtras, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
 import type { InternalItem } from "@/pedidos/extras";
 import { addHalf, halfName, resolveHalf } from "@/pedidos/halfPizza";
-import { bumpFavorites, favoriteEntries, repeatOrder, sanitizeFavorites, type Favorites } from "@/pedidos/quick";
+import { repeatOrder } from "@/pedidos/quick";
+import { clearDraft, readDraft, writeDraft } from "@/pedidos/launchDraft";
 import PrintStatusPill, { usePrintStatus, type PrintStatusServices } from "../pedidos/printStatusPill";
 import ShortcutsHelp, { useShortcut, useShortcutLabel } from "../pedidos/shortcuts";
 import { sectorWarning } from "@/pedidos/printStatus";
@@ -86,16 +89,6 @@ export type LancarServices = LookupServices & {
 /** Item que pede detalhes na hora de lançar (acompanhamento para escolher ou extras). */
 const wantsDetails = (e: LaunchItem) => e.sides.length > 0 || e.addons.length > 0;
 
-/** "Mais pedidos": guardado neste computador. */
-const FAVORITES_KEY = "carcassonne.maisPedidos";
-function readFavorites(): Favorites {
-  try {
-    return sanitizeFavorites(JSON.parse(window.localStorage.getItem(FAVORITES_KEY) ?? "{}"));
-  } catch {
-    return {};
-  }
-}
-
 export default function LancarScreen({ services }: { services: LancarServices }) {
   const { loadSaleCatalog, subscribePedidosConfig, subscribeOpenComanda, launchOrder, newOrderId } = services;
   const { addAlert } = useAlert();
@@ -109,7 +102,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const [extras, setExtras] = useState<InternalItem[]>([]);
   const index = useMemo(() => (catalog ? buildLaunchIndex(catalog, config, sideCatalog, extras) : new Map<number, LaunchEntry>()), [catalog, config, sideCatalog, extras]);
   const print = usePrintStatus(services.subscribeAgents, config.sectors);
-  const menu = useMemo(() => (catalog ? buildLaunchMenu(catalog, index, catalog.categories) : { categories: [], combos: [] }), [catalog, index]);
+  const menu = useMemo(() => (catalog ? buildLaunchMenu(catalog, index, catalog.categories, config.itemOrder) : { categories: [], combos: [] }), [catalog, index, config.itemOrder]);
 
   const loadCatalog = useCallback(() => {
     setCatalogFailed(false);
@@ -191,13 +184,11 @@ export default function LancarScreen({ services }: { services: LancarServices })
 
   // ── Itens ──
   const [lines, setLines] = useState<OrderLine[]>([]);
-  const [editing, setEditing] = useState<{ key: string; justAdded: boolean } | null>(null);
+  // half: veio do "½" (a escolha da outra metade fecha os detalhes)
+  const [editing, setEditing] = useState<{ key: string; justAdded: boolean; half?: boolean } | null>(null);
   const [picker, setPicker] = useState<LaunchCombo | null>(null);
   // Quantidade do combo que espera a escolha ("2*900")
   const [pickerQty, setPickerQty] = useState(1);
-  const [favorites, setFavorites] = useState<Favorites>({});
-  useEffect(() => setFavorites(readFavorites()), []);
-  const favoriteList = useMemo(() => favoriteEntries(favorites, index, 8), [favorites, index]);
   // Item avulso / observação: nova (key null) ou mudando uma da comanda
   const [free, setFree] = useState<{ tag: LineTag; key: string | null } | null>(null);
   const [showComanda, setShowComanda] = useState(false);
@@ -362,6 +353,16 @@ export default function LancarScreen({ services }: { services: LancarServices })
     setToast({ text: `+${qty} ${entry.name}`, key: changed.key, before });
   }
 
+  /** "½" no cardápio: a pizza entra numa linha só dela e abre a escolha da outra metade. */
+  function addHalfStart(entry: LaunchItem) {
+    if (entry.soldOut) return setSendErr(`${entry.name} está ${unavailableWord(entry)} agora.`);
+    if (lines.length >= MAX_ORDER_LINES) return addAlert(`No máximo ${MAX_ORDER_LINES} itens diferentes por envio. Envie estes e continue.`);
+    setSendErr("");
+    const line = lineFromEntry(entry);
+    setLines((ls) => [...ls, line]);
+    setEditing({ key: line.key, justAdded: true, half: true });
+  }
+
   /** Pizza meio a meio pela busca ("43/47"). */
   function addHalfPizza(a: number, b: number, qty = 1): string | null {
     const pair = resolveHalf(index, a, b);
@@ -493,17 +494,29 @@ export default function LancarScreen({ services }: { services: LancarServices })
     }
   }
 
-  /** Enviado ou guardado na fila: conta nos "Mais pedidos" e limpa a tela. */
+  /** Enviado ou guardado na fila: limpa a tela (e o rascunho). */
   function afterSend() {
-    const next = bumpFavorites(readFavorites(), lines.filter((l) => !l.tag).map((l) => l.code));
-    setFavorites(next);
-    try {
-      window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
-    } catch {
-      // Sem espaço no navegador: só não guarda
-    }
     resetAll();
   }
+
+  // ── Rascunho no aparelho ──
+  // Volta uma vez ao abrir a tela; depois acompanha a comanda (sem itens, apaga)
+  const draftReady = useRef(false);
+  useEffect(() => {
+    if (!uid || draftReady.current) return;
+    draftReady.current = true;
+    const draft = readDraft(window.localStorage, uid, Date.now());
+    if (!draft || lines.length || target) return;
+    setLines(draft.lines);
+    goTo({ number: draft.number, table: draft.table });
+    addAlert(`Comanda ${draft.number} recuperada: os itens não enviados voltaram.`);
+  }, [uid]); // só ao abrir
+  useEffect(() => {
+    if (!uid || !draftReady.current) return;
+    const at = target ?? pending;
+    if (lines.length && at) writeDraft(window.localStorage, uid, { number: at.number, table: at.table, lines, savedAt: Date.now() });
+    else if (!lines.length) clearDraft(window.localStorage, uid);
+  }, [uid, lines, target, pending]);
 
   /** Envio recusado da fila de volta na tela, para corrigir e mandar de novo. */
   function returnQueued(q: QueuedOrder) {
@@ -768,7 +781,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
               counts={counts}
               onAddItem={(e) => addItem(e)}
               onAddCombo={(c) => addCombo(c)}
-              favorites={favoriteList}
+              onAddHalf={addHalfStart}
               onSubmitSearch={submitSearch}
               halfPreview={(a, b) => {
                 const pair = resolveHalf(index, a, b);
@@ -871,6 +884,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
           line={editingLine}
           index={index}
           justAdded={editing?.justAdded}
+          halfFirst={editing?.half}
           onChange={(l) => setLines((ls) => ls.map((x) => (x.key === l.key ? l : x)))}
           onRemove={() => {
             setLines((ls) => ls.filter((x) => x.key !== editingLine.key));
