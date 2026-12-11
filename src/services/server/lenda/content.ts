@@ -43,16 +43,14 @@ export const CHAPTERS: ChapterContent[] = [
     imageAfter: "/images/lenda/cap-2.png",
     story: [
       "Em 2000, um professor alemão levou a cidade para cima da mesa. A ideia veio numa viagem de férias ao sul da França, e o que saiu dela foi um tabuleiro que só existe depois que a partida começa: cada peça traz um pedaço de cidade, estrada, mosteiro ou campo.",
-      "Acima, o fim de uma partida de cinco, sentados nesta ordem: [[vermelho]], [[azul]], [[amarelo]], [[verde]] e [[preto]]. As contas seguem a regra da caixa. Estrada vale 1 ponto por peça, incluindo a peça onde ela termina, seja um cruzamento, uma cidade ou um mosteiro. Cidade fechada vale 2 por peça e mais 2 por brasão; cidade aberta no fim, 1 e 1. Mosteiro vale 1 por ele mesmo e mais 1 por peça vizinha, contando as diagonais.",
-      "Quando dois dividem a mesma obra com o mesmo número de bonecos, os dois levam a conta inteira. Os campos, nesta partida, não contam.",
-      "Os placares foram anotados à moda dos copistas, que contavam o alfabeto nos dedos.",
+      "Acima, uma partida de cinco que terminou na última peça e ficou assim, intocada. Em volta da mesa, da cabeceira até a porta, sentavam vermelho, azul, amarelo, verde e preto.",
+      "Quem marcava os pontos era um velho copista, que nunca confiou em algarismos: para ele, um era A.",
     ],
-    riddle:
-      "Some os pontos de cada cor. Cada total é uma letra, e as cinco, na ordem em que se sentaram, dão a resposta.",
+    riddle: "A contagem final ainda não foi feita. Quando for, o que o copista vai escrever na folha, da cabeceira até a porta?",
     hints: [
-      "Cada boneco conta para a obra em que está. Uma estrada se segue de ponta a ponta, até onde não dá mais para seguir.",
-      "Com boneco em cima, há três cidades, cinco estradas e dois mosteiros. Mosteiro sem todas as vizinhas também pontua no fim.",
-      "A primeira letra do alfabeto vale 1. Os cinco totais ficam entre 1 e 21.",
+      "É a contagem do fim do jogo, obra por obra, com o que cada boneco ainda tem embaixo de si.",
+      "Com boneco em cima, há três cidades, cinco estradas e dois mosteiros. Atenção às obras divididas e às que ficaram incompletas.",
+      "Os cinco totais ficam entre 1 e 21, e a folha do copista não tem um número sequer.",
     ],
     spot: null,
     fragment: null,
