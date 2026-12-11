@@ -22,7 +22,7 @@ import { useAlert } from "@/contexts/alertProvider";
 import { useConfirm } from "@/contexts/confirmProvider";
 import { NO_ACCESS, type PermissionProfile } from "@/permissions/catalog";
 import AdminRepository from "@/services/repositories/AdminRepository";
-import { adminApi } from "@/services/rentalApi";
+import { adminApi, lendaApi } from "@/services/rentalApi";
 import type { AdminRequestType, AdminType } from "@/types";
 import AdminNameEditor from "@/components/adminNameEditor";
 import AdminAvatar from "@/components/adminAvatar";
@@ -592,6 +592,8 @@ export default function UsersTab({
                       label={`Nome de ${email}`}
                       onSave={async (name) => {
                         await AdminRepository.setName(admin.id, name);
+                        // A muralha da lenda acompanha (falhar aqui não desfaz o nome)
+                        if (name) lendaApi.syncWallName(admin.id, admin.name ?? null).catch(() => {});
                         addAlert(
                           name
                             ? `Nome de ${email}: ${name}.`

@@ -307,6 +307,9 @@ export const lendaApi = {
   answer: (answer: string) => call<{ correct: boolean; state: LendaState }>("/api/lenda/answer", { answer }),
   engrave: (adminIds: string[], name: string | null) =>
     call<{ stoneId: string }>("/api/lenda/engrave", { adminIds, name }),
+  /** Depois de trocar o nome de um admin: as pedras com o nome dele acompanham. */
+  syncWallName: (uid: string, previousName: string | null) =>
+    call<{ changed: number }>("/api/lenda/wall/sync", { uid, previousName }),
   removeStone: (id: string) =>
     call<null>(`/api/lenda/wall/${encodeURIComponent(id)}`, undefined, { method: "DELETE" }),
 };

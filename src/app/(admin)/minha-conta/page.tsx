@@ -21,7 +21,7 @@ import { useSiteConfig } from "@/contexts/siteConfigProvider";
 import type { Access } from "@/permissions/catalog";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import { auth } from "@/services/firebaseConfig";
-import { accountApi } from "@/services/rentalApi";
+import { accountApi, lendaApi } from "@/services/rentalApi";
 import AdminRepository from "@/services/repositories/AdminRepository";
 import { adminDisplayName } from "@/utils/adminName";
 import { sessionHours } from "@/utils/generalSettings";
@@ -201,6 +201,8 @@ export default function MinhaContaPage() {
                     label="Seu nome"
                     onSave={async (name) => {
                       await AdminRepository.setName(uid, name);
+                      // A muralha da lenda acompanha (falhar aqui não desfaz o nome)
+                      if (name) lendaApi.syncWallName(uid, me.name ?? null).catch(() => {});
                       addAlert(name ? `Nome salvo: ${name}.` : "Nome apagado.");
                     }}
                     onClose={() => setEditingName(false)}

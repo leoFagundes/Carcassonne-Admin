@@ -11,7 +11,7 @@ import {
   wallNameFor,
   type LendaProgress,
 } from "@/lenda/core";
-import { checkEngrave } from "@/lenda/engine";
+import { checkEngrave, renamedStone } from "@/lenda/engine";
 import { CHAPTERS } from "./content";
 
 export { CHAPTERS };
@@ -98,6 +98,8 @@ export async function engrave(
     tx.set(stoneRef, {
       season: LENDA_SEASON,
       name,
+      // nome escrito à mão não acompanha troca de nome no cadastro
+      custom: freeName !== null,
       adminIds,
       solvedBy: uid,
       solvedAt: now,
@@ -112,6 +114,35 @@ export async function engrave(
       tx.update(db.collection("admins").doc(id), { achievements: [...prev, { id: ACHIEVEMENT_ID, at: now }] });
     }
     return { stoneId: stoneRef.id };
+  });
+}
+
+/** Depois que um admin muda de nome: as pedras com o nome dele acompanham. */
+export async function syncWallNames(uid: string, previousName: string | null): Promise<number> {
+  const db = getAdminDb();
+  return db.runTransaction(async (tx) => {
+    const stones = await tx.get(db.collection("lendaMuralha").where("adminIds", "array-contains", uid));
+    if (stones.empty) return 0;
+    const admins = await tx.get(db.collection("admins"));
+    const names: Record<string, string | undefined> = {};
+    for (const d of admins.docs) {
+      const n = (d.data() as { name?: unknown }).name;
+      names[d.id] = typeof n === "string" ? n : undefined;
+    }
+    let changed = 0;
+    for (const d of stones.docs) {
+      const data = d.data() as { name?: unknown; adminIds?: unknown; custom?: unknown };
+      const stone = {
+        name: typeof data.name === "string" ? data.name : "",
+        adminIds: Array.isArray(data.adminIds) ? data.adminIds.filter((a): a is string => typeof a === "string") : [],
+        custom: typeof data.custom === "boolean" ? data.custom : undefined,
+      };
+      const next = renamedStone(stone, uid, previousName, names);
+      if (next === null) continue;
+      tx.update(d.ref, { name: next, custom: false });
+      changed++;
+    }
+    return changed;
   });
 }
 

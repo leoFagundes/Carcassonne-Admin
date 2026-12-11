@@ -3,6 +3,8 @@
 
 import {
   ANSWER_COOLDOWN_MS,
+  WALL_NAME_MAX,
+  wallNameFor,
   CHAPTER_COUNT,
   HINT_AFTER_MIN,
   LENDA_SEASON,
@@ -145,6 +147,31 @@ export function applyAnswer(
     progress: { ...p, chapter: next, spot: chapterAt(chapters, next)?.spot ?? null, chapterAt: now, lastTryAt: now },
     correct: true,
   };
+}
+
+/**
+ * Nome novo de uma pedra quando um admin dela muda de nome, ou null (fica como
+ * está). Só pedras com os nomes do cadastro acompanham: nome escrito à mão
+ * (custom) nunca muda. Pedra antiga, sem a marca, acompanha se o nome gravado
+ * for exatamente o que os nomes davam antes da troca.
+ */
+export function renamedStone(
+  stone: { name: string; adminIds: string[]; custom?: boolean },
+  uid: string,
+  previousName: string | null,
+  names: Record<string, string | undefined>,
+): string | null {
+  if (!stone.adminIds.includes(uid) || stone.custom === true) return null;
+  const current = stone.adminIds.map((id) => (names[id] ?? "").trim());
+  if (current.some((n) => !n)) return null;
+  if (stone.custom === undefined) {
+    const before = (previousName ?? "").trim();
+    const old = stone.adminIds.map((id, i) => (id === uid ? before : current[i]));
+    if (!before || stone.name !== wallNameFor(null, old)) return null;
+  }
+  const next = wallNameFor(null, current);
+  if ([...next].length > WALL_NAME_MAX || next === stone.name) return null;
+  return next;
 }
 
 export function checkEngrave(

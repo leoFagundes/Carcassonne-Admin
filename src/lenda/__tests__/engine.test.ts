@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAnswer, applySeal, checkEngrave, hintsAt, rewindTo, newProgress, viewFor, type ChapterContent } from "../engine";
+import { applyAnswer, applySeal, checkEngrave, hintsAt, renamedStone, rewindTo, newProgress, viewFor, type ChapterContent } from "../engine";
 import { LENDA_SEASON, sanitizeProgress } from "../core";
 
 const FAKE: ChapterContent[] = [
@@ -169,6 +169,22 @@ describe("lenda engine", () => {
   it("applyAnswer depois do último capítulo: done (outra aba já resolveu)", () => {
     const p = { ...newProgress(0, FAKE), chapter: 3 };
     expect(applyAnswer(p, "TORRE", 9000, FAKE)).toEqual({ error: "done" });
+  });
+
+  it("renamedStone: pedra com os nomes do cadastro acompanha; nome escrito à mão fica", () => {
+    const names = { a: "Leo", b: "Ana" };
+    // nova (marcada)
+    expect(renamedStone({ name: "Leonardo & Ana", adminIds: ["a", "b"], custom: false }, "a", null, names)).toBe("Leo & Ana");
+    expect(renamedStone({ name: "Mesa 7", adminIds: ["a"], custom: true }, "a", "Leonardo", names)).toBeNull();
+    // antiga (sem marca): só se o gravado era o nome de antes
+    expect(renamedStone({ name: "Leonardo & Ana", adminIds: ["a", "b"] }, "a", "Leonardo", names)).toBe("Leo & Ana");
+    expect(renamedStone({ name: "Os Guardiões", adminIds: ["a", "b"] }, "a", "Leonardo", names)).toBeNull();
+    expect(renamedStone({ name: "Leonardo", adminIds: ["a"] }, "a", null, names)).toBeNull();
+    // sem nome, longo demais, outra pessoa ou nada mudou: fica
+    expect(renamedStone({ name: "X", adminIds: ["a", "c"], custom: false }, "a", null, names)).toBeNull();
+    expect(renamedStone({ name: "Leo", adminIds: ["a"], custom: false }, "a", null, { a: "x".repeat(40) })).toBeNull();
+    expect(renamedStone({ name: "Ana", adminIds: ["b"], custom: false }, "a", null, names)).toBeNull();
+    expect(renamedStone({ name: "Leo", adminIds: ["a"], custom: false }, "a", null, names)).toBeNull();
   });
 
   it("checkEngrave", () => {
