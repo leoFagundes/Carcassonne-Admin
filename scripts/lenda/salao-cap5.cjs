@@ -1,8 +1,8 @@
 // Capítulo 5 da Lenda: o salão (tabuleiro irregular de letras). As 4 respostas
-// anteriores são estradas de peças vizinhas; as que sobram (LUDOTECA) dão a resposta.
+// anteriores são estradas de peças vizinhas; as que sobram (LUDERIA) dão a resposta.
 // Confere por força bruta que a sobra é sempre a mesma e desenha o SVG.
 const fs = require("fs");
-const GRID = ["LUKLSD", "OCIAUT", "LÉTESE", "IÇAATC", "A.SNTE"];
+const GRID = ["ÉTLKLA", "UICLSU", "ANDIÇ.", "TTEEAR", "SE.ISA"];
 const WORDS = ["CITÉ", "KLAUS", "LIÇAS", "ESTANTE"];
 const R = GRID.length, C = GRID[0].length;
 const at = (r, c) => (r >= 0 && r < R && c >= 0 && c < C ? GRID[r][c] : ".");
@@ -28,7 +28,7 @@ const solve = (i, used) => {
 };
 solve(0, new Set());
 console.log("sobras possíveis:", [...results]);
-if (results.size !== 1 || [...results][0] !== "LUDOTECA") throw new Error("ambíguo");
+if (results.size !== 1 || [...results][0] !== "LUDERIA") throw new Error("ambíguo");
 
 // desenho
 const S = 70, M = 16, out = [];

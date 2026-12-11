@@ -117,10 +117,10 @@ export const CHAPTERS: ChapterContent[] = [
       "O nome da casa fecha o círculo: vem das peças de um professor alemão, que vieram das muralhas do sul da França. E o chão do salão, lajota por lajota, guarda tudo o que foi dito até aqui.",
     ],
     riddle:
-      "Cada resposta anterior é uma estrada de lajotas vizinhas, de lado, nunca na diagonal. Tire as quatro estradas do chão. As lajotas que sobram, lidas como se lê um livro, dão o nome que a estante ganhou.",
+      "Cada resposta já encontrada traça uma estrada de lajotas unidas apenas pelas bordas, jamais pelas quinas. O nome que o lugar ganhou não está nesses quatro caminhos, mas sim nas pedras que eles deixaram para trás, lidas como as linhas de um livro.",
     hints: [], // sem dicas: o jogo não libera nenhuma
     spot: null,
     fragment: null,
-    answers: ["LUDOTECA", "A LUDOTECA", "UMA LUDOTECA"],
+    answers: ["LUDERIA", "A LUDERIA", "UMA LUDERIA"],
   },
 ];
