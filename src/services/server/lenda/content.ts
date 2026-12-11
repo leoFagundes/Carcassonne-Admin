@@ -43,10 +43,10 @@ export const CHAPTERS: ChapterContent[] = [
     imageAfter: "/images/lenda/cap-2.png",
     story: [
       "Em 2000, um professor alemão levou a cidade para cima da mesa. A ideia veio numa viagem de férias ao sul da França, e o que saiu dela foi um tabuleiro que só existe depois que a partida começa: cada peça traz um pedaço de cidade, estrada, mosteiro ou campo.",
-      "Acima, uma partida de cinco que terminou na última peça e ficou assim, intocada. Em volta da mesa, da cabeceira até a porta, sentavam vermelho, azul, amarelo, verde e preto.",
+      "Acima, uma partida de cinco que terminou na última peça e ficou assim, intocada. Jogavam nesta ordem: vermelho, azul, amarelo, verde e preto.",
       "Quem marcava os pontos era um velho copista, que nunca confiou em algarismos: para ele, um era A.",
     ],
-    riddle: "A contagem final ainda não foi feita. Quando for, o que o copista vai escrever na folha, da cabeceira até a porta?",
+    riddle: "A contagem final ainda não foi feita. Quando for, o que o copista vai escrever na folha, um jogador depois do outro?",
     hints: [
       "É a contagem do fim do jogo, obra por obra, com o que cada boneco ainda tem embaixo de si.",
       "Com boneco em cima, há três cidades, cinco estradas e dois mosteiros. Atenção às obras divididas e às que ficaram incompletas.",
