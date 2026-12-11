@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   FloatingFocusManager,
@@ -44,13 +44,32 @@ const stopSpace = (e: KeyboardEvent) => {
   if (e.key === " ") e.stopPropagation();
 };
 
-export default function LendaSeal({ spot, when, className }: { spot: SealSpot; when?: boolean; className?: string }) {
+export default function LendaSeal({
+  spot,
+  when,
+  className,
+  onOpenChange,
+}: {
+  spot: SealSpot;
+  when?: boolean;
+  className?: string;
+  /** Avisa quando o pergaminho abre e fecha (a cobrinha congela enquanto se lê). */
+  onOpenChange?: (open: boolean) => void;
+}) {
   const { progress } = useLenda();
   if (progress?.spot !== spot || when === false) return null;
-  return <HiddenSeal spot={spot} className={className} />;
+  return <HiddenSeal spot={spot} className={className} onOpenChange={onOpenChange} />;
 }
 
-function HiddenSeal({ spot, className = "" }: { spot: SealSpot; className?: string }) {
+function HiddenSeal({
+  spot,
+  className = "",
+  onOpenChange,
+}: {
+  spot: SealSpot;
+  className?: string;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const reduce = useReducedMotionSafe();
   const { addAlert } = useAlert();
   const [fragment, setFragment] = useState<string | null>(null);
@@ -60,6 +79,16 @@ function HiddenSeal({ spot, className = "" }: { spot: SealSpot; className?: stri
   const [cracked, setCracked] = useState(false);
   const [burst, setBurst] = useState(0);
   const paperRef = useRef<HTMLDivElement>(null);
+
+  // Quem está em volta sabe se o papel está aberto; o selo sumindo conta como fechado
+  const onOpenChangeRef = useRef(onOpenChange);
+  useEffect(() => {
+    onOpenChangeRef.current = onOpenChange;
+  }, [onOpenChange]);
+  useEffect(() => {
+    onOpenChangeRef.current?.(open);
+  }, [open]);
+  useEffect(() => () => onOpenChangeRef.current?.(false), []);
 
   const { refs, floatingStyles, context, placement, isPositioned } = useFloating({
     open,

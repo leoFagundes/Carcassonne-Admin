@@ -25,6 +25,8 @@ export default function SnakePage() {
   );
   const [nameInput, setNameInput] = useState("");
   const [submittingName, setSubmittingName] = useState(false);
+  // Lenda: com o pergaminho do selo aberto, o jogo congela
+  const [sealOpen, setSealOpen] = useState(false);
 
   const { leaderboard, topScore, loading, isNewRecord, submitScore } =
     useSnakeLeaderboard(mode);
@@ -125,9 +127,10 @@ export default function SnakePage() {
           mode={mode}
           onScoreChange={setScore}
           onGameOver={handleGameOver}
-          inputDisabled={pendingRecordScore != null}
+          // Com o pergaminho do selo aberto, o relógio do jogo para (a cobrinha não morre enquanto se lê)
+          inputDisabled={pendingRecordScore != null || sealOpen}
           // Lenda da Muralha: o selo surge no tabuleiro (só para quem está no capítulo)
-          boardOverlay={<LendaSeal spot="fosso" when={score >= 13} className="absolute bottom-1.5 right-1.5 z-10" />}
+          boardOverlay={<LendaSeal spot="fosso" when={score >= 13} onOpenChange={setSealOpen} className="absolute bottom-1.5 right-1.5 z-10" />}
         />
 
         <div className="flex flex-col gap-5 w-full max-w-xs text-center sm:max-w-none sm:w-64 sm:text-left">

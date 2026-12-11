@@ -19,9 +19,26 @@ interface LendaValue {
 
 const LendaContext = createContext<LendaValue>({ progress: null, started: false, ready: false });
 
+// "storage" só avisa as outras abas; esta aba ouve o próprio aviso
+const STARTED_EVENT = "lenda-started";
+
 function subscribeStorage(cb: () => void): () => void {
   window.addEventListener("storage", cb);
-  return () => window.removeEventListener("storage", cb);
+  window.addEventListener(STARTED_EVENT, cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener(STARTED_EVENT, cb);
+  };
+}
+
+/** Marca a lenda como começada neste aparelho e avisa o provider desta aba. */
+export function markLendaStarted(): void {
+  try {
+    localStorage.setItem(STARTED_KEY, "1");
+  } catch {
+    // armazenamento bloqueado: segue sem a marca
+  }
+  window.dispatchEvent(new Event(STARTED_EVENT));
 }
 
 function readStarted(): boolean {
