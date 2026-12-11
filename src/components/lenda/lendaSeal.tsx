@@ -21,6 +21,8 @@ import { useLenda } from "@/contexts/lendaProvider";
 import { lendaApi } from "@/services/rentalApi";
 import BurntPaper from "./burntPaper";
 import WaxSeal from "./waxSeal";
+import FragmentText from "./fragmentText";
+import ItemSketch from "./itemSketch";
 import { ScrollOrnament } from "./scroll";
 import { DURATION, EASE, INK, INK_GOLD, LendaFont, useReducedMotionSafe } from "./shared";
 
@@ -213,6 +215,7 @@ function HiddenSeal({
                         Sob o selo
                       </span>
                       <ScrollOrnament />
+                      <ItemSketch spot={spot} className="h-[72px]" />
                       <p
                         className={
                           fragment.length > 16
@@ -220,7 +223,7 @@ function HiddenSeal({
                             : "font-cinzel break-words text-[21px] font-semibold uppercase leading-tight tracking-[0.16em]"
                         }
                       >
-                        {fragment}
+                        <FragmentText text={fragment} />
                       </p>
                       <p className="lenda-serif text-[12.5px] italic leading-snug" style={{ color: INK }}>
                         Guardado no{" "}

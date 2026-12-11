@@ -30,7 +30,8 @@ describe("lenda: conteúdo real", () => {
     ]);
     // as fotos que entregam a resposta só depois de resolvido
     expect(CHAPTERS.map((c) => c.imageAfter ?? null)).toEqual([null, "/images/lenda/cap-2.png", null, null, "/images/lenda/cap-5.png"]);
-    for (const c of CHAPTERS) expect(c.hints).toHaveLength(3);
+    // o jogo ficou sem dicas
+    for (const c of CHAPTERS) expect(c.hints).toEqual([]);
   });
 
   it("o mapa selo → capítulo do cliente bate com o conteúdo", () => {
@@ -38,10 +39,12 @@ describe("lenda: conteúdo real", () => {
     expect(Object.keys(SPOT_CHAPTER).length).toBe(CHAPTERS.filter((c) => c.spot).length);
   });
 
-  it("capítulo 1: a gravura com as letras só vai depois do selo", () => {
+  it("capítulo 1: a gravura com as letras só vai depois do selo, e só para a lente", () => {
     const base = { season: 2, chapter: 1, spot: "ajuda" as const, seals: [], startedAt: 0, chapterAt: 0, lastTryAt: 0, finishedAt: null };
     expect(viewFor(base, CHAPTERS, 0).chapters[0].image).toBe("/images/lenda/cap-1.svg");
-    expect(viewFor({ ...base, seals: ["ajuda"] }, CHAPTERS, 0).chapters[0].image).toBe(CHAPTERS[0].imageWithTool);
+    expect(viewFor(base, CHAPTERS, 0).chapters[0].lensImage).toBeNull();
+    const sealed = viewFor({ ...base, seals: ["ajuda"] }, CHAPTERS, 0).chapters[0];
+    expect([sealed.image, sealed.lensImage]).toEqual(["/images/lenda/cap-1.svg", CHAPTERS[0].imageWithTool]);
   });
 
   it("capítulo 4: pelos furos do marcador, na casa certa, sai a resposta (e só nela)", () => {
