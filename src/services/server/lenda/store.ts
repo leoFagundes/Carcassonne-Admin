@@ -6,6 +6,7 @@ import {
   LENDA_SEASON,
   cleanWallName,
   hasAchievement,
+  WALL_NAME_MAX,
   sanitizeProgress,
   wallNameFor,
   type LendaProgress,
@@ -86,10 +87,16 @@ export async function engrave(
       throw new ApiError(409, "unnamed_admin", "Há administrador sem nome. Escreva um nome ou defina o nome em Minha conta.");
     }
 
+    // Nomes juntos ("A & B") também têm de caber na pedra: acima do limite, a muralha não mostraria
+    const name = wallNameFor(freeName, names);
+    if ([...name].length > WALL_NAME_MAX) {
+      throw new ApiError(409, "name_too_long", "Os nomes não cabem numa pedra. Escreva um nome mais curto.");
+    }
+
     const stoneRef = db.collection("lendaMuralha").doc();
     tx.set(stoneRef, {
       season: LENDA_SEASON,
-      name: wallNameFor(freeName, names),
+      name,
       adminIds,
       solvedBy: uid,
       solvedAt: now,
