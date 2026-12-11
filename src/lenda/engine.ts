@@ -100,6 +100,16 @@ export function applySeal(
   return { progress: { ...p, seals }, fragment: current.fragment };
 }
 
+/** Devolve o selo do capítulo atual: a ferramenta some e o selo pode ser achado de novo. */
+export function forgetSeal(
+  p: LendaProgress,
+  chapters: ChapterContent[],
+): { progress: LendaProgress } | { error: "no_seal" } {
+  const spot = chapterAt(chapters, p.chapter)?.spot;
+  if (!spot || !p.seals.includes(spot)) return { error: "no_seal" };
+  return { progress: { ...p, seals: p.seals.filter((s) => s !== spot) } };
+}
+
 export function applyAnswer(
   p: LendaProgress,
   answer: string,

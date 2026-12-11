@@ -302,6 +302,8 @@ export const lendaApi = {
   state: () => call<LendaState>("/api/lenda/state", undefined, { method: "GET" }),
   start: () => call<LendaState>("/api/lenda/start"),
   seal: (spot: SealSpot) => call<{ fragment: string }>("/api/lenda/seal", { spot }),
+  /** Esquece o selo do capítulo atual, para achar de novo. */
+  forgetSeal: () => call<LendaState>("/api/lenda/forget"),
   answer: (answer: string) => call<{ correct: boolean; state: LendaState }>("/api/lenda/answer", { answer }),
   engrave: (adminIds: string[], name: string | null) =>
     call<{ stoneId: string }>("/api/lenda/engrave", { adminIds, name }),

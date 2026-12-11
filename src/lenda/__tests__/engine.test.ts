@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAnswer, applySeal, checkEngrave, hintsAt, newProgress, viewFor, type ChapterContent } from "../engine";
+import { applyAnswer, applySeal, checkEngrave, forgetSeal, hintsAt, newProgress, viewFor, type ChapterContent } from "../engine";
 import { LENDA_SEASON, sanitizeProgress } from "../core";
 
 const FAKE: ChapterContent[] = [
@@ -98,6 +98,15 @@ describe("lenda engine", () => {
     const p = { ...newProgress(0, FAKE), seals: ["ajuda" as const] };
     const r = applySeal(p, "ajuda", FAKE);
     expect("progress" in r && r.progress.seals).toEqual(["ajuda"]);
+  });
+
+  it("forgetSeal: devolve só o selo do capítulo atual; sem selo achado → no_seal", () => {
+    const p = { ...newProgress(0, FAKE), seals: ["ajuda" as const] };
+    const r = forgetSeal(p, FAKE);
+    expect("progress" in r && r.progress.seals).toEqual([]);
+    expect(forgetSeal({ ...p, seals: [] }, FAKE)).toEqual({ error: "no_seal" });
+    // capítulo 2 não tem selo: o do 1 (já resolvido) fica
+    expect(forgetSeal({ ...p, chapter: 2 }, FAKE)).toEqual({ error: "no_seal" });
   });
 
   it("applySeal: capítulo sem selo ou já tudo resolvido → wrong_spot", () => {

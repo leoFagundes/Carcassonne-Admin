@@ -73,7 +73,7 @@ function Hints({ hints, nextHintAt }: { hints: string[]; nextHintAt: number | nu
 }
 
 /** Conteúdo do capítulo no pergaminho: história, página de letras, enigma, achado e dicas. */
-function ChapterBody({ chapter }: { chapter: ChapterView }) {
+function ChapterBody({ chapter, onForget }: { chapter: ChapterView; onForget?: () => void }) {
   const holes = chapter.tool?.kind === "marcador" ? chapter.tool.holes : null;
   const longFragment = (chapter.fragment?.length ?? 0) > 16;
   return (
@@ -108,6 +108,16 @@ function ChapterBody({ chapter }: { chapter: ChapterView }) {
             {chapter.fragment}
           </span>
         </p>
+      )}
+      {chapter.fragment && onForget && (
+        <button
+          type="button"
+          onClick={onForget}
+          className="lenda-serif mx-auto mt-2 cursor-pointer text-[12.5px] italic underline decoration-1 underline-offset-2 opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[#7d5408]"
+          style={{ color: INK_GOLD }}
+        >
+          Esquecer este selo e procurar de novo
+        </button>
       )}
       {!chapter.solved && <Hints hints={chapter.hints} nextHintAt={chapter.nextHintAt} />}
     </div>
@@ -374,6 +384,20 @@ export default function LendaPage() {
     return () => window.clearTimeout(t);
   }, [nextHintAt]);
 
+  const askForget = useConfirm();
+  const { addAlert: alertForget } = useAlert();
+  async function forget() {
+    const ok = await askForget({
+      title: "Esquecer o selo?",
+      message: "O achado e o que ele trouxe somem deste capítulo. O selo volta para o mesmo lugar, para ser achado de novo.",
+      confirmLabel: "Esquecer",
+    });
+    if (!ok) return;
+    const result = await lendaApi.forgetSeal();
+    if (result.ok) setView(result.data);
+    else alertForget(result.message, { tone: "error" });
+  }
+
   async function answer(text: string): Promise<Verdict> {
     const result = await lendaApi.answer(text);
     if (!result.ok) return { kind: "error", message: result.code === "cooldown" ? "Aguarde um instante." : result.message };
@@ -453,7 +477,7 @@ export default function LendaPage() {
         <div className="flex w-full max-w-2xl flex-col gap-10">
           <div ref={chapterRef} className="scroll-mt-4">
             <Scroll key={current.n} title={chapterTitle(current)} image={current.image} lens={current.tool?.kind === "lente"} stamped={stamped}>
-              <ChapterBody chapter={current} />
+              <ChapterBody chapter={current} onForget={forget} />
             </Scroll>
           </div>
           <Lock onAnswer={answer} locked={advancing} />

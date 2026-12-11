@@ -20,6 +20,7 @@ const progressRef = (uid: string) => getAdminDb().collection("lendaProgress").do
 
 const MESSAGES: Record<string, [number, string]> = {
   wrong_spot: [409, "Este selo não guarda nada agora."],
+  no_seal: [409, "Não há selo para esquecer neste capítulo."],
   not_ready: [409, "Ainda não é hora de gravar na muralha."],
   already: [409, "A muralha já tem esta gravação."],
   unknown_admin: [409, "Há administrador inexistente na lista."],
