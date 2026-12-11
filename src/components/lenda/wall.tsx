@@ -7,16 +7,77 @@ import { layoutWall, unitsFor, type WallPiece, type WallVariant } from "@/lenda/
 import { DURATION, EASE, ENGRAVED, formatDay, grain, LendaFont, SETTLE, useReducedMotionSafe } from "./shared";
 
 // A Muralha: fiadas de pedra com juntas desencontradas, ameias no alto.
+// Fica em primeiro plano, contra a luz da cena: pedra escura e quente, com o
+// sol (do alto, à esquerda) só na quina de cima de cada pedra; ameias altas
+// com vãos por onde a paisagem aparece; tufos de musgo no parapeito.
 // Pedras gravadas (mais novas primeiro) com o nome em Cinzel dourado baixo;
 // vazias completam a fiada. "login" = uma faixa de 2 fiadas; "full" = a
 // muralha inteira. A pedra solta (opcional) é um botão levemente torto que
 // desliza ao ser aberto. Pedra nova chegando ao vivo assenta com mola.
 
-const TONES = ["#2a2420", "#2e2823", "#27211d", "#302a25", "#2b2521"];
-const JOINT = "linear-gradient(rgba(230,197,107,0.08), rgba(230,197,107,0.08)), #14110e";
-const MERLONS = "repeating-linear-gradient(90deg, #000 0 30px, transparent 30px 46px)";
+const TONES = ["#2e2620", "#332a22", "#2a231d", "#362c24", "#30271f"];
+const JOINT = "linear-gradient(rgba(230,197,107,0.07), rgba(230,197,107,0.07)), #120f0c";
 const GRIT = grain(0.9, 2, [255, 240, 215]);
-const FACE_SHADOW = "inset 0 1px 0 rgba(255,240,215,0.06), inset 0 -2px 3px rgba(0,0,0,0.35)";
+// Sol na quina de cima (e um fio na esquerda); a base afunda na sombra
+const FACE_SHADOW = "inset 0 1px 0 rgba(255,214,150,0.13), inset 1px 0 0 rgba(255,220,170,0.04), inset 0 -2px 3px rgba(0,0,0,0.4)";
+// Pedra das ameias e do parapeito: a luz bate mais forte em cima
+const LIT_TOP = "linear-gradient(180deg, rgba(255,210,140,0.16), rgba(255,210,140,0.05) 4px, rgba(0,0,0,0) 45%, rgba(0,0,0,0.32))";
+const LIT_SIDE = "linear-gradient(90deg, rgba(255,220,170,0.07), rgba(0,0,0,0) 45%, rgba(0,0,0,0.28))";
+
+/** Tufo de mato/musgo (folhas finas, ponta acesa pelo sol). */
+function Tuft({ size, flip, className }: { size: number; flip?: boolean; className?: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 14" width={size} height={(size * 14) / 24} className={className} style={flip ? { transform: "scaleX(-1)" } : undefined}>
+      <defs>
+        <linearGradient id="lenda-tuft" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stopColor="#2c3518" />
+          <stop offset="0.65" stopColor="#56652c" />
+          <stop offset="1" stopColor="#8f9b4c" />
+        </linearGradient>
+      </defs>
+      <path
+        fill="url(#lenda-tuft)"
+        d="M1 14 C3 9 4 6 3 2 C6 6 7 9 7 14 Z M5 14 C7 8 9 5 11 0 C11 5 11 9 10 14 Z M9 14 C11 9 13 6 17 3 C15 7 14 10 14 14 Z M13 14 C15 10 18 8 22 7 C19 10 18 12 18 14 Z M16 14 C18 11 20 10 23 11 C21 12 20 13 20 14 Z"
+      />
+    </svg>
+  );
+}
+
+/** Ameias: blocos altos com vãos (a cena aparece entre eles) e o parapeito embaixo. */
+function Battlements({ width }: { width: number }) {
+  const n = Math.max(5, Math.round(width / 84));
+  return (
+    <div aria-hidden="true" className="relative">
+      <div className="grid h-7 items-end sm:h-9" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+        {Array.from({ length: n }, (_, i) => (
+          <div key={i} className="relative flex h-full items-end justify-center">
+            <div
+              className="relative h-full w-[58%]"
+              style={{
+                background: `${LIT_TOP}, ${LIT_SIDE}, ${TONES[(i * 3) % TONES.length]}`,
+                borderRadius: "2px 3px 0 0",
+                boxShadow: "inset 0 1px 0 rgba(255,214,150,0.22), inset 0 -6px 8px -4px rgba(0,0,0,0.45)",
+              }}
+            >
+              {/* junta no meio do bloco */}
+              <span className="absolute inset-x-0 top-[48%] h-px bg-black/45" />
+              {i % 3 === 1 && <Tuft size={16} className="absolute -top-[6px] left-0.5" />}
+            </div>
+            {i % 4 === 2 && <Tuft size={20} flip className="absolute bottom-0 right-0 translate-x-1/2" />}
+          </div>
+        ))}
+      </div>
+      {/* parapeito: a quina que pega o sol */}
+      <div
+        className="h-[6px]"
+        style={{
+          background: `linear-gradient(180deg, rgba(255,210,140,0.22), rgba(255,210,140,0.06) 2px, rgba(0,0,0,0.35)), ${TONES[1]}`,
+          boxShadow: "0 2px 3px rgba(0,0,0,0.55)",
+        }}
+      />
+    </div>
+  );
+}
 
 /** Cara da pedra a partir da semente: tom, cantos e assentamento um pouco irregulares. */
 function face(seed: number, uneven = true): CSSProperties {
@@ -123,17 +184,7 @@ export default function Wall({
     <section aria-label="Muralha" className="relative w-full select-none">
       <LendaFont />
 
-      {/* ameias */}
-      <div
-        aria-hidden="true"
-        className="h-3 sm:h-3.5"
-        style={{
-          background: `linear-gradient(180deg, rgba(255,240,215,0.05), rgba(0,0,0,0.2)), ${TONES[0]}`,
-          boxShadow: "inset 0 1px 0 rgba(230,197,107,0.14)",
-          WebkitMaskImage: MERLONS,
-          maskImage: MERLONS,
-        }}
-      />
+      <Battlements width={width} />
 
       <div
         ref={ref}
@@ -181,6 +232,12 @@ export default function Wall({
 
         {/* grão da pedra */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ backgroundImage: GRIT, opacity: 0.07 }} />
+        {/* luz da cena: mais quente no alto e à esquerda, a base afunda na sombra */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{ background: "linear-gradient(180deg, rgba(255,200,130,0.05), rgba(0,0,0,0) 40%, rgba(0,0,0,0.3)), linear-gradient(100deg, rgba(255,215,160,0.045), rgba(0,0,0,0) 45%)" }}
+        />
       </div>
     </section>
   );
