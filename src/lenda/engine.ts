@@ -43,7 +43,6 @@ export function newProgress(now: number, chapters: ChapterContent[]): LendaProgr
     chapter: 1,
     spot: chapterAt(chapters, 1)?.spot ?? null,
     seals: [],
-    retry: [],
     startedAt: now,
     chapterAt: now,
     lastTryAt: 0,
@@ -93,18 +92,11 @@ export function applySeal(
   spot: string,
   chapters: ChapterContent[],
 ): { progress: LendaProgress; fragment: string } | { error: "wrong_spot" } {
-  // O selo do capítulo aberto, ou o de um resolvido que foi esquecido
-  const current = chapterAt(chapters, p.chapter);
-  const target =
-    current?.spot === spot
-      ? current
-      : (p.retry as string[]).includes(spot)
-        ? (chapters.find((c) => c.spot === spot && c.n < p.chapter) ?? null)
-        : null;
+  // Qualquer selo de capítulo já alcançado abre, quantas vezes for
+  const target = chapters.find((c) => c.spot === spot && c.n <= p.chapter) ?? null;
   if (!target || !target.spot || target.fragment === null) return { error: "wrong_spot" };
   const seals = p.seals.includes(target.spot) ? p.seals : [...p.seals, target.spot];
-  const retry = p.retry.filter((s) => s !== target.spot);
-  return { progress: { ...p, seals, retry }, fragment: target.fragment };
+  return { progress: { ...p, seals }, fragment: target.fragment };
 }
 
 /**
@@ -119,9 +111,7 @@ export function forgetSeal(
   const c = n <= p.chapter ? chapterAt(chapters, n) : null;
   const spot = c?.spot;
   if (!spot || !p.seals.includes(spot)) return { error: "no_seal" };
-  const seals = p.seals.filter((s) => s !== spot);
-  const retry = n < p.chapter && !p.retry.includes(spot) ? [...p.retry, spot] : p.retry;
-  return { progress: { ...p, seals, retry } };
+  return { progress: { ...p, seals: p.seals.filter((s) => s !== spot) } };
 }
 
 export function applyAnswer(

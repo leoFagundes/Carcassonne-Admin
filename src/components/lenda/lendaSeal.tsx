@@ -48,31 +48,31 @@ export default function LendaSeal({
   when,
   className,
   onOpenChange,
-  openOnMount = false,
+  openSignal = 0,
 }: {
   spot: SealSpot;
   when?: boolean;
   className?: string;
   /** Avisa quando o pergaminho abre e fecha (a cobrinha congela enquanto se lê). */
   onOpenChange?: (open: boolean) => void;
-  /** Abre o pergaminho assim que o selo aparece (a cobrinha acabou de comê-lo). */
-  openOnMount?: boolean;
+  /** Cada valor novo (> 0) abre o pergaminho (a cobrinha acabou de comer o selo). */
+  openSignal?: number;
 }) {
   const { progress } = useLenda();
   if (!sealSpotsOpen(progress).includes(spot) || when === false) return null;
-  return <HiddenSeal spot={spot} className={className} onOpenChange={onOpenChange} openOnMount={openOnMount} />;
+  return <HiddenSeal spot={spot} className={className} onOpenChange={onOpenChange} openSignal={openSignal} />;
 }
 
 function HiddenSeal({
   spot,
   className = "",
   onOpenChange,
-  openOnMount = false,
+  openSignal = 0,
 }: {
   spot: SealSpot;
   className?: string;
   onOpenChange?: (open: boolean) => void;
-  openOnMount?: boolean;
+  openSignal?: number;
 }) {
   const reduce = useReducedMotionSafe();
   const { addAlert } = useAlert();
@@ -127,13 +127,13 @@ function HiddenSeal({
     reveal();
   }
 
-  // Recém-comido pela cobrinha: abre sozinho, uma vez
-  const opened = useRef(false);
+  // Recém-comido pela cobrinha: abre sozinho (se já estiver aberto, fica)
+  const lastSignal = useRef(0);
   useEffect(() => {
-    if (!openOnMount || opened.current) return;
-    opened.current = true;
-    press();
-  }, [openOnMount]);
+    if (!openSignal || openSignal === lastSignal.current) return;
+    lastSignal.current = openSignal;
+    if (!open) press();
+  }, [openSignal]);
 
   // O papel desenrola a partir do selo: para baixo, ou para cima se não couber.
   // A primeira medida sai antes de saber o lado; virando, o papel recomeça (key)

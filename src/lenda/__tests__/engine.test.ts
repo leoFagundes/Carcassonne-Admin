@@ -14,7 +14,6 @@ describe("lenda engine", () => {
       chapter: 1,
       spot: "ajuda",
       seals: [],
-      retry: [],
       startedAt: 42,
       chapterAt: 42,
       lastTryAt: 0,
@@ -101,30 +100,34 @@ describe("lenda engine", () => {
     expect("progress" in r && r.progress.seals).toEqual(["ajuda"]);
   });
 
-  it("forgetSeal no capítulo aberto: o selo volta ao lugar de sempre", () => {
+  it("forgetSeal no capítulo aberto: o achado some", () => {
     const p = { ...newProgress(0, FAKE), seals: ["ajuda" as const] };
     const r = forgetSeal(p, 1, FAKE);
-    expect("progress" in r && [r.progress.seals, r.progress.retry]).toEqual([[], []]);
+    expect("progress" in r && r.progress.seals).toEqual([]);
     expect(forgetSeal({ ...p, seals: [] }, 1, FAKE)).toEqual({ error: "no_seal" });
     expect(forgetSeal(p, 2, FAKE)).toEqual({ error: "no_seal" });
   });
 
-  it("forgetSeal num capítulo resolvido: o selo volta e pode ser achado de novo", () => {
+  it("selo de capítulo resolvido abre sempre, inclusive depois de esquecido", () => {
     const p = { ...newProgress(0, FAKE), chapter: 2, spot: null, seals: ["ajuda" as const] };
     const r = forgetSeal(p, 1, FAKE);
     if (!("progress" in r)) throw new Error("esperava progresso");
-    expect([r.progress.seals, r.progress.retry]).toEqual([[], ["ajuda"]]);
+    expect(r.progress.seals).toEqual([]);
     expect(viewFor(r.progress, FAKE, 0).chapters[0].fragment).toBeNull();
-    const again = applySeal(r.progress, "ajuda", FAKE);
-    expect("fragment" in again && again.fragment).toBe("PEDRA");
-    expect("progress" in again && [again.progress.seals, again.progress.retry]).toEqual([["ajuda"], []]);
-    // sem esquecer, o selo de capítulo resolvido não abre
-    expect(applySeal(p, "ajuda", FAKE)).toEqual({ error: "wrong_spot" });
+    for (const from of [r.progress, p]) {
+      const again = applySeal(from, "ajuda", FAKE);
+      expect("fragment" in again && again.fragment).toBe("PEDRA");
+      expect("progress" in again && again.progress.seals).toEqual(["ajuda"]);
+    }
   });
 
-  it("applySeal: capítulo sem selo ou já tudo resolvido → wrong_spot", () => {
-    expect(applySeal({ ...newProgress(0, FAKE), chapter: 2 }, "ajuda", FAKE)).toEqual({ error: "wrong_spot" });
-    expect(applySeal({ ...newProgress(0, FAKE), chapter: 3 }, "ajuda", FAKE)).toEqual({ error: "wrong_spot" });
+  it("applySeal: selo de capítulo ainda não alcançado → wrong_spot", () => {
+    const two: ChapterContent[] = [FAKE[0], { ...FAKE[1], spot: "fosso", fragment: "MURO" }];
+    expect(applySeal(newProgress(0, two), "fosso", two)).toEqual({ error: "wrong_spot" });
+    const r = applySeal({ ...newProgress(0, two), chapter: 2 }, "fosso", two);
+    expect("fragment" in r && r.fragment).toBe("MURO");
+    // tudo resolvido: os selos continuam abrindo
+    expect("fragment" in applySeal({ ...newProgress(0, two), chapter: 3 }, "ajuda", two)).toBe(true);
   });
 
   it("applyAnswer: certa avança e troca o spot; errada só marca a tentativa", () => {

@@ -29,11 +29,11 @@ export default function SnakePage() {
   const [submittingName, setSubmittingName] = useState(false);
   // Lenda: com o pergaminho do selo aberto, o jogo congela
   const [sealOpen, setSealOpen] = useState(false);
-  // O selo é comida: surge aos 13 pontos e, comido, abre o pergaminho
+  // O selo é comida: surge aos 13 pontos em toda partida (para quem já chegou
+  // ao capítulo) e, comido, abre o pergaminho; depois fica no canto
   const { progress: lenda } = useLenda();
   const sealHere = sealSpotsOpen(lenda).includes("fosso");
-  const alreadySealed = !!lenda?.seals.includes("fosso");
-  const [sealEaten, setSealEaten] = useState(false);
+  const [sealEaten, setSealEaten] = useState(0);
   // Entre comer e o pergaminho abrir (pedido ao servidor), a cobrinha espera
   const [sealArriving, setSealArriving] = useState(false);
   useEffect(() => {
@@ -42,7 +42,7 @@ export default function SnakePage() {
     return () => window.clearTimeout(t);
   }, [sealArriving]);
   const onSealEaten = useCallback(() => {
-    setSealEaten(true);
+    setSealEaten((n) => n + 1);
     setSealArriving(true);
   }, []);
   const onSealOpenChange = useCallback((open: boolean) => {
@@ -152,13 +152,13 @@ export default function SnakePage() {
           // Com o pergaminho do selo aberto, o relógio do jogo para (a cobrinha não morre enquanto se lê)
           inputDisabled={pendingRecordScore != null || sealOpen || sealArriving}
           // Lenda da Muralha (só para quem está no capítulo): aos 13 pontos, um selo de cera vira comida
-          bonusAt={sealHere && !sealEaten && !alreadySealed ? 13 : null}
+          bonusAt={sealHere ? 13 : null}
           onBonus={onSealEaten}
           boardOverlay={
             <LendaSeal
               spot="fosso"
-              when={sealEaten || alreadySealed}
-              openOnMount={sealEaten}
+              when={sealEaten > 0}
+              openSignal={sealEaten}
               onOpenChange={onSealOpenChange}
               className="absolute bottom-1.5 right-1.5 z-10"
             />

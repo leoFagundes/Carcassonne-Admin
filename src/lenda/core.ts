@@ -13,6 +13,8 @@ export const HINT_AFTER_MIN = [30, 60, 90];
 
 export type SealSpot = "ajuda" | "fosso" | "retrato";
 const SEAL_SPOTS: SealSpot[] = ["ajuda", "fosso", "retrato"];
+/** Capítulo de cada selo (o teste de conteúdo confere com os capítulos). */
+export const SPOT_CHAPTER: Record<SealSpot, number> = { ajuda: 1, fosso: 3, retrato: 4 };
 
 // chapter: 1–5 em aberto, 6 = todos resolvidos
 export type LendaProgress = {
@@ -20,8 +22,6 @@ export type LendaProgress = {
   chapter: number;
   spot: SealSpot | null;
   seals: SealSpot[];
-  /** Selos de capítulos já resolvidos que foram esquecidos: voltam ao lugar para achar de novo. */
-  retry: SealSpot[];
   startedAt: number;
   /** Quando o capítulo atual abriu (conta o tempo das dicas). */
   chapterAt: number;
@@ -56,10 +56,10 @@ export type WallStone = { id: string; name: string; adminIds: string[]; solvedAt
 
 export type Achievement = { id: string; at: number };
 
-/** Lugares em que o selo aparece agora: o do capítulo aberto e os esquecidos. */
+/** Lugares em que o selo aparece: todos os de capítulos já alcançados, sempre. */
 export function sealSpotsOpen(p: LendaProgress | null): SealSpot[] {
   if (!p) return [];
-  return [...(p.spot ? [p.spot] : []), ...p.retry.filter((s) => s !== p.spot)];
+  return SEAL_SPOTS.filter((s) => SPOT_CHAPTER[s] <= p.chapter);
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -95,13 +95,11 @@ export function sanitizeProgress(raw: unknown): LendaProgress | null {
     ? SEAL_SPOTS.filter((s) => (raw.seals as unknown[]).includes(s))
     : [];
   const spot = SEAL_SPOTS.includes(raw.spot as SealSpot) ? (raw.spot as SealSpot) : null;
-  const retry = Array.isArray(raw.retry) ? SEAL_SPOTS.filter((s) => (raw.retry as unknown[]).includes(s)) : [];
   return {
     season: num(raw.season, LENDA_SEASON),
     chapter,
     spot,
     seals,
-    retry,
     startedAt: num(raw.startedAt, 0),
     chapterAt: num(raw.chapterAt, num(raw.startedAt, 0)),
     lastTryAt: num(raw.lastTryAt, 0),
