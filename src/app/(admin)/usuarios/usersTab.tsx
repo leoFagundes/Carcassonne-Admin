@@ -26,6 +26,7 @@ import { adminApi } from "@/services/rentalApi";
 import type { AdminRequestType, AdminType } from "@/types";
 import AdminNameEditor from "@/components/adminNameEditor";
 import AdminAvatar from "@/components/adminAvatar";
+import AchievementSeal from "@/components/lenda/achievementSeal";
 import { lastAccess } from "@/utils/lastAccess";
 import type { AdminActivity } from "@/app/api/accounts/admins-activity/route";
 import AdminPresenceRepository from "@/services/repositories/AdminPresenceRepository";
@@ -605,6 +606,8 @@ export default function UsersTab({
                         <span className="truncate text-sm font-semibold text-primary-gold">
                           {admin.name?.trim() || email}
                         </span>
+                        {/* Lenda da Muralha: aceso com a conquista, apagado (a isca) sem ela */}
+                        <AchievementSeal achievements={admin.achievements} size={16} showLocked />
                         {isSelf && (
                           <span className="shrink-0 rounded-full bg-primary-gold px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-primary-black">
                             você

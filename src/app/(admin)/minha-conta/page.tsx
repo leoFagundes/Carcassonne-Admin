@@ -7,10 +7,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
-import { LuCrown, LuKeyRound, LuLogOut, LuMonitorSmartphone, LuPencil, LuRefreshCw, LuShieldCheck, LuShieldOff, LuUserRound } from "react-icons/lu";
+import { LuAward, LuCrown, LuKeyRound, LuLogOut, LuMonitorSmartphone, LuPencil, LuRefreshCw, LuShieldCheck, LuShieldOff, LuUserRound } from "react-icons/lu";
 import AdminNameEditor from "@/components/adminNameEditor";
 import FreelancerPhotoPicker from "@/components/freelancerPhotoPicker";
+import AchievementSeal, { ACHIEVEMENT_BAIT, ACHIEVEMENT_NAME } from "@/components/lenda/achievementSeal";
 import LendaSeal from "@/components/lenda/lendaSeal";
+import { formatDay } from "@/components/lenda/shared";
+import { hasAchievement } from "@/lenda/core";
 import { useAlert } from "@/contexts/alertProvider";
 import { useSiteConfig } from "@/contexts/siteConfigProvider";
 import type { Access } from "@/permissions/catalog";
@@ -114,6 +117,7 @@ export default function MinhaContaPage() {
   const lastSignIn = user?.metadata.lastSignInTime ? Date.parse(user.metadata.lastSignInTime) : null;
   const idleHours = sessionHours(configs?.adminSessionHours);
   const role = accessLabel(access);
+  const guardian = hasAchievement(me.achievements);
 
   async function changePhoto(photo: { url: string; source: "upload" | "mural" } | null) {
     if (!uid) return;
@@ -219,6 +223,18 @@ export default function MinhaContaPage() {
                   {role.icon} {role.text}
                 </span>
               </Row>
+            </div>
+          </div>
+        </Card>
+
+        <Card title="Conquistas" icon={<LuAward size={16} />}>
+          <div className="flex items-center gap-4">
+            <AchievementSeal achievements={me.achievements} size={56} showLocked />
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className={`text-base font-semibold ${guardian ? "text-primary-gold" : "text-primary-gold/55"}`}>{ACHIEVEMENT_NAME}</span>
+              <span className={`text-sm ${guardian ? "text-primary-gold/65" : "italic text-primary-gold/45"}`}>
+                {guardian ? (guardian.at ? `Desvendou a lenda em ${formatDay(guardian.at)}.` : "Desvendou a lenda.") : ACHIEVEMENT_BAIT}
+              </span>
             </div>
           </div>
         </Card>
