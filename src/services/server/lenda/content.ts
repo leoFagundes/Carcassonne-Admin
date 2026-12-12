@@ -42,8 +42,7 @@ export const CHAPTERS: ChapterContent[] = [
       "Acima, uma partida de cinco que terminou na última peça e ficou assim, intocada. Jogavam nesta ordem: vermelho, azul, amarelo, verde e preto.",
       "Quem anotava os pontos era um velho copista que desprezava os algarismos; para ele, o número um sempre começava na letra A.",
     ],
-    riddle:
-      "A contagem final ainda não foi feita. Quando for, o que o copista vai escrever na folha, um jogador depois do outro...",
+    riddle: "A partida acabou, mas o pergaminho ainda espera o veredito final.",
     hints: [], // sem dicas: o jogo não libera nenhuma
     spot: null,
     fragment: null,
@@ -55,11 +54,11 @@ export const CHAPTERS: ChapterContent[] = [
     image: null,
     story: [
       "Entre as duas muralhas da cidade velha corre um corredor de terra batida, largo o bastante para cavalos. Na Idade Média, era ali que os cavaleiros treinavam e disputavam torneios, protegidos pela muralha de fora e vigiados pela de dentro.",
-      "Toda fortaleza tem também um fosso. E quem mora nele é uma serpente velha, igual aquela que corria num fliperama de 1976 e passou os anos noventa morando em milhões de celulares.",
-      "A serpente não conhece letras. Conhece só os quatro ventos, norte, sul, leste e oeste, e quantos passos dar em cada um.",
+      "Contudo, a defesa da cidadela não termina nas torres; abaixo delas estende-se um fosso, covil de uma velha serpente — parente distante daquela que devorava pontos nos fliperamas.",
+      "Ao contrário dos monges do castelo, a fera não entende palavras ou pergaminhos. O único idioma que guia seu rastejar é a rosa dos ventos e quantos passos dar.",
     ],
     riddle:
-      "Bata no brasão do alto do menu tantas vezes quantos são os dedos de uma mão, sem pausa. Alimente a serpente até o número do azar, e ela ditará o caminho. Siga-o num papel quadriculado, erguendo a pena a cada salto.",
+      "Toque o emblema que coroa o alto do reino em uma cadência firme, seguindo a conta exata de uma única mão. Saciada a fera até o número temido pelos supersticiosos - o número do azar. Trace o percurso sobre uma malha de quadrados, lembrando de recolher a pena a cada novo salto.",
     hints: [], // sem dicas: o jogo não libera nenhuma
     spot: "fosso",
     fragment:
