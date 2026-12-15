@@ -190,10 +190,11 @@ function PrintAgentCard() {
 }
 
 type Tab = "aovivo" | "contas" | "vendas" | "regras" | "setores" | "impressao";
-const ALL_TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
+// short: rótulo no celular (a barra vira grade de 3 colunas)
+const ALL_TABS: { id: Tab; label: string; short?: string; icon: React.ReactNode }[] = [
   { id: "aovivo", label: "Ao vivo", icon: <LuRadio size={15} /> },
   { id: "contas", label: "Contas", icon: <LuReceipt size={15} /> },
-  { id: "vendas", label: "Cardápio de vendas", icon: <LuListOrdered size={15} /> },
+  { id: "vendas", label: "Cardápio de vendas", short: "Cardápio", icon: <LuListOrdered size={15} /> },
   { id: "regras", label: "Regras", icon: <LuSlidersHorizontal size={15} /> },
   { id: "setores", label: "Setores", icon: <LuLayers size={15} /> },
   { id: "impressao", label: "Impressão", icon: <LuPrinter size={15} /> },
@@ -297,16 +298,16 @@ function PedidosPage() {
           <LuReceiptText size={32} className="shrink-0 text-primary-gold/70" />
           <h1 className="text-2xl font-semibold text-primary-gold sm:text-3xl">Pedidos</h1>
         </div>
-        <div className="flex items-center justify-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2">
           <PrintStatusPill status={print.status} agents={print.agents} />
           <ShortcutsHelp areas={["aovivo", "fechar", "contas", "vendas"]} />
           {canBill && (
             <button
               type="button"
               onClick={() => setNightOpen(true)}
-              className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-primary-gold/30 px-3 text-xs font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold hover:text-primary-gold"
+              className="flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-primary-gold/30 px-3 text-xs font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold hover:text-primary-gold"
             >
-              <LuMoon size={13} /> Fechamento da noite
+              <LuMoon size={13} className="shrink-0" /> Fechamento da noite
             </button>
           )}
         </div>
@@ -329,7 +330,7 @@ function PedidosPage() {
       </div>
 
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-10">
-        <div role="tablist" aria-label="Pedidos" onKeyDown={onTabKey} className="flex flex-wrap gap-1 rounded-xl border border-primary-gold/20 bg-secondary-black/70 p-1">
+        <div role="tablist" aria-label="Pedidos" onKeyDown={onTabKey} className="grid grid-cols-3 gap-1 rounded-xl border border-primary-gold/20 bg-secondary-black/70 p-1 sm:flex sm:flex-wrap">
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -340,11 +341,19 @@ function PedidosPage() {
               aria-controls={`pedidos-panel-${t.id}`}
               tabIndex={tab === t.id ? 0 : -1}
               onClick={() => go(t.id)}
-              className={`flex min-h-10 flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
+              className={`flex min-h-12 min-w-0 flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg px-1 py-1.5 text-xs font-semibold transition-colors sm:min-h-10 sm:flex-row sm:gap-1.5 sm:px-3 sm:text-sm ${
                 tab === t.id ? "border border-primary-gold/50 bg-primary-gold/15 text-primary-gold" : "border border-transparent text-primary-gold/55 hover:text-primary-gold/85"
               }`}
             >
-              {t.icon} <span>{t.label}</span>
+              {t.icon}{" "}
+              {t.short ? (
+                <>
+                  <span className="sm:hidden">{t.short}</span>
+                  <span className="hidden sm:inline">{t.label}</span>
+                </>
+              ) : (
+                <span>{t.label}</span>
+              )}
             </button>
           ))}
         </div>

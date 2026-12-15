@@ -137,6 +137,9 @@ export const rentalApi = {
   changeDueDate: (id: string, dueDate: string) =>
     call<null>(rentalPath(id, "due-date"), { dueDate }),
 
+  /** Retira o atraso de um aluguel devolvido depois do prazo (ou volta a contar). */
+  setLateWaived: (id: string, waived: boolean) => call<null>(rentalPath(id, "late"), { waived }),
+
   saveProfile: (body: { name: string; phone: string; cpf: string; acceptTerms: boolean }) =>
     call<null>("/api/rental/profile", body),
 
@@ -300,6 +303,9 @@ export const accountApi = {
 
 export const lendaApi = {
   state: () => call<LendaState>("/api/lenda/state", undefined, { method: "GET" }),
+  /** Muralha da entrada (sem login): só os nomes. */
+  publicWall: () =>
+    call<{ stones: import("@/lenda/core").WallStone[] }>("/api/lenda/wall", undefined, { method: "GET", auth: false }),
   start: () => call<LendaState>("/api/lenda/start"),
   seal: (spot: SealSpot) => call<{ fragment: string }>("/api/lenda/seal", { spot }),
   /** Recomeça a partir de um capítulo já alcançado (ele e os seguintes ficam sem solução). */

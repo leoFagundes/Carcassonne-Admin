@@ -659,6 +659,13 @@ export interface RentalType {
   returnedOn?: string;
   /** Devolvido, mas a equipe ainda não conferiu as peças. */
   checkPending?: boolean;
+  /**
+   * Atraso retirado pelo admin (combinado, intencional): o aluguel devolvido depois
+   * do prazo deixa de contar como atraso no perfil do cliente e nas estatísticas.
+   */
+  lateWaived?: boolean;
+  lateWaivedAt?: Timestamp;
+  lateWaivedBy?: string;
   checkedAt?: Timestamp;
   checkedBy?: string;
   /** Estado do jogo, informado na conferência. */

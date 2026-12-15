@@ -259,7 +259,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                   aria-checked={on}
                   tabIndex={on ? 0 : -1}
                   onClick={() => setMethodId(m.id)}
-                  className={`h-11 cursor-pointer truncate rounded-lg border px-2 text-sm transition-colors ${on ? "border-primary-gold bg-primary-gold text-primary-black font-semibold" : "border-primary-gold/20 text-primary-gold/75 hover:border-primary-gold/50"}`}
+                  className={`min-h-11 cursor-pointer rounded-lg border px-2 py-1 text-sm leading-tight transition-colors [overflow-wrap:anywhere] ${on ? "border-primary-gold bg-primary-gold text-primary-black font-semibold" : "border-primary-gold/20 text-primary-gold/75 hover:border-primary-gold/50"}`}
                 >
                   {m.name}
                 </button>
@@ -296,7 +296,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                   inputMode="decimal"
                   autoComplete="off"
                   placeholder="Ex.: 100"
-                  className="h-11 rounded-lg border border-primary-gold/20 bg-secondary-black/70 px-2.5 text-right text-sm text-primary-gold outline-none tabular-nums focus:border-primary-gold"
+                  className="h-11 rounded-lg border border-primary-gold/20 bg-secondary-black/70 px-2.5 text-right text-base text-primary-gold sm:text-sm outline-none tabular-nums focus:border-primary-gold"
                 />
               </label>
             ) : !part ? (
@@ -308,7 +308,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                   maxLength={40}
                   autoComplete="off"
                   placeholder="Ex.: Ana"
-                  className="h-11 rounded-lg border border-primary-gold/20 bg-secondary-black/70 px-2.5 text-sm text-primary-gold outline-none focus:border-primary-gold"
+                  className="h-11 rounded-lg border border-primary-gold/20 bg-secondary-black/70 px-2.5 text-base text-primary-gold sm:text-sm outline-none focus:border-primary-gold"
                 />
               </label>
             ) : null}
@@ -320,7 +320,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
             </p>
           )}
           <button type="submit" className="h-12 cursor-pointer rounded-lg bg-primary-gold/90 text-sm font-bold text-primary-black transition hover:bg-primary-gold">
-            Registrar {cents && cents > 0 ? formatBRL(cents) : ""} {method ? `em ${method.name}` : ""} <span className="font-normal opacity-60">Enter</span>
+            Registrar {cents && cents > 0 ? formatBRL(cents) : ""} {method ? `em ${method.name}` : ""} <span className="hidden font-normal opacity-60 sm:inline">Enter</span>
           </button>
         </form>
       ) : (

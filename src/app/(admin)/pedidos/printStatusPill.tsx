@@ -95,7 +95,14 @@ export default function PrintStatusPill({ status, agents }: { status: PrintStatu
       >
         <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[status.tone]} ${status.tone === "ok" ? "" : "animate-pulse"}`} />
         <LuPrinter size={13} className="shrink-0 opacity-80" />
-        <span className="max-w-[14rem] truncate">{status.label}</span>
+        {status.short ? (
+          <>
+            <span className="max-w-[11rem] truncate sm:hidden">{status.short}</span>
+            <span className="hidden max-w-[14rem] truncate sm:inline">{status.label}</span>
+          </>
+        ) : (
+          <span className="max-w-[14rem] truncate">{status.label}</span>
+        )}
       </button>
       {open && (
         <div

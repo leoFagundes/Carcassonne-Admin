@@ -49,6 +49,13 @@ describe("selo da impressão", () => {
     expect(s.sectors[1]).toMatchObject({ state: "problema", error: "Sem papel." });
   });
 
+  it("rótulo curto para o celular: só nos textos compridos", () => {
+    expect(printStatus([], SECTORS, NOW).short).toBe("Impressão desligada");
+    const prob = printStatus([agent({ printers: [{ name: "Bar", sectors: ["Bar"], ok: true }, { name: "Cozinha", sectors: ["Cozinha"], ok: false }] })], SECTORS, NOW);
+    expect(prob.short).toBe("Cozinha com problema");
+    expect(printStatus([agent()], SECTORS, NOW).short).toBeUndefined();
+  });
+
   it("dois setores com problema", () => {
     expect(printStatus([agent({ printers: [] })], SECTORS, NOW).label).toBe("2 setores sem imprimir");
   });

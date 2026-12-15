@@ -25,13 +25,20 @@ export function returnDayOf(rental: Pick<RentalType, "returnedOn" | "returnedAt"
   return stampDay(rental.returnedAt as Stamp);
 }
 
-/** Devolvido depois do prazo? */
-export function returnedLate(
-  rental: Pick<RentalType, "status" | "dueDate" | "returnedOn" | "returnedAt">,
+/** Devolvido depois do prazo (mesmo que o admin tenha retirado o atraso)? */
+export function returnedAfterDue(
+  rental: Pick<RentalType, "status" | "dueDate" | "returnedOn" | "returnedAt"> & { lateWaived?: boolean },
 ): boolean {
   if (rental.status !== "returned") return false;
   const day = returnDayOf(rental);
   return day !== null && day > rental.dueDate;
+}
+
+/** Conta como atraso: devolvido depois do prazo e o admin não retirou o atraso. */
+export function returnedLate(
+  rental: Pick<RentalType, "status" | "dueDate" | "returnedOn" | "returnedAt" | "lateWaived">,
+): boolean {
+  return returnedAfterDue(rental) && rental.lateWaived !== true;
 }
 
 /** Devolvido e ainda sem conferir as peças. */

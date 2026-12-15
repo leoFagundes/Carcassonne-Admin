@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { cleanWallName, fragmentLines, hasAchievement, normalizeAnswer, sanitizeProgress, splitRich, wallNameFor } from "../core";
+import { cleanWallName, fragmentLines, publicWall, hasAchievement, normalizeAnswer, sanitizeProgress, splitRich, wallNameFor } from "../core";
 
 describe("lenda core", () => {
+  it("publicWall: só nomes (sem as contas), mais novas primeiro, até o limite", () => {
+    const stones = [
+      { id: "a", name: "Ana", adminIds: ["uid1"], solvedAt: 1 },
+      { id: "b", name: "Bia e Caio", adminIds: ["uid2", "uid3"], solvedAt: 3 },
+      { id: "c", name: "Duda", adminIds: ["uid4"], solvedAt: 2 },
+    ];
+    expect(publicWall(stones, 2)).toEqual([
+      { id: "b", name: "Bia e Caio", adminIds: [], solvedAt: 3 },
+      { id: "c", name: "Duda", adminIds: [], solvedAt: 2 },
+    ]);
+    expect(stones[0].adminIds).toEqual(["uid1"]);
+  });
+
   it("fragmentLines: cada grupo separado por | vira uma linha; sem barra, uma linha só", () => {
     expect(fragmentLines("S4 L3 | S4 |  O3 S4 L1 ")).toEqual(["S4 L3", "S4", "O3 S4 L1"]);
     expect(fragmentLines("Um marcador de páginas, furado.")).toEqual(["Um marcador de páginas, furado."]);

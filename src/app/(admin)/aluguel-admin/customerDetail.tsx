@@ -1,6 +1,6 @@
 "use client";
 
-import { isCheckPending, returnDayOf, returnedLate } from "@/rental/returns";
+import { isCheckPending, returnDayOf, returnedAfterDue, returnedLate } from "@/rental/returns";
 import { useEffect, useMemo, useState } from "react";
 import { LuBan, LuEraser, LuPencil, LuTrash2, LuUser } from "react-icons/lu";
 import { FaWhatsapp } from "react-icons/fa";
@@ -69,9 +69,12 @@ function situation(r: Rental, today: string): { label: string; tone: string } {
     case "returned": {
       const back = returnDayOf(r);
       const late = returnedLate(r);
+      // atraso combinado: o admin retirou, não conta no perfil
+      const waived = !late && returnedAfterDue(r);
       const check = isCheckPending(r) ? " · para conferir" : "";
+      const tag = late ? " · com atraso" : waived ? " · atraso retirado" : "";
       return {
-        label: back ? `Devolvido ${formatDateBR(back)}${late ? " · com atraso" : ""}${check}` : `Devolvido${check}`,
+        label: back ? `Devolvido ${formatDateBR(back)}${tag}${check}` : `Devolvido${check}`,
         tone: late ? "text-orange-300 border-orange-400/30" : "text-emerald-300 border-emerald-400/30",
       };
     }
@@ -82,9 +85,22 @@ function situation(r: Rental, today: string): { label: string; tone: string } {
 
 const ACTIVE_STATUSES: RentalType["status"][] = ["awaiting_payment", "reserved", "picked_up"];
 
-function RentalLine({ rental, today }: { rental: Rental; today: string }) {
+function RentalLine({
+  rental,
+  today,
+  onWaive,
+  busy = false,
+}: {
+  rental: Rental;
+  today: string;
+  /** Devolvido depois do prazo: retirar o atraso (ou voltar a contar). */
+  onWaive?: (rental: Rental, waived: boolean) => void;
+  busy?: boolean;
+}) {
   const s = situation(rental, today);
   const canceled = rental.status === "canceled";
+  const afterDue = onWaive && returnedAfterDue(rental);
+  const waived = rental.lateWaived === true;
   return (
     <li className="flex flex-col gap-1 rounded-lg border border-primary-gold/10 bg-primary-black/30 px-3 py-2">
       <div className="flex items-start justify-between gap-2">
@@ -102,6 +118,16 @@ function RentalLine({ rental, today }: { rental: Rental; today: string }) {
         </span>
         <span className="ml-auto font-mono">{rental.code}</span>
       </div>
+      {afterDue && (
+        <button
+          type="button"
+          onClick={() => onWaive(rental, !waived)}
+          disabled={busy}
+          className="self-start text-[11px] text-primary-gold/60 underline underline-offset-2 hover:text-primary-gold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          {waived ? "Voltar a contar o atraso" : "Tirar atraso (foi combinado)"}
+        </button>
+      )}
     </li>
   );
 }
@@ -195,6 +221,18 @@ export function CustomerDetail({
     }
     addAlert(`Cadastro de ${form.name.trim()} atualizado`);
     setPanel(null);
+  };
+
+  const toggleWaive = async (rental: Rental, waived: boolean) => {
+    if (loading) return;
+    setLoading(true);
+    const result = await rentalApi.setLateWaived(rental.id, waived);
+    setLoading(false);
+    if (!result.ok) {
+      addAlert(result.message);
+      return;
+    }
+    addAlert(waived ? `Atraso de ${rental.gameName} retirado: não conta mais no perfil` : `O atraso de ${rental.gameName} voltou a contar`);
   };
 
   const toggleBlock = async () => {
@@ -300,7 +338,7 @@ export function CustomerDetail({
           <>
             <ul className="flex flex-col gap-1.5">
               {shownHistory.map((r) => (
-                <RentalLine key={r.id} rental={r} today={today} />
+                <RentalLine key={r.id} rental={r} today={today} onWaive={toggleWaive} busy={loading} />
               ))}
             </ul>
             {history.length > 5 && (

@@ -206,7 +206,7 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
         <div className="flex flex-wrap items-center gap-2">
           {title}
           <button type="button" onClick={close} disabled={dirty} className="ml-auto cursor-pointer text-[11px] text-primary-gold/45 hover:text-primary-gold disabled:hidden">
-            Fechar <span className="opacity-60">Esc</span>
+            Fechar <span className="hidden opacity-60 sm:inline">Esc</span>
           </button>
         </div>
 
@@ -235,7 +235,7 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
                   {saving ? "Salvando…" : "Salvar"} <span className="font-normal opacity-60">Enter</span>
                 </button>
                 <button type="button" onClick={onDiscard} className="cursor-pointer rounded-lg px-2 py-1.5 text-xs text-primary-gold/60 hover:text-primary-gold">
-                  {item.sale ? "Desfazer" : "Cancelar"} <span className="opacity-60">Esc</span>
+                  {item.sale ? "Desfazer" : "Cancelar"} <span className="hidden opacity-60 sm:inline">Esc</span>
                 </button>
               </>
             ) : (

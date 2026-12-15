@@ -404,7 +404,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
           ))}
         </div>
         <label
-          className="flex h-9 items-center gap-1.5 rounded-lg border border-primary-gold/20 bg-primary-black/40 px-2.5 focus-within:border-primary-gold/60"
+          className="flex h-10 w-full items-center gap-1.5 rounded-lg border border-primary-gold/20 bg-primary-black/40 px-2.5 focus-within:border-primary-gold/60 sm:h-9 sm:w-auto"
           title={billing ? "Enter abre a comanda. Ctrl+Enter fecha a conta (1001,1002 junta as duas; m42 junta a mesa)." : "Enter abre a comanda."}
         >
           <LuSearch size={14} className="text-primary-gold/45" />
@@ -429,9 +429,9 @@ export default function LiveComandas({ services, billing, active = true }: { ser
             aria-label="Buscar comanda ou mesa"
             aria-describedby={searchErr ? "aovivo-busca-erro" : undefined}
             aria-invalid={!!searchErr}
-            className="w-44 bg-transparent text-sm text-primary-gold outline-none placeholder:text-primary-gold/30"
+            className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/30 sm:w-44 sm:flex-none sm:text-sm"
           />
-          <kbd className="rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40">/</kbd>
+          <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 sm:inline">/</kbd>
         </label>
       </div>
 

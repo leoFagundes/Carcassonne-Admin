@@ -11,7 +11,7 @@ import {
   UserCredential,
 } from "firebase/auth";
 import { auth } from "@/services/firebaseConfig";
-import { accountApi } from "@/services/rentalApi";
+import { accountApi, lendaApi } from "@/services/rentalApi";
 import { AdminAccessStatus, User } from "@/types";
 import AdminRepository from "@/services/repositories/AdminRepository";
 import { useAlert } from "@/contexts/alertProvider";
@@ -23,11 +23,11 @@ import { JUST_SIGNED_IN } from "@/permissions/catalog";
 import Wall from "@/components/lenda/wall";
 import Prologue from "@/components/lenda/prologue";
 import WallReveal from "@/components/lenda/wallReveal";
+import type { WallStone } from "@/lenda/core";
 import { DURATION, useReducedMotionSafe } from "@/components/lenda/shared";
 
-// A faixa do login mostra só 2 fiadas: não precisa ler a muralha inteira
-// Muralha da entrada: só pedras, sem nomes (os nomes ficam no livro da lenda)
-const NO_STONES: never[] = [];
+// Muralha da entrada: os nomes chegam pelo servidor (só os nomes, sem as contas),
+// lidos quando alguém chega perto da pedra escondida.
 
 export default function Home() {
   const [user, setUser] = useState<User>({ email: "", password: " " });
@@ -39,6 +39,15 @@ export default function Home() {
   const [stoneOpen, setStoneOpen] = useState(false);
   const [prologueOpen, setPrologueOpen] = useState(false);
   const wallRef = useRef<HTMLDivElement>(null);
+  // null = ainda não leu (a primeira lista vira a base e não anima)
+  const [stones, setStones] = useState<WallStone[] | null>(null);
+  const wallAsked = useRef(false);
+  function loadWall() {
+    if (wallAsked.current) return;
+    wallAsked.current = true;
+    // Sem conexão ou com erro, a muralha só fica sem nomes, sem aviso
+    void lendaApi.publicWall().then((r) => setStones(r.ok ? r.data.stones : []));
+  }
   const stoneTimer = useRef<number | undefined>(undefined);
   const reduceMotion = useReducedMotionSafe();
 
@@ -283,10 +292,15 @@ export default function Home() {
         {/* ── MURALHA: faixa no pé da tela, no fluxo da página (nunca cobre o formulário) ── */}
         {/* Começa escondida (só uma pedrinha no chão); clicar faz a muralha subir. */}
         {/* as ameias sobem sobre o respiro do conteúdo: a página não fica mais alta que a tela */}
-        <WallReveal wallRef={wallRef} className="relative -mt-7 w-full sm:-mt-9">
+        <WallReveal
+          wallRef={wallRef}
+          onIntent={loadWall}
+          caption={stones && stones.length > 0 ? "Gravados aqui: quem venceu a Lenda da Muralha" : undefined}
+          className="relative -mt-7 w-full sm:-mt-9"
+        >
           <Wall
             variant="login"
-            stones={NO_STONES}
+            stones={stones}
             looseStone={{ label: "Pedra solta", onOpen: openPrologue, open: stoneOpen }}
           />
         </WallReveal>

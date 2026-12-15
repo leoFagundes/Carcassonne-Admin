@@ -22,7 +22,7 @@ import {
 import { isValidCpf, normalizeCpf } from "@/rental/cpf";
 import { checkGuest, counterHoldMinutes, guestMatches } from "@/rental/adminOrders";
 import { formatDateBR, todaySP } from "@/rental/dates";
-import { pendingCheckMode, returnDayError, returnDayOf } from "@/rental/returns";
+import { pendingCheckMode, returnDayError, returnDayOf, returnedAfterDue } from "@/rental/returns";
 import { availabilityOptions, gapDaysOf } from "@/rental/availability";
 import { DEFAULT_RENTAL_RULES, mergeRentalSettings } from "@/rental/defaults";
 import {
@@ -886,6 +886,29 @@ export async function checkRental(rentalId: string, adminUid: string, check: Ret
         updatedAt: FieldValue.serverTimestamp(),
       });
     }
+  });
+}
+
+/**
+ * Retira (ou devolve) o atraso de um aluguel devolvido depois do prazo: quando o
+ * atraso foi combinado, ele não mancha o perfil do cliente nem as estatísticas.
+ */
+export async function setLateWaived(rentalId: string, adminUid: string, waived: boolean): Promise<void> {
+  const db = getAdminDb();
+  const rentalRef = db.collection("rentals").doc(rentalId);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(rentalRef);
+    if (!snap.exists) throw new ApiError(404, "not_found", "Aluguel não encontrado.");
+    const rental = snap.data() as RentalType;
+    if (!returnedAfterDue(rental)) {
+      throw new ApiError(409, "not_late", "Este aluguel não foi devolvido com atraso. Atualize a página.");
+    }
+    tx.update(
+      rentalRef,
+      waived
+        ? { lateWaived: true, lateWaivedAt: FieldValue.serverTimestamp(), lateWaivedBy: adminUid }
+        : { lateWaived: FieldValue.delete(), lateWaivedAt: FieldValue.delete(), lateWaivedBy: FieldValue.delete() },
+    );
   });
 }
 

@@ -6,6 +6,7 @@ import {
   pendingCheckOnUnit,
   returnDayError,
   returnDayOf,
+  returnedAfterDue,
   returnedLate,
 } from "../returns";
 
@@ -85,5 +86,20 @@ describe("data da devolução", () => {
 
   it("sem data de retirada, vale o início do aluguel", () => {
     expect(earliestReturnDay({ startDate: "2026-11-05" })).toBe("2026-11-05");
+  });
+});
+
+describe("atraso retirado pelo admin", () => {
+  const late = { status: "returned" as const, dueDate: "2026-11-05", returnedOn: "2026-11-08" };
+
+  it("devolvido depois do prazo, com o atraso retirado, não conta como atraso", () => {
+    expect(returnedLate(late)).toBe(true);
+    expect(returnedLate({ ...late, lateWaived: true })).toBe(false);
+  });
+
+  it("returnedAfterDue continua dizendo que passou do prazo (para mostrar e desfazer)", () => {
+    expect(returnedAfterDue({ ...late, lateWaived: true })).toBe(true);
+    expect(returnedAfterDue({ ...late, returnedOn: "2026-11-05" })).toBe(false);
+    expect(returnedAfterDue({ ...late, status: "picked_up" })).toBe(false);
   });
 });

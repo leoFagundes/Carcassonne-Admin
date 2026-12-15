@@ -20,6 +20,8 @@ export type SectorStatus = {
 export type PrintStatus = {
   tone: "ok" | "warn" | "bad";
   label: string;
+  /** Versão curta para tela estreita (celular); só nos rótulos compridos. */
+  short?: string;
   /** Algum computador com o programa ligado. */
   online: boolean;
   sectors: SectorStatus[];
@@ -41,14 +43,14 @@ function sectorStatus(sector: string, agents: PrintAgentInfo[]): SectorStatus {
 export function printStatus(agents: PrintAgentInfo[], sectors: string[], now: number): PrintStatus {
   const online = agents.filter((a) => isAgentOnline(a, now));
   const list = sectors.map((s) => sectorStatus(s, online));
-  if (!online.length) return { tone: "bad", label: "Programa de impressão desligado", online: false, sectors: list };
+  if (!online.length) return { tone: "bad", label: "Programa de impressão desligado", short: "Impressão desligada", online: false, sectors: list };
   const bad = list.filter((s) => s.state !== "ok");
   if (!bad.length) return { tone: "ok", label: "Impressão ok", online: true, sectors: list };
   if (bad.every((s) => s.state === "pausado")) return { tone: "warn", label: "Impressão pausada", online: true, sectors: list };
   if (bad.length > 1) return { tone: "warn", label: `${bad.length} setores sem imprimir`, online: true, sectors: list };
   const [one] = bad;
   const label = one.state === "problema" ? `${one.sector}: impressora com problema` : one.state === "pausado" ? `${one.sector}: impressão pausada` : `${one.sector} sem impressora`;
-  return { tone: "warn", label, online: true, sectors: list };
+  return { tone: "warn", label, ...(one.state === "problema" ? { short: `${one.sector} com problema` } : {}), online: true, sectors: list };
 }
 
 /** Aviso para quem lança um pedido que vai para setor sem imprimir agora (null: tudo certo ou ainda carregando). */

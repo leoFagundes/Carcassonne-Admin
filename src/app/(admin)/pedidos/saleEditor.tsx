@@ -119,14 +119,14 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
             </div>
           ) : (
             <div className="flex flex-col gap-1.5">
-              <div className="grid grid-cols-[minmax(4.5rem,1fr)_auto_7rem_1.75rem] gap-2 text-[10px] uppercase tracking-wide text-primary-gold/35">
+              <div className="grid grid-cols-[minmax(4.5rem,1fr)_auto_6rem_1.75rem] gap-1.5 text-[10px] sm:grid-cols-[minmax(4.5rem,1fr)_auto_7rem_1.75rem] sm:gap-2 uppercase tracking-wide text-primary-gold/35">
                 <span>Opção</span>
                 <span>Código</span>
                 <span className="text-right">Preço</span>
                 <span />
               </div>
               {sale.options.map((o, i) => (
-                <div key={o.id} className="grid grid-cols-[minmax(4.5rem,1fr)_auto_7rem_1.75rem] items-center gap-2">
+                <div key={o.id} className="grid grid-cols-[minmax(4.5rem,1fr)_auto_6rem_1.75rem] items-center gap-1.5 sm:grid-cols-[minmax(4.5rem,1fr)_auto_7rem_1.75rem] sm:gap-2">
                   <input
                     value={o.label}
                     onChange={(e) => setOption(i, { label: e.target.value.slice(0, 40) })}

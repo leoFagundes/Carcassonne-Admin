@@ -125,6 +125,14 @@ export function sanitizeStone(id: string, raw: unknown): WallStone | null {
   return { id, name, adminIds, solvedAt: num(raw.solvedAt, 0) };
 }
 
+/** Muralha para quem não fez login (entrada do site): só os nomes, sem as contas de quem gravou. */
+export function publicWall(stones: WallStone[], max: number): WallStone[] {
+  return [...stones]
+    .sort((a, b) => b.solvedAt - a.solvedAt)
+    .slice(0, max)
+    .map((s) => ({ ...s, adminIds: [] }));
+}
+
 export function hasAchievement(list: unknown, id: string = ACHIEVEMENT_ID): Achievement | null {
   if (!Array.isArray(list)) return null;
   for (const it of list) {

@@ -92,7 +92,7 @@ type Props = {
 };
 
 const actionBtn =
-  "flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-primary-gold/35 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold focus-visible:text-primary-gold focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary-gold/60";
+  "flex h-9 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-primary-gold/35 sm:h-7 sm:w-7 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold focus-visible:text-primary-gold focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary-gold/60";
 
 export default function ComandaDetail({ comanda, services, onCloseBill, onCancel, onLineAction, lineActions }: Props) {
   const [orders, setOrders] = useState<ComandaOrder[] | null>(null);

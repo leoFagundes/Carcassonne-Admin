@@ -889,17 +889,19 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
                 type="button"
                 disabled={!bill || loading || busy !== null}
                 onClick={() => void print()}
-                className="flex h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-primary-gold/30 px-3 text-sm text-primary-gold/85 transition-colors hover:border-primary-gold disabled:opacity-40"
+                className="flex h-11 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-primary-gold/30 px-3 text-sm text-primary-gold/85 transition-colors hover:border-primary-gold disabled:opacity-40"
               >
-                {busy === "print" ? <LuLoaderCircle size={15} className="animate-spin" /> : <LuPrinter size={15} />} {printed ? "Imprimir de novo" : "Imprimir conta"}
+                {busy === "print" ? <LuLoaderCircle size={15} className="animate-spin" /> : <LuPrinter size={15} />}{" "}
+                <span className="sm:hidden">{printed ? "Reimprimir" : "Imprimir"}</span>
+                <span className="hidden sm:inline">{printed ? "Imprimir de novo" : "Imprimir conta"}</span>
                 <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">{printKey}</kbd>
               </button>
-              <label className="flex h-11 cursor-pointer items-center gap-2 px-1 text-xs text-primary-gold/65">
+              <label className="flex h-11 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-xs text-primary-gold/65">
                 <input type="checkbox" checked={printOnClose} onChange={(e) => setPrintOnClose(e.target.checked)} className="h-4 w-4 accent-[#e6c56b]" />
                 Imprimir ao fechar
               </label>
               {canDiscount && (
-                <label title="Fica fora das estatísticas e do total do dia; dá para apagar depois na aba Contas" className="flex h-11 cursor-pointer items-center gap-2 px-1 text-xs text-primary-gold/45">
+                <label title="Fica fora das estatísticas e do total do dia; dá para apagar depois na aba Contas" className="flex h-11 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-xs text-primary-gold/45">
                   <input type="checkbox" checked={teste} onChange={(e) => setTeste(e.target.checked)} className="h-4 w-4 accent-[#e6c56b]" />
                   Teste
                 </label>
