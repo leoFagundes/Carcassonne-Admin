@@ -107,7 +107,7 @@ describe("índice de códigos para lançar", () => {
   const index = buildLaunchIndex(catalog, config);
 
   it("cada variação pronta vira um código, com nome, preço, setor e extras", () => {
-    expect(index.get(102)).toEqual({ kind: "item", code: 102, refId: "chopp", optionId: "g", name: "Chopp (500 ml)", priceCents: 1600, sector: "Bar", addons: [], sides: [], sidesOut: [], soldOut: false });
+    expect(index.get(102)).toEqual({ kind: "item", code: 102, refId: "chopp", optionId: "g", name: "Chopp (500 ml)", priceCents: 1600, sector: "Bar", addons: [], sides: [], sidesOut: [], soldOut: false, category: "Bebidas" });
     expect((index.get(110) as LaunchItem).addons).toEqual([{ id: "a1", label: "Vodka", priceCents: 500 }]);
     expect((index.get(201) as LaunchItem).sector).toBe("Cozinha");
   });
@@ -411,5 +411,25 @@ describe("cardápio para tocar (categorias)", () => {
     expect(matchesSearch("Caipirinha de limão", 110, "11")).toBe(true);
     expect(matchesSearch("Caipirinha de limão", 110, "chopp")).toBe(false);
     expect(matchesSearch("Caipirinha", 110, "")).toBe(true);
+  });
+});
+
+describe("acabou hoje no índice", () => {
+  const index = buildLaunchIndex(catalog, config, [], [], new Set(["batata"]));
+  it("o item fica em falta (não indisponível)", () => {
+    const e = index.get(201);
+    expect(e?.kind === "item" && e.soldOut).toBe(true);
+    expect(e?.kind === "item" && e.offMenu).toBeFalsy();
+  });
+  it("o combo que só tinha ele numa parte fica em falta", () => {
+    expect(index.get(900)?.soldOut).toBe(true);
+  });
+  it("sem a lista, nada muda", () => {
+    const e = buildLaunchIndex(catalog, config).get(201);
+    expect(e?.kind === "item" && e.soldOut).toBe(false);
+  });
+  it("o item sabe a categoria (observações rápidas)", () => {
+    const e = index.get(101);
+    expect(e?.kind === "item" && e.category).toBe("Bebidas");
   });
 });

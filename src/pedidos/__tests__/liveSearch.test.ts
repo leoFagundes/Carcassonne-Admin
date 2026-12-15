@@ -10,8 +10,9 @@ describe("busca do Ao vivo: o que foi digitado", () => {
     expect(parseLiveQuery(" 1002 ")).toEqual({ kind: "uma", number: 1002 });
     expect(parseLiveQuery("1001,1002")).toEqual({ kind: "varias", numbers: [1001, 1002] });
     expect(parseLiveQuery("1001 + 1002, 1001")).toEqual({ kind: "varias", numbers: [1001, 1002] });
-    expect(parseLiveQuery("m42")).toEqual({ kind: "mesa", table: 42 });
-    expect(parseLiveQuery("M 42")).toEqual({ kind: "mesa", table: 42 });
+    expect(parseLiveQuery("m42")).toEqual({ kind: "mesa", tables: [42] });
+    expect(parseLiveQuery("M 42")).toEqual({ kind: "mesa", tables: [42] });
+    expect(parseLiveQuery("m1,2")).toEqual({ kind: "mesa", tables: [1, 2] });
     expect(parseLiveQuery("abc")).toEqual({ kind: "invalido" });
   });
 });
@@ -39,6 +40,8 @@ describe("busca do Ao vivo: quem o atalho abre", () => {
   it("mesa abre todas as comandas abertas dela", () => {
     expect(liveTargets(parseLiveQuery("m42"), OPEN).comandas.map((x) => x.id)).toEqual(["a", "b"]);
     expect(liveTargets(parseLiveQuery("m5"), OPEN).error).toBe("Nenhuma comanda aberta na mesa 5.");
+    expect(liveTargets(parseLiveQuery("m42,7"), OPEN).comandas.map((x) => x.id)).toEqual(["a", "b", "c"]);
+    expect(liveTargets(parseLiveQuery("m5,6"), OPEN).error).toBe("Nenhuma comanda aberta nas mesas 5+6.");
   });
   it("sem nada ou com texto estranho, explica o formato", () => {
     expect(liveTargets(parseLiveQuery(""), OPEN).error).toMatch(/Digite/);

@@ -42,6 +42,9 @@ describe("atalhos guardados no computador", () => {
     expect(b["lancar.obs"]).toBe("Alt+B");
     expect(Object.keys(b).length).toBe(SHORTCUTS.length);
   });
+  it("Lançar: Alt+M troca Comanda | Mesa", () => {
+    expect(resolveBindings({})["lancar.modoMesa"]).toBe("Alt+M");
+  });
   it("os padrões não brigam entre si", () => {
     const b = resolveBindings({});
     for (const s of SHORTCUTS) expect(bindingProblem(s.id, b[s.id], b), s.id).toBeNull();

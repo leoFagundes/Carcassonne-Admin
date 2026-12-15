@@ -68,6 +68,18 @@ describe("parseQueue", () => {
     expect(parseQueue("x")).toEqual([]);
     expect(parseQueue([{ id: "a" }, q({ lines: [] }), null])).toEqual([]);
   });
+  it("guarda o papel da mesa (ids, papéis do último e os pedidos da mesa)", () => {
+    const round = {
+      printJobIds: ["j1", "j2"],
+      orderIds: ["ord0", "ord1"],
+      jobs: [{ id: "j1", sector: "Bar", comanda: "1000, 1001", items: [{ qty: 3, name: "Chopp" }] }],
+    };
+    expect(parseQueue(JSON.parse(JSON.stringify([q({ round })])))[0].round).toEqual(round);
+    // Peça estranha no papel: descarta o papel estranho, mantém o pedido
+    const bad = parseQueue([q({ round: { printJobIds: ["j1", 3], orderIds: "x", jobs: [{ id: "", sector: "Bar", comanda: "", items: [] }, "lixo"] } as never })])[0];
+    expect(bad.round).toEqual({ printJobIds: ["j1"], orderIds: [], jobs: [] });
+    expect(parseQueue([q()])[0].round).toBeUndefined();
+  });
   it("mesa vazia continua vazia (comanda já aberta)", () => {
     expect(parseQueue([q({ table: null })])[0].table).toBeNull();
   });

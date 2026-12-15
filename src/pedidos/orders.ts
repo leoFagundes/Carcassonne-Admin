@@ -73,6 +73,8 @@ export type LaunchItem = {
   soldOut: boolean;
   /** Invisível no cardápio: aparece "Indisponível" (e soldOut fica true). */
   offMenu?: boolean;
+  /** Categoria do cardápio (observações rápidas por categoria). Item interno não tem. */
+  category?: string;
   /** Pode ser meio a meio (pizza marcada): o nome do item e da opção, para achar o par e montar o nome. */
   half?: { itemName: string; label: string };
 };
@@ -100,6 +102,8 @@ export function buildLaunchIndex(
   sideCatalog: SideDish[] = [],
   /** Itens internos (fora do cardápio): entram depois, sem tomar código do cardápio. */
   extras: InternalItem[] = [],
+  /** "Acabou hoje" (ids dos itens): ficam em falta no Lançar. */
+  soldOutItems: Set<string> = new Set(),
 ): Map<number, LaunchEntry> {
   const usage = codeUsage([
     ...catalog.items.flatMap((it) => (it.sale?.options ?? []).map((o) => ({ code: o.code, ref: saleItemName(it.name, o) }))),
@@ -123,13 +127,13 @@ export function buildLaunchIndex(
     const open = availableSides(sides, sideCatalog);
     const sidesOut = sides.filter((x) => !open.includes(x));
     const offMenu = item.isVisible === false;
-    const soldOut = offMenu || itemSoldOutBySides(item.sideDish, sideCatalog);
+    const soldOut = offMenu || soldOutItems.has(item.id) || itemSoldOutBySides(item.sideDish, sideCatalog);
     for (const o of sale.options) {
       if (o.code === null || o.priceCents === null) continue;
       const name = saleItemName(item.name, o);
       ready.set(`${item.id}:${o.id}`, { name, sector, soldOut });
       const half = o.half && offersHalf(item.name) ? { half: { itemName: item.name.trim(), label: o.label } } : {};
-      index.set(o.code, { kind: "item", code: o.code, refId: item.id, optionId: o.id, name, priceCents: o.priceCents, sector, addons, sides, sidesOut, soldOut, ...(offMenu ? { offMenu } : {}), ...half });
+      index.set(o.code, { kind: "item", code: o.code, refId: item.id, optionId: o.id, name, priceCents: o.priceCents, sector, addons, sides, sidesOut, soldOut, ...(offMenu ? { offMenu } : {}), category: item.type, ...half });
     }
   }
 

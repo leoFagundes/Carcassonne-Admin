@@ -56,6 +56,8 @@ export type PrintJob = {
   orderId?: string;
   /** Reenvio: id do pedido original (a comanda sai marcada como REENVIO). */
   resentFrom?: string;
+  /** Papel da mesa (Lançar → mesa, "um papel por setor"): MESA em cima e as comandas embaixo. Programa v0.5.3 em diante. */
+  round?: boolean;
   /** Conta para o cliente (fechar conta): sai no lugar dos itens. Programa v0.3.0 em diante. */
   bill?: BillPrintRow[];
   contaId?: string;
@@ -120,6 +122,7 @@ export function sanitizePrintJob(id: string, raw: unknown): PrintJob {
     ...opt("agent"),
     ...opt("printer"),
     ...opt("resentFrom"),
+    ...(r.round === true ? { round: true } : {}),
     ...opt("orderId"),
     ...opt("contaId"),
     ...(bill ? { bill } : {}),
@@ -308,8 +311,13 @@ export function ticketLayout(job: PrintJob, cols: number, now = Date.now(), styl
   if (job.resentFrom) add("*** REENVIO ***", { align: "center", bold: true });
   lines.push({ kind: "rule" });
 
-  if (job.comanda) add(`COMANDA ${job.comanda}`.slice(0, big), { big: true, bold: true });
-  const who = [style.showTable && job.table ? `Mesa ${job.table}` : "", style.showWaiter && job.waiter ? `Garçom: ${job.waiter}` : ""].filter(Boolean).join("  ");
+  // Mesa: a mesa em letra grande (é para onde vai) e as comandas embaixo, quebrando a linha
+  const round = job.round === true && !!job.table;
+  if (round) {
+    add(`MESA ${job.table}`.slice(0, big), { big: true, bold: true });
+    if (job.comanda) for (const l of wrap(`Comandas ${job.comanda}`, cols)) add(l, { bold: true });
+  } else if (job.comanda) add(`COMANDA ${job.comanda}`.slice(0, big), { big: true, bold: true });
+  const who = [style.showTable && job.table && !round ? `Mesa ${job.table}` : "", style.showWaiter && job.waiter ? `Garçom: ${job.waiter}` : ""].filter(Boolean).join("  ");
   if (who) for (const l of wrap(who, cols)) add(l);
   if (style.showTime) add(timeSP(job.createdAt ?? now));
   lines.push({ kind: "rule" });

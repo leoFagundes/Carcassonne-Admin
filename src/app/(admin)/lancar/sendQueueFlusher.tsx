@@ -7,9 +7,22 @@
  */
 import { useCallback, useEffect, useRef } from "react";
 import { usePermissions } from "@/permissions/PermissionsProvider";
-import { launchOrder } from "@/services/repositories/ComandaRepository";
-import { dequeue, isNetworkError, markFailed, QUEUE_RETRY_MS, readyToSend, SEND_TIMEOUT_MS, sendErrorMessage, withTimeout } from "@/pedidos/sendQueue";
+import { createRoundJobs, launchOrder } from "@/services/repositories/ComandaRepository";
+import { dequeue, isNetworkError, markFailed, type QueuedOrder, QUEUE_RETRY_MS, readyToSend, SEND_TIMEOUT_MS, sendErrorMessage, withTimeout } from "@/pedidos/sendQueue";
 import { emitFlushed, getQueue, setFlushHandler, setQueue, useSendQueue } from "./sendQueueStore";
+
+async function printRoundElsewhere(item: QueuedOrder) {
+  const round = item.round;
+  if (!round) return;
+  for (const orderId of round.orderIds.filter((id) => id !== item.id)) {
+    try {
+      await createRoundJobs({ orderId, table: item.table ?? 0, tableLabel: round.tableLabel, waiterName: item.waiterName, jobs: round.jobs });
+      return;
+    } catch (e) {
+      console.warn("Papel da mesa por outro pedido não saiu:", e);
+    }
+  }
+}
 
 export default function SendQueueFlusher() {
   const { uid } = usePermissions();
@@ -24,7 +37,7 @@ export default function SendQueueFlusher() {
       for (const item of readyToSend(getQueue(), uid)) {
         try {
           const result = await withTimeout(
-            launchOrder({ number: item.number, table: item.table, lines: item.lines, waiterName: item.waiterName, sectorOrder: item.sectorOrder, orderId: item.id }),
+            launchOrder({ number: item.number, table: item.table, lines: item.lines, waiterName: item.waiterName, sectorOrder: item.sectorOrder, orderId: item.id, ...(item.round ? { round: item.round } : {}) }),
             SEND_TIMEOUT_MS,
           );
           setQueue((l) => dequeue(l, item.id));
@@ -34,6 +47,8 @@ export default function SendQueueFlusher() {
           if (isNetworkError(e, navigator.onLine)) break;
           console.error("Pedido da fila recusado:", e);
           setQueue((l) => markFailed(l, item.id, sendErrorMessage(e)));
+          // Era o último da mesa (levava os papéis): os papéis saem por outro pedido da mesa
+          if (item.round?.jobs.length) await printRoundElsewhere(item);
         }
       }
     } finally {

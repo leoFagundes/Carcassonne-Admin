@@ -185,6 +185,11 @@ export async function saveDraftConta(data: PendingDoc): Promise<string> {
   return (await addDoc(collection(db, CONTAS_PENDENTES), { ...plain(data), treino: TREINO, printedAt: null })).id;
 }
 
+/** Contas da mesa / Separar: a conta (que já existe) passa a ter estas comandas e fica "em montagem" (impressa que mudou volta para montagem). */
+export async function saveDraftContaAt(id: string, data: PendingDoc): Promise<void> {
+  await setDoc(doc(db, CONTAS_PENDENTES, id), { ...plain(data), treino: TREINO, printedAt: null });
+}
+
 /**
  * Mexeu na conta (pagamentos, divisão, ajustes, comandas): grava sem mudar a foto
  * da impressão. Em montagem, a foto vai junto (é a prévia que o garçom vê).

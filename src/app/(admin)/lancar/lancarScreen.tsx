@@ -46,11 +46,16 @@ import { formatBRL } from "@/rental/money";
 import AdminRepository from "@/services/repositories/AdminRepository";
 import { TREINO, type launchOrder, type newOrderId, type subscribeOpenComanda } from "@/services/repositories/ComandaRepository";
 import { dequeue, enqueue, isNetworkError, SEND_TIMEOUT_MS, sendErrorMessage, withTimeout, type QueuedOrder } from "@/pedidos/sendQueue";
-import type { loadSaleCatalog, subscribeExtras, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
+import type { loadSaleCatalog, subscribeExtras, subscribePedidosConfig, subscribeSoldOutItems } from "@/services/repositories/SaleCatalogRepository";
 import type { InternalItem } from "@/pedidos/extras";
 import { addHalf, halfName, resolveHalf } from "@/pedidos/halfPizza";
 import { repeatOrder } from "@/pedidos/quick";
-import { clearDraft, readDraft, writeDraft } from "@/pedidos/launchDraft";
+import { clearDraft, clearMesaDraft, readDraft, readMesaDraft, writeDraft } from "@/pedidos/launchDraft";
+import { DEFAULT_CLOSING_RULES, quickNotesFor, type ClosingRules } from "@/pedidos/closingRules";
+import { activeSoldOut, type SoldOutDoc } from "@/pedidos/soldOutItems";
+import { parseMesaInput, parseTablesInput, type MesaGroup } from "@/pedidos/tableLaunch";
+import { buzz } from "@/pedidos/vibrate";
+import MesaScreen, { type MesaServices } from "./mesaScreen";
 import PrintStatusPill, { usePrintStatus, type PrintStatusServices } from "../pedidos/printStatusPill";
 import ShortcutsHelp, { useShortcut, useShortcutLabel } from "../pedidos/shortcuts";
 import { sectorWarning } from "@/pedidos/printStatus";
@@ -72,7 +77,9 @@ type Target = { number: number; table: number | null };
 type Catalog = Awaited<ReturnType<typeof loadSaleCatalog>>;
 
 /** O que a tela usa do banco (a página passa o de verdade). */
-export type LancarServices = LookupServices & {
+export type LancarServices = LookupServices & MesaServices & {
+  /** "Acabou hoje" (Ao vivo → Em falta). */
+  subscribeSoldOutItems: typeof subscribeSoldOutItems;
   loadSaleCatalog: typeof loadSaleCatalog;
   subscribePedidosConfig: typeof subscribePedidosConfig;
   subscribeAgents: PrintStatusServices["subscribeAgents"];
@@ -100,7 +107,15 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const [config, setConfig] = useState<PedidosConfig>(DEFAULT_PEDIDOS_CONFIG);
   const [sideCatalog, setSideCatalog] = useState<SideDish[]>([]);
   const [extras, setExtras] = useState<InternalItem[]>([]);
-  const index = useMemo(() => (catalog ? buildLaunchIndex(catalog, config, sideCatalog, extras) : new Map<number, LaunchEntry>()), [catalog, config, sideCatalog, extras]);
+  const [soldOutDoc, setSoldOutDoc] = useState<SoldOutDoc>({ day: "", items: [] });
+  const soldOutItems = useMemo(() => activeSoldOut(soldOutDoc, Date.now()), [soldOutDoc]);
+  const index = useMemo(
+    () => (catalog ? buildLaunchIndex(catalog, config, sideCatalog, extras, soldOutItems) : new Map<number, LaunchEntry>()),
+    [catalog, config, sideCatalog, extras, soldOutItems],
+  );
+  // Regras do Pedidos (observações rápidas, vibração, papel da mesa)
+  const [rules, setRules] = useState<ClosingRules>(DEFAULT_CLOSING_RULES);
+  const vib = rules.vibrate;
   const print = usePrintStatus(services.subscribeAgents, config.sectors);
   const menu = useMemo(() => (catalog ? buildLaunchMenu(catalog, index, catalog.categories, config.itemOrder) : { categories: [], combos: [] }), [catalog, index, config.itemOrder]);
 
@@ -133,6 +148,20 @@ export default function LancarScreen({ services }: { services: LancarServices })
       services.subscribeSideDishes(setSideCatalog, (e) => {
         console.warn("Acompanhamentos (em falta) indisponíveis:", e.message);
         setSideCatalog([]);
+      }),
+    [services],
+  );
+  useEffect(
+    () =>
+      services.subscribeClosingRules(setRules, (e) => {
+        console.warn("Regras do Pedidos indisponíveis:", e.message);
+      }),
+    [services],
+  );
+  useEffect(
+    () =>
+      services.subscribeSoldOutItems(setSoldOutDoc, (e) => {
+        console.warn("Itens em falta indisponíveis:", e.message);
       }),
     [services],
   );
@@ -208,6 +237,18 @@ export default function LancarScreen({ services }: { services: LancarServices })
   );
   const [confirmClear, setConfirmClear] = useState(false);
   const [askName, setAskName] = useState(false);
+  // Mesa (modo Mesa no campo, ou "m42"): várias comandas num envio (a tela fica em mesaScreen.tsx)
+  const [mesa, setMesa] = useState<{ tables: number[]; initial?: MesaGroup[]; key: number } | null>(null);
+  // O campo: comanda ("1001,5") ou mesa ("42", "1,2"). Os dois no teclado numérico do celular.
+  const [fieldMode, setFieldMode] = useState<"comanda" | "mesa">("comanda");
+  const modeButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  function switchMode(m: "comanda" | "mesa", focusField = true) {
+    setFieldMode(m);
+    setComandaText("");
+    setComandaError("");
+    setPending(null);
+    if (focusField) later(() => comandaInput.current?.focus());
+  }
 
   const total = orderTotalCents(lines);
   const count = itemCount(lines);
@@ -235,9 +276,18 @@ export default function LancarScreen({ services }: { services: LancarServices })
   }, [confirmClear]);
 
   function submitComanda() {
+    const tables = fieldMode === "mesa" ? parseTablesInput(comandaText) : parseMesaInput(comandaText);
+    if (fieldMode === "mesa" && !tables) return setComandaError("Digite a mesa (ex.: 42), ou 1,2 para mesas juntas.");
+    if (tables) {
+      if (lines.length && target) return setComandaError(`A comanda ${target.number} tem itens não enviados: envie ou limpe antes de abrir a mesa.`);
+      setComandaError("");
+      setComandaText("");
+      setMesa({ tables, key: Date.now() });
+      return;
+    }
     const parsed = parseComandaInput(comandaText);
     if (!parsed) {
-      setComandaError("Digite a comanda e a mesa, ex.: 1001,5 (ou só 1001 se ela já estiver aberta).");
+      setComandaError("Digite a comanda e a mesa, ex.: 1001,5 (só 1001 se ela já estiver aberta). Para a mesa toda, toque em Mesa.");
       return;
     }
     goTo(parsed);
@@ -344,6 +394,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
       const line = { ...lineFromEntry(entry), qty };
       setLines((ls) => [...ls, line]);
       setEditing({ key: line.key, justAdded: true });
+      buzz("add", vib);
       return;
     }
     const before = lines;
@@ -351,6 +402,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
     const changed = next.find((l) => !l.tag && l.code === entry.code && l.side === null && !l.notes && !l.addons.length) ?? next[next.length - 1];
     setLines(next);
     setToast({ text: `+${qty} ${entry.name}`, key: changed.key, before });
+    buzz("add", vib);
   }
 
   /** "½" no cardápio: a pizza entra numa linha só dela e abre a escolha da outra metade. */
@@ -378,6 +430,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
     // Com acompanhamento ou extras, abre os detalhes como o item inteiro
     if (wantsDetails(entry) && !merges) setEditing({ key: changed.key, justAdded: true });
     else setToast({ text: `+${qty} ${changed.name}`, key: changed.key, before });
+    buzz("add", vib);
     return null;
   }
 
@@ -394,6 +447,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
     const line = next[next.length - 1];
     setLines(next);
     setToast({ text: `+${qty} ${entry.name}`, key: line.key, before });
+    buzz("add", vib);
   }
 
   /** "Pedir de novo" na consulta: o envio volta para a comanda com o cardápio de agora. */
@@ -465,6 +519,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
       const printWarning = sectorWarning(print.status, splitBySector(lines, config.sectors).map((s) => s.sector));
       const result = await withTimeout(launching, SEND_TIMEOUT_MS);
       setSent({ number: target.number, table: result.table, totalCents: total, printJobIds: result.printJobIds, unprinted: unprintedItems(lines), printWarning });
+      buzz("send", vib);
       afterSend();
     } catch (e) {
       if (isNetworkError(e, navigator.onLine)) {
@@ -489,6 +544,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
       }
       console.error("Erro ao lançar o pedido:", e);
       setSendErr(sendErrorMessage(e));
+      buzz("error", vib);
     } finally {
       setSending(false);
     }
@@ -506,6 +562,12 @@ export default function LancarScreen({ services }: { services: LancarServices })
     if (!uid || draftReady.current) return;
     draftReady.current = true;
     const draft = readDraft(window.localStorage, uid, Date.now());
+    const mesaDraft = draft ? null : readMesaDraft(window.localStorage, uid, Date.now());
+    if (mesaDraft && !lines.length && !target) {
+      setMesa({ tables: mesaDraft.tables, initial: mesaDraft.groups, key: Date.now() });
+      addAlert(`${mesaDraft.tables.length > 1 ? `Mesas ${mesaDraft.tables.join(" + ")} recuperadas` : `Mesa ${mesaDraft.tables[0]} recuperada`}: os itens não enviados voltaram.`);
+      return;
+    }
     if (!draft || lines.length || target) return;
     setLines(draft.lines);
     goTo({ number: draft.number, table: draft.table });
@@ -535,12 +597,14 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const bare = onMenu && !editingLine && !free && !picker && lookup === null && !showComanda;
   useShortcut("lancar.busca", () => searchInput.current?.focus(), bare);
   useShortcut("lancar.trocar", editTarget, bare && !sending);
-  useShortcut("lancar.consultar", () => (onMenu && target ? setLookup(target.number) : consult()));
+  useShortcut("lancar.consultar", () => (onMenu && target ? setLookup(target.number) : consult()), mesa === null && fieldMode === "comanda");
+  useShortcut("lancar.modoMesa", () => switchMode(fieldMode === "mesa" ? "comanda" : "mesa"), mesa === null && (editingTarget || !target) && !sending);
   const keyLabel = {
     send: useShortcutLabel("lancar.enviar"),
     avulso: useShortcutLabel("lancar.avulso"),
     obs: useShortcutLabel("lancar.obs"),
   };
+  const modeKey = useShortcutLabel("lancar.modoMesa");
 
   const tableNote = (() => {
     if (!target) return null;
@@ -636,7 +700,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
       </div>
 
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-3 pb-4">
-        <SendQueuePanel queue={queue} uid={uid} online={online} canReturn={!lines.length && !target} onReturn={returnQueued} />
+        <SendQueuePanel queue={queue} uid={uid} online={online} canReturn={!lines.length && !target && mesa === null} onReturn={returnQueued} />
         {sent && <SentStatus sent={sent} onClose={() => setSent(null)} />}
 
         {catalogFailed && (
@@ -648,8 +712,32 @@ export default function LancarScreen({ services }: { services: LancarServices })
           </div>
         )}
 
+        {mesa !== null && uid ? (
+          <MesaScreen
+            key={mesa.key}
+            tables={mesa.tables}
+            index={index}
+            menu={menu}
+            config={config}
+            rules={rules}
+            services={services}
+            uid={uid}
+            waiterName={me.name ?? ""}
+            initial={mesa.initial}
+            printWarningFor={(sectors) => sectorWarning(print.status, sectors)}
+            onSent={setSent}
+            onNeedName={() => setAskName(true)}
+            onExit={() => {
+              clearMesaDraft(window.localStorage, uid);
+              setMesa(null);
+              setFieldMode("comanda");
+              resetAll();
+            }}
+          />
+        ) : null}
+
         {/* 1. Comanda e mesa */}
-        {editingTarget || !target ? (
+        {mesa !== null ? null : editingTarget || !target ? (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -657,9 +745,42 @@ export default function LancarScreen({ services }: { services: LancarServices })
             }}
             className="mx-auto flex w-full max-w-xl flex-col gap-1.5"
           >
-            <label htmlFor="lancar-comanda" className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">
-              Comanda,mesa
-            </label>
+            <div className="flex items-end justify-between gap-2">
+              <label htmlFor="lancar-comanda" className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">
+                {fieldMode === "mesa" ? "Mesa" : "Comanda,mesa"}
+              </label>
+              <div role="radiogroup" aria-label="Lançar para uma comanda ou para a mesa" title={`Trocar (${modeKey})`} className="flex rounded-xl border border-primary-gold/25 bg-secondary-black/70 p-0.5">
+                {(["comanda", "mesa"] as const).map((m, i) => {
+                  const on = fieldMode === m;
+                  return (
+                    <button
+                      key={m}
+                      ref={(el) => {
+                        modeButtons.current[i] = el;
+                      }}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      tabIndex={on ? 0 : -1}
+                      disabled={sending}
+                      onClick={() => !on && switchMode(m)}
+                      onKeyDown={(e) => {
+                        if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+                        e.preventDefault();
+                        const next = fieldMode === "mesa" ? "comanda" : "mesa";
+                        switchMode(next, false);
+                        modeButtons.current[next === "mesa" ? 1 : 0]?.focus();
+                      }}
+                      className={`h-9 min-w-[5.5rem] cursor-pointer rounded-[0.6rem] px-3 text-sm font-semibold transition-colors disabled:opacity-50 ${
+                        on ? "bg-primary-gold text-primary-black" : "text-primary-gold/65 hover:text-primary-gold"
+                      }`}
+                    >
+                      {m === "comanda" ? "Comanda" : "Mesa"}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div className="flex gap-2">
               <input
                 id="lancar-comanda"
@@ -671,7 +792,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
                   setPending(null);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && e.shiftKey) {
+                  if (e.key === "Enter" && e.shiftKey && fieldMode === "comanda") {
                     e.preventDefault();
                     consult();
                     return;
@@ -688,7 +809,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
                 inputMode="decimal"
                 autoComplete="off"
                 enterKeyHint="go"
-                placeholder="1001,5"
+                placeholder={fieldMode === "mesa" ? "42 ou 1,2" : "1001,5"}
                 disabled={sending}
                 className="h-14 min-w-0 flex-1 rounded-xl border border-primary-gold/30 bg-secondary-black/85 px-4 font-mono text-2xl backdrop-blur-md font-semibold tracking-wide text-primary-gold outline-none placeholder:text-primary-gold/25 focus:border-primary-gold"
               />
@@ -699,7 +820,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
               >
                 {pending ? "…" : "OK"}
               </button>
-              <button
+              {fieldMode === "comanda" && (<button
                 type="button"
                 onClick={consult}
                 disabled={sending}
@@ -708,17 +829,23 @@ export default function LancarScreen({ services }: { services: LancarServices })
                 className="flex h-14 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-primary-gold/35 px-3.5 text-sm font-semibold text-primary-gold/85 transition-colors hover:bg-primary-gold/10 disabled:opacity-50"
               >
                 <LuSearch size={17} /> <span className="hidden sm:inline">Consultar</span>
-              </button>
+              </button>)}
             </div>
             {comandaError ? (
               <span role="alert" className="text-xs text-orange-300">{comandaError}</span>
             ) : pending ? (
               <span className="text-xs text-primary-gold/55">Conferindo a comanda {pending.number}…</span>
             ) : (
-              <span className="text-xs text-primary-gold/40">
-                Comanda nova precisa da mesa. Depois, só a comanda já usa a última mesa. Para só olhar a comanda: <LuSearch size={11} className="inline" /> Consultar
-                <span className="hidden lg:inline"> (Shift+Enter)</span>.
-              </span>
+              fieldMode === "mesa" ? (
+                <span className="text-xs text-primary-gold/50">
+                  Abre as comandas da mesa para lançar em várias de uma vez. Mesas juntas: <strong className="font-mono text-primary-gold/75">1,2</strong>.
+                </span>
+              ) : (
+                <span className="text-xs text-primary-gold/50">
+                  Comanda nova precisa da mesa. Depois, só a comanda já usa a última mesa. Para lançar em várias comandas da mesma mesa: <strong className="text-primary-gold/75">Mesa</strong>, em cima. Para só olhar a comanda: <LuSearch size={11} className="inline" /> Consultar
+                  <span className="hidden lg:inline"> (Shift+Enter)</span>.
+                </span>
+              )
             )}
             {catalog && index.size === 0 && (
               <div className="mt-2 rounded-xl border border-dashed border-primary-gold/25 px-3 py-2.5 text-xs leading-relaxed text-primary-gold/60">
@@ -885,6 +1012,10 @@ export default function LancarScreen({ services }: { services: LancarServices })
           index={index}
           justAdded={editing?.justAdded}
           halfFirst={editing?.half}
+          quickNotes={quickNotesFor(rules.quickNotes, (() => {
+            const e = index.get(editingLine.code);
+            return e?.kind === "item" && editingLine.kind === "item" ? (e.category ?? null) : null;
+          })())}
           onChange={(l) => setLines((ls) => ls.map((x) => (x.key === l.key ? l : x)))}
           onRemove={() => {
             setLines((ls) => ls.filter((x) => x.key !== editingLine.key));

@@ -18,7 +18,7 @@ import { closingCombos } from "@/pedidos/manualCombo";
 import { buildLaunchIndex } from "@/pedidos/orders";
 import { DEFAULT_PEDIDOS_CONFIG, type PedidosConfig } from "@/pedidos/config";
 import { formatBytes } from "@/rental/videos";
-import { loadSaleCatalog, saveExtras, subscribeExtras, subscribePedidosConfig } from "@/services/repositories/SaleCatalogRepository";
+import { loadSaleCatalog, saveExtras, saveSoldOutItems, subscribeExtras, subscribePedidosConfig, subscribeSoldOutItems } from "@/services/repositories/SaleCatalogRepository";
 import { UploadProgress } from "../aluguel-admin/videoLibrary";
 import { agentFileProblem, loadAgentFile, uploadAgentFile, type AgentFile } from "./printAgent";
 import { cancelOrderLine, moveOrderLine, openEmptyComanda, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
@@ -35,6 +35,7 @@ import {
   setContaTeste,
   setContaCpf,
   saveDraftConta,
+  saveDraftContaAt,
   subscribeClosingRules,
   subscribeContasOfDay,
   subscribePaymentMethods,
@@ -58,7 +59,7 @@ import ShortcutsHelp from "./shortcuts";
 import SoldOutPanel, { type SoldOutServices } from "./soldOutPanel";
 import { setSideDishAvailable, subscribeSideDishes } from "@/services/repositories/SideDishRepository";
 
-const SOLD_OUT_SERVICES: SoldOutServices = { subscribeSideDishes, setSideDishAvailable };
+const SOLD_OUT_SERVICES: SoldOutServices = { subscribeSideDishes, setSideDishAvailable, subscribeSoldOutItems, saveSoldOutItems };
 const EXTRAS_SERVICES = { subscribeExtras, saveExtras };
 
 const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, resendJob, cancelJob, cancelOrderLine, moveOrderLine, subscribeClosingRules };
@@ -71,6 +72,7 @@ const CLOSE_SERVICES: CloseServices = {
   subscribePendingContas,
   savePrintedConta,
   saveDraftConta,
+  saveDraftContaAt,
   updatePendingConta,
   deletePendingConta,
   openEmptyComanda,
@@ -190,14 +192,14 @@ function PrintAgentCard() {
 }
 
 type Tab = "aovivo" | "contas" | "vendas" | "regras" | "setores" | "impressao";
-// short: rótulo no celular (a barra vira grade de 3 colunas)
-const ALL_TABS: { id: Tab; label: string; short?: string; icon: React.ReactNode }[] = [
-  { id: "aovivo", label: "Ao vivo", icon: <LuRadio size={15} /> },
-  { id: "contas", label: "Contas", icon: <LuReceipt size={15} /> },
-  { id: "vendas", label: "Cardápio de vendas", short: "Cardápio", icon: <LuListOrdered size={15} /> },
-  { id: "regras", label: "Regras", icon: <LuSlidersHorizontal size={15} /> },
-  { id: "setores", label: "Setores", icon: <LuLayers size={15} /> },
-  { id: "impressao", label: "Impressão", icon: <LuPrinter size={15} /> },
+// Dois grupos: o dia a dia (Ao vivo, Contas) e os ajustes. short: rótulo no celular
+const ALL_TABS: { id: Tab; label: string; short?: string; icon: React.ReactNode; group: "movimento" | "ajustes" }[] = [
+  { id: "aovivo", label: "Ao vivo", icon: <LuRadio size={15} />, group: "movimento" },
+  { id: "contas", label: "Contas", icon: <LuReceipt size={15} />, group: "movimento" },
+  { id: "vendas", label: "Cardápio de vendas", short: "Cardápio", icon: <LuListOrdered size={15} />, group: "ajustes" },
+  { id: "regras", label: "Regras", icon: <LuSlidersHorizontal size={15} />, group: "ajustes" },
+  { id: "setores", label: "Setores", icon: <LuLayers size={15} />, group: "ajustes" },
+  { id: "impressao", label: "Impressão", icon: <LuPrinter size={15} />, group: "ajustes" },
 ];
 
 function PedidosPage() {
@@ -277,9 +279,48 @@ function PedidosPage() {
     for (const it of catalog?.items ?? []) for (const o of it.sale?.options ?? []) if (o.code !== null) m[o.code] = it.type;
     return m;
   }, [catalog]);
+  // "Acabou hoje" (Em falta): um por item do cardápio de vendas, com os códigos de cada tamanho
+  const soldOutPicks = useMemo(
+    () =>
+      (catalog?.items ?? [])
+        .flatMap((it) => {
+          const codes = (it.sale?.options ?? []).flatMap((o) => (o.code !== null ? [o.code] : []));
+          return it.sale && codes.length ? [{ refId: it.id, name: it.name, codes }] : [];
+        })
+        .sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
+    [catalog],
+  );
   const combos = useMemo(() => (catalog ? closingCombos(catalog, rules) : (rules?.combos.filter((c) => c.active) ?? [])), [catalog, config, rules]);
 
   const print = usePrintStatus(subscribeAgents, config.sectors);
+
+  const movimento = TABS.filter((t) => t.group === "movimento");
+  const ajustes = TABS.filter((t) => t.group === "ajustes");
+  const tabButton = (t: (typeof TABS)[number], big: boolean) => (
+    <button
+      key={t.id}
+      id={`pedidos-tab-${t.id}`}
+      type="button"
+      role="tab"
+      aria-selected={tab === t.id}
+      aria-controls={`pedidos-panel-${t.id}`}
+      tabIndex={tab === t.id ? 0 : -1}
+      onClick={() => go(t.id)}
+      className={`flex min-w-0 flex-auto cursor-pointer items-center justify-center whitespace-nowrap rounded-lg font-semibold transition-colors ${
+        big ? "min-h-11 gap-2 px-3 text-sm" : "min-h-12 flex-col gap-0.5 px-1 py-1.5 text-xs sm:min-h-10 sm:flex-row sm:gap-1.5 sm:px-3 sm:text-sm"
+      } ${tab === t.id ? "border border-primary-gold/50 bg-primary-gold/15 text-primary-gold" : "border border-transparent text-primary-gold/55 hover:bg-primary-gold/5 hover:text-primary-gold/85"}`}
+    >
+      {t.icon}
+      {t.short ? (
+        <>
+          <span className="sm:hidden">{t.short}</span>
+          <span className="hidden sm:inline">{t.label}</span>
+        </>
+      ) : (
+        <span>{t.label}</span>
+      )}
+    </button>
+  );
 
   const go = (t: Tab) => router.replace(t === defaultTab ? pathname : `${pathname}?aba=${t}`, { scroll: false });
   const onTabKey = (e: React.KeyboardEvent) => {
@@ -330,32 +371,25 @@ function PedidosPage() {
       </div>
 
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-10">
-        <div role="tablist" aria-label="Pedidos" onKeyDown={onTabKey} className="grid grid-cols-3 gap-1 rounded-xl border border-primary-gold/20 bg-secondary-black/70 p-1 sm:flex sm:flex-wrap">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              id={`pedidos-tab-${t.id}`}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              aria-controls={`pedidos-panel-${t.id}`}
-              tabIndex={tab === t.id ? 0 : -1}
-              onClick={() => go(t.id)}
-              className={`flex min-h-12 min-w-0 flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg px-1 py-1.5 text-xs font-semibold transition-colors sm:min-h-10 sm:flex-row sm:gap-1.5 sm:px-3 sm:text-sm ${
-                tab === t.id ? "border border-primary-gold/50 bg-primary-gold/15 text-primary-gold" : "border border-transparent text-primary-gold/55 hover:text-primary-gold/85"
-              }`}
-            >
-              {t.icon}{" "}
-              {t.short ? (
-                <>
-                  <span className="sm:hidden">{t.short}</span>
-                  <span className="hidden sm:inline">{t.label}</span>
-                </>
-              ) : (
-                <span>{t.label}</span>
-              )}
-            </button>
-          ))}
+        <div role="tablist" aria-label="Pedidos" onKeyDown={onTabKey} className="flex flex-col gap-1.5 sm:flex-row sm:items-stretch sm:gap-2">
+          {movimento.length > 0 && (
+            <div role="none" className="flex flex-col gap-1 sm:shrink-0">
+              <span aria-hidden className="px-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-gold/45 sm:hidden">
+                No movimento
+              </span>
+              <div role="none" className="grid grid-cols-2 gap-1 rounded-xl border border-primary-gold/25 bg-secondary-black/80 p-1 sm:flex">
+                {movimento.map((t) => tabButton(t, true))}
+              </div>
+            </div>
+          )}
+          <div role="none" className="flex min-w-0 flex-1 flex-col gap-1">
+            <span aria-hidden className="px-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-gold/45 sm:hidden">
+              Ajustes
+            </span>
+            <div role="none" className="grid grid-cols-4 gap-1 rounded-xl border border-primary-gold/15 bg-secondary-black/50 p-1 sm:flex">
+              {ajustes.map((t) => tabButton(t, false))}
+            </div>
+          </div>
         </div>
 
         {/* As abas ficam montadas: o que foi digitado e não salvo não se perde ao trocar de aba */}
@@ -363,7 +397,7 @@ function PedidosPage() {
           <div id="pedidos-panel-aovivo" role="tabpanel" aria-labelledby="pedidos-tab-aovivo" hidden={tab !== "aovivo"}>
             {(can("cardapio.editar") || can("pedidos.cardapio")) && (
               <div className="mb-3">
-                <SoldOutPanel services={SOLD_OUT_SERVICES} active={tab === "aovivo"} />
+                <SoldOutPanel services={SOLD_OUT_SERVICES} active={tab === "aovivo"} items={soldOutPicks} />
               </div>
             )}
             <LiveComandas
@@ -401,7 +435,7 @@ function PedidosPage() {
               <AlsoInNote alsoIn={{ label: "Configurações → Pedidos", href: "/carcassonne?tab=ajustes&section=pedidos" }} />
             </div>
           )}
-          <ClosingRulesTab rules={rules} failed={rulesFailed} canEdit={canEditCatalog} sectors={config.sectors} catalog={catalog} onSave={saveClosingRules} />
+          <ClosingRulesTab rules={rules} failed={rulesFailed} canEdit={canEditCatalog} sectors={config.sectors} catalog={catalog} onSave={saveClosingRules} agents={print.agents} />
         </div>
         <div id="pedidos-panel-setores" role="tabpanel" aria-labelledby="pedidos-tab-setores" hidden={tab !== "setores"}>
           <SectorsConfig config={configLoaded ? config : null} catalog={catalog} canEdit={canEditCatalog} />

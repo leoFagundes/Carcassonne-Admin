@@ -5,6 +5,7 @@
  * (o banco confere o id antes de gravar).
  */
 import { MAX_COMANDA, MAX_ORDER_LINES, MAX_TABLE, sanitizeComandaOrder, type OrderLine } from "./orders";
+import { sanitizeRoundPrint, type RoundPrint } from "./tableLaunch";
 
 export const SEND_QUEUE_KEY = "carcassonne.lancar.fila";
 export const MAX_QUEUE = 30;
@@ -27,6 +28,8 @@ export type QueuedOrder = {
   queuedAt: number;
   /** Recusado pelo banco por um motivo que tentar de novo não resolve. */
   error: string | null;
+  /** Pedido de uma mesa com o papel por setor (Lançar → m42). */
+  round?: RoundPrint;
 };
 
 const NETWORK_CODES = new Set(["unavailable", "deadline-exceeded", "network-request-failed"]);
@@ -87,6 +90,8 @@ export function parseQueue(raw: unknown): QueuedOrder[] {
       queuedAt: int(x.queuedAt, 0, Number.MAX_SAFE_INTEGER) ?? 0,
       error: typeof x.error === "string" && x.error ? x.error.slice(0, 200) : null,
     });
+    const round = sanitizeRoundPrint(x.round);
+    if (round) out[out.length - 1].round = round;
   }
   return out;
 }

@@ -4,12 +4,18 @@
  * Aba "Ao vivo" (Pedidos): comandas abertas, com número, última mesa, total,
  * tempo aberta, último envio e garçom. Clicar abre os envios e a impressão.
  * Teclado: "/" busca. Na busca: Enter abre a comanda digitada; Ctrl+Enter abre
- * direto o fechamento ("1001,1002" já junta as duas; "m42" junta a mesa).
+ * direto o fechamento ("1001,1002" já junta as duas); "m42" (ou "m1,2") abre as
+ * Contas da mesa quando há 2+ comandas. Conta junta: "Separar" tira uma comanda.
  * Dentro da comanda, "Fechar conta" abre o fechamento em tela cheia.
  * F9 (de qualquer aba de Pedidos): pergunta o número (aceita o mesmo da busca).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuChevronDown, LuClock, LuLayoutGrid, LuLink, LuList, LuRadio, LuReceiptText, LuSearch } from "react-icons/lu";
+import { LuChevronDown, LuClock, LuLayoutGrid, LuLink, LuList, LuRadio, LuReceiptText, LuSearch, LuUnlink } from "react-icons/lu";
+import { useAlert } from "@/contexts/alertProvider";
+import { findSector } from "@/pedidos/config";
+import { planGroups } from "@/pedidos/tableContas";
+import ContasMesa from "./contasMesa";
+import { ordersOnce, saveGroups } from "./contasMesaSave";
 import type { Comanda } from "@/pedidos/orders";
 import { dayLabel, splitByWorkday } from "@/pedidos/workday";
 import { formatBRL } from "@/rental/money";
@@ -84,6 +90,14 @@ export default function LiveComandas({ services, billing, active = true }: { ser
   const [lineAction, setLineAction] = useState<{ comanda: Comanda; order: ComandaOrder; line: OrderLine; mode: LineActionMode } | null>(null);
   // Contas impressas, aguardando pagamento (só quem fecha conta)
   const [pendings, setPendings] = useState<PendingConta[]>([]);
+  const { addAlert } = useAlert();
+  // Contas da mesa (2+ comandas da mesa, ou "Separar em contas" do fechamento)
+  const [contasFor, setContasFor] = useState<{ title: string; list: Comanda[]; key: number } | null>(null);
+  // Gravou as contas e vai abrir o fechamento de uma: espera a conta junta chegar
+  const [awaitOpen, setAwaitOpen] = useState<{ list: Comanda[]; until: number } | null>(null);
+  // Separar: conta impressa pede um segundo toque
+  const [sepAsk, setSepAsk] = useState<string | null>(null);
+  const [separating, setSeparating] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const [rules, setRules] = useState<ClosingRules | null>(null);
   const [onlyIdle, setOnlyIdle] = useState(false);
@@ -151,6 +165,12 @@ export default function LiveComandas({ services, billing, active = true }: { ser
     setClosingJoin(list.slice(1));
     setClosingFor(list[0]);
   };
+  /** Mesa com 2+ comandas: Contas da mesa; com uma, o fechamento dela. */
+  const openMesa = (list: Comanda[], tables: number[]) => {
+    if (!billing || !list.length) return;
+    if (list.length === 1) return openClosing(list);
+    setContasFor({ title: tables.length > 1 ? `Contas das mesas ${tables.join(" + ")}` : `Contas da mesa ${tables[0]}`, list, key: Date.now() });
+  };
   /** Número sem comanda aberta: mostra a oferta (a mesa vem das outras comandas digitadas, se houver). */
   const offerEmpty = (parsed: ReturnType<typeof parseLiveQuery>, missing: number[]) => {
     const known = parsed.kind === "varias" ? (comandas ?? []).find((c) => parsed.numbers.includes(c.number)) : undefined;
@@ -169,6 +189,12 @@ export default function LiveComandas({ services, billing, active = true }: { ser
         return askTableRef.current?.focus();
       }
       return offerEmpty(parsed, missing);
+    }
+    if (parsed.kind === "mesa") {
+      const list = liveMatches(parsed, comandas ?? []);
+      if (!list.length) return setAskErr(liveTargets(parsed, []).error ?? "");
+      setAsking(false);
+      return openMesa(list, parsed.tables);
     }
     const { comandas: list, error } = liveTargets(parsed, comandas ?? []);
     if (error) return setAskErr(error);
@@ -242,11 +268,61 @@ export default function LiveComandas({ services, billing, active = true }: { ser
       offerEmpty(query, missing);
       return;
     }
+    if (query.kind === "mesa") {
+      const list = liveMatches(query, comandas ?? []);
+      if (!list.length) return setSearchErr(liveTargets(query, []).error ?? "");
+      setQ("");
+      return openMesa(list, query.tables);
+    }
     const { comandas: list, error } = liveTargets(query, comandas ?? []);
     if (error) return setSearchErr(error);
     setQ("");
     openClosing(list);
   };
+
+  // Contas da mesa → Abrir: a conta junta gravada chega e o fechamento abre com ela
+  useEffect(() => {
+    if (!awaitOpen) return;
+    const ids = awaitOpen.list.map((c) => c.id);
+    const p = pendingFor(pendings, ids[0]);
+    const ready = ids.length === 1 ? !p || p.comandaIds.length === 1 : !!p && p.comandaIds.length === ids.length && ids.every((id) => p.comandaIds.includes(id));
+    const go = () => {
+      setAwaitOpen(null);
+      openClosing(awaitOpen.list);
+    };
+    if (ready) return go();
+    const t = setTimeout(go, Math.max(0, awaitOpen.until - Date.now()));
+    return () => clearTimeout(t);
+    // openClosing muda a cada render; só a espera e as contas importam
+  }, [awaitOpen, pendings]);
+
+  useEffect(() => {
+    if (!sepAsk) return;
+    const t = setTimeout(() => setSepAsk(null), 4000);
+    return () => clearTimeout(t);
+  }, [sepAsk]);
+
+  /** Tira uma comanda da conta junta (fica em montagem; com uma só, a conta junta some). */
+  async function separate(p: PendingConta, c: Comanda) {
+    if (!billing || !rules || separating || p.payments.length) return;
+    if (p.printedAt !== null && sepAsk !== c.id) return setSepAsk(c.id);
+    setSepAsk(null);
+    setSeparating(c.id);
+    try {
+      const open = new Map((comandas ?? []).map((x) => [x.id, x]));
+      const inConta = p.comandaIds.filter((id) => open.has(id));
+      const orders = Object.fromEntries(await Promise.all(inConta.map(async (id) => [id, await ordersOnce(billing.services.subscribeComandaOrders, id)] as const)));
+      const { plans, drop } = planGroups([inConta.filter((id) => id !== c.id), [c.id]], [p]);
+      const sector = findSector(billing.sectors, rules.billSector) ?? billing.sectors[0] ?? "Bar";
+      const r = await saveGroups({ plans, drop, byId: open, orders, rules, combos: billing.combos, byName: billing.myName, sector, print: false, services: billing.services });
+      addAlert(r.failed.length ? "Não foi possível separar. Confira a internet." : `A ${c.number} saiu da conta junta.`);
+    } catch (e) {
+      console.error("Erro ao separar a comanda:", e);
+      addAlert("Não foi possível separar. Confira a internet.");
+    } finally {
+      setSeparating(null);
+    }
+  }
   // Comandas de dias anteriores (o gerente fecha no dia seguinte) ficam à parte, no topo
   const byDay = useMemo(() => splitByWorkday(shown, now), [shown, now]);
   const total = (comandas ?? []).reduce((s, c) => s + c.totalCents, 0);
@@ -343,6 +419,31 @@ export default function LiveComandas({ services, billing, active = true }: { ser
             )}
           </div>
           <ul className="flex flex-col gap-2">{g.comandas.map((c) => row(c, true))}</ul>
+          {billing && (
+            <div className="flex flex-wrap items-center gap-1.5 px-1.5 pb-0.5 text-[11px] text-primary-gold/55">
+              <span>Separar da conta:</span>
+              {g.comandas.map((c) => {
+                const asking = sepAsk === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => void separate(p, c)}
+                    disabled={!!p.payments.length || !!separating || !rules}
+                    title={p.payments.length ? "Tem pagamento lançado: separar no fechamento" : `Tirar a ${c.number} desta conta`}
+                    aria-label={`Separar a comanda ${c.number} da conta junta`}
+                    className={`flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                      asking ? "border-orange-300/60 bg-orange-300/15 text-orange-100" : "border-primary-gold/25 text-primary-gold/75 hover:border-primary-gold/60 hover:text-primary-gold"
+                    }`}
+                  >
+                    <LuUnlink size={12} aria-hidden />
+                    {separating === c.id ? "Separando…" : asking ? `Separar a ${c.number}? A conta impressa volta para montagem` : c.number}
+                  </button>
+                );
+              })}
+              {p.payments.length > 0 && <span className="text-orange-200/80">tem pagamento lançado: separar no fechamento</span>}
+            </div>
+          )}
         </section>
       </li>
     );
@@ -458,7 +559,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
           {tables.map((t) => {
             const idleHere = t.comandas.filter((c) => isIdle(c, idleRule, now));
             const old = t.comandas.some((c) => isFromPreviousDay(c, now));
-            const canJoin = billing && t.comandas.length <= 10;
+            const canJoin = !!billing;
             return (
               <li
                 key={t.table}
@@ -508,10 +609,10 @@ export default function LiveComandas({ services, billing, active = true }: { ser
                 {canJoin && (
                   <button
                     type="button"
-                    onClick={() => openClosing(t.comandas)}
+                    onClick={() => openMesa(t.comandas, [t.table])}
                     className="mt-auto flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary-gold/30 text-xs font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold hover:text-primary-gold"
                   >
-                    <LuReceiptText size={13} aria-hidden /> {t.comandas.length === 1 ? `Fechar a ${t.comandas[0].number}` : `Fechar a mesa (${t.comandas.length} juntas)`}
+                    <LuReceiptText size={13} aria-hidden /> {t.comandas.length === 1 ? `Fechar a ${t.comandas[0].number}` : `Contas da mesa (${t.comandas.length} comandas)`}
                   </button>
                 )}
               </li>
@@ -644,6 +745,11 @@ export default function LiveComandas({ services, billing, active = true }: { ser
           combos={billing.combos}
           menu={billing.menu}
           codeCategory={billing.codeCategory}
+          onSeparate={(list) => {
+            setClosingFor(null);
+            setClosingJoin([]);
+            setContasFor({ title: `Contas: ${list.map((c) => c.number).join(", ")}`, list, key: Date.now() });
+          }}
           onClose={() => {
             setClosingFor(null);
             setClosingJoin([]);
@@ -651,6 +757,23 @@ export default function LiveComandas({ services, billing, active = true }: { ser
           }}
         />
         </ShortcutLayer>
+      )}
+
+      {contasFor && billing && !closingFor && (
+        <ContasMesa
+          key={contasFor.key}
+          title={contasFor.title}
+          start={contasFor.list}
+          open={comandas ?? []}
+          pendings={pendings}
+          rules={rules}
+          billing={billing}
+          onOpen={(list) => {
+            setContasFor(null);
+            setAwaitOpen({ list, until: Date.now() + 6000 });
+          }}
+          onClose={() => setContasFor(null)}
+        />
       )}
     </div>
   );

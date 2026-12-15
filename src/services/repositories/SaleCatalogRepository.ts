@@ -4,6 +4,7 @@ import { db } from "@/services/firebaseConfig";
 import { sanitizeComboSale, sanitizeMenuSale, type ComboSale, type MenuSale, type SaleAddon } from "@/pedidos/catalog";
 import { PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC, sanitizePedidosConfig, type CodeRange, type PedidosConfig } from "@/pedidos/config";
 import { EXTRAS_DOC, sanitizeExtras, type InternalItem } from "@/pedidos/extras";
+import { SOLD_OUT_DOC, sanitizeSoldOut, type SoldOutDoc } from "@/pedidos/soldOutItems";
 
 // Cardápio de vendas (Pedidos): lê os itens e combos do cardápio e grava SÓ o
 // campo "sale" de cada um. As regras (firestore.rules) não deixam esta
@@ -142,4 +143,17 @@ export function subscribeExtras(onData: (items: InternalItem[]) => void, onError
 
 export async function saveExtras(items: InternalItem[]): Promise<void> {
   await setDoc(doc(db, PEDIDOS_CONFIG_COLLECTION, EXTRAS_DOC), { items: sanitizeExtras({ items }) });
+}
+
+/** "Acabou hoje" (Ao vivo → Em falta): ao vivo, para o Lançar e o painel. */
+export function subscribeSoldOutItems(onData: (doc: SoldOutDoc) => void, onError: (e: Error) => void) {
+  return onSnapshot(
+    doc(db, PEDIDOS_CONFIG_COLLECTION, SOLD_OUT_DOC),
+    (snap) => onData(sanitizeSoldOut(snap.exists() ? snap.data() : {})),
+    onError,
+  );
+}
+
+export async function saveSoldOutItems(value: SoldOutDoc): Promise<void> {
+  await setDoc(doc(db, PEDIDOS_CONFIG_COLLECTION, SOLD_OUT_DOC), sanitizeSoldOut(value));
 }

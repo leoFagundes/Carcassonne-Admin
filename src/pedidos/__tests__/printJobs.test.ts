@@ -165,3 +165,21 @@ describe("computadores e setores", () => {
     expect(sanitizePrintAgent("b", { lastSeen: 1000 }).offline).toBe(false);
   });
 });
+
+describe("papel da mesa (um por setor para a mesa inteira, v0.5.3)", () => {
+  it("MESA em letra grande e as comandas embaixo, sem cortar", () => {
+    const text = ticketText(ticketLayout(job({ round: true, table: "42", comanda: "1001, 1002, 1003, 1004", waiter: "Ana" }), 32), 32);
+    expect(text).toContain("M E S A   4 2");
+    expect(text).toContain("Comandas 1001, 1002, 1003, 1004");
+    expect(text).not.toContain("C O M A N D A");
+    expect(text).not.toContain("Mesa 42");
+  });
+  it("mesas juntas: MESA 1+2", () => {
+    const text = ticketText(ticketLayout(job({ round: true, table: "1+2", comanda: "1001, 1002" }), 32), 32);
+    expect(text).toContain("M E S A   1 + 2");
+  });
+  it("lê o campo do banco", () => {
+    expect(sanitizePrintJob("j", { round: true }).round).toBe(true);
+    expect(sanitizePrintJob("j", { round: "x" }).round).toBeUndefined();
+  });
+});

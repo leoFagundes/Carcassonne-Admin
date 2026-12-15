@@ -11,7 +11,7 @@ import { subscribeJobs } from "@/services/repositories/ComandaRepository";
 
 /** `unprinted`: o que ficou sem papel ("Não imprimir"), ex.: ["2x Coca"]. */
 /** printWarning: setor do pedido sem imprimir agora (programa desligado, impressora fora). */
-export type SentOrder = { number: number; table: number; totalCents: number; printJobIds: string[]; unprinted: string[]; printWarning?: string | null };
+export type SentOrder = { number: number; table: number; totalCents: number; printJobIds: string[]; unprinted: string[]; printWarning?: string | null; /** Mesa: "mesa 42 · comandas 1001, 1002" no lugar de "comanda 1001 · mesa 42". */ label?: string };
 
 const LOOK: Record<PrintJobStatus, { label: string; cls: string; icon: React.ReactNode }> = {
   pendente: { label: "esperando", cls: "text-primary-gold/60", icon: <LuClock size={12} /> },
@@ -38,7 +38,15 @@ export default function SentStatus({ sent, onClose }: { sent: SentOrder; onClose
       <div className="flex items-center gap-2">
         <LuCheck size={15} className="shrink-0 text-emerald-300" />
         <span className="min-w-0 flex-1 text-sm text-primary-gold/90">
-          Enviado: comanda <strong>{sent.number}</strong> · mesa {sent.table} · {formatBRL(sent.totalCents)}
+          Enviado:{" "}
+          {sent.label ? (
+            <strong>{sent.label}</strong>
+          ) : (
+            <>
+              comanda <strong>{sent.number}</strong> · mesa {sent.table}
+            </>
+          )}{" "}
+          · {formatBRL(sent.totalCents)}
         </span>
         <button type="button" onClick={onClose} aria-label="Fechar aviso" className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-primary-gold/40 hover:text-primary-gold">
           <LuX size={14} />

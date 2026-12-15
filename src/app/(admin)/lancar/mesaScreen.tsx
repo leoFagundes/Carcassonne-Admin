@@ -1,0 +1,879 @@
+"use client";
+
+/**
+ * Lançar por mesa (modo Mesa no campo, ou "m42"): várias comandas da mesma mesa
+ * (ou de mesas juntas, "1,2") num envio só. Comanda nova nasce na primeira mesa. As comandas abertas na mesa já aparecem; "+ comanda" põe outra
+ * (nova nasce na mesa; aberta em outra mesa muda para esta). Os botões das
+ * comandas ligam e desligam ("Todas" marca todas, Alt+T); tocar num item põe 1
+ * em cada marcada. Detalhes (acompanhamento, extras, ½, combo) escolhidos uma
+ * vez valem para todas as marcadas. Na conferência, tocar num item muda, tira
+ * ou passa para outra comanda da mesa.
+ * Envio: um pedido por comanda (a conta é por comanda), um depois do outro. Com a
+ * regra "um papel por setor para a mesa", o último pedido cria os papéis da mesa
+ * (os ids são escolhidos antes): o papel só sai depois que todos entraram.
+ * Desenho: docs/superpowers/specs/2026-12-15-mesa-regras-pedidos-design.md
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { LuCheck, LuChevronUp, LuEraser, LuMessageSquareText, LuPencil, LuPlus, LuSend, LuX } from "react-icons/lu";
+import { useAlert } from "@/contexts/alertProvider";
+import { quickNotesFor, type ClosingRules } from "@/pedidos/closingRules";
+import type { PedidosConfig } from "@/pedidos/config";
+import { addHalf, resolveHalf, halfName } from "@/pedidos/halfPizza";
+import { clearMesaDraft, writeMesaDraft } from "@/pedidos/launchDraft";
+import {
+  addEntry,
+  itemCount,
+  lineFromEntry,
+  lineProblem,
+  MAX_COMANDA,
+  MAX_ORDER_LINES,
+  orderTotalCents,
+  slotNeedsPick,
+  unavailableWord,
+  unprintedItems,
+  type Comanda,
+  type LaunchCombo,
+  type LaunchEntry,
+  type LaunchItem,
+  type LaunchMenu,
+  type LineTag,
+  type OrderLine,
+} from "@/pedidos/orders";
+import { enqueue, isNetworkError, SEND_TIMEOUT_MS, sendErrorMessage, withTimeout, dequeue, type QueuedOrder } from "@/pedidos/sendQueue";
+import { addToSelected, copyLine, MAX_MESA_COMANDAS, moveLine, roundJobs, roundTableLabel, type MesaGroup, type RoundJob, type RoundPrint } from "@/pedidos/tableLaunch";
+import { buzz } from "@/pedidos/vibrate";
+import { isFromPreviousDay, staleComandaMessage } from "@/pedidos/workday";
+import { formatBRL } from "@/rental/money";
+import type { createRoundJobs, launchOrder, newOrderId, newPrintJobId, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
+import { useShortcut, useShortcutLabel } from "../pedidos/shortcuts";
+import BottomSheet from "./bottomSheet";
+import ComandaLines from "./comandaLines";
+import ComboPicker from "./comboPicker";
+import FreeLineSheet from "./freeLineSheet";
+import LineEditor from "./lineEditor";
+import MenuBrowser from "./menuBrowser";
+import type { SentOrder } from "./sentStatus";
+import { emitFlushed, setQueue } from "./sendQueueStore";
+
+export type MesaServices = {
+  subscribeOpenComandas: typeof subscribeOpenComandas;
+  launchOrder: typeof launchOrder;
+  newOrderId: typeof newOrderId;
+  newPrintJobId: typeof newPrintJobId;
+  createRoundJobs: typeof createRoundJobs;
+};
+
+type Props = {
+  /** A mesa, ou as mesas juntas (ex.: [1, 2]). */
+  tables: number[];
+  index: Map<number, LaunchEntry>;
+  menu: LaunchMenu;
+  config: PedidosConfig;
+  rules: ClosingRules;
+  services: MesaServices;
+  uid: string;
+  waiterName: string;
+  /** Rascunho recuperado (a mesa volta como estava). */
+  initial?: MesaGroup[];
+  /** Aviso do setor sem impressora agora (programa desligado etc.). */
+  printWarningFor: (sectors: string[]) => string | null;
+  onSent: (sent: SentOrder) => void;
+  /** Sair da mesa (Trocar, ou tudo enviado). */
+  onExit: () => void;
+  onNeedName: () => void;
+};
+
+const wantsDetails = (e: LaunchItem) => e.sides.length > 0 || e.addons.length > 0;
+
+/** Detalhes abertos: a linha numa comanda; ao fechar, vai igual para `copyTo`. */
+type Editing = { number: number; key: string; justAdded: boolean; half?: boolean; copyTo: number[] };
+
+export default function MesaScreen({ tables, index, menu, config, rules, services, uid, waiterName, initial, printWarningFor, onSent, onExit, onNeedName }: Props) {
+  const { addAlert } = useAlert();
+  const [groups, setGroups] = useState<MesaGroup[]>(initial ?? []);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [openList, setOpenList] = useState<Comanda[] | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [picker, setPicker] = useState<{ combo: LaunchCombo; qty: number } | null>(null);
+  const [free, setFree] = useState<{ tag: LineTag; number: number | null; key: string | null } | null>(null);
+  const [toast, setToast] = useState<{ text: string; before: MesaGroup[] } | null>(null);
+  const [review, setReview] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState("");
+  const [adding, setAdding] = useState("");
+  const [addErr, setAddErr] = useState("");
+  // Papéis da mesa que não saíram (o último pedido foi recusado e a escrita à parte falhou)
+  const [lostPrint, setLostPrint] = useState<{ orderId: string; jobs: RoundJob[] } | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const addInput = useRef<HTMLInputElement>(null);
+  const vib = rules.vibrate;
+  // Esvaziou: o que estava, para o Desfazer (aparece na conferência)
+  const [cleared, setCleared] = useState<{ text: string; before: MesaGroup[] } | null>(null);
+  const multi = tables.length > 1;
+  const tablesKey = tables.join(",");
+  const mesaName = multi ? `Mesas ${tables.join(" + ")}` : `Mesa ${tables[0]}`;
+  const mesaLower = multi ? `mesas ${tables.join("+")}` : `mesa ${tables[0]}`;
+  const inTables = (t: number | undefined) => t !== undefined && tables.includes(t);
+
+  // ── Comandas abertas (todas: a da mesa entra sozinha; outra mesa mostra "era mesa") ──
+  useEffect(
+    () =>
+      services.subscribeOpenComandas(setOpenList, (e) => {
+        console.error("Erro ao ler as comandas abertas:", e);
+        setOpenList([]);
+      }),
+    [services],
+  );
+  const openBy = useMemo(() => new Map((openList ?? []).map((c) => [c.number, c])), [openList]);
+  const stale = (n: number) => {
+    const c = openBy.get(n);
+    return !!c && isFromPreviousDay(c, Date.now());
+  };
+
+  // As abertas desta mesa entram na lista (as que a pessoa pôs ficam)
+  const firstLoad = useRef(true);
+  useEffect(() => {
+    if (!openList) return;
+    const here = openList.filter((c) => tables.includes(c.table)).map((c) => c.number).sort((a, b) => a - b);
+    let nextGroups: MesaGroup[] = [];
+    setGroups((gs) => {
+      const missing = here.filter((n) => !gs.some((g) => g.number === n));
+      nextGroups = missing.length ? [...gs, ...missing.map((number) => ({ number, lines: [] }))].slice(0, MAX_MESA_COMANDAS) : gs;
+      return nextGroups;
+    });
+    if (firstLoad.current) {
+      firstLoad.current = false;
+      // Uma comanda só na mesa: já vem marcada
+      if (nextGroups.length === 1 && !stale(nextGroups[0].number)) setSelected([nextGroups[0].number]);
+    }
+  }, [openList, tablesKey]);
+
+  // ── Rascunho no aparelho ──
+  useEffect(() => {
+    if (groups.some((g) => g.lines.length)) writeMesaDraft(window.localStorage, uid, { tables, groups, savedAt: Date.now() });
+    else clearMesaDraft(window.localStorage, uid);
+  }, [groups, tablesKey, uid]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  useEffect(() => {
+    if (!cleared) return;
+    const t = setTimeout(() => setCleared(null), 8000);
+    return () => clearTimeout(t);
+  }, [cleared]);
+  /** A mesa de cada comanda ao enviar: a dela, se for uma destas; senão a primeira (nova ou "era mesa"). */
+  const tableFor = (n: number) => {
+    const t = openBy.get(n)?.table;
+    return t !== undefined && tables.includes(t) ? t : tables[0];
+  };
+
+  const sel = selected.filter((n) => groups.some((g) => g.number === n) && !stale(n));
+  const withLines = groups.filter((g) => g.lines.length);
+  const total = withLines.reduce((s, g) => s + orderTotalCents(g.lines), 0);
+  const count = withLines.reduce((s, g) => s + itemCount(g.lines), 0);
+  const counts = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const g of groups) if (selected.includes(g.number)) for (const l of g.lines) m.set(l.code, (m.get(l.code) ?? 0) + l.qty);
+    return m;
+  }, [groups, selected]);
+  const who = (ns: number[]) => (ns.length === 1 ? `na ${ns[0]}` : `em ${ns.length} comandas`);
+
+  function fail(text: string) {
+    setErr(text);
+    buzz("error", vib);
+  }
+
+  function needSel(): boolean {
+    if (sel.length) return false;
+    fail("Marque para quem: toque numa comanda (ou em Todas).");
+    return true;
+  }
+
+  function tooMany(merges: (ls: OrderLine[]) => boolean): boolean {
+    const full = groups.find((g) => sel.includes(g.number) && g.lines.length >= MAX_ORDER_LINES && !merges(g.lines));
+    if (full) addAlert(`A comanda ${full.number} já tem ${MAX_ORDER_LINES} itens diferentes. Envie e continue.`);
+    return !!full;
+  }
+
+  function toggle(n: number) {
+    if (stale(n)) return fail(staleComandaMessage(openBy.get(n)!));
+    setErr("");
+    setSelected((s) => (s.includes(n) ? s.filter((x) => x !== n) : [...s, n]));
+  }
+
+  function toggleAll() {
+    const usable = groups.map((g) => g.number).filter((n) => !stale(n));
+    setErr("");
+    setSelected((s) => (usable.every((n) => s.includes(n)) ? [] : usable));
+  }
+
+  function addComanda() {
+    const n = Number(adding.trim());
+    if (!/^\d{1,5}$/.test(adding.trim()) || n < 1 || n > MAX_COMANDA) return setAddErr("Digite o número da comanda.");
+    if (groups.some((g) => g.number === n)) {
+      setAdding("");
+      setSelected([n]);
+      return setAddErr("");
+    }
+    if (groups.length >= MAX_MESA_COMANDAS) return setAddErr(`No máximo ${MAX_MESA_COMANDAS} comandas por mesa.`);
+    const c = openBy.get(n);
+    if (c && isFromPreviousDay(c, Date.now())) return setAddErr(staleComandaMessage(c));
+    setGroups((gs) => [...gs, { number: n, lines: [] }]);
+    // Quem chegou costuma pedir sozinho: fica marcada só ela
+    setSelected([n]);
+    setAdding("");
+    setAddErr("");
+    setErr("");
+  }
+
+  function removeComanda(n: number) {
+    setGroups((gs) => gs.filter((g) => g.number !== n || g.lines.length > 0));
+    setSelected((s) => s.filter((x) => x !== n));
+  }
+
+  /** Tira o que ainda não foi enviado (de uma comanda, ou de todas), com Desfazer. */
+  function clearLines(n: number | null) {
+    const before = groups;
+    setGroups((gs) => gs.map((g) => (n === null || g.number === n ? { ...g, lines: [] } : g)));
+    setCleared({ text: n === null ? "Tudo esvaziado" : `${n} esvaziada`, before });
+    setErr("");
+  }
+
+  // ── Pôr itens ──
+  function added(text: string, before: MesaGroup[]) {
+    setErr("");
+    setToast({ text, before });
+    buzz("add", vib);
+  }
+
+  /** Item com detalhes: entra na primeira marcada e abre; ao fechar, vai igual para as outras. */
+  function withDetails(line: OrderLine, half = false) {
+    const [first, ...rest] = sel;
+    setGroups((gs) => addToSelected(gs, [first], (ls) => [...ls, line]));
+    setEditing({ number: first, key: line.key, justAdded: true, half, copyTo: rest });
+    setErr("");
+    buzz("add", vib);
+  }
+
+  function addItem(entry: LaunchItem, qty = 1) {
+    if (entry.soldOut) return fail(`${entry.name} está ${unavailableWord(entry)} agora.`);
+    if (needSel()) return;
+    const plain = (ls: OrderLine[]) => !wantsDetails(entry) && ls.some((l) => l.code === entry.code && !l.half && l.side === null && !l.notes && !l.addons.length);
+    if (tooMany(plain)) return;
+    if (wantsDetails(entry)) return withDetails({ ...lineFromEntry(entry), qty });
+    const before = groups;
+    setGroups(addToSelected(groups, sel, (ls) => addEntry(ls, entry, undefined, null, qty)));
+    added(`+${qty} ${entry.name} ${who(sel)}`, before);
+  }
+
+  function addHalfStart(entry: LaunchItem) {
+    if (entry.soldOut) return fail(`${entry.name} está ${unavailableWord(entry)} agora.`);
+    if (needSel() || tooMany(() => false)) return;
+    withDetails(lineFromEntry(entry), true);
+  }
+
+  function addHalfPizza(a: number, b: number, qty = 1): string | null {
+    const pair = resolveHalf(index, a, b);
+    if (typeof pair === "string") return pair;
+    if (!sel.length) return "Marque para quem: toque numa comanda (ou em Todas).";
+    if (tooMany(() => false)) return null;
+    const { entry, partner } = pair;
+    if (wantsDetails(entry)) {
+      const line = addHalf([], entry, partner, qty)[0];
+      withDetails(line);
+      return null;
+    }
+    const before = groups;
+    setGroups(addToSelected(groups, sel, (ls) => addHalf(ls, entry, partner, qty)));
+    added(`+${qty} ${halfName(entry, partner)} ${who(sel)}`, before);
+    return null;
+  }
+
+  function addCombo(entry: LaunchCombo, picks?: Record<string, number>, qty = 1) {
+    if (entry.soldOut) return fail(`${entry.name} está em falta agora.`);
+    if (needSel() || tooMany(() => false)) return;
+    if (!picks && entry.slots.some(slotNeedsPick)) return setPicker({ combo: entry, qty });
+    const before = groups;
+    setGroups(addToSelected(groups, sel, (ls) => addEntry(ls, entry, picks, null, qty)));
+    added(`+${qty} ${entry.name} ${who(sel)}`, before);
+  }
+
+  function submitSearch(term: string, single: LaunchItem | LaunchCombo | null, qty = 1): string | null {
+    if (single) {
+      if (single.soldOut) return `${single.name}: ${unavailableWord(single)} agora.`;
+      if (single.kind === "item") addItem(single, qty);
+      else addCombo(single, undefined, qty);
+      return null;
+    }
+    if (/^\d+$/.test(term)) return `Código ${term} não existe ou está fora dos pedidos.`;
+    return "Mais de um item encontrado: toque no certo (ou digite o código).";
+  }
+
+  function openFree(tag: LineTag) {
+    if (sending || needSel() || tooMany(() => false)) return;
+    setFree({ tag, number: null, key: null });
+  }
+
+  // ── Mudar o que já está ──
+  const lineOf = (n: number, key: string) => groups.find((g) => g.number === n)?.lines.find((l) => l.key === key) ?? null;
+  const setLine = (n: number, line: OrderLine) => setGroups((gs) => gs.map((g) => (g.number === n ? { ...g, lines: g.lines.map((l) => (l.key === line.key ? line : l)) } : g)));
+  const dropLine = (n: number, key: string) => setGroups((gs) => gs.map((g) => (g.number === n ? { ...g, lines: g.lines.filter((l) => l.key !== key) } : g)));
+
+  function editLine(n: number, key: string) {
+    const line = lineOf(n, key);
+    if (!line) return;
+    if (line.tag) setFree({ tag: line.tag, number: n, key });
+    else setEditing({ number: n, key, justAdded: false, copyTo: [] });
+  }
+
+  function closeEditor() {
+    if (editing?.copyTo.length) {
+      const { number, key, copyTo } = editing;
+      setGroups((gs) => copyLine(gs, number, key, copyTo));
+    }
+    setEditing(null);
+    setTimeout(() => searchInput.current?.focus({ preventScroll: true }), 0);
+  }
+
+  const editingLine = editing ? lineOf(editing.number, editing.key) : null;
+  const freeLine = free?.number != null && free.key ? lineOf(free.number, free.key) : null;
+  const categoryOf = (l: OrderLine) => {
+    const e = index.get(l.code);
+    return e?.kind === "item" && l.kind === "item" ? (e.category ?? null) : null;
+  };
+
+  // ── Enviar ──
+  async function send() {
+    if (sending) return;
+    const toSend = groups.filter((g) => g.lines.length);
+    if (!toSend.length) return;
+    for (const g of toSend) {
+      const bad = g.lines.find((l) => lineProblem(l, index));
+      if (bad) {
+        fail(`${g.number} · ${bad.name}: ${lineProblem(bad, index)}`);
+        return editLine(g.number, bad.key);
+      }
+      if (stale(g.number)) return fail(staleComandaMessage(openBy.get(g.number)!));
+    }
+    if (!waiterName) return onNeedName();
+    setSending(true);
+    setErr("");
+    setLostPrint(null);
+
+    const sectors = config.sectors;
+    const numbers = toSend.map((g) => g.number).join(", ");
+    // Um papel por setor só faz sentido com 2+ comandas e com internet agora
+    const useRound = rules.tablePaper === "mesa" && toSend.length > 1 && navigator.onLine;
+    if (rules.tablePaper === "mesa" && toSend.length > 1 && !navigator.onLine) addAlert("Sem internet: cada comanda sai no seu papel quando a conexão voltar.");
+    const orderIds = toSend.map(() => services.newOrderId());
+    const tableLabel = roundTableLabel(tables);
+    const allJobs: RoundJob[] = useRound ? roundJobs(toSend, sectors).map((j) => ({ ...j, id: services.newPrintJobId(), comanda: numbers })) : [];
+    const printJobIds = allJobs.map((j) => j.id);
+    // Papéis só com as comandas que entraram (os ids são os mesmos: setor e ordem)
+    const jobsFor = (gs: MesaGroup[]): RoundJob[] => {
+      const used = new Map<string, number>();
+      return roundJobs(gs, sectors).flatMap((j) => {
+        const i = used.get(j.sector) ?? 0;
+        used.set(j.sector, i + 1);
+        const id = allJobs.filter((x) => x.sector === j.sector)[i]?.id;
+        return id ? [{ ...j, id, comanda: gs.map((g) => g.number).join(", ") }] : [];
+      });
+    };
+
+    const done: { g: MesaGroup; orderId: string; printJobIds: string[] }[] = [];
+    const failed: { g: MesaGroup; msg: string }[] = [];
+    const queued: MesaGroup[] = [];
+
+    for (let i = 0; i < toSend.length; i++) {
+      const g = toSend[i];
+      const last = i === toSend.length - 1;
+      const round: RoundPrint | undefined = useRound ? { printJobIds, orderIds, tableLabel, jobs: last ? jobsFor([...done.map((d) => d.g), g]) : [] } : undefined;
+      const input = { number: g.number, table: tableFor(g.number), lines: g.lines, waiterName, sectorOrder: sectors, orderId: orderIds[i], ...(round ? { round } : {}) };
+      const launching = services.launchOrder(input);
+      try {
+        const r = await withTimeout(launching, SEND_TIMEOUT_MS);
+        done.push({ g, orderId: r.orderId, printJobIds: r.printJobIds });
+      } catch (e) {
+        if (isNetworkError(e, navigator.onLine)) {
+          // Sem conexão: esta e as que faltam vão para a fila do aparelho (na ordem; o último leva os papéis)
+          const rest = toSend.slice(i);
+          const base = Date.now();
+          try {
+            rest.forEach((gj, j) => {
+              const k = i + j;
+              const lastJ = k === toSend.length - 1;
+              const roundJ: RoundPrint | undefined = useRound ? { printJobIds, orderIds, tableLabel, jobs: lastJ ? jobsFor([...done.map((d) => d.g), ...rest]) : [] } : undefined;
+              const item: QueuedOrder = { id: orderIds[k], uid, number: gj.number, table: tableFor(gj.number), lines: gj.lines, waiterName, sectorOrder: sectors, totalCents: orderTotalCents(gj.lines), queuedAt: base + j, error: null, ...(roundJ ? { round: roundJ } : {}) };
+              setQueue((l) => enqueue(l, item));
+            });
+            queued.push(...rest);
+          } catch (full) {
+            for (const gj of rest) if (!queued.includes(gj)) failed.push({ g: gj, msg: full instanceof Error ? full.message : "Não deu para guardar o pedido." });
+          }
+          // Se o envio demorado chegar depois, sai da fila na hora
+          launching.then(
+            (result) => {
+              setQueue((l) => dequeue(l, orderIds[i]));
+              emitFlushed({ item: { id: orderIds[i], uid, number: g.number, table: tableFor(g.number), lines: g.lines, waiterName, sectorOrder: sectors, totalCents: orderTotalCents(g.lines), queuedAt: Date.now(), error: null }, result });
+            },
+            () => {},
+          );
+          break;
+        }
+        console.error("Erro ao lançar o pedido da mesa:", e);
+        failed.push({ g, msg: sendErrorMessage(e) });
+        // Era o último (levava os papéis): os papéis saem por um pedido que entrou
+        if (useRound && last && done.length) {
+          const jobs = jobsFor(done.map((d) => d.g));
+          try {
+            await services.createRoundJobs({ orderId: done[0].orderId, table: tables[0], tableLabel, waiterName, jobs });
+          } catch (e2) {
+            console.error("Erro ao imprimir a mesa:", e2);
+            setLostPrint({ orderId: done[0].orderId, jobs });
+          }
+        }
+      }
+    }
+
+    const gone = new Set([...done.map((d) => d.g.number), ...queued.map((g) => g.number)]);
+    setGroups((gs) => gs.map((g) => (gone.has(g.number) ? { ...g, lines: [] } : g)));
+    setSending(false);
+    setReview(false);
+
+    if (done.length) {
+      const sentLines = done.flatMap((d) => d.g.lines);
+      const ids = useRound ? printJobIds : done.flatMap((d) => d.printJobIds);
+      onSent({
+        number: done[0].g.number,
+        table: tables[0],
+        label: `${mesaLower} · ${done.length === 1 ? "comanda" : "comandas"} ${done.map((d) => d.g.number).join(", ")}`,
+        totalCents: done.reduce((s, d) => s + orderTotalCents(d.g.lines), 0),
+        printJobIds: ids,
+        unprinted: unprintedItems(sentLines),
+        printWarning: printWarningFor([...new Set(sentLines.flatMap((l) => (l.kind === "item" ? [l.sector ?? ""] : l.parts.map((p) => p.sector ?? ""))))]),
+      });
+    }
+    if (failed.length) {
+      fail(failed.map((f) => `Comanda ${f.g.number}: ${f.msg}`).join(" · "));
+      return;
+    }
+    buzz("send", vib);
+    if (queued.length && !done.length) addAlert("Sem internet: a mesa ficou guardada no aparelho e sai sozinha quando a conexão voltar.");
+    onExit();
+  }
+
+  async function retryLostPrint() {
+    if (!lostPrint) return;
+    try {
+      await services.createRoundJobs({ orderId: lostPrint.orderId, table: tables[0], tableLabel: roundTableLabel(tables), waiterName, jobs: lostPrint.jobs });
+      setLostPrint(null);
+      addAlert("Papéis da mesa enviados para a impressora.");
+    } catch (e) {
+      console.error("Erro ao imprimir a mesa:", e);
+      addAlert("Ainda não deu. Confira a internet e tente de novo.");
+    }
+  }
+
+  // ── Atalhos ──
+  const bare = !editingLine && !free && !picker && !review;
+  useShortcut("lancar.enviar", () => void send(), !sending);
+  useShortcut("lancar.todas", toggleAll, bare);
+  useShortcut("lancar.busca", () => searchInput.current?.focus(), bare);
+  useShortcut("lancar.trocar", onExit, bare && !sending);
+  useShortcut("lancar.avulso", () => openFree("avulso"), bare);
+  useShortcut("lancar.obs", () => openFree("obs"), bare);
+  const keys = { todas: useShortcutLabel("lancar.todas"), send: useShortcutLabel("lancar.enviar") };
+
+  // ── Peças da tela ──
+  const allOn = groups.length > 0 && groups.filter((g) => !stale(g.number)).every((g) => selected.includes(g.number));
+  const chipNote = (n: number) => {
+    const c = openBy.get(n);
+    if (!openList) return "…";
+    if (!c) return multi ? `nova · mesa ${tables[0]}` : "nova";
+    if (isFromPreviousDay(c, Date.now())) return "dia anterior";
+    if (!tables.includes(c.table)) return `era mesa ${c.table}`;
+    return multi ? `mesa ${c.table} · ${formatBRL(c.totalCents)}` : formatBRL(c.totalCents);
+  };
+
+  const groupList = (
+    <div className="flex flex-col gap-4">
+      {cleared && (
+        <div role="status" className="flex items-center gap-2 rounded-xl bg-primary-gold/10 px-3 py-2 text-[13px] text-primary-gold/90">
+          <span className="min-w-0 flex-1">{cleared.text}: os itens não enviados saíram.</span>
+          <button
+            type="button"
+            onClick={() => {
+              setGroups(cleared.before);
+              setCleared(null);
+            }}
+            className="h-8 shrink-0 cursor-pointer rounded-lg px-2 text-xs font-semibold text-primary-gold/75 hover:text-primary-gold"
+          >
+            Desfazer
+          </button>
+        </div>
+      )}
+      {withLines.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/45">Marque as comandas e toque nos itens do cardápio.</p>}
+      {withLines.length > 1 && (
+        <button
+          type="button"
+          onClick={() => clearLines(null)}
+          disabled={sending}
+          className="flex h-9 cursor-pointer items-center justify-center gap-1.5 self-end rounded-lg px-2.5 text-xs font-semibold text-primary-gold/60 transition-colors hover:bg-invalid-color/10 hover:text-invalid-color disabled:opacity-50"
+        >
+          <LuEraser size={13} aria-hidden /> Esvaziar tudo
+        </button>
+      )}
+      {withLines.map((g) => (
+        <section key={g.number} className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 border-b border-primary-gold/10 pb-1">
+            <h3 className="text-base font-bold text-primary-gold">
+              <span className="font-mono">{g.number}</span>
+              {multi && <span className="ml-1.5 text-xs font-normal text-primary-gold/50">mesa {tableFor(g.number)}</span>}
+            </h3>
+            <span className="ml-auto text-xs text-primary-gold/55 tabular-nums">
+              {itemCount(g.lines)} {itemCount(g.lines) === 1 ? "item" : "itens"} · {formatBRL(orderTotalCents(g.lines))}
+            </span>
+            <button
+              type="button"
+              onClick={() => clearLines(g.number)}
+              disabled={sending}
+              aria-label={`Esvaziar a comanda ${g.number} (tira o que não foi enviado)`}
+              title="Tira o que não foi enviado"
+              className="flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs text-primary-gold/55 transition-colors hover:bg-invalid-color/10 hover:text-invalid-color disabled:opacity-50"
+            >
+              <LuEraser size={12} aria-hidden /> Esvaziar
+            </button>
+          </div>
+          <ComandaLines lines={g.lines} index={index} onEdit={(key) => editLine(g.number, key)} />
+        </section>
+      ))}
+    </div>
+  );
+
+  const sendButton = (full?: boolean) => (
+    <button
+      type="button"
+      onClick={() => void send()}
+      disabled={sending || !withLines.length}
+      title={`Enviar (${keys.send})`}
+      className={`flex h-12 cursor-pointer whitespace-nowrap items-center justify-center gap-2 rounded-xl bg-primary-gold px-5 text-base font-bold text-primary-black transition hover:brightness-105 disabled:opacity-50 ${full ? "w-full" : ""}`}
+    >
+      <LuSend size={17} />
+      {sending ? "Enviando…" : full && withLines.length ? `Enviar ${withLines.length === 1 ? "1 comanda" : `${withLines.length} comandas`} · ${formatBRL(total)}` : "Enviar"}
+    </button>
+  );
+
+  const errBox = (err || lostPrint) && (
+    <div role="alert" className="flex flex-col gap-1.5 rounded-lg border border-invalid-color/30 bg-invalid-color/10 px-3 py-2 text-xs text-invalid-color">
+      {err && <span>{err}</span>}
+      {lostPrint && (
+        <span className="flex flex-wrap items-center gap-2">
+          Os pedidos entraram, mas os papéis da mesa não saíram.
+          <button type="button" onClick={() => void retryLostPrint()} className="h-8 cursor-pointer rounded-lg border border-invalid-color/40 px-2.5 font-semibold hover:bg-invalid-color/10">
+            Imprimir de novo
+          </button>
+        </span>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      {/* Mesa e comandas */}
+      <div className="flex flex-col gap-2.5 rounded-2xl border border-primary-gold/20 bg-secondary-black/60 p-3">
+        <div className="flex items-center gap-2">
+          <span className="flex min-w-0 flex-1 flex-col leading-tight">
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">{multi ? "Mesas juntas" : "Mesa"}</span>
+            <span className="font-mono text-2xl font-bold text-primary-gold">{tables.join(" + ")}</span>
+          </span>
+          <button
+            type="button"
+            onClick={onExit}
+            disabled={sending}
+            className="flex h-10 cursor-pointer items-center gap-1 rounded-lg border border-primary-gold/20 px-3 text-xs font-semibold text-primary-gold/75 hover:border-primary-gold/50 hover:text-primary-gold disabled:opacity-50"
+          >
+            <LuPencil size={12} /> Trocar
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-primary-gold/60" id="mesa-para-quem">
+            Para quem {sel.length ? <strong className="text-primary-gold">· {sel.length === 1 ? `comanda ${sel[0]}` : `${sel.length} comandas`}</strong> : <span className="text-orange-200/85">· toque nas comandas</span>}
+          </span>
+          {groups.length > 1 && (
+            <button
+              type="button"
+              onClick={toggleAll}
+              aria-pressed={allOn}
+              title={`Marcar ou desmarcar todas (${keys.todas})`}
+              className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                allOn ? "border-primary-gold bg-primary-gold text-primary-black" : "border-primary-gold/35 text-primary-gold/80 hover:border-primary-gold"
+              }`}
+            >
+              {allOn && <LuCheck size={13} strokeWidth={3} />} Todas
+            </button>
+          )}
+        </div>
+
+        <ul role="group" aria-labelledby="mesa-para-quem" className="flex flex-wrap gap-2">
+          {groups.map((g) => {
+            const on = selected.includes(g.number) && !stale(g.number);
+            const pending = itemCount(g.lines);
+            const removable = !g.lines.length && !inTables(openBy.get(g.number)?.table);
+            return (
+              <li key={g.number} className="flex items-stretch">
+                <button
+                  type="button"
+                  onClick={() => toggle(g.number)}
+                  aria-pressed={on}
+                  disabled={sending}
+                  className={`relative flex min-h-12 min-w-[4.75rem] cursor-pointer flex-col items-start justify-center px-3 py-1 text-left transition-colors disabled:opacity-50 ${removable ? "rounded-l-xl" : "rounded-xl"} border ${
+                    stale(g.number)
+                      ? "border-invalid-color/30 text-invalid-color/70"
+                      : on
+                        ? "border-primary-gold bg-primary-gold/15 text-primary-gold shadow-[0_0_0_1px_rgba(230,197,107,0.35)]"
+                        : "border-primary-gold/20 text-primary-gold/70 hover:border-primary-gold/50"
+                  }`}
+                >
+                  <span className="flex items-center gap-1 font-mono text-base font-bold leading-tight">
+                    {on && <LuCheck size={13} strokeWidth={3} aria-hidden />}
+                    {g.number}
+                  </span>
+                  <span className="text-[11px] leading-tight opacity-75">{chipNote(g.number)}</span>
+                  {pending > 0 && (
+                    <span aria-label={`${pending} para enviar`} className="absolute -top-2 -right-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary-gold px-1 text-[11px] font-bold text-primary-black tabular-nums">
+                      {pending}
+                    </span>
+                  )}
+                </button>
+                {removable && (
+                  <button
+                    type="button"
+                    onClick={() => removeComanda(g.number)}
+                    aria-label={`Tirar a comanda ${g.number} da mesa`}
+                    className="flex w-8 cursor-pointer items-center justify-center rounded-r-xl border border-l-0 border-primary-gold/20 text-primary-gold/45 hover:text-invalid-color"
+                  >
+                    <LuX size={13} />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+          {groups.length < MAX_MESA_COMANDAS && (
+            <li>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addComanda();
+                }}
+                className="flex h-12 items-center rounded-xl border border-dashed border-primary-gold/30 focus-within:border-primary-gold"
+              >
+                <LuPlus size={14} className="ml-2.5 shrink-0 text-primary-gold/50" aria-hidden />
+                <input
+                  ref={addInput}
+                  value={adding}
+                  onChange={(e) => {
+                    setAdding(e.target.value.replace(/\D/g, "").slice(0, 5));
+                    setAddErr("");
+                  }}
+                  inputMode="numeric"
+                  enterKeyHint="done"
+                  autoComplete="off"
+                  placeholder="comanda"
+                  aria-label="Pôr outra comanda na mesa (número e Enter)"
+                  disabled={sending}
+                  className="h-full w-[5.5rem] bg-transparent px-1.5 font-mono text-base text-primary-gold outline-none placeholder:font-sans placeholder:text-sm placeholder:text-primary-gold/35"
+                />
+                {adding && (
+                  <button type="submit" className="mr-1 h-9 cursor-pointer rounded-lg bg-primary-gold px-2.5 text-xs font-bold text-primary-black">
+                    OK
+                  </button>
+                )}
+              </form>
+            </li>
+          )}
+        </ul>
+        {addErr && (
+          <span role="alert" className="text-xs text-orange-300">
+            {addErr}
+          </span>
+        )}
+        {openList && groups.length === 0 && <span className="text-xs text-primary-gold/50">Nenhuma comanda aberta {multi ? "nestas mesas" : "nesta mesa"}. Ponha o número de cada pessoa em &quot;comanda&quot;.</span>}
+      </div>
+
+      {/* Cardápio + conferência (lado a lado no computador) */}
+      <div className="grid flex-1 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <MenuBrowser
+          ref={searchInput}
+          menu={menu}
+          counts={counts}
+          onAddItem={(e) => addItem(e)}
+          onAddCombo={(c) => addCombo(c)}
+          onAddHalf={addHalfStart}
+          onSubmitSearch={submitSearch}
+          halfPreview={(a, b) => {
+            const pair = resolveHalf(index, a, b);
+            return typeof pair === "string" ? { ok: false, error: pair } : { ok: true, name: halfName(pair.entry, pair.partner) };
+          }}
+          onSubmitHalf={addHalfPizza}
+          onEscape={() => addInput.current?.focus()}
+          disabled={sending}
+          actions={
+            <>
+              <button
+                type="button"
+                onClick={() => openFree("avulso")}
+                disabled={sending}
+                className="flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-primary-gold/30 px-3.5 text-sm whitespace-nowrap text-primary-gold/70 transition-colors hover:border-primary-gold/60 hover:text-primary-gold disabled:opacity-50"
+              >
+                <LuPlus size={14} /> Avulso
+              </button>
+              <button
+                type="button"
+                onClick={() => openFree("obs")}
+                disabled={sending}
+                className="flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-dashed border-sky-300/30 px-3.5 text-sm whitespace-nowrap text-sky-200/75 transition-colors hover:border-sky-300/60 hover:text-sky-100 disabled:opacity-50"
+              >
+                <LuMessageSquareText size={14} /> Observação
+              </button>
+            </>
+          }
+        />
+        <aside className="hidden lg:block">
+          <div className="sticky top-2 flex max-h-[calc(100dvh-1rem)] flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/40 p-3">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-sm font-semibold uppercase tracking-widest text-primary-gold/70">{mesaName}</h2>
+              <span className="text-xs text-primary-gold/50">
+                {count} {count === 1 ? "item" : "itens"}
+              </span>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto">{groupList}</div>
+            {errBox}
+            {sendButton(true)}
+          </div>
+        </aside>
+      </div>
+
+      {/* Celular: a mesa no pé da tela */}
+      <div aria-hidden className={`shrink-0 md:hidden ${toast ? "h-36" : "h-24"}`} />
+      <div className="sticky bottom-0 z-30 -mx-3 mt-auto border-t border-primary-gold/15 bg-secondary-black/95 px-3 pt-2.5 backdrop-blur max-md:fixed max-md:inset-x-0 max-md:mx-0 sm:-mx-6 sm:px-6 lg:hidden" style={{ paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" }}>
+        {toast && (
+          <div role="status" className="mb-2 flex items-center gap-2 rounded-xl bg-primary-gold/10 px-3 py-2 text-[13px] text-primary-gold/90">
+            <span className="min-w-0 flex-1 truncate">✓ {toast.text}</span>
+            <button type="button" onClick={() => (setGroups(toast.before), setToast(null))} className="h-8 shrink-0 cursor-pointer rounded-lg px-2 text-xs text-primary-gold/60 hover:text-primary-gold">
+              Desfazer
+            </button>
+          </div>
+        )}
+        {(err || lostPrint) && !review && <div className="mb-2">{errBox}</div>}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setReview(true)}
+            disabled={!withLines.length}
+            className="flex h-12 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl border border-primary-gold/25 px-3 text-left disabled:cursor-default disabled:opacity-60"
+          >
+            <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-primary-gold/15 px-1.5 text-sm font-bold text-primary-gold tabular-nums">{count}</span>
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="text-[11px] text-primary-gold/55">{withLines.length ? `Conferir · ${withLines.length === 1 ? "1 comanda" : `${withLines.length} comandas`}` : "Nada para enviar"}</span>
+              <span className="text-base font-bold text-primary-gold tabular-nums">{formatBRL(total)}</span>
+            </span>
+            {withLines.length > 0 && <LuChevronUp size={16} className="ml-auto shrink-0 text-primary-gold/45" />}
+          </button>
+          {sendButton()}
+        </div>
+      </div>
+
+      {/* Toast no computador */}
+      {toast && (
+        <div role="status" className="fixed bottom-5 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-2 rounded-xl border border-primary-gold/25 bg-[#17130f] px-4 py-2.5 text-sm text-primary-gold/90 shadow-lg lg:flex">
+          ✓ {toast.text}
+          <button type="button" onClick={() => (setGroups(toast.before), setToast(null))} className="cursor-pointer px-1 text-xs text-primary-gold/60 hover:text-primary-gold">
+            Desfazer
+          </button>
+        </div>
+      )}
+
+      {/* ── Gavetas ── */}
+      {review && !editingLine && !free && (
+        <BottomSheet
+          tall
+          title={mesaName}
+          subtitle={`${withLines.length === 1 ? "1 comanda" : `${withLines.length} comandas`} · ${count} ${count === 1 ? "item" : "itens"}`}
+          onClose={() => setReview(false)}
+          footer={
+            <div className="flex flex-col gap-2">
+              {errBox}
+              {sendButton(true)}
+            </div>
+          }
+        >
+          {groupList}
+        </BottomSheet>
+      )}
+
+      {editing && editingLine && (
+        <LineEditor
+          line={editingLine}
+          index={index}
+          justAdded={editing.justAdded}
+          halfFirst={editing.half}
+          quickNotes={quickNotesFor(rules.quickNotes, categoryOf(editingLine))}
+          onChange={(l) => setLine(editing.number, l)}
+          onRemove={() => {
+            dropLine(editing.number, editing.key);
+            setEditing(null);
+          }}
+          onClose={closeEditor}
+          moveTargets={editing.justAdded ? [] : groups.map((g) => g.number).filter((n) => n !== editing.number && !stale(n))}
+          onMove={(to) => {
+            setGroups((gs) => moveLine(gs, editing.number, editing.key, to));
+            setEditing(null);
+            addAlert(`Passou para a comanda ${to}.`);
+          }}
+        />
+      )}
+
+      {free && (free.key === null || freeLine) && (
+        <FreeLineSheet
+          key={free.key ?? "novo"}
+          tag={free.tag}
+          line={freeLine}
+          sectors={config.sectors}
+          onSave={(l) => {
+            if (free.number !== null && freeLine) setLine(free.number, l);
+            else {
+              const before = groups;
+              // Cada marcada com a sua cópia (chaves diferentes)
+              setGroups(addToSelected(groups, sel, (ls) => [...ls, { ...l, key: `${l.key}${ls.length}${Math.random().toString(36).slice(2, 6)}` }]));
+              added(l.tag === "obs" ? `Observação ${who(sel)}` : `+${l.qty} ${l.name} (avulso) ${who(sel)}`, before);
+            }
+            setFree(null);
+          }}
+          onRemove={() => {
+            if (free.number !== null && free.key) dropLine(free.number, free.key);
+            setFree(null);
+          }}
+          onClose={() => setFree(null)}
+        />
+      )}
+
+      {picker && (
+        <BottomSheet title={picker.combo.name} subtitle={`Código ${picker.combo.code} · ${formatBRL(picker.combo.priceCents)} · ${who(sel)}`} onClose={() => setPicker(null)} autoFocus="[data-combo-picker]">
+          <ComboPicker
+            combo={picker.combo}
+            onConfirm={(picks) => {
+              const { combo, qty } = picker;
+              setPicker(null);
+              addCombo(combo, picks, qty);
+            }}
+            onCancel={() => setPicker(null)}
+          />
+        </BottomSheet>
+      )}
+    </>
+  );
+}

@@ -12,7 +12,7 @@
  * Usar", que preenche a divisão e os pagamentos; ao fechar, ela é apagada.
  */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { LuLoaderCircle, LuPlus, LuPrinter, LuReceiptText, LuX } from "react-icons/lu";
+import { LuLoaderCircle, LuPlus, LuPrinter, LuReceiptText, LuUnlink, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { DEFAULT_METHODS } from "@/caixa/defaults";
 import type { CashMethod } from "@/caixa/types";
@@ -46,6 +46,7 @@ import type {
   printConta,
   savePrintedConta,
   saveDraftConta,
+  saveDraftContaAt,
   subscribeClosingRules,
   subscribePaymentMethods,
   subscribePendingContas,
@@ -77,6 +78,7 @@ export type CloseServices = {
   subscribePendingContas: typeof subscribePendingContas;
   savePrintedConta: typeof savePrintedConta;
   saveDraftConta: typeof saveDraftConta;
+  saveDraftContaAt: typeof saveDraftContaAt;
   updatePendingConta: typeof updatePendingConta;
   deletePendingConta: typeof deletePendingConta;
   openEmptyComanda: typeof openEmptyComanda;
@@ -103,6 +105,8 @@ type Props = {
   codeCategory: Record<number, string>;
   /** Conta impressa (aguardando pagamento) desta comanda: retoma como estava. */
   pending?: PendingConta | null;
+  /** 2+ comandas: abre as Contas da mesa com elas (cada uma ganha o número da conta). */
+  onSeparate?: (list: Comanda[]) => void;
   onClose: () => void;
 };
 
@@ -118,7 +122,7 @@ function errorText(e: unknown): string {
   return "Não foi possível fechar. Confira a internet e tente de novo (nada foi gravado).";
 }
 
-export default function CloseBill({ first, alsoJoin = [], openComandas, sectors, services, canDiscount, myName, combos, menu, codeCategory, pending = null, onClose }: Props) {
+export default function CloseBill({ first, alsoJoin = [], openComandas, sectors, services, canDiscount, myName, combos, menu, codeCategory, pending = null, onSeparate, onClose }: Props) {
   const { addAlert } = useAlert();
   // Conta impressa: começa com as comandas dela que ainda estão abertas
   const [ids, setIds] = useState<string[]>(() => {
@@ -697,6 +701,16 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, sectors,
             />
             <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">{joinKey}</kbd>
           </form>
+          {onSeparate && selected.length > 1 && !payments.length && (
+            <button
+              type="button"
+              onClick={() => onSeparate(selected)}
+              title="Cada comanda ganha o número da conta em que vai pagar"
+              className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/25 px-2.5 text-xs font-semibold text-primary-gold/75 transition-colors hover:border-primary-gold hover:text-primary-gold"
+            >
+              <LuUnlink size={13} aria-hidden /> Separar em contas
+            </button>
+          )}
           <button
             type="button"
             onClick={() => (dirty && !confirmExit ? setConfirmExit(true) : onClose())}

@@ -4,24 +4,25 @@
  * fechamento. Sem banco e sem tela.
  */
 import { MAX_COMANDAS_PER_CONTA } from "./contas";
+import { parseMesaInput } from "./tableLaunch";
 
 export type LiveQuery =
   | { kind: "vazio" }
   | { kind: "uma"; number: number }
   | { kind: "varias"; numbers: number[] }
-  | { kind: "mesa"; table: number }
+  | { kind: "mesa"; tables: number[] }
   | { kind: "invalido" };
 
 type ComandaLike = { id: string; number: number; table: number; treino: boolean };
 
 /** Só o que a busca aceita: números, separadores e o "m" da mesa. */
-export const cleanLiveQuery = (text: string) => text.replace(/[^0-9mM,+;\s]/g, "").slice(0, 80);
+export const cleanLiveQuery = (text: string) => text.replace(/[^0-9mM,.+;\s]/g, "").slice(0, 80);
 
 export function parseLiveQuery(text: string): LiveQuery {
   const t = text.trim();
   if (!t) return { kind: "vazio" };
-  const mesa = /^m\s*(\d{1,4})$/i.exec(t);
-  if (mesa) return { kind: "mesa", table: Number(mesa[1]) };
+  const tables = parseMesaInput(t);
+  if (tables) return { kind: "mesa", tables };
   if (!/^\d{1,6}([\s,;+]+\d{1,6})*$/.test(t)) return { kind: "invalido" };
   const numbers = [...new Set(t.split(/[\s,;+]+/).map(Number))];
   return numbers.length === 1 ? { kind: "uma", number: numbers[0] } : { kind: "varias", numbers };
@@ -44,7 +45,7 @@ export function liveMatches<T extends ComandaLike>(q: LiveQuery, list: T[]): T[]
     case "varias":
       return list.filter((c) => q.numbers.includes(c.number));
     case "mesa":
-      return list.filter((c) => c.table === q.table);
+      return list.filter((c) => q.tables.includes(c.table));
   }
 }
 
@@ -70,8 +71,8 @@ export function liveTargets<T extends ComandaLike>(q: LiveQuery, list: T[]): { c
     if (missing.length) return fail(missing.length === 1 ? `A comanda ${missing[0]} não está aberta.` : `As comandas ${missing.join(", ")} não estão abertas.`);
     comandas = q.numbers.map((n) => byNumber(list, n));
   } else if (q.kind === "mesa") {
-    comandas = list.filter((c) => c.table === q.table);
-    if (!comandas.length) return fail(`Nenhuma comanda aberta na mesa ${q.table}.`);
+    comandas = list.filter((c) => q.tables.includes(c.table));
+    if (!comandas.length) return fail(q.tables.length === 1 ? `Nenhuma comanda aberta na mesa ${q.tables[0]}.` : `Nenhuma comanda aberta nas mesas ${q.tables.join("+")}.`);
   } else {
     return fail("Digite o número da comanda (ou 1001,1002 para juntar, ou m42 para a mesa).");
   }

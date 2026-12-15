@@ -11,14 +11,28 @@
  */
 import { useState } from "react";
 import { LuCheck, LuMinus, LuPlus, LuTrash2 } from "react-icons/lu";
-import { flavorOf, halfChoices, withHalf, withoutHalf } from "@/pedidos/halfPizza";
-import { EXTRA_PREFIX, lineProblem, lineTotalCents, matchesSearch, MAX_ADDON_NOTE, type LaunchEntry, type LaunchItem, type OrderLine } from "@/pedidos/orders";
+import {
+  flavorOf,
+  halfChoices,
+  withHalf,
+  withoutHalf,
+} from "@/pedidos/halfPizza";
+import {
+  EXTRA_PREFIX,
+  lineProblem,
+  lineTotalCents,
+  matchesSearch,
+  MAX_ADDON_NOTE,
+  type LaunchEntry,
+  type LaunchItem,
+  type OrderLine,
+} from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
 import BottomSheet from "./bottomSheet";
 
 const MAX_QTY = 99;
-/** Observações que mais aparecem no pub: um toque escreve. */
-const QUICK_NOTES = ["sem gelo", "sem cebola", "bem passado", "para viagem", "sem açúcar"];
+/** Observações de um toque quando as Regras ainda não chegaram (as Regras mandam: Pedidos → Regras → Lançar). */
+const QUICK_NOTES = ["sem gelo", "sem cebola", "para viagem", "sem açúcar"];
 
 type Props = {
   line: OrderLine;
@@ -30,13 +44,28 @@ type Props = {
   onChange: (line: OrderLine) => void;
   onRemove: () => void;
   onClose: () => void;
+  /** Observações de um toque para este item (Regras → Lançar). */
+  quickNotes?: string[];
+  /** Mesa: as outras comandas para onde a linha pode passar. */
+  moveTargets?: number[];
+  onMove?: (to: number) => void;
 };
 
-function Section({ title, hint, children }: { title: string; hint?: React.ReactNode; children: React.ReactNode }) {
+function Section({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">{title}</h3>
+        <h3 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">
+          {title}
+        </h3>
         {hint}
       </div>
       {children}
@@ -44,7 +73,18 @@ function Section({ title, hint, children }: { title: string; hint?: React.ReactN
   );
 }
 
-export default function LineEditor({ line, index, justAdded, halfFirst, onChange, onRemove, onClose }: Props) {
+export default function LineEditor({
+  line,
+  index,
+  justAdded,
+  halfFirst,
+  onChange,
+  onRemove,
+  onClose,
+  quickNotes = QUICK_NOTES,
+  moveTargets = [],
+  onMove,
+}: Props) {
   const entry = index.get(line.code);
   const sides = entry?.kind === "item" ? entry.sides : [];
   const sidesOut = entry?.kind === "item" ? entry.sidesOut : [];
@@ -60,7 +100,9 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
   };
   const toggleAddon = (a: (typeof addons)[number]) => {
     const on = line.addons.some((x) => x.id === a.id);
-    const next = on ? line.addons.filter((x) => x.id !== a.id) : [...line.addons, a];
+    const next = on
+      ? line.addons.filter((x) => x.id !== a.id)
+      : [...line.addons, a];
     // Sem extra marcado, o detalhe some junto
     if (next.length) set({ addons: next });
     else set({ addons: next, addonNote: "" });
@@ -76,15 +118,34 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
   // Em falta e invisíveis aparecem no fim, apagadas: o garçom sabe que não tem
   const choices = halfEntry ? halfChoices(index, halfEntry) : [];
   const [halfTerm, setHalfTerm] = useState("");
-  const shownChoices = choices.filter((c) => matchesSearch(`${flavorOf(c.entry)} ${c.entry.name}`, c.entry.code, halfTerm));
+  const shownChoices = choices.filter((c) =>
+    matchesSearch(
+      `${flavorOf(c.entry)} ${c.entry.name}`,
+      c.entry.code,
+      halfTerm,
+    ),
+  );
   const shownOpen = shownChoices.flatMap((c) => (c.out ? [] : [c.entry]));
   const pickHalf = (p: LaunchItem) => {
     if (!halfEntry) return;
     onChange(withHalf(line, halfEntry, p));
     setHalfTerm("");
-    if (halfFirst && justAdded && addons.length === 0 && (sides.length === 0 || line.side)) onClose();
+    if (
+      halfFirst &&
+      justAdded &&
+      addons.length === 0 &&
+      (sides.length === 0 || line.side)
+    )
+      onClose();
   };
-  const addNote = (note: string) => set({ notes: line.notes ? (line.notes.toLowerCase().includes(note) ? line.notes : `${line.notes}, ${note}`) : note });
+  const addNote = (note: string) =>
+    set({
+      notes: line.notes
+        ? line.notes.toLowerCase().includes(note.toLowerCase())
+          ? line.notes
+          : `${line.notes}, ${note}`
+        : note,
+    });
 
   return (
     <BottomSheet
@@ -92,11 +153,18 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
       subtitle={
         <span className="tabular-nums">
           Código {line.code} · {formatBRL(line.unitCents)}
-          {line.kind === "combo" && ` · ${line.parts.map((p) => (p.qty > 1 ? `${p.qty}x ${p.name}` : p.name)).join(" · ")}`}
+          {line.kind === "combo" &&
+            ` · ${line.parts.map((p) => (p.qty > 1 ? `${p.qty}x ${p.name}` : p.name)).join(" · ")}`}
         </span>
       }
       onClose={onClose}
-      autoFocus={halfFirst && !line.half ? "[data-half-first]" : sides.length && !line.side ? "[data-side]" : "[data-done]"}
+      autoFocus={
+        halfFirst && !line.half
+          ? "[data-half-first]"
+          : sides.length && !line.side
+            ? "[data-side]"
+            : "[data-done]"
+      }
       footer={
         <div className="flex items-center gap-2">
           <button
@@ -112,19 +180,39 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
             onClick={onClose}
             className="ml-auto flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary-gold px-4 text-base font-bold text-primary-black transition hover:brightness-105"
           >
-            <LuCheck size={18} strokeWidth={3} /> Pronto · <span className="tabular-nums">{formatBRL(lineTotalCents(line))}</span>
+            <LuCheck size={18} strokeWidth={3} /> Pronto ·{" "}
+            <span className="tabular-nums">
+              {formatBRL(lineTotalCents(line))}
+            </span>
           </button>
         </div>
       }
     >
       <div className="flex flex-col gap-5 pb-1">
         {sides.length > 0 && (
-          <Section title={line.refId.startsWith(EXTRA_PREFIX) ? "Qual?" : "Acompanhamento"} hint={!line.side && <span className="text-[11px] font-semibold text-orange-300">escolha um</span>}>
+          <Section
+            title={
+              line.refId.startsWith(EXTRA_PREFIX) ? "Qual?" : "Acompanhamento"
+            }
+            hint={
+              !line.side && (
+                <span className="text-[11px] font-semibold text-orange-300">
+                  escolha um
+                </span>
+              )
+            }
+          >
             <div
               role="radiogroup"
               aria-label="Acompanhamento"
               onKeyDown={(e) => {
-                if (e.ctrlKey || e.altKey || e.metaKey || !/^[1-9]$/.test(e.key)) return;
+                if (
+                  e.ctrlKey ||
+                  e.altKey ||
+                  e.metaKey ||
+                  !/^[1-9]$/.test(e.key)
+                )
+                  return;
                 const s = sides[Number(e.key) - 1];
                 if (!s) return;
                 e.preventDefault();
@@ -143,7 +231,11 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
                     aria-checked={on}
                     disabled={out}
                     aria-label={out ? `${s}: em falta` : undefined}
-                    data-side={s === sides.find((x) => !sidesOut.includes(x)) ? "" : undefined}
+                    data-side={
+                      s === sides.find((x) => !sidesOut.includes(x))
+                        ? ""
+                        : undefined
+                    }
                     onClick={() => pickSide(s)}
                     className={`min-h-12 cursor-pointer rounded-xl border px-3 py-2 text-left text-sm leading-snug transition-colors ${
                       on
@@ -153,9 +245,17 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
                         : "border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/60"
                     } disabled:cursor-default disabled:opacity-40`}
                   >
-                    {i < 9 && <span className="mr-1.5 hidden font-mono text-[11px] opacity-50 lg:inline">{i + 1}</span>}
+                    {i < 9 && (
+                      <span className="mr-1.5 hidden font-mono text-[11px] opacity-50 lg:inline">
+                        {i + 1}
+                      </span>
+                    )}
                     {s}
-                    {out && <span className="block text-[11px] font-semibold text-orange-300">em falta</span>}
+                    {out && (
+                      <span className="block text-[11px] font-semibold text-orange-300">
+                        em falta
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -164,16 +264,28 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
         )}
 
         {halfEntry && (choices.length > 0 || line.half) && (
-          <Section title="Meio a meio" hint={!line.half && <span className="text-[11px] text-primary-gold/40">opcional</span>}>
+          <Section
+            title="Meio a meio"
+            hint={
+              !line.half && (
+                <span className="text-[11px] text-primary-gold/40">
+                  opcional
+                </span>
+              )
+            }
+          >
             <input
               value={halfTerm}
               onChange={(e) => setHalfTerm(e.target.value.slice(0, 40))}
               onKeyDown={(e) => {
-                if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey) return;
+                if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey)
+                  return;
                 e.preventDefault();
                 const t = halfTerm.trim();
                 if (!t) return onClose();
-                const exact = /^\d+$/.test(t) ? shownOpen.find((p) => String(p.code) === t) : undefined;
+                const exact = /^\d+$/.test(t)
+                  ? shownOpen.find((p) => String(p.code) === t)
+                  : undefined;
                 const pick = exact ?? shownOpen[0];
                 if (pick) pickHalf(pick);
               }}
@@ -183,15 +295,25 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
               aria-label="Outra metade: código ou sabor"
               className="h-11 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/30 focus:border-primary-gold sm:text-sm"
             />
-            <div role="radiogroup" aria-label="Outra metade" className="grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
+            <div
+              role="radiogroup"
+              aria-label="Outra metade"
+              className="grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5"
+            >
               {!halfTerm.trim() && (
                 <button
                   type="button"
                   role="radio"
                   aria-checked={!line.half}
-                  onClick={() => halfEntry && line.half && onChange(withoutHalf(line, halfEntry))}
+                  onClick={() =>
+                    halfEntry &&
+                    line.half &&
+                    onChange(withoutHalf(line, halfEntry))
+                  }
                   className={`min-h-11 cursor-pointer rounded-xl border px-3 py-2 text-left text-sm transition-colors ${
-                    !line.half ? "border-primary-gold bg-primary-gold font-semibold text-primary-black" : "border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/60"
+                    !line.half
+                      ? "border-primary-gold bg-primary-gold font-semibold text-primary-black"
+                      : "border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/60"
                   }`}
                 >
                   Inteira
@@ -206,7 +328,9 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
                     role="radio"
                     aria-checked={on}
                     disabled={!!out}
-                    data-half-first={p.code === shownOpen[0]?.code ? "" : undefined}
+                    data-half-first={
+                      p.code === shownOpen[0]?.code ? "" : undefined
+                    }
                     aria-label={`Metade ${flavorOf(p)}, código ${p.code}${out ? `: ${out}` : ""}`}
                     onClick={() => pickHalf(p)}
                     className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm leading-snug transition-colors disabled:cursor-default ${
@@ -219,15 +343,27 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
                           : "border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/60"
                     }`}
                   >
-                    <span className={`shrink-0 font-mono text-[11px] ${on ? "opacity-70" : "opacity-50"}`}>{p.code}</span>
+                    <span
+                      className={`shrink-0 font-mono text-[11px] ${on ? "opacity-70" : "opacity-50"}`}
+                    >
+                      {p.code}
+                    </span>
                     <span className="min-w-0">
                       ½ {flavorOf(p)}
-                      {out && <span className="block text-[11px] font-semibold text-orange-300/80">{out}</span>}
+                      {out && (
+                        <span className="block text-[11px] font-semibold text-orange-300/80">
+                          {out}
+                        </span>
+                      )}
                     </span>
                   </button>
                 );
               })}
-              {halfTerm.trim() && shownChoices.length === 0 && <p className="col-span-2 py-2 text-xs text-primary-gold/45">Nenhuma pizza que divide com “{halfTerm.trim()}”.</p>}
+              {halfTerm.trim() && shownChoices.length === 0 && (
+                <p className="col-span-2 py-2 text-xs text-primary-gold/45">
+                  Nenhuma pizza que divide com “{halfTerm.trim()}”.
+                </p>
+              )}
             </div>
           </Section>
         )}
@@ -244,7 +380,10 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
               >
                 <LuMinus size={18} />
               </button>
-              <span className="w-10 text-center text-xl font-bold text-primary-gold tabular-nums" aria-live="polite">
+              <span
+                className="w-10 text-center text-xl font-bold text-primary-gold tabular-nums"
+                aria-live="polite"
+              >
                 {line.qty}
               </span>
               <button
@@ -273,21 +412,29 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
                     aria-checked={on}
                     onClick={() => toggleAddon(a)}
                     className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 text-left text-sm transition-colors ${
-                      on ? "border-primary-gold/70 bg-primary-gold/10 text-primary-gold" : "border-primary-gold/20 text-primary-gold/75 hover:border-primary-gold/50"
+                      on
+                        ? "border-primary-gold/70 bg-primary-gold/10 text-primary-gold"
+                        : "border-primary-gold/20 text-primary-gold/75 hover:border-primary-gold/50"
                     }`}
                   >
-                    <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${on ? "border-primary-gold bg-primary-gold text-primary-black" : "border-primary-gold/40"}`}>
+                    <span
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${on ? "border-primary-gold bg-primary-gold text-primary-black" : "border-primary-gold/40"}`}
+                    >
                       {on && <LuCheck size={13} strokeWidth={3} />}
                     </span>
                     <span className="flex-1">{a.label}</span>
-                    <span className="text-primary-gold/60 tabular-nums">+ {formatBRL(a.priceCents)}</span>
+                    <span className="text-primary-gold/60 tabular-nums">
+                      + {formatBRL(a.priceCents)}
+                    </span>
                   </button>
                 );
               })}
               {line.addons.length > 0 && (
                 <input
                   value={line.addonNote ?? ""}
-                  onChange={(e) => set({ addonNote: e.target.value.slice(0, MAX_ADDON_NOTE) })}
+                  onChange={(e) =>
+                    set({ addonNote: e.target.value.slice(0, MAX_ADDON_NOTE) })
+                  }
                   onKeyDown={closeOnEnter}
                   enterKeyHint="done"
                   maxLength={MAX_ADDON_NOTE}
@@ -312,7 +459,7 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
             className="w-full resize-none rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 py-2.5 text-base text-primary-gold outline-none placeholder:text-primary-gold/30 focus:border-primary-gold sm:text-sm"
           />
           <div className="flex flex-wrap gap-1.5">
-            {QUICK_NOTES.map((n) => (
+            {quickNotes.map((n) => (
               <button
                 key={n}
                 type="button"
@@ -325,7 +472,28 @@ export default function LineEditor({ line, index, justAdded, halfFirst, onChange
           </div>
         </Section>
 
-        {problem && <p className="rounded-lg bg-orange-300/10 px-3 py-2 text-xs text-orange-200">{problem} Sem isso a comanda não é enviada.</p>}
+        {onMove && moveTargets.length > 0 && (
+          <Section title="Passar para">
+            <div className="flex flex-wrap gap-1.5">
+              {moveTargets.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => onMove(n)}
+                  className="h-10 cursor-pointer rounded-full border border-primary-gold/25 px-3.5 font-mono text-sm font-semibold text-primary-gold/80 transition-colors hover:border-primary-gold hover:text-primary-gold"
+                >
+                  → {n}
+                </button>
+              ))}
+            </div>
+          </Section>
+        )}
+
+        {problem && (
+          <p className="rounded-lg bg-orange-300/10 px-3 py-2 text-xs text-orange-200">
+            {problem} Sem isso a comanda não é enviada.
+          </p>
+        )}
       </div>
     </BottomSheet>
   );

@@ -4,6 +4,7 @@
  * Enviar ou limpar a comanda apaga; outra comanda por cima substitui.
  */
 import { MAX_COMANDA, MAX_ORDER_LINES, MAX_TABLE, sanitizeComandaOrder, type OrderLine } from "./orders";
+import { MAX_JOINED_TABLES, MAX_MESA_COMANDAS, type MesaGroup } from "./tableLaunch";
 
 export type LaunchDraft = { number: number; table: number | null; lines: OrderLine[]; savedAt: number };
 
@@ -49,6 +50,60 @@ export function writeDraft(store: Store, uid: string, draft: LaunchDraft): void 
 export function clearDraft(store: Store, uid: string): void {
   try {
     store.removeItem(draftKey(uid));
+  } catch {
+    // nada a fazer
+  }
+}
+
+// ── Rascunho da mesa ("m42"): à parte, para não misturar com o de uma comanda ──
+
+/** `tables`: a mesa ou as mesas juntas (ex.: [1, 2]). */
+export type MesaDraft = { tables: number[]; groups: MesaGroup[]; savedAt: number };
+export const mesaDraftKey = (uid: string) => `carcassonne.lancar.mesa.${uid}`;
+
+export function parseMesaDraft(raw: unknown, now: number): MesaDraft | null {
+  if (!raw || typeof raw !== "object") return null;
+  const x = raw as Record<string, unknown>;
+  // Formato antigo: uma mesa só em `mesa`
+  const rawTables = Array.isArray(x.tables) ? x.tables : [x.mesa];
+  const tables = [...new Set(rawTables.map((t) => int(t, 1, MAX_TABLE)))];
+  const savedAt = int(x.savedAt, 0, Number.MAX_SAFE_INTEGER);
+  if (!tables.length || tables.length > MAX_JOINED_TABLES || tables.includes(null) || savedAt === null || now - savedAt > DRAFT_MAX_AGE_MS) return null;
+  const seen = new Set<number>();
+  const groups: MesaGroup[] = [];
+  for (const g of Array.isArray(x.groups) ? x.groups.slice(0, MAX_MESA_COMANDAS) : []) {
+    const r = (g && typeof g === "object" ? g : {}) as Record<string, unknown>;
+    const number = int(r.number, 1, MAX_COMANDA);
+    if (number === null || seen.has(number)) continue;
+    seen.add(number);
+    const items = Array.isArray(r.lines) ? r.lines.slice(0, MAX_ORDER_LINES) : [];
+    groups.push({ number, lines: items.length ? sanitizeComandaOrder("rascunho", { items }).items : [] });
+  }
+  if (!groups.some((g) => g.lines.length)) return null;
+  return { tables: tables as number[], groups, savedAt };
+}
+
+export function readMesaDraft(store: Store, uid: string, now: number): MesaDraft | null {
+  try {
+    const draft = parseMesaDraft(JSON.parse(store.getItem(mesaDraftKey(uid)) ?? "null"), now);
+    if (!draft) store.removeItem(mesaDraftKey(uid));
+    return draft;
+  } catch {
+    return null;
+  }
+}
+
+export function writeMesaDraft(store: Store, uid: string, draft: MesaDraft): void {
+  try {
+    store.setItem(mesaDraftKey(uid), JSON.stringify(draft));
+  } catch {
+    // Sem espaço no navegador: só não guarda
+  }
+}
+
+export function clearMesaDraft(store: Store, uid: string): void {
+  try {
+    store.removeItem(mesaDraftKey(uid));
   } catch {
     // nada a fazer
   }

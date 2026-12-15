@@ -51,7 +51,9 @@ import {
   liveTargets,
   missingNumbers,
   parseLiveQuery,
+  type LiveQuery,
 } from "@/pedidos/liveSearch";
+import { parseTablesInput } from "@/pedidos/tableLaunch";
 import { CALC_STORE_KEY, parseCalcSaved, type CalcSaved } from "@/pedidos/calcStore";
 import { closingCombos, type ComboCatalog } from "@/pedidos/manualCombo";
 import type { Comanda, ComandaOrder } from "@/pedidos/orders";
@@ -191,6 +193,8 @@ export default function CalculatorScreen({
 
   // ── 1. O que dividir ──
   const [source, setSource] = useState<Source>("comandas");
+  // O campo: por comanda ("1001", "1001,1002") ou por mesa ("42", "1,2"), no teclado numérico
+  const [addBy, setAddBy] = useState<"comanda" | "mesa">("comanda");
   const [ids, setIds] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [queryErr, setQueryErr] = useState("");
@@ -202,7 +206,12 @@ export default function CalculatorScreen({
   // Número sem comanda aberta (não pediu nada): pergunta antes de contar só a entrada
   const [askEmpty, setAskEmpty] = useState<number[]>([]);
   const addNumbers = (text: string, confirmEmpty = false): boolean => {
-    const parsed = parseLiveQuery(text);
+    const tablesIn = addBy === "mesa" ? parseTablesInput(text) : null;
+    if (addBy === "mesa" && !tablesIn) {
+      setQueryErr("Digite a mesa (ex.: 42), ou 1,2 para mesas juntas.");
+      return false;
+    }
+    const parsed: LiveQuery = tablesIn ? { kind: "mesa", tables: tablesIn } : parseLiveQuery(text);
     const list = open ?? [];
     let found: Comanda[] = [];
     let freshEmpty: number[] = [];
@@ -678,6 +687,25 @@ export default function CalculatorScreen({
 
         {source === "comandas" ? (
           <>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-primary-gold/50">Pôr por</span>
+              <Segmented<"comanda" | "mesa">
+                label="Pôr por comanda ou por mesa"
+                small
+                value={addBy}
+                onChange={(v) => {
+                  setAddBy(v);
+                  setQuery("");
+                  setQueryErr("");
+                  setAskEmpty([]);
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                }}
+                options={[
+                  { id: "comanda", label: "Comanda" },
+                  { id: "mesa", label: "Mesa" },
+                ]}
+              />
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               {members.map((c) => (
                 <span
@@ -721,18 +749,18 @@ export default function CalculatorScreen({
                     setQueryErr("");
                     setAskEmpty([]);
                   }}
-                  inputMode="numeric"
+                  inputMode="decimal"
                   enterKeyHint="go"
                   autoComplete="off"
-                  placeholder={members.length ? "+ comanda" : "Nº da comanda"}
-                  aria-label="Número da comanda (1001,1002 junta; m42 é a mesa)"
+                  placeholder={addBy === "mesa" ? "Nº da mesa" : members.length ? "+ comanda" : "Nº da comanda"}
+                  aria-label={addBy === "mesa" ? "Número da mesa (1,2 para mesas juntas)" : "Número da comanda (1001,1002 junta as duas)"}
                   aria-invalid={!!queryErr}
                   className="h-full min-w-0 flex-1 bg-transparent font-mono text-lg font-bold text-primary-gold outline-none placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:text-primary-gold/40"
                 />
                 <button
                   type="submit"
                   disabled={!query.trim() || !open}
-                  aria-label="Pôr a comanda"
+                  aria-label={addBy === "mesa" ? "Pôr as comandas da mesa" : "Pôr a comanda"}
                   className="flex h-9 shrink-0 cursor-pointer items-center rounded-full bg-primary-gold px-4 text-sm font-bold text-primary-black hover:brightness-105 disabled:opacity-30"
                 >
                   Pôr
@@ -741,7 +769,7 @@ export default function CalculatorScreen({
             </div>
             {!members.length && !queryErr && !askEmpty.length && (
               <p className="-mt-1 text-xs text-primary-gold/45">
-                1001,1002 junta as duas · m42 põe a mesa 42 inteira
+                {addBy === "mesa" ? "42 põe as comandas abertas da mesa 42 · 1,2 as das mesas 1 e 2" : "1001,1002 junta as duas · Mesa, em cima, põe a mesa inteira"}
               </p>
             )}
             {queryErr && (

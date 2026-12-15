@@ -55,7 +55,19 @@ export type ClosingRules = {
   idleAlert: { enabled: boolean; minutes: number };
   /** Fechamento só com o tipo (Dinheiro, Crédito, Débito, Pix); a forma é separada no Caixa (padrão: desligado). */
   payByKind: boolean;
+  /** Lançar: observações de um toque. `categories` vazio = vale para todos os itens. */
+  quickNotes: QuickNote[];
+  /** Lançar: vibrar o celular ao pôr item e ao enviar (padrão: ligado; o iPhone ignora). */
+  vibrate: boolean;
+  /** Lançar (mesa): um papel por comanda (padrão) ou um papel por setor para a mesa inteira (programa 0.5.3). */
+  tablePaper: TablePaper;
 };
+
+export type QuickNote = { text: string; categories: string[] };
+export type TablePaper = "comanda" | "mesa";
+export const MAX_QUICK_NOTES = 30;
+export const MAX_QUICK_NOTE_LEN = 30;
+const MAX_NOTE_CATEGORIES = 40;
 
 export const IDLE_MINUTES = { min: 15, max: 720, default: 120 } as const;
 
@@ -77,6 +89,9 @@ export const DEFAULT_CLOSING_RULES: ClosingRules = {
   cancelNotice: false,
   idleAlert: { enabled: false, minutes: IDLE_MINUTES.default },
   payByKind: false,
+  quickNotes: ["sem gelo", "sem cebola", "para viagem", "sem açúcar"].map((text) => ({ text, categories: [] })),
+  vibrate: true,
+  tablePaper: "comanda",
 };
 
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -140,6 +155,30 @@ export function sanitizeCombo(raw: unknown): AutoCombo | null {
   return { id: str(r.id, 24) || name, name, priceCents, active: r.active !== false, slots: slots as AutoComboSlot[] };
 }
 
+function sanitizeQuickNotes(raw: unknown): QuickNote[] {
+  if (!Array.isArray(raw)) return DEFAULT_CLOSING_RULES.quickNotes.map((n) => ({ ...n, categories: [...n.categories] }));
+  const seen = new Set<string>();
+  const out: QuickNote[] = [];
+  for (const r of raw) {
+    const n = obj(r);
+    const text = str(n?.text, MAX_QUICK_NOTE_LEN);
+    if (!text || seen.has(text.toLowerCase())) continue;
+    seen.add(text.toLowerCase());
+    const cats = Array.isArray(n?.categories) ? n.categories : [];
+    const categories = [...new Set(cats.map((c) => str(c, 60)).filter(Boolean))].slice(0, MAX_NOTE_CATEGORIES);
+    out.push({ text, categories });
+    if (out.length === MAX_QUICK_NOTES) break;
+  }
+  return out;
+}
+
+/** Observações de um toque para um item dessa categoria (null = avulso/combo: só as de todos). */
+export function quickNotesFor(notes: QuickNote[], category: string | null): string[] {
+  const out: string[] = [];
+  for (const n of notes) if ((!n.categories.length || (category !== null && n.categories.includes(category))) && !out.includes(n.text)) out.push(n.text);
+  return out;
+}
+
 export function sanitizeClosingRules(raw: unknown): ClosingRules {
   const r = obj(raw) ?? {};
   const d = DEFAULT_CLOSING_RULES;
@@ -176,6 +215,9 @@ export function sanitizeClosingRules(raw: unknown): ClosingRules {
     cancelNotice: r.cancelNotice === true,
     payByKind: r.payByKind === true,
     idleAlert: { enabled: obj(r.idleAlert)?.enabled === true, minutes: int(obj(r.idleAlert)?.minutes, IDLE_MINUTES.min, IDLE_MINUTES.max) ?? IDLE_MINUTES.default },
+    quickNotes: sanitizeQuickNotes(r.quickNotes),
+    vibrate: r.vibrate !== false,
+    tablePaper: r.tablePaper === "mesa" ? "mesa" : "comanda",
   };
 }
 

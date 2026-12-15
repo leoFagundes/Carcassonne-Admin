@@ -12,6 +12,7 @@ import {
   serverTimestamp,
   Timestamp,
   where,
+  writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "@/services/firebaseConfig";
 import {
@@ -30,6 +31,7 @@ import {
 import { PRINT_JOBS_COLLECTION, sanitizePrintJob, type PrintJob } from "@/pedidos/printJobs";
 import { isFromPreviousDay, staleComandaMessage } from "@/pedidos/workday";
 import { cancelLineProblem, cancelNoticeJobs, moveLineProblem, planCancel, planMove } from "@/pedidos/lineChanges";
+import type { RoundJob, RoundPrint } from "@/pedidos/tableLaunch";
 
 // Comandas e pedidos lançados (Pedidos, etapa 2). As regras (firestore.rules)
 // conferem cada peça: quem lança (pedidos.lancar), quem acompanha
@@ -141,6 +143,8 @@ export async function launchOrder(input: {
   waiterName: string;
   sectorOrder: string[];
   orderId?: string;
+  /** Mesa com papel por setor: os ids dos papéis da mesa e, no último pedido, os papéis. */
+  round?: RoundPrint;
 }): Promise<{ comandaId: string; orderId: string; printJobIds: string[]; table: number }> {
   const user = me();
   if (!input.lines.length) throw new Error("Nenhum item para enviar.");
@@ -178,7 +182,8 @@ export async function launchOrder(input: {
     const table = resolved.table;
 
     const comandaRef = open ? doc(db, COMANDAS, open.id) : doc(collection(db, COMANDAS));
-    const jobRefs = groups.map(() => doc(collection(db, PRINT_JOBS_COLLECTION)));
+    const jobRefs = input.round ? [] : groups.map(() => doc(collection(db, PRINT_JOBS_COLLECTION)));
+    const printJobIds = input.round ? input.round.printJobIds : jobRefs.map((r) => r.id);
 
     if (open) {
       tx.update(comandaRef, {
@@ -220,8 +225,11 @@ export async function launchOrder(input: {
       waiterName: input.waiterName,
       totalCents: total,
       items: input.lines,
-      printJobIds: jobRefs.map((r) => r.id),
+      printJobIds,
     });
+
+    // Papéis da mesa: só o último pedido da mesa cria (os outros já guardaram os ids)
+    for (const j of input.round?.jobs ?? []) tx.set(doc(db, PRINT_JOBS_COLLECTION, j.id), roundJobData(j, orderRef.id, input.round?.tableLabel ?? String(table), input.waiterName, user.uid, byName));
 
     groups.forEach((g, i) => {
       tx.set(jobRefs[i], {
@@ -240,9 +248,43 @@ export async function launchOrder(input: {
       });
     });
 
-    return { comandaId: comandaRef.id, orderId: orderRef.id, printJobIds: jobRefs.map((r) => r.id), table };
+    return { comandaId: comandaRef.id, orderId: orderRef.id, printJobIds, table };
   });
 }
+
+function roundJobData(j: RoundJob, orderId: string, tableLabel: string, waiterName: string, uid: string, byName: string) {
+  return {
+    kind: "comanda",
+    orderId,
+    round: true,
+    sector: j.sector,
+    comanda: j.comanda,
+    table: tableLabel,
+    waiter: waiterName,
+    items: j.items,
+    status: "pendente",
+    attempts: 0,
+    createdAt: serverTimestamp(),
+    createdBy: uid,
+    createdByName: byName,
+  };
+}
+
+/**
+ * Papéis da mesa numa escrita à parte: quando o último pedido da mesa foi recusado,
+ * saem por um pedido da mesa que entrou (o banco confere que o pedido é de quem lança).
+ */
+export async function createRoundJobs(input: { orderId: string; table: number; tableLabel?: string; waiterName: string; jobs: RoundJob[] }): Promise<string[]> {
+  const user = me();
+  const byName = user.displayName || user.email || "Admin";
+  const batch = writeBatch(db);
+  for (const j of input.jobs) batch.set(doc(db, PRINT_JOBS_COLLECTION, j.id), roundJobData(j, input.orderId, input.tableLabel ?? String(input.table), input.waiterName, user.uid, byName));
+  await batch.commit();
+  return input.jobs.map((j) => j.id);
+}
+
+/** Id livre para um papel (escolhido antes de enviar a mesa). */
+export const newPrintJobId = () => doc(collection(db, PRINT_JOBS_COLLECTION)).id;
 
 /**
  * Comandas que fecharam desde essa hora (a mais recente primeiro), uma vez.

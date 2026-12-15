@@ -117,3 +117,4 @@ export function usePermissions(): PermissionsValue {
 export function useCan(p: Permission): boolean {
   return usePermissions().can(p);
 }
+export const FpPermissionsContext = PermissionsContext; // TEMP fp
