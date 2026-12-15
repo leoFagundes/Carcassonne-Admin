@@ -10,7 +10,7 @@ import { signOut } from "firebase/auth";
 import { LuAward, LuCrown, LuKeyRound, LuLogOut, LuMonitorSmartphone, LuPencil, LuRefreshCw, LuShieldCheck, LuShieldOff, LuUserRound } from "react-icons/lu";
 import AdminNameEditor from "@/components/adminNameEditor";
 import FreelancerPhotoPicker from "@/components/freelancerPhotoPicker";
-import AchievementSeal, { ACHIEVEMENT_BAIT, ACHIEVEMENT_NAME } from "@/components/lenda/achievementSeal";
+import { AchievementsPanel } from "@/components/achievements/achievementBadges";
 import WaxSeal from "@/components/lenda/waxSeal";
 import { useLenda } from "@/contexts/lendaProvider";
 import Link from "next/link";
@@ -250,15 +250,7 @@ export default function MinhaContaPage() {
         </Card>
 
         <Card title="Conquistas" icon={<LuAward size={16} />}>
-          <div className="flex items-center gap-4">
-            <AchievementSeal achievements={me.achievements} size={56} showLocked />
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <span className={`text-base font-semibold ${guardian ? "text-primary-gold" : "text-primary-gold/55"}`}>{ACHIEVEMENT_NAME}</span>
-              <span className={`text-sm ${guardian ? "text-primary-gold/65" : "italic text-primary-gold/45"}`}>
-                {guardian ? (guardian.at ? `Desvendou a lenda em ${formatDay(guardian.at)}.` : "Desvendou a lenda.") : ACHIEVEMENT_BAIT}
-              </span>
-            </div>
-          </div>
+          <AchievementsPanel achievements={me.achievements} formatDay={formatDay} />
         </Card>
 
         <Card title="Senha" icon={<LuKeyRound size={16} />}>

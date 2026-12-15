@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LuGauge, LuTrophy, LuX } from "react-icons/lu";
 import Confetti from "react-confetti";
 import { useWindowSize } from "react-use";
@@ -10,7 +10,10 @@ import { useSnakeLeaderboard } from "./useSnakeLeaderboard";
 import { useAlert } from "@/contexts/alertProvider";
 import LendaSeal from "@/components/lenda/lendaSeal";
 import { useLenda } from "@/contexts/lendaProvider";
-import { sealSpotsOpen } from "@/lenda/core";
+import { hasAchievement, sealSpotsOpen } from "@/lenda/core";
+import { achievementInfo, snakeAchievementFor, type AchievementId } from "@/achievements/catalog";
+import { usePermissions } from "@/permissions/PermissionsProvider";
+import { achievementsApi } from "@/services/rentalApi";
 import type { SnakeMode } from "@/types";
 
 const MODES: { key: SnakeMode; label: string }[] = [
@@ -53,6 +56,22 @@ export default function SnakePage() {
   const { leaderboard, topScore, loading, isNewRecord, submitScore } =
     useSnakeLeaderboard(mode);
   const { width, height } = useWindowSize();
+
+  // Conquista ao chegar a 25 pontos (uma por modo): pedida uma vez, na hora
+  const { me } = usePermissions();
+  const asked = useRef(new Set<AchievementId>());
+  useEffect(() => {
+    const id = snakeAchievementFor(mode, score);
+    if (!id || asked.current.has(id) || hasAchievement(me.achievements, id)) return;
+    asked.current.add(id);
+    achievementsApi.claim({ id: id as "cobra-normal" | "cobra-obstaculos", mode, score }).then((res) => {
+      if (!res.ok) {
+        asked.current.delete(id);
+        return;
+      }
+      if (res.data.granted) addAlert(`Conquista: ${achievementInfo(id)?.name}! Está em Minha conta.`);
+    });
+  }, [score, mode, me.achievements, addAlert]);
 
   const speedMultiplier = speedMultiplierForScore(score, mode);
   const speedPercent = speedPercentForScore(score, mode);

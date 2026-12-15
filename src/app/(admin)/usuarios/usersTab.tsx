@@ -26,7 +26,7 @@ import { adminApi, lendaApi } from "@/services/rentalApi";
 import type { AdminRequestType, AdminType } from "@/types";
 import AdminNameEditor from "@/components/adminNameEditor";
 import AdminAvatar from "@/components/adminAvatar";
-import AchievementSeal from "@/components/lenda/achievementSeal";
+import { EarnedBadges } from "@/components/achievements/achievementBadges";
 import { lastAccess } from "@/utils/lastAccess";
 import type { AdminActivity } from "@/app/api/accounts/admins-activity/route";
 import AdminPresenceRepository from "@/services/repositories/AdminPresenceRepository";
@@ -608,8 +608,8 @@ export default function UsersTab({
                         <span className="truncate text-sm font-semibold text-primary-gold">
                           {admin.name?.trim() || email}
                         </span>
-                        {/* Lenda da Muralha: aceso com a conquista, apagado (a isca) sem ela */}
-                        <AchievementSeal achievements={admin.achievements} size={16} showLocked />
+                        {/* Conquistas: só as que a pessoa tem (todas aparecem em Minha conta) */}
+                        <EarnedBadges achievements={admin.achievements} />
                         {isSelf && (
                           <span className="shrink-0 rounded-full bg-primary-gold px-1.5 py-px text-[9px] font-bold uppercase tracking-wider text-primary-black">
                             você
@@ -633,8 +633,9 @@ export default function UsersTab({
                           </button>
                         )}
                       </span>
-                      <span className="truncate text-[11px] text-primary-gold/45">
-                        {admin.name?.trim() && `${email} · `}
+                      {/* E-mail numa linha (corta só ele); o resto quebra linha em vez de sumir */}
+                      {admin.name?.trim() && <span className="truncate text-[11px] text-primary-gold/45">{email}</span>}
+                      <span className="text-[11px] leading-snug text-primary-gold/45">
                         {activity && (
                           <LastAccess
                             activity={activity[admin.id]}

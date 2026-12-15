@@ -39,6 +39,7 @@ import { AREAS, GUIDES, POPULAR, areaOf, countByArea, guideById, guidesByArea, t
 import { searchGuides } from "@/help/search";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import LendaSeal from "@/components/lenda/lendaSeal";
+import LostSeal from "@/components/achievements/lostSeal";
 import { GuideVideoBadge, GuideVideos, HelpVideosProvider, MainHelpVideo } from "./guideVideos";
 import { Rich } from "./rich";
 import HelpChat, { type ChatEntry } from "./helpChat";
@@ -186,7 +187,7 @@ function Results({ query, onOpen }: { query: string; onOpen: (id: string) => voi
   if (!results.length)
     return (
       <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-primary-gold/15 px-4 py-10 text-center">
-        <LuLifeBuoy size={26} className="text-primary-gold/35" />
+        <LostSeal />
         <p className="text-sm text-primary-gold/70">Nada encontrado para &ldquo;{query}&rdquo;.</p>
         <p className="text-xs text-primary-gold/40">Tente com outras palavras, ou escolha uma área abaixo da busca vazia.</p>
       </div>

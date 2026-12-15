@@ -284,6 +284,25 @@ export const usuariosGuides: Guide[] = [
     summary: "Uma lenda escondida no admin, em capítulos. Quem desvenda grava um nome na muralha (na página da lenda e na tela de entrada, quando a muralha é erguida) e ganha a conquista Guardião da Muralha.",
     steps: ["Comece pela tela de entrada."],
     keywords: ["lenda", "muralha", "segredo", "conquista", "enigma", "guardião"],
+    related: ["conquistas"],
+  },
+  {
+    id: "conquistas",
+    area: "usuarios",
+    section: "Conquistas",
+    title: "Conquistas: os quatro selos",
+    summary: "Selos de cera para colecionar. Em Minha conta aparecem os quatro: os conquistados acesos e os que faltam em cinza, com uma pista. Na lista de Usuários aparecem só os conquistados.",
+    points: [
+      "**Guardião da Muralha**: desvendar a Lenda da Muralha.",
+      "**Encantador de Serpentes**: 25 pontos ou mais na cobrinha, modo Normal.",
+      "**Serpente entre Muros**: 25 pontos ou mais na cobrinha, modo Obstáculos.",
+      "**Selo Perdido**: escondido em algum canto da própria Ajuda. A pista: quem se perde na Ajuda acha.",
+      "Na cobrinha, a conquista sai na hora em que a partida chega aos 25 pontos, mesmo sem recorde.",
+      "Partidas jogadas antes das conquistas existirem não contam: é preciso chegar aos 25 de novo.",
+    ],
+    keywords: ["conquista", "conquistas", "selo", "selos", "medalha", "troféu", "cobrinha", "snake", "25 pontos", "selo perdido"],
+    link: { href: "/minha-conta", label: "Ver em Minha conta" },
+    related: ["lenda-da-muralha"],
   },
 ];
 

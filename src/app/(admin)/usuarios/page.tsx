@@ -66,10 +66,11 @@ function UsuariosPage() {
   const go = (t: Tab) => router.replace(t === "usuarios" ? pathname : `${pathname}?aba=${t}`, { scroll: false });
   const loading = !loaded.admins || !loaded.requests || !loaded.profiles;
 
-  const tabs: { id: Tab; label: string; icon: React.ReactNode; count: number }[] = [
+  // short: rótulo no celular (a barra vira grade de 3 colunas)
+  const tabs: { id: Tab; label: string; short?: string; icon: React.ReactNode; count: number }[] = [
     { id: "usuarios", label: "Usuários", icon: <LuUsers size={15} />, count: admins.length + requests.length },
-    { id: "contas", label: "Todas as contas", icon: <LuContact size={15} />, count: -1 },
-    { id: "perfis", label: "Perfis de permissão", icon: <LuShieldCheck size={15} />, count: profiles.length },
+    { id: "contas", label: "Todas as contas", short: "Contas", icon: <LuContact size={15} />, count: -1 },
+    { id: "perfis", label: "Perfis de permissão", short: "Perfis", icon: <LuShieldCheck size={15} />, count: profiles.length },
   ];
 
   return (
@@ -79,7 +80,7 @@ function UsuariosPage() {
       <div className="admin-top flex shrink-0 flex-col gap-2">
         <div className="flex w-full items-center justify-center gap-2">
           <LuUsers size={32} className="shrink-0 text-primary-gold/70" />
-          <h1 className="text-3xl font-semibold text-primary-gold">Usuários</h1>
+          <h1 className="text-2xl font-semibold text-primary-gold sm:text-3xl">Usuários</h1>
           <span className="ml-2">
             <PageHelp area="usuarios" />
           </span>
@@ -88,7 +89,7 @@ function UsuariosPage() {
       </div>
 
       <div className="admin-top shrink-0">
-      <div role="tablist" aria-label="Usuários" className="mx-auto flex w-full max-w-2xl shrink-0 flex-wrap gap-1 rounded-xl border border-primary-gold/20 bg-secondary-black/70 p-1">
+      <div role="tablist" aria-label="Usuários" className="mx-auto grid w-full max-w-2xl shrink-0 grid-cols-3 gap-1 rounded-xl border border-primary-gold/20 bg-secondary-black/70 p-1 sm:flex sm:flex-wrap">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -96,12 +97,22 @@ function UsuariosPage() {
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => go(t.id)}
-            className={`flex min-h-10 flex-auto items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors ${
+            className={`flex min-h-12 min-w-0 flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-lg px-1 py-1.5 text-xs font-semibold transition-colors sm:min-h-10 sm:flex-row sm:gap-1.5 sm:px-3 sm:text-sm ${
               tab === t.id ? "border border-primary-gold/50 bg-primary-gold/15 text-primary-gold" : "border border-transparent text-primary-gold/55 hover:text-primary-gold/85"
             }`}
           >
-            {t.icon} <span>{t.label}</span>
-            {t.count >= 0 && <span className="rounded-full bg-primary-gold/10 px-1.5 text-[10px] text-primary-gold/70">{t.count}</span>}
+            {t.icon}{" "}
+            <span className="flex items-center gap-1">
+              {t.short ? (
+                <>
+                  <span className="sm:hidden">{t.short}</span>
+                  <span className="hidden sm:inline">{t.label}</span>
+                </>
+              ) : (
+                <span>{t.label}</span>
+              )}
+              {t.count >= 0 && <span className="rounded-full bg-primary-gold/10 px-1.5 text-[10px] text-primary-gold/70">{t.count}</span>}
+            </span>
           </button>
         ))}
       </div>

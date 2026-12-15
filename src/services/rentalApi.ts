@@ -319,3 +319,9 @@ export const lendaApi = {
   removeStone: (id: string) =>
     call<null>(`/api/lenda/wall/${encodeURIComponent(id)}`, undefined, { method: "DELETE" }),
 };
+
+export const achievementsApi = {
+  /** Pede a conquista; granted: false se já tinha. */
+  claim: (body: { id: "selo-perdido" } | { id: "cobra-normal" | "cobra-obstaculos"; mode: import("@/types").SnakeMode; score: number }) =>
+    call<{ granted: boolean }>("/api/achievements", body),
+};
