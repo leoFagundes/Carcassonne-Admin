@@ -1,7 +1,7 @@
 import { addDays, diffDays, weekdayOf } from "./dates";
 import type { RentalBooking, RentalGameType, RentalSettingsType } from "@/types";
 
-export type GameLike = Pick<RentalGameType, "units" | "bookings" | "rentalDays">;
+export type GameLike = Pick<RentalGameType, "units" | "bookings" | "rentalDays" | "checkingUnits">;
 
 export type GameAvailability =
   | { state: "available" }
@@ -24,6 +24,8 @@ export type AvailabilityOptions = {
   openWeekdays?: number[];
   /** Dias fechados do pub (feriados, eventos): sem retirada, e a devolução passa para o próximo dia aberto. */
   closedDates?: string[];
+  /** Cópia em conferência (game.checkingUnits) fica fora das reservas. */
+  holdPendingCheck?: boolean;
 };
 
 export const MAX_GAP_DAYS = 14;
@@ -58,14 +60,21 @@ export function gapDaysOf(opts?: AvailabilityOptions): number {
 
 /** Opções de disponibilidade a partir das configurações do aluguel. */
 export const availabilityOptions = (
-  s?: Pick<RentalSettingsType, "allowQueue" | "queueMode" | "queueGapDays" | "pickupWeekdays" | "closedDays"> | null,
+  s?: Pick<RentalSettingsType, "allowQueue" | "queueMode" | "queueGapDays" | "pickupWeekdays" | "closedDays" | "pendingCheckHold"> | null,
 ): AvailabilityOptions => ({
   allowQueue: s?.allowQueue,
   queueMode: queueModeOf(s?.queueMode),
   gapDays: s?.queueGapDays,
   openWeekdays: s?.pickupWeekdays,
   ...(s?.closedDays?.length ? { closedDates: s.closedDays.map((d) => d.date) } : {}),
+  holdPendingCheck: s?.pendingCheckHold !== false,
 });
+
+/** Cópias que aceitam reserva: ativas e, com a regra ligada, fora da conferência. */
+export function bookableUnits(game: Pick<GameLike, "units" | "checkingUnits">, opts?: AvailabilityOptions) {
+  const checking = opts?.holdPendingCheck ? (game.checkingUnits ?? []) : [];
+  return game.units.filter((u) => u.status === "active" && !checking.includes(u.id));
+}
 
 /** O pub atende nesse dia? (dia da semana aberto e não é dia fechado) */
 export function isOpenDay(date: string, opts?: Pick<AvailabilityOptions, "openWeekdays" | "closedDates">): boolean {
@@ -135,7 +144,7 @@ export function unitAccepts(
 
 /** Primeira data ≥ `from` em que alguma cópia ativa aceita a reserva (até 120 dias à frente). */
 function firstAcceptedStart(game: GameLike, from: string, today: string, opts?: AvailabilityOptions): string | null {
-  const active = game.units.filter((u) => u.status === "active");
+  const active = bookableUnits(game, opts);
   for (let i = 0; i <= 120; i++) {
     const day = addDays(from, i);
     const end = dueDateFor(day, game.rentalDays, opts);
@@ -173,7 +182,7 @@ export function earliestStartForUnit(
 }
 
 export function gameAvailability(game: GameLike, today: string, opts?: AvailabilityOptions): GameAvailability {
-  const active = game.units.filter((u) => u.status === "active");
+  const active = bookableUnits(game, opts);
   if (active.length === 0) return { state: "unavailable" };
 
   if (!allowsAfter(opts)) {
@@ -225,7 +234,7 @@ export function availabilityFor(
   opts?: AvailabilityOptions,
 ): { ok: true } | { ok: false; nextStart: string | null } {
   const end = dueDateFor(start, game.rentalDays, opts);
-  const active = game.units.filter((u) => u.status === "active");
+  const active = bookableUnits(game, opts);
   if (active.some((u) => unitAccepts(u.id, game.bookings, start, end, today, opts))) return { ok: true };
   // Sem fila, a próxima data pode até ser antes da escolhida (antes de quem já reservou).
   if (restricted(opts)) return { ok: false, nextStart: firstAcceptedStart(game, today, today, opts) };
@@ -242,8 +251,7 @@ export function pickUnit(game: GameLike, start: string, today: string, opts?: Av
   const end = dueDateFor(start, game.rentalDays, opts);
   let bestId: string | null = null;
   let bestGap = Infinity;
-  for (const u of game.units) {
-    if (u.status !== "active") continue;
+  for (const u of bookableUnits(game, opts)) {
     if (!unitAccepts(u.id, game.bookings, start, end, today, opts)) continue;
     let prev: string | null = null;
     for (const b of game.bookings) {
@@ -278,7 +286,7 @@ export function blockReason(
   today: string,
   opts?: AvailabilityOptions,
 ): BlockReason | null {
-  const active = game.units.filter((u) => u.status === "active");
+  const active = bookableUnits(game, opts);
   if (active.length === 0) return { kind: "no_copies" };
   const end = dueDateFor(start, game.rentalDays, opts);
   if (active.some((u) => unitAccepts(u.id, game.bookings, start, end, today, opts))) return null;
@@ -326,4 +334,35 @@ export function queueWindows(opts?: AvailabilityOptions): "before" | "after" | "
   const before = allowsBefore(opts);
   const after = allowsAfter(opts);
   return before && after ? "both" : after ? "after" : "before";
+}
+
+/**
+ * Cópia que sai de circulação (conferência achou problema): passa cada
+ * reserva futura dela para outra cópia ativa, fora da conferência e livre nas
+ * mesmas datas (pela ordem de retirada). O que não couber fica em `stuck`
+ * (rentalIds) para a equipe combinar com o cliente.
+ */
+export function relocateBookings(
+  game: Pick<GameLike, "units" | "bookings" | "checkingUnits">,
+  unitId: string,
+  today: string,
+  gapDays = 1,
+): { bookings: RentalBooking[]; moved: { rentalId: string; unitId: string }[]; stuck: string[] } {
+  const checking = game.checkingUnits ?? [];
+  const targets = game.units.filter((u) => u.status === "active" && u.id !== unitId && !checking.includes(u.id));
+  let bookings = [...game.bookings];
+  const moved: { rentalId: string; unitId: string }[] = [];
+  const stuck: string[] = [];
+  const mine = bookings.filter((b) => b.unitId === unitId && b.status !== "picked_up").sort((a, b) => (a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0));
+  for (const b of mine) {
+    const others = bookings.filter((x) => x !== b);
+    const to = targets.find((u) => isUnitFree(u.id, others, b.startDate, b.dueDate, today, gapDays));
+    if (!to) {
+      stuck.push(b.rentalId);
+      continue;
+    }
+    bookings = bookings.map((x) => (x === b ? { ...x, unitId: to.id } : x));
+    moved.push({ rentalId: b.rentalId, unitId: to.id });
+  }
+  return { bookings, moved, stuck };
 }

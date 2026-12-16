@@ -10,5 +10,5 @@ export const POST = withApi(async (req, ctx) => {
   if (!isDocId(id) || !check) {
     throw new ApiError(400, "invalid_body", "Corpo da requisição inválido.");
   }
-  await checkRental(id, admin.uid, check);
+  return checkRental(id, admin.uid, check);
 });

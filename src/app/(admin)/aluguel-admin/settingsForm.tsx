@@ -218,6 +218,12 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
     });
     return () => unsub();
   }, []);
+  // Link de fora (ex.: "Para conferir" → Regras): vai direto para a seção (#cfg-…) depois de carregar
+  useEffect(() => {
+    if (!loaded || !location.hash.startsWith("#cfg-")) return;
+    const t = setTimeout(() => document.querySelector(location.hash)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+    return () => clearTimeout(t);
+  }, [loaded]);
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setLocal((prev) => ({ ...prev, [key]: value }));
@@ -291,6 +297,7 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
       queueMode: queueModeOf(local.queueMode),
       queueGapDays: local.queueGapDays ?? 1,
       pendingCheckPickup: pendingCheckMode(local),
+      pendingCheckHold: local.pendingCheckHold !== false,
       sortByPopularity: local.sortByPopularity !== false,
       quickFilters: quickFiltersOf(local).map((option) => option.id),
       customQuickFilters: sanitizeCustomQuick(local.customQuickFilters),
@@ -461,6 +468,21 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
             : "Quando uma devolução fica para conferir depois, a próxima retirada daquela cópia mostra um aviso, mas dá para entregar mesmo assim. Use se a equipe confere na hora da entrega."}{" "}
           Em qualquer caso, o cliente que devolveu já vê o aluguel como devolvido, e o atraso conta pela data em que ele
           devolveu, não pela conferência.
+        </FieldNote>
+
+        <PillChoice
+          label="Reservas da cópia ainda não conferida"
+          options={[
+            { value: "hold", label: "Indisponível até conferir" },
+            { value: "free", label: "Continua disponível" },
+          ]}
+          value={local.pendingCheckHold === false ? "free" : "hold"}
+          onChange={(v) => set("pendingCheckHold", v === "hold")}
+        />
+        <FieldNote tone="box">
+          {local.pendingCheckHold === false
+            ? "A cópia volta a aceitar reservas assim que a devolução é registrada, mesmo antes de alguém conferir as peças. A regra de cima continua valendo na hora de entregar."
+            : "A cópia devolvida que fica para conferir depois sai das reservas (site e balcão) até alguém conferir. Vale só para aquela cópia: as outras do mesmo jogo continuam alugando. Se for a única cópia, o jogo aparece como indisponível até a conferência."}
         </FieldNote>
       </SettingsSection>
 

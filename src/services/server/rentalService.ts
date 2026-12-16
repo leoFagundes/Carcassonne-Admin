@@ -18,12 +18,15 @@ import {
   markUnitUnavailable,
   removeBooking,
   updateBooking,
+  asChecking,
+  withChecking,
+  withoutChecking,
 } from "@/rental/bookings";
 import { isValidCpf, normalizeCpf } from "@/rental/cpf";
 import { checkGuest, counterHoldMinutes, guestMatches } from "@/rental/adminOrders";
 import { formatDateBR, todaySP } from "@/rental/dates";
-import { pendingCheckMode, returnDayError, returnDayOf, returnedAfterDue } from "@/rental/returns";
-import { availabilityOptions, gapDaysOf } from "@/rental/availability";
+import { pendingCheckMode, returnDayError, returnDayOf, returnedAfterDue, type OutOfServiceReport } from "@/rental/returns";
+import { availabilityOptions, gapDaysOf, relocateBookings } from "@/rental/availability";
 import { DEFAULT_RENTAL_RULES, mergeRentalSettings } from "@/rental/defaults";
 import {
   ORDER_ERROR_MESSAGES,
@@ -52,6 +55,7 @@ import {
   type CancelOutcome,
 } from "@/rental/payments";
 import type {
+  RentalBooking,
   RentalCustomerType,
   RentalGameType,
   RentalOrderType,
@@ -59,6 +63,7 @@ import type {
   RentalReturnCondition,
   RentalSettingsType,
   RentalType,
+  RentalUnit,
 } from "@/types";
 import { ApiError, isAdminUid, isDocId } from "./apiHelpers";
 import { getAdminDb } from "./firebaseAdmin";
@@ -777,6 +782,35 @@ const DEFAULT_UNAVAILABLE_NOTES: Record<RentalReturnCondition, string> = {
 
 export type ReturnCheck = { condition: RentalReturnCondition; note?: string; markUnitUnavailable: boolean };
 
+/**
+ * Cópia que sai de circulação: passa as reservas futuras dela para outra cópia
+ * livre (relocateBookings). Só leituras aqui (a transação grava depois, com
+ * `apply`). Devolve a lista de bookings nova e o relatório para a tela.
+ */
+async function planOutOfService(
+  db: Firestore,
+  tx: Transaction,
+  game: { units: RentalUnit[]; bookings: RentalBooking[]; checkingUnits: string[] },
+  unitId: string,
+) {
+  const gap = gapDaysOf(availabilityOptions(readSettings(await tx.get(settingsRef(db)))));
+  const plan = relocateBookings(game, unitId, todaySP(), gap);
+  const ids = [...plan.moved.map((m) => m.rentalId), ...plan.stuck];
+  const snaps = ids.length ? await tx.getAll(...ids.map((id) => db.collection("rentals").doc(id))) : [];
+  const byId = new Map(snaps.filter((x) => x.exists).map((x) => [x.id, x.data() as RentalType]));
+  const label = (id: string) => game.units.find((u) => u.id === id)?.label ?? id;
+  const report: OutOfServiceReport = {
+    moved: plan.moved.map((m) => ({ code: byId.get(m.rentalId)?.code ?? "", unitLabel: label(m.unitId) })),
+    stuck: plan.stuck.map((id) => ({ code: byId.get(id)?.code ?? "", startDate: byId.get(id)?.startDate ?? "", customerName: byId.get(id)?.customer?.name ?? "" })),
+  };
+  const apply = () => {
+    for (const m of plan.moved) {
+      if (byId.has(m.rentalId)) tx.update(db.collection("rentals").doc(m.rentalId), { unitId: m.unitId, unitLabel: label(m.unitId) });
+    }
+  };
+  return { bookings: plan.bookings, report, apply };
+}
+
 /** Campos da conferência gravados no aluguel. */
 function checkFields(adminUid: string, check: ReturnCheck) {
   return {
@@ -798,13 +832,19 @@ export async function returnRental(
   rentalId: string,
   adminUid: string,
   input: { returnedOn: string; check: ReturnCheck | null },
-): Promise<void> {
+): Promise<OutOfServiceReport | null> {
   const db = getAdminDb();
-  await db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx) => {
     const { rentalRef, rental, gameRef, gameSnap } = await readRentalAndGame(db, tx, rentalId);
     if (rental.status !== "picked_up") throw invalidStatus();
     const dayError = returnDayError(input.returnedOn, rental, todaySP());
     if (dayError) throw new ApiError(400, "invalid_return_day", dayError);
+    const data = gameSnap.exists ? gameSnap.data() : undefined;
+    const bookings = removeBooking(liveBookings(asBookings(data?.bookings), Date.now()), rentalId);
+    // Tirou a cópia: as reservas dela tentam outra cópia (leituras antes das gravações)
+    const out = gameSnap.exists && input.check?.markUnitUnavailable
+      ? await planOutOfService(db, tx, { units: asUnits(data?.units), bookings, checkingUnits: asChecking(data?.checkingUnits) }, rental.unitId)
+      : null;
 
     tx.update(rentalRef, {
       status: "returned",
@@ -814,10 +854,12 @@ export async function returnRental(
       ...(input.check ? checkFields(adminUid, input.check) : { checkPending: true }),
     });
     if (gameSnap.exists) {
-      const data = gameSnap.data();
       const check = input.check;
+      out?.apply();
       tx.update(gameRef, {
-        bookings: removeBooking(liveBookings(asBookings(data?.bookings), Date.now()), rentalId),
+        bookings: out?.bookings ?? bookings,
+        // Conferir depois: a cópia entra em conferência (com a regra ligada, sai das reservas até conferir)
+        ...(check ? {} : { checkingUnits: withChecking(asChecking(data?.checkingUnits), rental.unitId) }),
         // "Mais pedidos": só conta depois que o jogo foi alugado e voltou (teste não conta)
         ...(rental.isTest ? {} : { timesRented: FieldValue.increment(1) }),
         ...(check?.markUnitUnavailable
@@ -832,6 +874,7 @@ export async function returnRental(
         updatedAt: FieldValue.serverTimestamp(),
       });
     }
+    return out?.report ?? null;
   });
 }
 
@@ -868,24 +911,33 @@ export async function recountTimesRented(): Promise<{ games: number; rentals: nu
 }
 
 /** Conclui a conferência de um aluguel devolvido; opcionalmente tira a cópia de circulação. */
-export async function checkRental(rentalId: string, adminUid: string, check: ReturnCheck): Promise<void> {
+export async function checkRental(rentalId: string, adminUid: string, check: ReturnCheck): Promise<OutOfServiceReport | null> {
   const db = getAdminDb();
-  await db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx) => {
     const { rentalRef, rental, gameRef, gameSnap } = await readRentalAndGame(db, tx, rentalId);
     if (rental.status !== "returned" || rental.checkPending !== true) {
       throw new ApiError(409, "not_pending_check", "Este aluguel não está esperando conferência. Atualize a página.");
     }
+    // Outra devolução da mesma cópia ainda sem conferir: a cópia continua em conferência
+    const other = await pendingCheckInTx(db, tx, rental, rentalId);
+    const data = gameSnap.exists ? gameSnap.data() : undefined;
+    // Tirou a cópia: as reservas dela tentam outra cópia (leituras antes das gravações)
+    const out = gameSnap.exists && check.markUnitUnavailable
+      ? await planOutOfService(db, tx, { units: asUnits(data?.units), bookings: liveBookings(asBookings(data?.bookings), Date.now()), checkingUnits: asChecking(data?.checkingUnits) }, rental.unitId)
+      : null;
     tx.update(rentalRef, checkFields(adminUid, check));
-    if (check.markUnitUnavailable && gameSnap.exists) {
+    if (gameSnap.exists) {
+      out?.apply();
       tx.update(gameRef, {
-        units: markUnitUnavailable(
-          asUnits(gameSnap.data()?.units),
-          rental.unitId,
-          check.note || DEFAULT_UNAVAILABLE_NOTES[check.condition],
-        ),
+        ...(other ? {} : { checkingUnits: withoutChecking(asChecking(data?.checkingUnits), rental.unitId) }),
+        ...(out ? { bookings: out.bookings } : {}),
+        ...(check.markUnitUnavailable
+          ? { units: markUnitUnavailable(asUnits(data?.units), rental.unitId, check.note || DEFAULT_UNAVAILABLE_NOTES[check.condition]) }
+          : {}),
         updatedAt: FieldValue.serverTimestamp(),
       });
     }
+    return out?.report ?? null;
   });
 }
 

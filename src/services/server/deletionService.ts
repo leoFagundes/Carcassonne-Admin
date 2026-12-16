@@ -1,6 +1,6 @@
 import "server-only";
 import { FieldValue, type DocumentSnapshot } from "firebase-admin/firestore";
-import { asBookings, removeBooking } from "@/rental/bookings";
+import { asBookings, asChecking, removeBooking, withoutChecking } from "@/rental/bookings";
 import {
   customerDeletionBlock,
   isRentalFinished,
@@ -130,14 +130,31 @@ async function deleteRentalGroup(orderId: string, ids: string[], opts: DeletionO
       ? await tx.getAll(...gameIds.map((id) => db.collection("rentalGames").doc(id)))
       : [];
 
-    // ---- escritas (todas as leituras acima) ----
+    // Devolvido sem conferir que sai: a cópia deixa a conferência se não houver outra devolução dela esperando
     const doomedIds = new Set(doomed.map((d) => d.id));
+    const unchecked = doomed.filter((d) => d.rental.status === "returned" && d.rental.checkPending === true);
+    const stillPending = await Promise.all(
+      unchecked.map((d) =>
+        tx.get(rentalsCol.where("gameId", "==", d.rental.gameId).where("unitId", "==", d.rental.unitId).where("checkPending", "==", true).limit(5)),
+      ),
+    );
+    const release = unchecked.filter((_, i) => stillPending[i].docs.every((doc) => doomedIds.has(doc.id)));
+
+    // ---- escritas (todas as leituras acima) ----
     for (const gameSnap of gameSnaps) {
       if (!gameSnap.exists) continue;
       const before = asBookings(gameSnap.data()?.bookings);
       const after = [...doomedIds].reduce((list, id) => removeBooking(list, id), before);
-      if (after.length !== before.length) {
-        tx.update(gameSnap.ref, { bookings: after, updatedAt: FieldValue.serverTimestamp() });
+      const checkingBefore = asChecking(gameSnap.data()?.checkingUnits);
+      const checkingAfter = release
+        .filter((d) => d.rental.gameId === gameSnap.id)
+        .reduce((list, d) => withoutChecking(list, d.rental.unitId), checkingBefore);
+      if (after.length !== before.length || checkingAfter.length !== checkingBefore.length) {
+        tx.update(gameSnap.ref, {
+          ...(after.length !== before.length ? { bookings: after } : {}),
+          ...(checkingAfter.length !== checkingBefore.length ? { checkingUnits: checkingAfter } : {}),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
       }
     }
     for (const id of doomedIds) tx.delete(rentalsCol.doc(id));

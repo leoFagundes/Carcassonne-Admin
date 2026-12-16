@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availabilityFor, blockReason, dueDateFor, gameAvailability, pickUnit } from "../availability";
+import { availabilityFor, availabilityOptions, blockReason, dueDateFor, gameAvailability, pickUnit, relocateBookings } from "../availability";
 import { bk, unit } from "./fixtures";
 
 const today = "2026-11-05";
@@ -279,5 +279,62 @@ describe("fila ligada: antes, depois ou os dois", () => {
     expect(gameAvailability({ units: [unit("u1")], bookings: [], rentalDays: 7 }, today, after)).toEqual({
       state: "available",
     });
+  });
+});
+
+describe("cópia em conferência", () => {
+  const hold = { holdPendingCheck: true };
+  const one = { units: [unit("u1")], bookings: [], rentalDays: 7, checkingUnits: ["u1"] };
+  const two = { units: [unit("u1"), unit("u2")], bookings: [], rentalDays: 7, checkingUnits: ["u1"] };
+
+  it("regra ligada: a única cópia em conferência deixa o jogo indisponível", () => {
+    expect(gameAvailability(one, today, hold)).toEqual({ state: "unavailable" });
+    expect(availabilityFor(one, today, today, hold)).toEqual({ ok: false, nextStart: null });
+    expect(pickUnit(one, today, today, hold)).toBeNull();
+  });
+
+  it("regra ligada: só aquela cópia sai; a outra continua alugando", () => {
+    expect(gameAvailability(two, today, hold)).toEqual({ state: "available" });
+    expect(pickUnit(two, today, today, hold)).toBe("u2");
+  });
+
+  it("regra desligada: a cópia em conferência continua reservável", () => {
+    expect(gameAvailability(one, today, { holdPendingCheck: false })).toEqual({ state: "available" });
+    expect(pickUnit(one, today, today)).toBe("u1");
+  });
+
+  it("nas Regras: ligada por padrão, desligada só com false", () => {
+    expect(availabilityOptions(undefined).holdPendingCheck).toBe(true);
+    expect(availabilityOptions({ pickupWeekdays: [] }).holdPendingCheck).toBe(true);
+    expect(availabilityOptions({ pickupWeekdays: [], pendingCheckHold: false }).holdPendingCheck).toBe(false);
+  });
+});
+
+describe("cópia tirada de circulação: reservas passam para outra cópia", () => {
+  const r1 = bk("u1", "2026-11-10", "2026-11-17", "reserved", "r1");
+  const r2 = bk("u1", "2026-11-12", "2026-11-19", "held", "r2");
+
+  it("passa a reserva para a cópia livre nas mesmas datas", () => {
+    const out = relocateBookings({ units: [unit("u1"), unit("u2")], bookings: [r1] }, "u1", today);
+    expect(out.moved).toEqual([{ rentalId: "r1", unitId: "u2" }]);
+    expect(out.stuck).toEqual([]);
+    expect(out.bookings).toEqual([{ ...r1, unitId: "u2" }]);
+  });
+
+  it("sem cópia livre: a reserva fica e volta como pendente", () => {
+    const busy = bk("u2", "2026-11-09", "2026-11-20", "reserved", "x");
+    const out = relocateBookings({ units: [unit("u1"), unit("u2")], bookings: [r1, busy] }, "u1", today);
+    expect(out.moved).toEqual([]);
+    expect(out.stuck).toEqual(["r1"]);
+  });
+
+  it("não usa cópia indisponível nem em conferência", () => {
+    const out = relocateBookings({ units: [unit("u1"), unit("u2", "unavailable"), unit("u3")], bookings: [r1], checkingUnits: ["u3"] }, "u1", today);
+    expect(out.stuck).toEqual(["r1"]);
+  });
+
+  it("uma reserva movida ocupa a cópia para a próxima", () => {
+    const out = relocateBookings({ units: [unit("u1"), unit("u2"), unit("u3")], bookings: [r2, r1] }, "u1", today);
+    expect(out.moved).toEqual([{ rentalId: "r1", unitId: "u2" }, { rentalId: "r2", unitId: "u3" }]);
   });
 });

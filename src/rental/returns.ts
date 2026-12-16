@@ -1,5 +1,5 @@
 import type { RentalReturnCondition, RentalSettingsType, RentalType } from "@/types";
-import { RENTAL_TZ } from "./dates";
+import { RENTAL_TZ, formatDateBR } from "./dates";
 import { isRealDate } from "./bookings";
 
 /**
@@ -86,3 +86,25 @@ export const CONDITION_LABEL: Record<RentalReturnCondition, string> = {
   damaged: "Com avaria",
   missing_parts: "Peça faltando",
 };
+
+/** Cópia tirada de circulação: reservas que passaram para outra cópia e as que ficaram sem cópia. */
+export type OutOfServiceReport = {
+  moved: { code: string; unitLabel: string }[];
+  stuck: { code: string; startDate: string; customerName: string }[];
+};
+
+/** "A e B" / "A, B e C". */
+const listPt = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} e ${xs[xs.length - 1]}` : xs[0]);
+
+/** Aviso para a equipe depois de tirar a cópia (null = nenhuma reserva nela). */
+export function outOfServiceText(report: OutOfServiceReport | null | undefined): string | null {
+  if (!report || (!report.moved.length && !report.stuck.length)) return null;
+  const parts: string[] = [];
+  if (report.moved.length === 1) parts.push(`A reserva ${report.moved[0].code} passou para a ${report.moved[0].unitLabel}.`);
+  else if (report.moved.length > 1) parts.push(`As reservas ${listPt(report.moved.map((m) => `${m.code} (${m.unitLabel})`))} passaram para outras cópias.`);
+  if (report.stuck.length) {
+    const who = report.stuck.map((s) => `${s.code} (${[s.customerName, s.startDate ? `retirada ${formatDateBR(s.startDate)}` : ""].filter(Boolean).join(", ")})`);
+    parts.push(`Sem outra cópia livre nas datas: ${listPt(who)}. Combine com o cliente.`);
+  }
+  return parts.join(" ");
+}

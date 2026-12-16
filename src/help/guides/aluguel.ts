@@ -260,8 +260,10 @@ export const aluguelGuides: Guide[] = [
       "**Conferir depois** manda o aluguel para **Para conferir** no quadro Hoje; quando contarem as peças, toque em **Conferir**.",
       "O cliente já vê o aluguel como devolvido (ele não vê a conferência).",
       "Cópia não conferida: a próxima retirada segue a regra **Cópia devolvida e ainda não conferida** — bloquear (padrão) ou só avisar.",
+      "Enquanto não conferem, a cópia fica **indisponível para novas reservas** (site e balcão), só ela: as outras cópias do jogo continuam alugando. Muda em Regras → **Reservas da cópia ainda não conferida**.",
+      "Ao marcar a cópia como indisponível, as reservas futuras dela passam sozinhas para outra cópia livre nas mesmas datas; a que não couber aparece num aviso, para combinar com o cliente.",
     ],
-    keywords: ["devolução", "devolveu", "conferir peças", "avaria", "peça faltando"],
+    keywords: ["devolução", "devolveu", "conferir peças", "avaria", "peça faltando", "conferência", "cópia indisponível", "trocar cópia"],
     link: ALUGUEIS,
   },
   {

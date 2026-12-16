@@ -570,6 +570,12 @@ export interface RentalGameType {
   isActive: boolean;
   units: RentalUnit[];
   bookings: RentalBooking[];
+  /**
+   * Cópias devolvidas e ainda sem conferir (ids). Só o servidor grava (fora de
+   * `units`, que o formulário do jogo regrava inteira). Com a regra
+   * `pendingCheckHold`, ficam fora das reservas até a conferência.
+   */
+  checkingUnits?: string[];
   /** Promoção deste jogo; null/ausente = sem desconto próprio. */
   discount?: RentalDiscount | null;
   /** Quantas vezes foi alugado e devolvido (conta na devolução; ordena "mais pedidos"). */
@@ -752,6 +758,11 @@ export interface RentalSettingsType {
    * dela até alguém conferir; "warn" só avisa e deixa entregar. Ausente = "block".
    */
   pendingCheckPickup?: "block" | "warn";
+  /**
+   * Cópia devolvida e ainda não conferida fica indisponível para reservas (só
+   * aquela cópia) até alguém conferir. Ausente = ligado.
+   */
+  pendingCheckHold?: boolean;
   /** Promoção: mensagem no topo do catálogo e desconto em todos os jogos. */
   promotion?: RentalPromotion;
   /** Catálogo começa pelos mais pedidos (aluguéis devolvidos). Ausente = ligado. */

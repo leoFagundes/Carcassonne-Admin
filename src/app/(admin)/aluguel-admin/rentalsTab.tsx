@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { rentalApi } from "@/services/rentalApi";
 import { FaWhatsapp } from "react-icons/fa";
 import { LuPackage } from "react-icons/lu";
@@ -83,6 +84,8 @@ type AgendaGroup = {
   tone: string;
   rentals: Rental[];
   note?: (r: Rental) => string;
+  /** Linha embaixo da lista (ex.: o que a regra faz com as cópias). */
+  footer?: ReactNode;
 };
 
 /**
@@ -170,6 +173,7 @@ function TodayAgenda({
                   </li>
                 ))}
               </ul>
+              {group.footer}
             </div>
           ))}
         </div>
@@ -622,6 +626,8 @@ export default function RentalsTab() {
   const now = useNow();
   const [onlineEnabled, setOnlineEnabled] = useState(false);
   const [checkMode, setCheckMode] = useState<PendingCheckPickup>("block");
+  /** Regra: cópia em conferência fica fora das reservas (ausente = ligada). */
+  const [holdChecks, setHoldChecks] = useState(true);
   const [pickupWeekdays, setPickupWeekdays] = useState<number[] | undefined>(undefined);
   const [closedDays, setClosedDays] = useState<RentalSettingsType["closedDays"]>([]);
 
@@ -642,6 +648,7 @@ export default function RentalsTab() {
     const unsub = RentalConfigRepository.subscribeSettings((s) => {
       setOnlineEnabled(s.onlinePayment.enabled);
       setCheckMode(pendingCheckMode(s));
+      setHoldChecks(s.pendingCheckHold !== false);
       setPickupWeekdays(s.pickupWeekdays);
       setClosedDays(s.closedDays ?? []);
     });
@@ -690,8 +697,8 @@ export default function RentalsTab() {
   );
 
   const listContext = useMemo(
-    () => ({ rentals, pendingCheckMode: checkMode, pickupWeekdays }),
-    [rentals, checkMode, pickupWeekdays],
+    () => ({ rentals, pendingCheckMode: checkMode, holdChecks, pickupWeekdays }),
+    [rentals, checkMode, holdChecks, pickupWeekdays],
   );
 
   const words = useMemo(() => searchWords(search), [search]);
@@ -770,6 +777,18 @@ export default function RentalsTab() {
               const day = returnDayOf(r);
               return day ? `devolvido ${formatDateBR(day)}` : "devolvido";
             },
+            footer: (
+              <p className="flex flex-wrap items-center gap-x-1 px-0.5 pt-0.5 text-[11px] font-normal text-violet-200/80">
+                {holdChecks
+                  ? bands.toCheck.length === 1
+                    ? "Esta cópia está indisponível para aluguel até ser conferida."
+                    : "Estas cópias estão indisponíveis para aluguel até serem conferidas."
+                  : "As cópias continuam disponíveis para aluguel antes da conferência."}
+                <Link href="/aluguel-admin?tab=regras#cfg-retirada" className="underline underline-offset-2 hover:text-violet-100">
+                  Ajustar em Regras
+                </Link>
+              </p>
+            ),
           },
         ]}
       />

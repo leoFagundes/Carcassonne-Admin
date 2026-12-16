@@ -33,6 +33,8 @@ import {
   returnDayError,
   returnDayOf,
   type PendingCheckPickup,
+  outOfServiceText,
+  type OutOfServiceReport,
 } from "@/rental/returns";
 import { AmountField, centsToInput } from "./refundForms";
 import { STATUS_LABEL, plural } from "./rentalShared";
@@ -48,6 +50,8 @@ type ActionKind = "pickup" | "return" | "check" | "dueDate" | "cancel" | "delete
 export const RentalListContext = createContext<{
   rentals: Rental[];
   pendingCheckMode: PendingCheckPickup;
+  /** Regra: cópia em conferência fica fora das reservas. Ausente = ligada. */
+  holdChecks?: boolean;
   /** Dias em que o pub atende o aluguel (0 = domingo), para avisar na nova devolução. */
   pickupWeekdays?: number[];
 } | null>(null);
@@ -76,6 +80,7 @@ function CheckFields({
   onNote,
   markUnavailable,
   onMarkUnavailable,
+  booked = [],
 }: {
   condition: RentalReturnCondition;
   onCondition: (value: RentalReturnCondition) => void;
@@ -83,6 +88,8 @@ function CheckFields({
   onNote: (value: string) => void;
   markUnavailable: boolean;
   onMarkUnavailable: (value: boolean) => void;
+  /** Reservas futuras desta cópia (para avisar antes de tirá-la). */
+  booked?: Rental[];
 }) {
   return (
     <>
@@ -115,6 +122,13 @@ function CheckFields({
         label="Marcar cópia como indisponível"
         variant
       />
+      {markUnavailable && booked.length > 0 && (
+        <p className="rounded-xl border border-orange-300/30 bg-orange-300/[0.06] px-3 py-2.5 text-xs leading-relaxed text-orange-100/90">
+          {booked.length === 1 ? "Esta cópia tem uma reserva" : `Esta cópia tem ${booked.length} reservas`}:{" "}
+          {booked.map((b) => `${b.code} (${b.customer.name}, retirada ${formatDateBR(b.startDate)})`).join(", ")}. Ao concluir, cada
+          uma passa para outra cópia livre nas mesmas datas; a que não couber aparece num aviso para combinar com o cliente.
+        </p>
+      )}
     </>
   );
 }
@@ -198,6 +212,9 @@ function ActionModal({
       return;
     }
     addAlert(success);
+    // Tirou a cópia: o que aconteceu com as reservas dela
+    const extra = outOfServiceText(result.data as OutOfServiceReport | null);
+    if (extra) addAlert(extra);
     onClose();
   };
 
@@ -232,6 +249,10 @@ function ActionModal({
     setMarkUnavailable(value !== "ok");
   };
   const check = { condition, note: note.trim() || undefined, markUnitUnavailable: markUnavailable };
+  // Reservas futuras da mesma cópia (aviso ao tirar a cópia de circulação)
+  const bookedHere = (list?.rentals ?? []).filter(
+    (r) => r.id !== rental.id && r.gameId === rental.gameId && r.unitId === rental.unitId && (r.status === "reserved" || r.status === "awaiting_payment"),
+  );
 
   // Retirada: cópia devolvida por outro cliente e ainda sem conferir
   const localPending = kind === "pickup" && list ? pendingCheckOnUnit(list.rentals, rental) : undefined;
@@ -418,6 +439,7 @@ function ActionModal({
               onNote={setNote}
               markUnavailable={markUnavailable}
               onMarkUnavailable={setMarkUnavailable}
+              booked={bookedHere}
             />
           ) : (
             <p className="rounded-xl border border-primary-gold/15 bg-primary-gold/[0.04] px-3 py-2.5 text-xs leading-relaxed text-primary-gold/65">
@@ -426,6 +448,7 @@ function ActionModal({
               {list?.pendingCheckMode === "warn"
                 ? "Até alguém conferir, a próxima retirada desta cópia mostra um aviso."
                 : "Até alguém conferir, a próxima retirada desta cópia fica bloqueada."}
+              {list?.holdChecks !== false && " A cópia também fica indisponível para novas reservas até a conferência."}
             </p>
           )}
         </>
@@ -444,6 +467,7 @@ function ActionModal({
             onNote={setNote}
             markUnavailable={markUnavailable}
             onMarkUnavailable={setMarkUnavailable}
+            booked={bookedHere}
           />
         </>
       )}

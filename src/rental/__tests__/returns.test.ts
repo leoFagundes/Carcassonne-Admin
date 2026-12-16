@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  outOfServiceText,
   earliestReturnDay,
   isCheckPending,
   pendingCheckMode,
@@ -101,5 +102,23 @@ describe("atraso retirado pelo admin", () => {
     expect(returnedAfterDue({ ...late, lateWaived: true })).toBe(true);
     expect(returnedAfterDue({ ...late, returnedOn: "2026-11-05" })).toBe(false);
     expect(returnedAfterDue({ ...late, status: "picked_up" })).toBe(false);
+  });
+});
+
+describe("cópia tirada de circulação: aviso das reservas", () => {
+  it("nada a dizer sem reservas", () => {
+    expect(outOfServiceText(null)).toBeNull();
+    expect(outOfServiceText({ moved: [], stuck: [] })).toBeNull();
+  });
+  it("reserva que mudou de cópia", () => {
+    expect(outOfServiceText({ moved: [{ code: "AB12", unitLabel: "Cópia 2" }], stuck: [] })).toBe("A reserva AB12 passou para a Cópia 2.");
+  });
+  it("várias e as que ficaram sem cópia", () => {
+    expect(
+      outOfServiceText({
+        moved: [{ code: "AB12", unitLabel: "Cópia 2" }, { code: "CD34", unitLabel: "Cópia 3" }],
+        stuck: [{ code: "EF56", startDate: "2026-12-20", customerName: "Ana" }],
+      }),
+    ).toBe("As reservas AB12 (Cópia 2) e CD34 (Cópia 3) passaram para outras cópias. Sem outra cópia livre nas datas: EF56 (Ana, retirada 20/12). Combine com o cliente.");
   });
 });

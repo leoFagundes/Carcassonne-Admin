@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  asChecking,
+  withChecking,
+  withoutChecking,
   canPickUp,
   isRealDate,
   markUnitUnavailable,
@@ -59,5 +62,17 @@ describe("canPickUp", () => {
   });
   it("já retirado", () => {
     expect(canPickUp({ status: "picked_up", startDate: "2026-11-05" }, today)).toBe(false);
+  });
+});
+
+describe("cópias em conferência (checkingUnits)", () => {
+  it("lê a lista (ausente ou inválida = vazia)", () => {
+    expect(asChecking(undefined)).toEqual([]);
+    expect(asChecking(["u1", 3, ""])).toEqual(["u1"]);
+  });
+  it("entra uma vez só e sai", () => {
+    expect(withChecking(["u1"], "u1")).toEqual(["u1"]);
+    expect(withChecking(["u1"], "u2")).toEqual(["u1", "u2"]);
+    expect(withoutChecking(["u1", "u2"], "u1")).toEqual(["u2"]);
   });
 });

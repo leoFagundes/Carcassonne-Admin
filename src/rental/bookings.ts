@@ -11,6 +11,21 @@ export function asUnits(raw: unknown): RentalUnit[] {
   return Array.isArray(raw) ? (raw as RentalUnit[]) : [];
 }
 
+/** Lê as cópias em conferência de um doc de jogo (ausente/inválido → []). */
+export function asChecking(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && x !== "") : [];
+}
+
+/** A cópia entra na conferência (uma vez só). */
+export function withChecking(list: string[], unitId: string): string[] {
+  return list.includes(unitId) ? list : [...list, unitId];
+}
+
+/** A cópia sai da conferência. */
+export function withoutChecking(list: string[], unitId: string): string[] {
+  return list.filter((id) => id !== unitId);
+}
+
 /** Aplica `patch` ao booking do aluguel, sem mutar a lista original. */
 export function updateBooking(
   bookings: RentalBooking[],

@@ -4,6 +4,7 @@ import { auth } from "@/services/firebaseConfig";
 import type { OrderPaymentStatus, RentalReturnCondition } from "@/types";
 import type { OrderInput } from "@/rental/orders";
 import type { CancelOutcome } from "@/rental/payments";
+import type { OutOfServiceReport } from "@/rental/returns";
 import type { LendaState, SealSpot } from "@/lenda/core";
 
 export type ApiResult<T> =
@@ -129,10 +130,11 @@ export const rentalApi = {
 
   /** Devolução no dia em que o cliente devolveu; `check: null` deixa para conferir depois. */
   returnRental: (id: string, body: { returnedOn: string; check: RentalCheckInput | null }) =>
-    call<null>(rentalPath(id, "return"), body),
+    call<OutOfServiceReport | null>(rentalPath(id, "return"), body),
 
   /** Conclui a conferência de um aluguel devolvido. */
-  checkRental: (id: string, body: RentalCheckInput) => call<null>(rentalPath(id, "check"), body),
+  /** Tirando a cópia: devolve as reservas dela que mudaram de cópia ou ficaram sem cópia. */
+  checkRental: (id: string, body: RentalCheckInput) => call<OutOfServiceReport | null>(rentalPath(id, "check"), body),
 
   changeDueDate: (id: string, dueDate: string) =>
     call<null>(rentalPath(id, "due-date"), { dueDate }),
