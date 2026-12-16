@@ -73,7 +73,7 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled }: { group: LaunchGrou
             <span className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-primary-gold/40">
               <span className="font-mono">{single.code}</span>
               {group.subtype && <span>{group.subtype}</span>}
-              {single.soldOut ? <span className="font-semibold text-orange-300">{single.offMenu ? "Indisponível" : "em falta"}</span> : extrasHint(single) && <span className="text-sky-300/70">{extrasHint(single)}</span>}
+              {single.soldOut ? <span className="font-semibold text-orange-300">{single.offMenu ? "Indisponível" : "em falta"}</span> : extrasHint(single) && <span className="text-sky-200">{extrasHint(single)}</span>}
             </span>
           </span>
           <Count n={counts.get(single.code)} />

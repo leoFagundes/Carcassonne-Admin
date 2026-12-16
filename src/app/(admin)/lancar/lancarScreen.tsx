@@ -622,7 +622,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
     return (
       <span className="text-primary-gold/80">
         mesa <strong>{table}</strong>
-        {target.table !== null && target.table !== open.table && <span className="text-sky-300"> (era {open.table})</span>}
+        {target.table !== null && target.table !== open.table && <span className="font-semibold text-orange-200"> (antes na {open.table})</span>}
         <span className="text-primary-gold/50"> · já tem {formatBRL(open.totalCents)}</span>
       </span>
     );
@@ -871,7 +871,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
                 <span className="flex items-center gap-2">
                   <span className="font-mono text-lg font-bold text-primary-gold">{target.number}</span>
                 </span>
-                <span className="truncate text-xs">{tableNote}</span>
+                <span className="text-xs leading-snug [overflow-wrap:anywhere]">{tableNote}</span>
               </span>
               {open && open.orderCount > 0 && (
                 <button
