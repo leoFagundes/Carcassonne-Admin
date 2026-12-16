@@ -213,7 +213,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
 
   // ── Itens ──
   const [lines, setLines] = useState<OrderLine[]>([]);
-  // half: veio do "½" (a escolha da outra metade fecha os detalhes)
+  // half: veio do "½" (abre na escolha da outra metade)
   const [editing, setEditing] = useState<{ key: string; justAdded: boolean; half?: boolean } | null>(null);
   const [picker, setPicker] = useState<LaunchCombo | null>(null);
   // Quantidade do combo que espera a escolha ("2*900")

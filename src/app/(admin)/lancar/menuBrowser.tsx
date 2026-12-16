@@ -11,7 +11,7 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import { LuChevronLeft, LuChevronRight, LuPackage, LuSearch, LuX } from "react-icons/lu";
 import { EXTRA_PREFIX, matchesSearch, unavailableWord, type LaunchCombo, type LaunchGroup, type LaunchItem, type LaunchMenu } from "@/pedidos/orders";
-import { parseHalfTerm } from "@/pedidos/halfPizza";
+import { directHalf, parseHalfTerm } from "@/pedidos/halfPizza";
 import { parseQtyTerm } from "@/pedidos/quick";
 import { formatBRL } from "@/rental/money";
 
@@ -52,8 +52,9 @@ const halfBtn =
 
 function ItemRow({ group, counts, onAdd, onHalf, disabled }: { group: LaunchGroup; counts: Map<number, number>; onAdd: (e: LaunchItem) => void; onHalf?: (e: LaunchItem) => void; disabled?: boolean }) {
   const single = group.options.length === 1 ? group.options[0] : null;
-  // Meio a meio: com várias opções (tamanhos), "½" arma e o toque na opção escolhe o tamanho
+  // Meio a meio: com um só tamanho que divide, "½" vai direto nele; com dois ou mais, arma e o toque na opção escolhe o tamanho
   const canHalf = !!onHalf && group.options.some((o) => o.half && !o.soldOut);
+  const direct = canHalf ? directHalf(group.options) : null;
   const [halfArmed, setHalfArmed] = useState(false);
   const extrasHint = (o: LaunchItem) => (o.sides.length ? (o.refId.startsWith(EXTRA_PREFIX) ? "escolher qual" : "escolher acompanhamento") : o.addons.length ? "tem extras" : "");
 
@@ -98,9 +99,10 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled }: { group: LaunchGrou
           <button
             type="button"
             disabled={disabled}
-            onClick={() => setHalfArmed((v) => !v)}
-            aria-pressed={halfArmed}
-            title="Meio a meio"
+            onClick={() => (direct ? onHalf?.(direct) : setHalfArmed((v) => !v))}
+            aria-pressed={direct ? undefined : halfArmed}
+            aria-label={direct ? `${direct.name} meio a meio` : undefined}
+            title={direct ? `Meio a meio (${direct.name})` : "Meio a meio"}
             className={`${halfBtn} h-9 gap-1 px-2.5 ${halfArmed ? "border-sky-300 bg-sky-300/20 text-sky-100" : ""}`}
           >
             ½ <span className="text-xs font-semibold">{halfArmed ? "Cancelar" : "Meio a meio"}</span>

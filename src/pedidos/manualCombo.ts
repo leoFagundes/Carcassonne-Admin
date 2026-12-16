@@ -7,7 +7,7 @@
  */
 import type { Adjustment, BillComanda } from "./bill";
 import type { ComboSale, MenuSale } from "./catalog";
-import { entradaPriceFor, sanitizeCombo, type AutoCombo, type AutoComboSlot, type ClosingRules } from "./closingRules";
+import { entradaPriceFor, sanitizeCombo, slotFits, type AutoCombo, type AutoComboSlot, type ClosingRules } from "./closingRules";
 
 /** Uma parte preenchida: item (linha da conta) ou entrada (da comanda). */
 export type ManualPick = { slotId: string; lineId: string | null; comandaId: string | null };
@@ -73,7 +73,7 @@ export function manualComboChoices(
   rules: ClosingRules,
   adjustments: Adjustment[],
   manualCombos: ManualCombo[],
-): { lines: ChoiceLine[]; entradas: ChoiceEntrada[] } {
+): ComboChoices {
   const picks = manualCombos.flatMap((m) => m.picks);
   const lines: ChoiceLine[] = comandas.flatMap((c) =>
     c.lines
@@ -93,6 +93,56 @@ export function manualComboChoices(
     )
     .map((c) => ({ comandaId: c.id, number: c.number, priceCents: entradaPriceFor(rules, c.openedAt) }));
   return { lines, entradas };
+}
+
+export type ComboChoices = { lines: ChoiceLine[]; entradas: ChoiceEntrada[] };
+export type ComboOption = { key: string; label: string; number: number; cents: number };
+
+/** O que serve na parte, sem o que outras partes já pegaram (mais caro primeiro). `picks`: parte → chave escolhida. */
+export function comboSlotOptions(slot: AutoComboSlot, choices: ComboChoices, picks: Record<string, string>, slots: AutoComboSlot[]): ComboOption[] {
+  const takenBy = (key: string) => slots.filter((s) => s.id !== slot.id && picks[s.id] === key).length;
+  if (slot.entrada) {
+    return choices.entradas
+      .filter((e) => takenBy(`e:${e.comandaId}`) === 0)
+      .map((e) => ({ key: `e:${e.comandaId}`, label: "Entrada", number: e.number, cents: e.priceCents }));
+  }
+  return choices.lines
+    .filter((l) => slotFits(slot, l) && l.free - takenBy(`l:${l.lineId}`) > 0)
+    .map((l) => ({ key: `l:${l.lineId}`, label: l.name, number: l.number, cents: l.unitCents }))
+    .sort((a, b) => b.cents - a.cents);
+}
+
+/** Preenche cada parte com o mais caro que ainda serve (null = falta alguma). */
+export function autoPickCombo(combo: AutoCombo, choices: ComboChoices): Record<string, string> | null {
+  const picks: Record<string, string> = {};
+  for (const slot of combo.slots) {
+    const first = comboSlotOptions(slot, choices, picks, combo.slots)[0];
+    if (!first) return null;
+    picks[slot.id] = first.key;
+  }
+  return picks;
+}
+
+/** Quanto custam separadas as escolhas de cada parte. */
+export function pickedCents(combo: AutoCombo, choices: ComboChoices, picks: Record<string, string>): number {
+  const priceOf = (key: string | undefined) => {
+    if (!key) return 0;
+    if (key.startsWith("e:")) return choices.entradas.find((e) => `e:${e.comandaId}` === key)?.priceCents ?? 0;
+    return choices.lines.find((l) => `l:${l.lineId}` === key)?.unitCents ?? 0;
+  };
+  return combo.slots.reduce((s, slot) => s + priceOf(picks[slot.id]), 0);
+}
+
+/**
+ * Aviso no botão "Montar combo": combos que não juntam sozinhos e que dá para
+ * montar agora com a conta, saindo mais barato que separado.
+ */
+export function readyCombos(combos: AutoCombo[], choices: ComboChoices): AutoCombo[] {
+  return combos.filter((c) => {
+    if (c.active) return false;
+    const picks = autoPickCombo(c, choices);
+    return !!picks && pickedCents(c, choices, picks) > c.priceCents;
+  });
 }
 
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);

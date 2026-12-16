@@ -9,45 +9,19 @@
  */
 import { useMemo, useState } from "react";
 import { LuArrowLeft, LuCheck, LuPackagePlus, LuTicket } from "react-icons/lu";
-import { slotFits, type AutoCombo, type AutoComboSlot } from "@/pedidos/closingRules";
-import type { ChoiceEntrada, ChoiceLine, ManualPick } from "@/pedidos/manualCombo";
+import type { AutoCombo } from "@/pedidos/closingRules";
+import { autoPickCombo, comboSlotOptions, pickedCents, type ComboChoices, type ManualPick } from "@/pedidos/manualCombo";
 import { formatBRL } from "@/rental/money";
 import BottomSheet from "../../lancar/bottomSheet";
 
-type Option = { key: string; label: string; number: number; cents: number };
 type Props = {
   combos: AutoCombo[];
-  choices: { lines: ChoiceLine[]; entradas: ChoiceEntrada[] };
+  choices: ComboChoices;
   /** Conta com mais de uma comanda: mostra o número de cada item. */
   multi: boolean;
   onApply: (combo: AutoCombo, picks: ManualPick[]) => void;
   onClose: () => void;
 };
-
-/** O que serve na parte, sem o que outras partes já pegaram. `picks`: parte → chave escolhida. */
-function optionsFor(slot: AutoComboSlot, choices: Props["choices"], picks: Record<string, string>, slots: AutoComboSlot[]): Option[] {
-  const takenBy = (key: string) => slots.filter((s) => s.id !== slot.id && picks[s.id] === key).length;
-  if (slot.entrada) {
-    return choices.entradas
-      .filter((e) => takenBy(`e:${e.comandaId}`) === 0)
-      .map((e) => ({ key: `e:${e.comandaId}`, label: "Entrada", number: e.number, cents: e.priceCents }));
-  }
-  return choices.lines
-    .filter((l) => slotFits(slot, l) && l.free - takenBy(`l:${l.lineId}`) > 0)
-    .map((l) => ({ key: `l:${l.lineId}`, label: l.name, number: l.number, cents: l.unitCents }))
-    .sort((a, b) => b.cents - a.cents);
-}
-
-/** Preenche cada parte com o mais caro que ainda serve (null = falta alguma). */
-function autoPick(combo: AutoCombo, choices: Props["choices"]): Record<string, string> | null {
-  const picks: Record<string, string> = {};
-  for (const slot of combo.slots) {
-    const first = optionsFor(slot, choices, picks, combo.slots)[0];
-    if (!first) return null;
-    picks[slot.id] = first.key;
-  }
-  return picks;
-}
 
 export default function ComboBuilder({ combos, choices, multi, onApply, onClose }: Props) {
   const [chosen, setChosen] = useState<number | null>(null);
@@ -57,8 +31,8 @@ export default function ComboBuilder({ combos, choices, multi, onApply, onClose 
     () =>
       combos
         .map((combo, i) => {
-          const auto = autoPick(combo, choices);
-          const missing = auto ? [] : combo.slots.filter((s) => !optionsFor(s, choices, {}, combo.slots).length).map((s) => s.label);
+          const auto = autoPickCombo(combo, choices);
+          const missing = auto ? [] : combo.slots.filter((s) => !comboSlotOptions(s, choices, {}, combo.slots).length).map((s) => s.label);
           return { combo, i, auto, missing };
         })
         .sort((a, b) => Number(!!b.auto) - Number(!!a.auto)),
@@ -66,13 +40,8 @@ export default function ComboBuilder({ combos, choices, multi, onApply, onClose 
   );
 
   const combo = chosen === null ? null : combos[chosen];
-  const priceOf = (key: string | undefined) => {
-    if (!key) return 0;
-    if (key.startsWith("e:")) return choices.entradas.find((e) => `e:${e.comandaId}` === key)?.priceCents ?? 0;
-    return choices.lines.find((l) => `l:${l.lineId}` === key)?.unitCents ?? 0;
-  };
   const complete = !!combo && combo.slots.every((s) => picks[s.id]);
-  const gross = combo ? combo.slots.reduce((s, slot) => s + priceOf(picks[slot.id]), 0) : 0;
+  const gross = combo ? pickedCents(combo, choices, picks) : 0;
   const saving = combo ? gross - combo.priceCents : 0;
   const ok = complete && saving > 0;
 
@@ -152,7 +121,7 @@ export default function ComboBuilder({ combos, choices, multi, onApply, onClose 
     >
       <div className="flex flex-col gap-4 pb-1">
         {combo.slots.map((slot) => {
-          const opts = optionsFor(slot, choices, picks, combo.slots);
+          const opts = comboSlotOptions(slot, choices, picks, combo.slots);
           return (
             <section key={slot.id} className="flex flex-col gap-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">{slot.label}</h3>

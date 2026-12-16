@@ -24,6 +24,15 @@ export function halfChoices(index: Map<number, LaunchEntry>, entry: LaunchItem):
 /** As pizzas que podem ser a outra metade agora (visíveis e não em falta), pelo sabor. */
 export const halfPartners = (index: Map<number, LaunchEntry>, entry: LaunchItem): LaunchItem[] => halfChoices(index, entry).flatMap((c) => (c.out ? [] : [c.entry]));
 
+/**
+ * "Meio a meio" no cardápio: com um só tamanho que divide (e não em falta),
+ * vai direto nele, sem perguntar o tamanho. Com dois ou mais, `null`.
+ */
+export function directHalf(options: LaunchItem[]): LaunchItem | null {
+  const open = options.filter((o) => o.half && !o.soldOut);
+  return open.length === 1 ? open[0] : null;
+}
+
 /** "Pizza de Calabresa" → "Calabresa"; sem "Pizza" no começo, o nome fica. */
 const flavor = (name: string) => name.trim().replace(/^pizza\s+(?:(?:de|da|do|dos|das)\s+)?/i, "");
 /** O sabor para mostrar na lista ("Calabresa"). */

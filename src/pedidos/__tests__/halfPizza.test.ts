@@ -5,7 +5,7 @@ import { slotFits } from "../closingRules";
 import type { PedidosConfig } from "../config";
 import { billPrintRows, sanitizeConta } from "../contas";
 import { daySummary } from "../daySummary";
-import { addHalf, halfChoices, halfName, halfPartners, parseHalfTerm, resolveHalf, withHalf, withoutHalf } from "../halfPizza";
+import { addHalf, directHalf, halfChoices, halfName, halfPartners, parseHalfTerm, resolveHalf, withHalf, withoutHalf } from "../halfPizza";
 import { addEntry, buildLaunchIndex, buildLaunchMenu, lineFromEntry, lineProblem, sanitizeComandaOrder, splitBySector, type LaunchItem, type OrderLine } from "../orders";
 import { plainText } from "../printJobs";
 import { favoriteEntries, repeatOrder } from "../quick";
@@ -222,5 +222,21 @@ describe("Lançar: invisível sempre por último", () => {
   });
   it("nos mais pedidos também", () => {
     expect(favoriteEntries({ "55": 9, "43": 5, "47": 1 }, index).map((e) => e.code)).toEqual([43, 47, 55]);
+  });
+});
+
+describe("pizza meio a meio: tamanho direto no cardápio", () => {
+  it("com um só tamanho que divide, vai direto nele", () => {
+    const broto = { ...item(42), half: undefined };
+    expect(directHalf([broto, item(43)])?.code).toBe(43);
+  });
+  it("tamanho em falta não conta: o outro vai direto", () => {
+    expect(directHalf([{ ...item(42), soldOut: true }, item(43)])?.code).toBe(43);
+  });
+  it("com dois tamanhos que dividem, pergunta qual", () => {
+    expect(directHalf([item(42), item(43)])).toBeNull();
+  });
+  it("sem tamanho que divide, nada", () => {
+    expect(directHalf([item(58), item(59)])).toBeNull();
   });
 });

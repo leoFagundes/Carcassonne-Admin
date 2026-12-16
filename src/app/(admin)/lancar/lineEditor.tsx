@@ -9,7 +9,7 @@
  * no teclado) escolhe e fecha.
  * Pizza que divide: "Meio a meio" escolhe a outra metade (código ou sabor + Enter).
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { LuCheck, LuMinus, LuPlus, LuTrash2 } from "react-icons/lu";
 import {
   flavorOf,
@@ -39,7 +39,7 @@ type Props = {
   index: Map<number, LaunchEntry>;
   /** Acabou de entrar na comanda (muda o texto do botão de tirar). */
   justAdded?: boolean;
-  /** Veio do "½": abre na escolha da outra metade, e escolher já fecha (se não faltar mais nada). */
+  /** Veio do "½": abre na escolha da outra metade (a gaveta fica aberta até o Pronto). */
   halfFirst?: boolean;
   onChange: (line: OrderLine) => void;
   onRemove: () => void;
@@ -118,6 +118,9 @@ export default function LineEditor({
   // Em falta e invisíveis aparecem no fim, apagadas: o garçom sabe que não tem
   const choices = halfEntry ? halfChoices(index, halfEntry) : [];
   const [halfTerm, setHalfTerm] = useState("");
+  const halfInput = useRef<HTMLInputElement>(null);
+  // Veio do "½" e a outra metade ainda não foi escolhida: a tela pede isso primeiro
+  const askHalf = !!halfFirst && !!halfEntry && !line.half && choices.length > 0;
   const shownChoices = choices.filter((c) =>
     matchesSearch(
       `${flavorOf(c.entry)} ${c.entry.name}`,
@@ -129,14 +132,8 @@ export default function LineEditor({
   const pickHalf = (p: LaunchItem) => {
     if (!halfEntry) return;
     onChange(withHalf(line, halfEntry, p));
+    // Fica aberto: ainda dá para pôr observação; Pronto (ou Enter na busca vazia) fecha
     setHalfTerm("");
-    if (
-      halfFirst &&
-      justAdded &&
-      addons.length === 0 &&
-      (sides.length === 0 || line.side)
-    )
-      onClose();
   };
   const addNote = (note: string) =>
     set({
@@ -189,6 +186,15 @@ export default function LineEditor({
       }
     >
       <div className="flex flex-col gap-5 pb-1">
+        {askHalf && halfEntry && (
+          <div role="status" className="rounded-xl border border-sky-300/40 bg-sky-300/10 px-3.5 py-3">
+            <p className="text-base font-bold text-sky-100">Escolha a outra metade</p>
+            <p className="mt-0.5 text-sm text-sky-100/75">
+              ½ {flavorOf(halfEntry)} + ½ <span className="font-semibold text-sky-200">?</span>
+              <span className="text-sky-100/50"> · toque no sabor ou digite o código</span>
+            </p>
+          </div>
+        )}
         {sides.length > 0 && (
           <Section
             title={
@@ -265,16 +271,22 @@ export default function LineEditor({
 
         {halfEntry && (choices.length > 0 || line.half) && (
           <Section
-            title="Meio a meio"
+            title={askHalf ? "Outra metade" : "Meio a meio"}
             hint={
-              !line.half && (
+              !line.half &&
+              (askHalf ? (
+                <span className="text-[11px] font-semibold text-orange-300">
+                  escolha uma
+                </span>
+              ) : (
                 <span className="text-[11px] text-primary-gold/40">
                   opcional
                 </span>
-              )
+              ))
             }
           >
             <input
+              ref={halfInput}
               value={halfTerm}
               onChange={(e) => setHalfTerm(e.target.value.slice(0, 40))}
               onKeyDown={(e) => {
@@ -298,9 +310,16 @@ export default function LineEditor({
             <div
               role="radiogroup"
               aria-label="Outra metade"
+              onKeyDown={(e) => {
+                // No teclado: digitar o código ou o sabor com o foco nos botões já vai para a busca
+                if (e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1 || !/[\p{L}\p{N}]/u.test(e.key)) return;
+                e.preventDefault();
+                setHalfTerm((t) => (t + e.key).slice(0, 40));
+                halfInput.current?.focus();
+              }}
               className="grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5"
             >
-              {!halfTerm.trim() && (
+              {!halfTerm.trim() && !askHalf && (
                 <button
                   type="button"
                   role="radio"

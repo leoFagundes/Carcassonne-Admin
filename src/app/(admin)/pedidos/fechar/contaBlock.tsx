@@ -32,7 +32,7 @@ import {
 } from "@/pedidos/bill";
 import type { AutoCombo, ClosingRules } from "@/pedidos/closingRules";
 import type { ContaSlot } from "@/pedidos/closeGroups";
-import { manualComboChoices, MAX_MANUAL_COMBOS, type ManualPick } from "@/pedidos/manualCombo";
+import { manualComboChoices, MAX_MANUAL_COMBOS, readyCombos, type ManualPick } from "@/pedidos/manualCombo";
 import { contaWorkday } from "@/pedidos/workday";
 import { findSector } from "@/pedidos/config";
 import { cpfProblem, maskCpf } from "@/pedidos/cpfNota";
@@ -288,6 +288,8 @@ export default function ContaBlock({
     () => (rules ? manualComboChoices(withAddedLines(billComandas, options.addedLines ?? []), rules, adjustments, options.manualCombos ?? []) : { lines: [], entradas: [] }),
     [billComandas, rules, adjustments, options.manualCombos, options.addedLines],
   );
+  // Aviso no botão Montar combo: o que dá para montar e não junta sozinho
+  const ready = useMemo(() => readyCombos(combos, comboChoices).map((c) => c.name), [combos, comboChoices]);
   // Combo montado na mão que não fecha mais (item saiu da conta, ganhou desconto...): sai, com aviso
   useEffect(() => {
     if (!bill || loading || !options.manualCombos?.length) return;
@@ -831,6 +833,7 @@ export default function ContaBlock({
         skippedCombos={(billRules?.combos ?? []).filter((c) => options.skipCombos?.includes(c.id))}
         onUndoCombo={undoCombo}
         onBuildCombo={combos.length ? () => setBuilding(true) : undefined}
+        readyCombos={ready}
         onRestoreCombo={(id) => setOptions((o) => ({ ...o, skipCombos: (o.skipCombos ?? []).filter((x) => x !== id) }))}
         consumoOn={options.consumo !== false}
         onToggleConsumo={() => setOptions((o) => ({ ...o, consumo: o.consumo === false }))}

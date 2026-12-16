@@ -223,6 +223,8 @@ type Props = {
   onRestoreCombo: (id: string) => void;
   /** Abre "Montar combo" (sem: não há combo cadastrado). */
   onBuildCombo?: () => void;
+  /** Combos (que não juntam sozinhos) que dá para montar agora e saem mais baratos: aviso no botão. */
+  readyCombos?: string[];
   consumoOn: boolean;
   onToggleConsumo: () => void;
   onContaDiscount: () => void;
@@ -249,6 +251,7 @@ export default function BillLines({
   onUndoCombo,
   onRestoreCombo,
   onBuildCombo,
+  readyCombos = [],
   consumoOn,
   onToggleConsumo,
   onContaDiscount,
@@ -433,14 +436,26 @@ export default function BillLines({
             onClick={onBuildCombo}
             className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-1.5 text-left text-sm text-primary-gold/80 hover:text-primary-gold"
           >
-            <span className="flex h-6 w-10 shrink-0 items-center justify-center rounded-full border border-emerald-400/35 text-emerald-300/85">
+            <span
+              className={`relative flex h-6 w-10 shrink-0 items-center justify-center rounded-full border ${
+                readyCombos.length ? "border-emerald-400 bg-emerald-400/20 text-emerald-200" : "border-emerald-400/35 text-emerald-300/85"
+              }`}
+            >
               <LuPackagePlus size={13} />
+              {readyCombos.length > 0 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-400 ring-2 ring-secondary-black" aria-hidden />}
             </span>
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
               <span>Montar combo</span>
-              <span className="text-[11px] text-primary-gold/45">
-                Itens lançados separados que formam um combo
-              </span>
+              {readyCombos.length ? (
+                <span className="truncate text-[11px] font-semibold text-emerald-300">
+                  Dá para montar: {readyCombos.slice(0, 2).join(", ")}
+                  {readyCombos.length > 2 && ` e mais ${readyCombos.length - 2}`}
+                </span>
+              ) : (
+                <span className="text-[11px] text-primary-gold/45">
+                  Itens lançados separados que formam um combo
+                </span>
+              )}
             </span>
             <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">
               {buildKey}

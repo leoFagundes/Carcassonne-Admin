@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { computeBill, type Adjustment, type BillComanda, type BillLine } from "../bill";
 import type { ComboSale, MenuSale } from "../catalog";
 import { DEFAULT_CLOSING_RULES, type AutoCombo, type ClosingRules } from "../closingRules";
-import { closingCombos, manualComboChoices, type ManualCombo } from "../manualCombo";
+import { closingCombos, manualComboChoices, readyCombos, type ManualCombo } from "../manualCombo";
 
 const sale = (code: number, priceCents: number): MenuSale => ({ active: true, sector: null, options: [{ id: "o0", label: "", code, priceCents }], addons: [] });
 const catalog = {
@@ -157,5 +157,36 @@ describe("montar combo na mão", () => {
       ["Suco de Limão", 1, 1001],
     ]);
     expect(ch.entradas).toEqual([{ comandaId: "b", number: 1002, priceCents: 2500 }]);
+  });
+});
+
+describe("aviso no botão Montar combo", () => {
+  const list = closingCombos(catalog, DEFAULT_CLOSING_RULES);
+  const ready = (comandas: BillComanda[], combos = list, manual: ManualCombo[] = []) =>
+    readyCombos(combos, manualComboChoices(comandas, DEFAULT_CLOSING_RULES, [], manual)).map((c) => c.name);
+
+  it("avisa o combo que fecha com a conta e sai mais barato", () => {
+    expect(ready([comanda("c1", 1001, [line(101, "Suco de Limão", 1200, 2)])])).toEqual(["Dupla de suco"]);
+  });
+
+  it("não avisa combo que junta sozinho (esse o fechamento já monta)", () => {
+    const auto = list.map((c) => ({ ...c, active: true }));
+    expect(ready([comanda("c1", 1001, [line(101, "Suco de Limão", 1200, 2)])], auto)).toEqual([]);
+  });
+
+  it("não avisa quando separado sai mais barato", () => {
+    const caro = list.map((c) => (c.name === "Dupla de suco" ? { ...c, priceCents: 3000 } : c));
+    expect(ready([comanda("c1", 1001, [line(101, "Suco de Limão", 1200, 2)])], caro)).toEqual([]);
+  });
+
+  it("item que já está num combo montado na mão não conta de novo", () => {
+    const l = line(101, "Suco de Limão", 1200, 2);
+    const dupla = list.find((c) => c.name === "Dupla de suco") as AutoCombo;
+    const manual: ManualCombo[] = [{ id: "m1", combo: dupla, picks: dupla.slots.map((s) => ({ slotId: s.id, lineId: l.id, comandaId: null })) }];
+    expect(ready([comanda("c1", 1001, [l])], list, manual)).toEqual([]);
+  });
+
+  it("avisa o combo com entrada quando a conta tem pizza, bebida e entrada", () => {
+    expect(ready([comanda("c1", 1001, [line(201, "Pizza de Rúcula", 4900), line(102, "Refri", 800)])])).toEqual(["CarcaPromo"]);
   });
 });

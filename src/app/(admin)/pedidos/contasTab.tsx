@@ -7,7 +7,7 @@
  * Teclado: "/" procura; Tab percorre as contas; Enter abre/fecha; ←/→ no seletor trocam o dia.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuChevronDown, LuChevronLeft, LuChevronRight, LuClipboardList, LuFlaskConical, LuIdCard, LuPrinter, LuReceiptText, LuRotateCcw, LuSearch, LuX } from "react-icons/lu";
+import { LuChevronDown, LuChevronLeft, LuChevronRight, LuClipboardList, LuFlaskConical, LuIdCard, LuPrinter, LuReceiptText, LuRotateCcw, LuSearch, LuTrash2, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { businessDate } from "@/caixa/dates";
 import { useWorkdayTurnHour } from "@/pedidos/turnHour";
@@ -21,6 +21,7 @@ import { billPrintRows, changeCents, dayTotalCents, filterContas, reopenProblem,
 import { formatBRL } from "@/rental/money";
 import type { findContasByNumber, printConta, reopenConta, setContaCpf, setContaTeste, subscribeContasOfDay } from "@/services/repositories/ContaRepository";
 import TestContasPanel, { type TestContasServices } from "./testContasPanel";
+import { testCleanupPlan } from "@/pedidos/testContas";
 import { useShortcut, useShortcutLabel } from "./shortcuts";
 
 export type ContasServices = {
@@ -142,6 +143,7 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
   const { addAlert } = useAlert();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [confirmDel, setConfirmDel] = useState(false);
   const reopenBlock = reopenProblem(conta, Date.now());
   const nums = conta.numbers.join(", ");
   const reopen = async () => {
@@ -154,6 +156,18 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
       console.error("Erro ao reabrir a conta:", e);
       addAlert(e instanceof Error && !/permission|insufficient/i.test(e.message) ? e.message : "Não foi possível reabrir. Confira a internet e a permissão Dar desconto e cortesia.");
     } finally {
+      setBusy(false);
+    }
+  };
+  /** Conta de teste: apaga só esta (conta, comandas e envios), como o Comandas de teste faz com todas. */
+  const removeTest = async () => {
+    setBusy(true);
+    try {
+      await services.deleteTestContas(testCleanupPlan([conta]));
+      addAlert("Conta de teste excluída.");
+    } catch (e) {
+      console.error("Erro ao excluir a conta de teste:", e);
+      addAlert("Não foi possível excluir. Confira a internet e a permissão Dar desconto e cortesia.");
       setBusy(false);
     }
   };
@@ -254,7 +268,7 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
         </p>
       )}
       {conta.teste && (
-        <p className="rounded-lg border border-primary-gold/20 px-3 py-2 text-xs text-primary-gold/65">Comanda de teste: fora do total do dia e das estatísticas. Dá para apagar em Comandas de teste, no fim da lista.</p>
+        <p className="flex items-start gap-2 rounded-lg border border-violet-300/40 bg-violet-300/[0.08] px-3 py-2 text-xs text-violet-100/90"><LuFlaskConical size={13} className="mt-0.5 shrink-0" aria-hidden /> Comanda de teste: fora do total do dia e das estatísticas. Excluir apaga só esta; Comandas de teste, no fim da lista, apaga todas de uma vez.</p>
       )}
       {confirming && (
         <div role="alertdialog" aria-label="Reabrir a conta" className="flex flex-col gap-2 rounded-xl border border-orange-300/35 bg-orange-300/[0.05] p-3">
@@ -277,8 +291,29 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
           </div>
         </div>
       )}
+      {confirmDel && (
+        <div role="alertdialog" aria-label="Excluir a conta de teste" className="flex flex-col gap-2 rounded-xl border border-invalid-color/40 bg-invalid-color/[0.06] p-3">
+          <p className="text-xs text-primary-gold/85">
+            Excluir de vez a conta de teste {conta.numbers.join(" + ")}? {conta.reopenedAt === null ? "Somem a conta, as comandas e os envios." : "Some só a conta (as comandas já foram reabertas)."} Não dá para desfazer.
+          </p>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setConfirmDel(false)} className="h-9 cursor-pointer rounded-lg px-3 text-xs text-primary-gold/70 hover:text-primary-gold">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              autoFocus
+              disabled={busy}
+              onClick={() => void removeTest()}
+              className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-invalid-color px-3 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
+            >
+              <LuTrash2 size={13} aria-hidden /> {busy ? "Excluindo…" : "Excluir de vez"}
+            </button>
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap justify-end gap-2">
-        {canReopen && !confirming && (
+        {canReopen && !confirming && !confirmDel && (
           <button
             type="button"
             disabled={busy}
@@ -288,7 +323,17 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
             <LuFlaskConical size={13} /> {conta.teste ? "Não é teste" : "Marcar como teste"}
           </button>
         )}
-        {canReopen && !reopenBlock && !confirming && (
+        {canReopen && conta.teste && !confirming && !confirmDel && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setConfirmDel(true)}
+            className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-invalid-color/40 px-3 text-xs font-semibold text-invalid-color/90 transition-colors hover:border-invalid-color hover:text-invalid-color disabled:opacity-40"
+          >
+            <LuTrash2 size={13} aria-hidden /> Excluir
+          </button>
+        )}
+        {canReopen && !reopenBlock && !confirming && !confirmDel && (
           <button
             type="button"
             disabled={busy}
@@ -505,7 +550,16 @@ export default function ContasTab({
         {shown.map((c) => {
           const expanded = openId === c.id;
           return (
-            <li key={c.id} className={`overflow-hidden rounded-xl border ${expanded ? "border-primary-gold/35 bg-secondary-black/60" : "border-primary-gold/12 bg-secondary-black/40"}`}>
+            <li
+              key={c.id}
+              className={`relative overflow-hidden rounded-xl border ${
+                // Teste: listras e borda tracejada roxas (cor só de teste), para não passar por venda de verdade
+                c.teste
+                  ? `border-dashed bg-[repeating-linear-gradient(135deg,rgba(196,181,253,0.07)_0_10px,transparent_10px_20px)] ${expanded ? "border-violet-300/70" : "border-violet-300/45"}`
+                  : expanded ? "border-primary-gold/35 bg-secondary-black/60" : "border-primary-gold/12 bg-secondary-black/40"
+              }`}
+            >
+              {c.teste && <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-violet-300/70" />}
               <button
                 type="button"
                 aria-expanded={expanded}
@@ -517,7 +571,11 @@ export default function ContasTab({
                     {c.numbers.join(" + ")}
                     {c.canceled && <span className="font-sans text-[9px] font-bold uppercase tracking-widest text-invalid-color">cancelada</span>}
                     {c.reopenedAt !== null && <span className="font-sans text-[9px] font-bold uppercase tracking-widest text-orange-200/90">reaberta</span>}
-                    {c.teste && <span className="font-sans text-[9px] font-bold uppercase tracking-widest text-primary-gold/50">teste</span>}
+                    {c.teste && (
+                      <span className="flex items-center gap-1 rounded-full border border-violet-300/50 bg-violet-300/15 px-2 py-0.5 font-sans text-[10px] font-bold uppercase tracking-wider text-violet-100">
+                        <LuFlaskConical size={11} aria-hidden /> teste
+                      </span>
+                    )}
                   </span>
                   <span className="truncate text-[11px] text-primary-gold/50">
                     {when(c.closedAt)} · mesa {c.tables.join(", ")} · {c.closedByName || "—"} · {c.canceled ? c.canceled.reason || "cancelada" : [...new Set(c.payments.map((p) => p.methodName))].join(", ") || "sem pagamento"}
@@ -525,6 +583,7 @@ export default function ContasTab({
                 </span>
                 <span className="flex flex-col items-end leading-tight">
                   <span className={`text-base font-bold tabular-nums ${c.reopenedAt !== null ? "text-primary-gold/40 line-through" : c.teste ? "text-primary-gold/40" : "text-primary-gold"}`}>{formatBRL(c.totalCents)}</span>
+                  {c.teste && <span className="text-[10px] font-semibold text-violet-200/90">fora do total</span>}
                   {c.savingsCents > 0 && <span className="text-[10px] text-emerald-300/80 tabular-nums">−{formatBRL(c.savingsCents)} em descontos</span>}
                 </span>
                 <LuChevronDown size={15} className={`shrink-0 text-primary-gold/40 transition-transform ${expanded ? "rotate-180" : ""}`} />
