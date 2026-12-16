@@ -14,7 +14,7 @@ import {
 } from "firebase/firestore";
 import { RentalRuleSection, RentalRulesType, RentalSettingsType } from "@/types";
 import { DEFAULT_RENTAL_RULES, DEFAULT_RENTAL_SETTINGS, mergeRentalSettings } from "@/rental/defaults";
-import { rentalClosedDays } from "@/utils/closedDays";
+import { rentalClosedDays, rentalOpenDays } from "@/utils/closedDays";
 
 class RentalConfigRepository {
   static collectionName = "rental-config";
@@ -56,15 +56,21 @@ class RentalConfigRepository {
   }
 
   /**
-   * Configurações do aluguel ao vivo, já com os dias fechados do pub
-   * (Configurações → Geral) em `closedDays` (só em memória: o formulário de
-   * Regras grava campo a campo e não leva esse).
+   * Configurações do aluguel ao vivo, já com os dias fechados e os dias abertos
+   * extras do pub (Configurações → Geral) em `closedDays` e `openDays` (só em
+   * memória: o formulário de Regras grava campo a campo e não leva esses).
    */
   static subscribeSettings(callback: (settings: RentalSettingsType) => void): () => void {
     let settings: RentalSettingsType | null = null;
     let closedDays: RentalSettingsType["closedDays"] = [];
+    let openDays: RentalSettingsType["openDays"] = [];
     const emit = () => {
-      if (settings) callback(closedDays?.length ? { ...settings, closedDays } : settings);
+      if (!settings) return;
+      callback({
+        ...settings,
+        ...(closedDays?.length ? { closedDays } : {}),
+        ...(openDays?.length ? { openDays } : {}),
+      });
     };
     const stopSettings = onSnapshot(
       doc(db, this.collectionName, this.settingsDoc),
@@ -82,9 +88,10 @@ class RentalConfigRepository {
       query(collection(db, "general-configs"), limit(1)),
       (snap) => {
         closedDays = rentalClosedDays(snap.docs[0]?.get("blockedDates"));
+        openDays = rentalOpenDays(snap.docs[0]?.get("openDates"));
         emit();
       },
-      (error) => console.error("Erro ao ouvir os dias fechados:", error)
+      (error) => console.error("Erro ao ouvir os dias fechados e abertos:", error)
     );
     return () => {
       stopSettings();

@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { cleanBlockedDates, closedDayConflict, rentalClosedDays, upcomingBlocked } from "../closedDays";
+import {
+  badgeOpenDays,
+  cleanBlockedDates,
+  cleanOpenDates,
+  closedDayConflict,
+  openDateFor,
+  rentalClosedDays,
+  rentalOpenDays,
+  upcomingBlocked,
+} from "../closedDays";
 import { openStatus } from "../generalSettings";
-import { dueDateFor } from "@/rental/availability";
+import { availabilityOptions, dueDateFor, isOpenDay } from "@/rental/availability";
 import { planOrder } from "@/rental/orders";
 import { adminOrderWarnings } from "@/rental/adminOrders";
 import { makeCtx, withSettings } from "@/rental/__tests__/fixtures";
@@ -89,5 +98,104 @@ describe("dias fechados no selo \"Aberto agora\"", () => {
     expect(openStatus(hours, sp("2026-12-24T10:00:00"), xmas)).toEqual({ state: "closed", text: "Fechado · abre hoje às 18h" });
     expect(openStatus(hours, sp("2026-12-25T03:00:00"), xmas)).toEqual({ state: "closed", text: "Fechado hoje · Natal" });
     expect(openStatus(hours, sp("2026-12-24T03:00:00"), xmas)).toEqual({ state: "closed", text: "Fechado · abre hoje às 18h" });
+  });
+});
+
+// ---------- Dias abertos extras ----------
+
+const opened = [
+  { date: "2026-12-28", reason: " Semana de festas ", hours: { open: "16:00", close: "23:00" } },
+  { date: "2026-12-29", scope: "reserves" },
+  { date: "2026-12-21", hours: { open: "25:00", close: "23:00" } },
+  { date: "2026-12-28", reason: "repetida" },
+  { date: "28/12/2026" },
+  null,
+];
+
+describe("dias abertos extras: a lista", () => {
+  it("limpa, ordena, tira repetidas, datas e horários quebrados; sem scope = abre tudo", () => {
+    expect(cleanOpenDates(opened)).toEqual([
+      { date: "2026-12-21" },
+      { date: "2026-12-28", reason: "Semana de festas", hours: { open: "16:00", close: "23:00" } },
+      { date: "2026-12-29", scope: "reserves" },
+    ]);
+  });
+
+  it("o aluguel e o selo só levam os que abrem tudo; as reservas levam todos", () => {
+    expect(rentalOpenDays(opened).map((d) => d.date)).toEqual(["2026-12-21", "2026-12-28"]);
+    expect(badgeOpenDays(opened)).toEqual([{ date: "2026-12-21" }, { date: "2026-12-28", hours: { open: "16:00", close: "23:00" } }]);
+    expect(openDateFor(opened, "2026-12-29")).toMatchObject({ scope: "reserves" });
+    expect(openDateFor(opened, "2026-12-30")).toBeUndefined();
+  });
+});
+
+describe("dias abertos extras no aluguel", () => {
+  // Segunda (28) e terça (29) sem retirada
+  const weekdays = [0, 3, 4, 5, 6];
+
+  it("a data aberta conta como dia aberto; dia fechado vale mais", () => {
+    expect(isOpenDay("2026-12-28", { openWeekdays: weekdays })).toBe(false);
+    expect(isOpenDay("2026-12-28", { openWeekdays: weekdays, openDates: ["2026-12-28"] })).toBe(true);
+    expect(isOpenDay("2026-12-28", { openWeekdays: weekdays, openDates: ["2026-12-28"], closedDates: ["2026-12-28"] })).toBe(false);
+  });
+
+  it("a devolução pode cair no dia aberto à parte", () => {
+    expect(dueDateFor("2026-12-21", 7, { openWeekdays: weekdays })).toBe("2026-12-30");
+    expect(dueDateFor("2026-12-21", 7, { openWeekdays: weekdays, openDates: ["2026-12-28"] })).toBe("2026-12-28");
+  });
+
+  it("as opções do aluguel levam os dias abertos", () => {
+    expect(availabilityOptions({ pickupWeekdays: weekdays, openDays: [{ date: "2026-12-28" }] }).openDates).toEqual(["2026-12-28"]);
+  });
+
+  it("cliente retira no dia aberto à parte; o balcão não vê aviso", () => {
+    // 2026-11-08 é domingo
+    const ctx = withSettings(makeCtx(), { pickupWeekdays: [1, 2, 3, 4, 5, 6], openDays: [{ date: "2026-11-08" }] });
+    expect(planOrder({ gameIds: ["g1"], startDate: "2026-11-08", rulesVersion: 1 }, ctx)).toMatchObject({ ok: true });
+    expect(planOrder({ gameIds: ["g1"], startDate: "2026-11-15", rulesVersion: 1 }, ctx)).toMatchObject({ code: "weekday_not_allowed" });
+    expect(adminOrderWarnings(1, "2026-11-08", { today: ctx.today, settings: ctx.settings, activeGamesCount: 0 })).not.toContain(
+      "weekday_not_allowed",
+    );
+  });
+
+  it("dia aberto à parte que também está fechado continua sem retirada", () => {
+    const ctx = withSettings(makeCtx(), {
+      pickupWeekdays: [1, 2, 3, 4, 5, 6],
+      openDays: [{ date: "2026-11-08" }],
+      closedDays: [{ date: "2026-11-08" }],
+    });
+    expect(planOrder({ gameIds: ["g1"], startDate: "2026-11-08", rulesVersion: 1 }, ctx)).toMatchObject({ ok: false, code: "day_closed" });
+  });
+});
+
+describe("dias abertos extras no selo \"Aberto agora\"", () => {
+  const sp = (local: string) => new Date(`${local}-03:00`).getTime();
+  // Segunda fechada; os outros dias 18h às 2h
+  const hours = Array.from({ length: 7 }, (_, i) => (i === 1 ? null : { open: "18:00", close: "02:00" }));
+
+  it("abre a segunda com o horário próprio", () => {
+    const extra = [{ date: "2026-12-28", hours: { open: "16:00", close: "23:00" } }];
+    expect(openStatus(hours, sp("2026-12-28T17:00:00"), [], extra)).toEqual({ state: "open", text: "Aberto agora · fecha às 23h" });
+    expect(openStatus(hours, sp("2026-12-28T10:00:00"), [], extra)).toEqual({ state: "closed", text: "Fechado · abre hoje às 16h" });
+    // Domingo à noite: o "abre" já aponta a segunda aberta
+    expect(openStatus(hours, sp("2026-12-28T03:00:00"), [], extra)).toEqual({ state: "closed", text: "Fechado · abre hoje às 16h" });
+    expect(openStatus(hours, sp("2026-12-27T10:00:00"), [], extra)).toEqual({ state: "closed", text: "Fechado · abre hoje às 18h" });
+  });
+
+  it("sem horário próprio num dia da semana fechado: não muda nada", () => {
+    expect(openStatus(hours, sp("2026-12-28T20:00:00"), [], [{ date: "2026-12-28" }])).toEqual(openStatus(hours, sp("2026-12-28T20:00:00")));
+  });
+
+  it("muda o horário de um dia que já abre", () => {
+    expect(openStatus(hours, sp("2026-12-30T17:00:00"), [], [{ date: "2026-12-30", hours: { open: "14:00", close: "22:00" } }])).toEqual({
+      state: "open",
+      text: "Aberto agora · fecha às 22h",
+    });
+  });
+
+  it("dia fechado na mesma data vale mais", () => {
+    expect(
+      openStatus(hours, sp("2026-12-28T17:00:00"), [{ date: "2026-12-28", reason: "Reforma" }], [{ date: "2026-12-28", hours: { open: "16:00", close: "23:00" } }]),
+    ).toEqual({ state: "closed", text: "Fechado hoje · Reforma" });
   });
 });

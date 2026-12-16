@@ -67,8 +67,18 @@ describe("dayInfo", () => {
     expect(dayInfo("2026-12-14", 1, cfg)).toMatchObject({ noReserves: true, closed: null });
     expect(dayInfo("2026-12-31", 4, cfg)).toMatchObject({ special: "Réveillon", noReserves: false });
   });
+  it("dia aberto extra libera o dia da semana sem reservas; dia fechado vale mais", () => {
+    const withOpen = {
+      ...cfg,
+      openDates: [{ date: "2026-12-21", reason: "Semana de festas" }, { date: "2026-12-22" }, { date: "2026-12-24" }],
+    };
+    expect(dayInfo("2026-12-21", 1, withOpen)).toMatchObject({ noReserves: false, opened: "Semana de festas" });
+    expect(dayInfo("2026-12-22", 2, withOpen)).toMatchObject({ noReserves: false, opened: "Aberto à parte" });
+    expect(dayInfo("2026-12-24", 4, withOpen)).toMatchObject({ opened: null, closed: { all: true } });
+    expect(dayInfo("2026-12-14", 1, withOpen)).toMatchObject({ noReserves: true, opened: null });
+  });
   it("sem configurações: nada marcado", () => {
-    expect(dayInfo("2026-12-14", 1, null)).toEqual({ closed: null, noReserves: false, special: null });
+    expect(dayInfo("2026-12-14", 1, null)).toEqual({ closed: null, noReserves: false, opened: null, special: null });
   });
 });
 

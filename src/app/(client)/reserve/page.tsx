@@ -19,6 +19,7 @@ import {
 import {
   LuBadgeInfo,
   LuCalendar,
+  LuCalendarCheck,
   LuCalendarOff,
   LuCircleAlert,
   LuClock,
@@ -39,6 +40,7 @@ import ThemeLogoAccessory from "@/components/siteTheme/ThemeLogoAccessory";
 import OpenNowBadge from "@/components/openNowBadge";
 import { usePubInfo, useSiteLogo } from "@/contexts/siteConfigProvider";
 import { SITE_LOGOS } from "@/utils/siteLogo";
+import { openDateFor } from "@/utils/closedDays";
 
 type ValuePiece = Date | null;
 type Value = ValuePiece | [ValuePiece, ValuePiece];
@@ -173,7 +175,10 @@ export default function Reserve() {
     return key ? occupancy[key] ?? 0 : 0;
   }
 
-  /** Dia fechado para reservas: dia da semana sem reserva, passado, além do prazo ou hoje depois do horário limite. */
+  /**
+   * Dia fechado para reservas: dia da semana sem reserva (a não ser que a data
+   * tenha sido aberta à parte), passado, além do prazo ou hoje depois do horário limite.
+   */
   function isOutsideBookingWindow(date: Date): boolean {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -181,7 +186,7 @@ export default function Reserve() {
     maxDate.setMonth(
       maxDate.getMonth() + localGeneralConfigs.maxMonthsInAdvance,
     );
-    if (localGeneralConfigs.disabledDays.includes(date.getDay())) return true;
+    if (localGeneralConfigs.disabledDays.includes(date.getDay()) && !getOpenDate(date)) return true;
     const now = new Date();
     if (
       date.getTime() === today.getTime() &&
@@ -227,6 +232,12 @@ export default function Reserve() {
         d === date.getDate()
       );
     });
+  }
+
+  /** Dia aberto extra (Configurações → Geral): as duas opções abrem as reservas de mesa. */
+  function getOpenDate(date: Date) {
+    const key = reserveDateKey({ day: date.getDate(), month: date.getMonth() + 1, year: date.getFullYear() });
+    return key ? openDateFor(localGeneralConfigs.openDates, key) : undefined;
   }
 
   function getSpecialDate(date: Date) {
@@ -379,6 +390,7 @@ export default function Reserve() {
 
   const blockedInfo = date instanceof Date ? getBlockedDate(date) : undefined;
   const specialInfo = date instanceof Date ? getSpecialDate(date) : undefined;
+  const openInfo = date instanceof Date ? getOpenDate(date) : undefined;
 
   return (
     <>
@@ -551,7 +563,7 @@ export default function Reserve() {
                   if (view !== "month") return null;
                   if (disableDate({ date, view })) return "my-disabled-day";
                   if (getBlockedDate(date)) return "my-blocked-day";
-                  if (getSpecialDate(date)) return "my-special-day";
+                  if (getSpecialDate(date) || getOpenDate(date)) return "my-special-day";
                   return null;
                 }}
                 showNeighboringMonth={false}
@@ -592,6 +604,17 @@ export default function Reserve() {
                     {specialInfo.description?.trim()
                       ? specialInfo.description
                       : "Dia especial no Carcassonne Pub!"}
+                  </span>
+                </div>
+              )}
+
+              {!blockedInfo && !specialInfo && openInfo && (
+                <div className="w-full flex items-start gap-2.5 bg-green-500/10 border border-green-500/40 rounded-lg px-4 py-3 text-sm text-green-400">
+                  <LuCalendarCheck size={18} className="shrink-0 mt-0.5" />
+                  <span className="font-medium">
+                    {openInfo.reason?.trim()
+                      ? openInfo.reason
+                      : "Aberto excepcionalmente nesse dia."}
                   </span>
                 </div>
               )}
@@ -872,7 +895,8 @@ export default function Reserve() {
                 address={pub.address}
                 closeTime={(() => {
                   const d = new Date(Number(reserve.bookingDate.year), Number(reserve.bookingDate.month) - 1, Number(reserve.bookingDate.day));
-                  return pub.hours?.[d.getDay()]?.close;
+                  // Dia aberto extra com horário próprio vale mais que o do dia da semana
+                  return getOpenDate(d)?.hours?.close ?? pub.hours?.[d.getDay()]?.close;
                 })()}
               />
             </div>

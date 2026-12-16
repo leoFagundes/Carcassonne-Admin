@@ -1,4 +1,4 @@
-import { availabilityOptions, bookingEnd, dueDateFor, pickUnit, type GameLike } from "./availability";
+import { availabilityOptions, bookingEnd, dueDateFor, isExtraOpenDay, pickUnit, type GameLike } from "./availability";
 import { extraCharge, extraTimeRecord, type CustomTime } from "./customTime";
 import { sameRulesVersion } from "./rulesVersion";
 import { isValidCpf } from "./cpf";
@@ -136,7 +136,8 @@ export function planOrder(input: OrderInput, ctx: OrderContext): PlanResult {
   ) {
     return fail("date_out_of_range");
   }
-  if (!settings.pickupWeekdays.includes(weekdayOf(startDate))) return fail("weekday_not_allowed");
+  // Dia da semana sem retirada, a não ser que a data tenha sido aberta à parte (Configurações → Geral)
+  if (!settings.pickupWeekdays.includes(weekdayOf(startDate)) && !isExtraOpenDay(startDate, settings)) return fail("weekday_not_allowed");
   // Dia fechado do pub (Configurações → Geral)
   if (settings.closedDays?.some((day) => day.date === startDate)) return fail("day_closed");
   if (ctx.activeGamesCount + gameIds.length > settings.maxActiveGamesPerCustomer) {

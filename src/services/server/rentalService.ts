@@ -3,7 +3,7 @@ import { refundVideoPurchasesOfCanceled } from "./videoPurchaseService";
 import { videoCharge } from "@/rental/videoPack";
 import { videoLinksFor } from "./videoService";
 import { newVideoToken } from "@/rental/videos";
-import { rentalClosedDays } from "@/utils/closedDays";
+import { rentalClosedDays, rentalOpenDays } from "@/utils/closedDays";
 import type { DecodedIdToken } from "firebase-admin/auth";
 import {
   FieldValue,
@@ -95,16 +95,22 @@ export function settingsRef(db: Firestore) {
 }
 
 /**
- * Dias fechados do pub que valem para o aluguel (Configurações → Geral). Lido
- * fora da transação (muda pouco); erro → nenhum, para não travar pedidos.
+ * Dias fechados e dias abertos extras do pub que valem para o aluguel
+ * (Configurações → Geral). Lido fora da transação (muda pouco); erro → nenhum,
+ * para não travar pedidos.
  */
-export async function readClosedDays(db: Firestore): Promise<{ date: string; reason?: string }[]> {
+export async function readPubDays(
+  db: Firestore,
+): Promise<Required<Pick<RentalSettingsType, "closedDays" | "openDays">>> {
   try {
     const snap = await db.collection("general-configs").limit(1).get();
-    return rentalClosedDays(snap.docs[0]?.get("blockedDates"));
+    return {
+      closedDays: rentalClosedDays(snap.docs[0]?.get("blockedDates")),
+      openDays: rentalOpenDays(snap.docs[0]?.get("openDates")),
+    };
   } catch (error) {
-    console.error("Não foi possível ler os dias fechados:", error);
-    return [];
+    console.error("Não foi possível ler os dias fechados e abertos:", error);
+    return { closedDays: [], openDays: [] };
   }
 }
 
@@ -249,7 +255,7 @@ export async function createOrder(
   // Repetidos são recusados pelo planOrder (duplicate_game); aqui só não lê duas vezes.
   const gameIds = [...new Set(input.gameIds)];
   // Admin pode alugar jogo de teste (para o cliente ele não existe)
-  const [isStaff, closedDays] = await Promise.all([isAdminUid(uid), readClosedDays(db)]);
+  const [isStaff, pubDays] = await Promise.all([isAdminUid(uid), readPubDays(db)]);
 
   const order = await db.runTransaction(async (tx) => {
     // 1) Leituras — o Admin SDK exige todas antes de qualquer escrita.
@@ -263,7 +269,7 @@ export async function createOrder(
       ]);
 
     const now = Date.now();
-    const settings = { ...readSettings(settingsSnap), closedDays };
+    const settings = { ...readSettings(settingsSnap), ...pubDays };
     const rulesVersion = readRulesVersion(rulesSnap);
     const customer = customerSnap.exists
       ? (customerSnap.data() as RentalCustomerType)

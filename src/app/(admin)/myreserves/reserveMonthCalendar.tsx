@@ -7,7 +7,7 @@
  * Teclado: setas andam pelos dias, PageUp/PageDown trocam o mês, Enter abre.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuBan, LuCalendarCheck, LuChevronLeft, LuChevronRight, LuStar, LuUserCheck, LuUsers, LuX } from "react-icons/lu";
+import { LuBan, LuCalendarCheck, LuCalendarPlus, LuChevronLeft, LuChevronRight, LuStar, LuUserCheck, LuUsers, LuX } from "react-icons/lu";
 import { dayInfo, EMPTY_DAY, monthGrid, monthSummary, occupancyLevel, summarizeByDay, upcomingDays, type DayInfo, type DayStats, type GridDay } from "@/utils/reserveMonth";
 import type { FreelancerBookingType, GeneralConfigsType, ReserveType } from "@/types";
 
@@ -36,6 +36,7 @@ function describe(day: { key: string; weekday: number }, s: DayStats, info: DayI
   const [, m, d] = parseKey(day.key);
   const parts = [`${WEEK_LONG[day.weekday]}, ${d} de ${MONTHS[m - 1]}`];
   if (info.closed) parts.push(info.closed.all ? `fechado${info.closed.reason ? ` (${info.closed.reason})` : ""}` : `sem reservas de mesa${info.closed.reason ? ` (${info.closed.reason})` : ""}`);
+  if (info.opened) parts.push(`aberto à parte${info.opened !== "Aberto à parte" ? ` (${info.opened})` : ""}`);
   if (info.special) parts.push(info.special);
   if (s.active) parts.push(`${plural(s.people, "pessoa", "pessoas")}${capacity > 0 ? ` de ${capacity}` : ""}, ${plural(s.active, "reserva ativa", "reservas ativas")}`);
   else parts.push("nenhuma reserva ativa");
@@ -237,6 +238,9 @@ export default function ReserveMonthCalendar({
           <li className="flex items-center gap-1.5">
             <LuStar size={11} className="text-primary-gold" /> Data especial
           </li>
+          <li className="flex items-center gap-1.5 text-emerald-300/80">
+            <LuCalendarPlus size={11} /> Aberto à parte
+          </li>
         </ul>
       </div>
 
@@ -281,7 +285,7 @@ export default function ReserveMonthCalendar({
                     )}
                   </span>
                   {s.active > 0 && <OccupancyBar people={s.people} capacity={capacity} level={level} />}
-                  {(s.active > 0 || s.canceled > 0 || s.freelas > 0 || info.special || (info.closed && s.active > 0)) && (
+                  {(s.active > 0 || s.canceled > 0 || s.freelas > 0 || info.special || info.opened || (info.closed && s.active > 0)) && (
                     <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px]">
                       {s.active > 0 && (
                         <span className="flex items-center gap-1 text-primary-gold/70">
@@ -302,6 +306,11 @@ export default function ReserveMonthCalendar({
                       {info.special && (
                         <span className="flex min-w-0 items-center gap-1 text-primary-gold/80">
                           <LuStar size={11} /> <span className="truncate">{info.special}</span>
+                        </span>
+                      )}
+                      {info.opened && (
+                        <span className="flex min-w-0 items-center gap-1 text-emerald-300/85">
+                          <LuCalendarPlus size={11} /> <span className="truncate">{info.opened}</span>
                         </span>
                       )}
                       {info.closed && s.active > 0 && (
@@ -388,6 +397,7 @@ function DayCell({
           </span>
           {info.special && <LuStar size={11} className="shrink-0 text-primary-gold" aria-hidden />}
           {info.closed && <LuBan size={11} className="shrink-0 text-orange-300/80" aria-hidden />}
+          {info.opened && <LuCalendarPlus size={11} className="shrink-0 text-emerald-300/80" aria-hidden />}
           {level === 4 && <span className="ml-auto hidden rounded bg-orange-400/20 px-1 text-[9px] font-bold uppercase tracking-wide text-orange-200 sm:inline">Lotado</span>}
         </span>
 
@@ -443,6 +453,7 @@ function DayCell({
             <span className="hidden truncate text-[10px] font-semibold uppercase tracking-wide text-orange-300/75 sm:block">{info.closed.all ? "Fechado" : "Sem reservas"}</span>
           )}
           {info.special && !info.closed && <span className="hidden truncate text-[10px] text-primary-gold/65 sm:block">{info.special}</span>}
+          {info.opened && !info.special && <span className="hidden truncate text-[10px] text-emerald-300/75 sm:block">{info.opened}</span>}
         </span>
       </button>
     </div>

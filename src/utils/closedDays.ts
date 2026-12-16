@@ -1,4 +1,4 @@
-import type { BlockedDate } from "@/types";
+import type { BlockedDate, OpenDate, OpeningHours } from "@/types";
 
 /**
  * Dias fechados do pub (Configurações → Geral, abaixo do horário de
@@ -50,6 +50,71 @@ export function upcomingBlocked(raw: unknown, today: string, max = 4): BlockedDa
   return cleanBlockedDates(raw)
     .filter((entry) => entry.date >= today)
     .slice(0, max);
+}
+
+// ---------- Dias abertos extras ----------
+
+/**
+ * O contrário dos dias fechados: abrem uma data que o dia da semana deixaria
+ * fechada (ex.: uma segunda de feriado prolongado). "Abre tudo" vale para
+ * reservas de mesa, aluguel e selo "Aberto agora"; "Só reservas de mesa", só
+ * para as reservas. Um dia fechado na mesma data vale mais.
+ */
+
+export const OPEN_SCOPE_LABEL: Record<ClosedScope, string> = {
+  all: "Abre tudo",
+  reserves: "Só reservas de mesa",
+};
+
+const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const cleanHoursOf = (raw: unknown): OpeningHours | undefined => {
+  if (!raw || typeof raw !== "object") return undefined;
+  const { open, close } = raw as Record<string, unknown>;
+  return typeof open === "string" && typeof close === "string" && HM.test(open) && HM.test(close) ? { open, close } : undefined;
+};
+
+/** Lista salva, limpa e em ordem de data (sem repetidas). */
+export function cleanOpenDates(raw: unknown): OpenDate[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: OpenDate[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const { date, reason, scope, hours } = item as Record<string, unknown>;
+    if (!isDate(date) || seen.has(date)) continue;
+    seen.add(date);
+    const h = cleanHoursOf(hours);
+    out.push({
+      date,
+      ...(typeof reason === "string" && reason.trim() ? { reason: reason.trim() } : {}),
+      ...(scope === "reserves" ? { scope: "reserves" as const } : {}),
+      ...(h ? { hours: h } : {}),
+    });
+  }
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+/** Abre o pub inteiro (aluguel e selo "Aberto agora"), não só as reservas de mesa. */
+export const opensAll = (entry: Pick<OpenDate, "scope">) => entry.scope !== "reserves";
+
+/** Data aberta à parte para as reservas de mesa (as duas opções valem). */
+export function openDateFor(raw: unknown, date: string): OpenDate | undefined {
+  return cleanOpenDates(raw).find((entry) => entry.date === date);
+}
+
+/** Dias em que o aluguel tem retirada mesmo fora dos dias da semana marcados. */
+export function rentalOpenDays(raw: unknown): { date: string; reason?: string }[] {
+  return cleanOpenDates(raw)
+    .filter(opensAll)
+    .map(({ date, reason }) => (reason ? { date, reason } : { date }));
+}
+
+/** Dias abertos extras para o selo "Aberto agora" (com o horário do dia, quando tem). */
+export function badgeOpenDays(raw: unknown): { date: string; hours?: OpeningHours }[] {
+  return cleanOpenDates(raw)
+    .filter(opensAll)
+    .map(({ date, hours }) => (hours ? { date, hours } : { date }));
 }
 
 /**

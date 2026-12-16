@@ -1,5 +1,6 @@
 import { isValidCpf, normalizeCpf } from "./cpf";
 import { addDays, weekdayOf } from "./dates";
+import { isExtraOpenDay } from "./availability";
 import { isProfileComplete, isRealDate, planItems, type OrderContext, type OrderErrorCode, type PlannedItem } from "./orders";
 import type { CounterPaymentMethod, RentalCounterPayment, RentalCustomerType } from "@/types";
 import type { CustomTime } from "./customTime";
@@ -84,7 +85,8 @@ export function adminOrderWarnings(
   if (isRealDate(startDate) && startDate > addDays(today, settings.maxAdvanceDays)) out.push("advance_limit");
   if (
     isRealDate(startDate) &&
-    (!settings.pickupWeekdays.includes(weekdayOf(startDate)) || !!settings.closedDays?.some((day) => day.date === startDate))
+    ((!settings.pickupWeekdays.includes(weekdayOf(startDate)) && !isExtraOpenDay(startDate, settings)) ||
+      !!settings.closedDays?.some((day) => day.date === startDate))
   ) {
     out.push("weekday_not_allowed");
   }

@@ -630,6 +630,7 @@ export default function RentalsTab() {
   const [holdChecks, setHoldChecks] = useState(true);
   const [pickupWeekdays, setPickupWeekdays] = useState<number[] | undefined>(undefined);
   const [closedDays, setClosedDays] = useState<RentalSettingsType["closedDays"]>([]);
+  const [openDays, setOpenDays] = useState<RentalSettingsType["openDays"]>([]);
 
   useEffect(() => {
     const unsub = RentalRepository.subscribeToAll((list) => {
@@ -651,6 +652,7 @@ export default function RentalsTab() {
       setHoldChecks(s.pendingCheckHold !== false);
       setPickupWeekdays(s.pickupWeekdays);
       setClosedDays(s.closedDays ?? []);
+      setOpenDays(s.openDays ?? []);
     });
     return () => unsub();
   }, []);
@@ -697,8 +699,8 @@ export default function RentalsTab() {
   );
 
   const listContext = useMemo(
-    () => ({ rentals, pendingCheckMode: checkMode, holdChecks, pickupWeekdays }),
-    [rentals, checkMode, holdChecks, pickupWeekdays],
+    () => ({ rentals, pendingCheckMode: checkMode, holdChecks, pickupWeekdays, openDays }),
+    [rentals, checkMode, holdChecks, pickupWeekdays, openDays],
   );
 
   const words = useMemo(() => searchWords(search), [search]);

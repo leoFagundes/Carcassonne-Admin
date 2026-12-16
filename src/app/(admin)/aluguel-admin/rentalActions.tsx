@@ -54,6 +54,8 @@ export const RentalListContext = createContext<{
   holdChecks?: boolean;
   /** Dias em que o pub atende o aluguel (0 = domingo), para avisar na nova devolução. */
   pickupWeekdays?: number[];
+  /** Datas abertas à parte (Configurações → Geral): sem aviso mesmo fora dos dias da semana. */
+  openDays?: { date: string }[];
 } | null>(null);
 
 const WEEKDAY_NAMES = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
@@ -341,7 +343,8 @@ function ActionModal({
   // Nova devolução: dia sem atendimento ou data que já passou
   const validDue = kind === "dueDate" && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) && dueDate >= rental.startDate;
   const open = list?.pickupWeekdays;
-  const closedDay = validDue && !!open?.length && !open.includes(weekdayOf(dueDate)) ? weekdayOf(dueDate) : null;
+  const extraOpen = !!list?.openDays?.some((day) => day.date === dueDate);
+  const closedDay = validDue && !extraOpen && !!open?.length && !open.includes(weekdayOf(dueDate)) ? weekdayOf(dueDate) : null;
   const duePassed = validDue && rental.status === "picked_up" && dueDate < today;
 
   return (

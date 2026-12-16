@@ -24,6 +24,8 @@ export type AvailabilityOptions = {
   openWeekdays?: number[];
   /** Dias fechados do pub (feriados, eventos): sem retirada, e a devolução passa para o próximo dia aberto. */
   closedDates?: string[];
+  /** Dias abertos extras: o pub atende mesmo fora dos dias da semana (um dia fechado vale mais). */
+  openDates?: string[];
   /** Cópia em conferência (game.checkingUnits) fica fora das reservas. */
   holdPendingCheck?: boolean;
 };
@@ -60,15 +62,20 @@ export function gapDaysOf(opts?: AvailabilityOptions): number {
 
 /** Opções de disponibilidade a partir das configurações do aluguel. */
 export const availabilityOptions = (
-  s?: Pick<RentalSettingsType, "allowQueue" | "queueMode" | "queueGapDays" | "pickupWeekdays" | "closedDays" | "pendingCheckHold"> | null,
+  s?: Pick<RentalSettingsType, "allowQueue" | "queueMode" | "queueGapDays" | "pickupWeekdays" | "closedDays" | "openDays" | "pendingCheckHold"> | null,
 ): AvailabilityOptions => ({
   allowQueue: s?.allowQueue,
   queueMode: queueModeOf(s?.queueMode),
   gapDays: s?.queueGapDays,
   openWeekdays: s?.pickupWeekdays,
   ...(s?.closedDays?.length ? { closedDates: s.closedDays.map((d) => d.date) } : {}),
+  ...(s?.openDays?.length ? { openDates: s.openDays.map((d) => d.date) } : {}),
   holdPendingCheck: s?.pendingCheckHold !== false,
 });
+
+/** Dia de retirada fora dos dias da semana marcados, mas aberto à parte (Configurações → Geral). */
+export const isExtraOpenDay = (date: string, s?: Pick<RentalSettingsType, "openDays"> | null) =>
+  !!s?.openDays?.some((day) => day.date === date);
 
 /** Cópias que aceitam reserva: ativas e, com a regra ligada, fora da conferência. */
 export function bookableUnits(game: Pick<GameLike, "units" | "checkingUnits">, opts?: AvailabilityOptions) {
@@ -76,11 +83,14 @@ export function bookableUnits(game: Pick<GameLike, "units" | "checkingUnits">, o
   return game.units.filter((u) => u.status === "active" && !checking.includes(u.id));
 }
 
-/** O pub atende nesse dia? (dia da semana aberto e não é dia fechado) */
-export function isOpenDay(date: string, opts?: Pick<AvailabilityOptions, "openWeekdays" | "closedDates">): boolean {
+type DayOpts = Pick<AvailabilityOptions, "openWeekdays" | "closedDates" | "openDates">;
+
+/** O pub atende nesse dia? (não é dia fechado; e o dia da semana abre, ou a data foi aberta à parte) */
+export function isOpenDay(date: string, opts?: DayOpts): boolean {
+  if (opts?.closedDates?.includes(date)) return false;
+  if (opts?.openDates?.includes(date)) return true;
   const open = opts?.openWeekdays;
-  if (open?.length && !open.includes(weekdayOf(date))) return false;
-  return !opts?.closedDates?.includes(date);
+  return !(open?.length && !open.includes(weekdayOf(date)));
 }
 
 /**
@@ -161,9 +171,9 @@ export function earliestStartForUnit(
   today: string,
   lowerBound: string = today,
   gapDays = 1,
-  openWeekdays?: number[],
-  closedDates?: string[],
+  days?: DayOpts,
 ): { start: string; blocking: RentalBooking | null } {
+  const dayOpts: DayOpts = { openWeekdays: days?.openWeekdays, closedDates: days?.closedDates, openDates: days?.openDates };
   const min = lowerBound < today ? today : lowerBound;
   const candidates: { start: string; blocking: RentalBooking | null }[] = [
     { start: min, blocking: null },
@@ -175,7 +185,7 @@ export function earliestStartForUnit(
   }
   candidates.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
   for (const c of candidates) {
-    if (isUnitFree(unitId, bookings, c.start, dueDateFor(c.start, rentalDays, { openWeekdays, closedDates }), today, gapDays)) return c;
+    if (isUnitFree(unitId, bookings, c.start, dueDateFor(c.start, rentalDays, dayOpts), today, gapDays)) return c;
   }
   // Inalcançável: o dia após o fim da última reserva sempre está livre.
   return candidates[candidates.length - 1];
@@ -210,7 +220,7 @@ export function gameAvailability(game: GameLike, today: string, opts?: Availabil
 
   let best: { start: string; blocking: RentalBooking | null } | null = null;
   for (const u of active) {
-    const e = earliestStartForUnit(u.id, game.bookings, game.rentalDays, today, today, gapDaysOf(opts), opts?.openWeekdays, opts?.closedDates);
+    const e = earliestStartForUnit(u.id, game.bookings, game.rentalDays, today, today, gapDaysOf(opts), opts);
     if (e.start === today) return { state: "available" };
     if (!best || e.start < best.start) best = e;
   }
@@ -240,7 +250,7 @@ export function availabilityFor(
   if (restricted(opts)) return { ok: false, nextStart: firstAcceptedStart(game, today, today, opts) };
   let next: string | null = null;
   for (const u of active) {
-    const e = earliestStartForUnit(u.id, game.bookings, game.rentalDays, today, start, gapDaysOf(opts), opts?.openWeekdays, opts?.closedDates);
+    const e = earliestStartForUnit(u.id, game.bookings, game.rentalDays, today, start, gapDaysOf(opts), opts);
     if (next === null || e.start < next) next = e.start;
   }
   return { ok: false, nextStart: next };

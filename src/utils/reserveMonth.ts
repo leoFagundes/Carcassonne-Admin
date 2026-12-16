@@ -107,25 +107,30 @@ export function upcomingDays(stats: Record<string, DayStats>, todayKey: string, 
 type DayConfigs = {
   disabledDays?: number[];
   blockedDates?: { date: string; reason?: string; scope?: "all" | "reserves" }[];
+  openDates?: { date: string; reason?: string }[];
   specialDates?: { date: string; description?: string }[];
 } | null;
 
 export type DayInfo = {
   /** Dia fechado (Configurações → Geral): `all` fecha tudo; senão, só as reservas de mesa. */
   closed: { reason: string; all: boolean } | null;
-  /** Dia da semana sem reservas pelo site. */
+  /** Dia da semana sem reservas pelo site (e a data não foi aberta à parte). */
   noReserves: boolean;
+  /** Dia aberto extra (Configurações → Geral): motivo ou "Aberto à parte". Só quando não está fechado. */
+  opened: string | null;
   /** Data especial (descrição). */
   special: string | null;
 };
 
 export function dayInfo(key: string, weekday: number, cfg: DayConfigs): DayInfo {
-  if (!cfg) return { closed: null, noReserves: false, special: null };
+  if (!cfg) return { closed: null, noReserves: false, opened: null, special: null };
   const blocked = cfg.blockedDates?.find((b) => b.date === key);
+  const open = blocked ? undefined : cfg.openDates?.find((o) => o.date === key);
   const special = cfg.specialDates?.find((s) => s.date === key);
   return {
     closed: blocked ? { reason: blocked.reason?.trim() ?? "", all: blocked.scope !== "reserves" } : null,
-    noReserves: !!cfg.disabledDays?.includes(weekday),
+    noReserves: !open && !!cfg.disabledDays?.includes(weekday),
+    opened: open ? open.reason?.trim() || "Aberto à parte" : null,
     special: special ? special.description?.trim() || "Data especial" : null,
   };
 }

@@ -117,18 +117,30 @@ function spDateAt(nowMs: number, ahead: number): string {
 /**
  * Aberto agora? `closed` são os dias fechados que fecham o pub inteiro
  * (feriados, eventos): no dia, "Fechado hoje · Natal"; e o "abre …" pula esses dias.
+ * `extra` são os dias abertos extras: abrem um dia da semana fechado (com o
+ * horário próprio ou o do dia da semana) ou só mudam o horário daquela data.
+ * Um dia fechado na mesma data vale mais.
  */
 export function openStatus(
   hours: (OpeningHours | null)[],
   nowMs: number,
   closed: { date: string; reason?: string }[] = [],
+  extra: { date: string; hours?: OpeningHours }[] = [],
 ): OpenStatus {
   if (!hours.some(Boolean)) return { state: "unknown" };
   const { weekday, minutes } = spClock(nowMs);
   const closedOn = (ahead: number) => (closed.length ? closed.find((day) => day.date === spDateAt(nowMs, ahead)) : undefined);
   const closedToday = closedOn(0);
+  /** Horário de `ahead` dias depois de hoje (null = fechado). */
+  const hoursOn = (ahead: number): OpeningHours | null => {
+    if (closedOn(ahead)) return null;
+    const normal = hours[(((weekday + ahead) % 7) + 7) % 7];
+    if (!extra.length) return normal;
+    const special = extra.find((day) => day.date === spDateAt(nowMs, ahead));
+    return special?.hours ?? normal;
+  };
 
-  const today = closedToday ? null : hours[weekday];
+  const today = hoursOn(0);
   if (today) {
     const open = toMinutes(today.open);
     const close = toMinutes(today.close);
@@ -137,7 +149,7 @@ export function openStatus(
       return { state: "open", text: `Aberto agora · fecha às ${formatHour(today.close)}` };
     }
   }
-  const yesterday = closedOn(-1) ? null : hours[(weekday + 6) % 7];
+  const yesterday = hoursOn(-1);
   if (yesterday && toMinutes(yesterday.close) <= toMinutes(yesterday.open) && minutes < toMinutes(yesterday.close)) {
     return { state: "open", text: `Aberto agora · fecha às ${formatHour(yesterday.close)}` };
   }
@@ -149,8 +161,8 @@ export function openStatus(
     return { state: "closed", text: `Fechado · abre hoje às ${formatHour(today.open)}` };
   }
   for (let ahead = 1; ahead <= 14; ahead++) {
-    const day = hours[(weekday + ahead) % 7];
-    if (!day || closedOn(ahead)) continue;
+    const day = hoursOn(ahead);
+    if (!day) continue;
     // Mais de uma semana (dias fechados no caminho): a data, para não confundir o dia da semana
     const when =
       ahead === 1

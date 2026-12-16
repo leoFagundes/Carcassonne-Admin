@@ -33,7 +33,7 @@ import {
   pendingCheckInTx,
   pendingCheckMessage,
   readRulesVersion,
-  readClosedDays,
+  readPubDays,
   readSettings,
   settingsRef,
 } from "./rentalService";
@@ -100,8 +100,8 @@ export async function createAdminOrder(token: DecodedIdToken, body: AdminOrderBo
     throw new ApiError(503, "payment_unavailable", "O Mercado Pago não está configurado no servidor.");
   }
 
-  // Dias fechados do pub (Configurações → Geral), lidos antes da transação
-  const closedDays = await readClosedDays(db);
+  // Dias fechados e abertos extras do pub (Configurações → Geral), lidos antes da transação
+  const pubDays = await readPubDays(db);
   const order = await db.runTransaction(async (tx) => {
     // 1) Leituras.
     const existingUid = body.customer.kind === "existing" ? body.customer.uid : null;
@@ -118,7 +118,7 @@ export async function createAdminOrder(token: DecodedIdToken, body: AdminOrderBo
 
     const now = Date.now();
     const today = todaySP();
-    const settings = { ...readSettings(settingsSnap), closedDays };
+    const settings = { ...readSettings(settingsSnap), ...pubDays };
     const rulesVersion = readRulesVersion(rulesSnap);
 
     let customer: RentalCustomerType;

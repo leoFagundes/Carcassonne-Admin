@@ -53,8 +53,8 @@ import {
   sessionHours,
 } from "@/utils/generalSettings";
 import { SettingsPanel, useGeneralConfigSection } from "./settings-ui";
-import ClosedDaysSettings from "./closed-days-settings";
-import { rentalClosedDays } from "@/utils/closedDays";
+import ClosedDaysSettings, { OpenDaysSettings } from "./closed-days-settings";
+import { badgeOpenDays, rentalClosedDays } from "@/utils/closedDays";
 import { SITE_LOGOS, SITE_LOGO_ORDER, siteLogo } from "@/utils/siteLogo";
 
 // Painéis de Configurações → Geral. Cada um carrega e salva só os próprios campos.
@@ -262,7 +262,7 @@ function PubInfoSettings() {
   const setInfo = (patch: Partial<PubInfo>) => s.set({ pubInfo: { ...raw, ...patch } });
   const setDay = (day: number, value: OpeningHours | null) =>
     setInfo({ hours: raw.hours.map((h, i) => (i === day ? value : h)) });
-  const preview = openStatus(raw.hours, Date.now(), rentalClosedDays(s.configs.blockedDates));
+  const preview = openStatus(raw.hours, Date.now(), rentalClosedDays(s.configs.blockedDates), badgeOpenDays(s.configs.openDates));
 
   if (!s.loaded) return <Loading />;
 
@@ -1027,10 +1027,11 @@ function Group({ title, description, children }: { title: string; description: s
 export default function GeneralSettings() {
   return (
     <div className="flex flex-col gap-6">
-      <Group title="Site" description="O que o cliente vê: dados do pub, dias fechados, logo, avisos e áreas.">
+      <Group title="Site" description="O que o cliente vê: dados do pub, dias fechados e abertos, logo, avisos e áreas.">
         <div className="flex flex-col gap-4">
           <PubInfoSettings />
           <ClosedDaysSettings />
+          <OpenDaysSettings />
           <ShareSettings />
         </div>
         <div className="flex flex-col gap-4">

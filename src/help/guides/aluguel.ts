@@ -377,6 +377,7 @@ export const aluguelGuides: Guide[] = [
       "No pedido, se **Mais tempo de aluguel** estiver ligado, cada jogo mostra as opções de tempo (ex.: 1, 2 ou 3 semanas) com o preço de cada uma.",
       "No pedido, a data de retirada é escolhida no **calendário**, que mostra o período do aluguel e o **dia de devolver**.",
       "Dias fechados do pub (Configurações → Geral → **Dias fechados**, os de \"Fecha tudo\") aparecem no calendário com o motivo: ninguém retira neles, e a devolução que cair num deles passa para o próximo dia aberto.",
+      "Dias abertos extras (Configurações → Geral → **Dias abertos extras**, os de \"Abre tudo\") liberam a retirada numa data fora dos dias da semana marcados nas Regras, e a devolução pode cair nelas.",
       "Para alugar: cria conta (nome, WhatsApp, CPF, e-mail e senha), confirma o e-mail e aceita as regras.",
       "Em **Minha conta** acompanha os pedidos e pode cancelar os que ainda não retirou.",
     ],

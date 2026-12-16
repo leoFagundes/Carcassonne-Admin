@@ -23,6 +23,7 @@ import {
   blockReason,
   dueDateFor,
   gapDaysOf,
+  isExtraOpenDay,
   type BlockReason,
 } from "@/rental/availability";
 import { withLiveBookings } from "@/rental/payments";
@@ -172,7 +173,8 @@ export default function PedidoPage() {
       const date = addDays(today, i);
       return {
         date,
-        enabled: settings.pickupWeekdays.includes(weekdayOf(date)) && !closedReason.has(date),
+        // Dia da semana com retirada, ou data aberta à parte (Configurações → Geral); dia fechado vale mais
+        enabled: (settings.pickupWeekdays.includes(weekdayOf(date)) || isExtraOpenDay(date, settings)) && !closedReason.has(date),
       };
     });
   }, [settings, today, closedReason]);

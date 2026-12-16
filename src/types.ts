@@ -111,6 +111,8 @@ export interface GeneralConfigsType {
   isPersonCheckEnabled: boolean;
   /** Dias fechados (Configurações → Geral): reservas e, com scope "all" (ou sem scope), aluguel e selo "Aberto agora". */
   blockedDates: BlockedDate[];
+  /** Dias abertos extras (Configurações → Geral): abrem uma data que o dia da semana deixaria fechada. */
+  openDates?: OpenDate[];
   specialDates: { date: string; description?: string }[]; // date as "YYYY-MM-DD"
   /** Mostra no calendário de reservas quantos lugares cada dia já tem (ex: 45/75). */
   showDayOccupancy?: boolean;
@@ -725,6 +727,11 @@ export interface RentalSettingsType {
    * só em memória, nunca gravado aqui). Sem retirada; devolução vai para o próximo dia aberto.
    */
   closedDays?: { date: string; reason?: string }[];
+  /**
+   * Dias abertos extras que valem para o aluguel (vêm de Configurações → Geral,
+   * só em memória): têm retirada mesmo fora dos dias da semana marcados.
+   */
+  openDays?: { date: string; reason?: string }[];
   /** Mais tempo de aluguel (o cliente escolhe 2, 3… períodos pagando mais). Ausente = desligado. */
   extension?: RentalExtension;
   /** Vídeos de como jogar (preço padrão, aviso antes de pagar, comprar depois). */
@@ -837,6 +844,19 @@ export interface BlockedDate {
   reason?: string;
   /** "all" (padrão): reservas, aluguel e selo "Aberto agora"; "reserves": só reservas de mesa. */
   scope?: "all" | "reserves";
+}
+
+/**
+ * Dia aberto extra: abre uma data que o dia da semana deixaria fechada (ou
+ * muda o horário de um dia). Um dia fechado na mesma data vale mais.
+ */
+export interface OpenDate {
+  date: string;
+  reason?: string;
+  /** "all" (padrão): reservas, aluguel e selo "Aberto agora"; "reserves": só reservas de mesa. */
+  scope?: "all" | "reserves";
+  /** Horário do dia (selo "Aberto agora"); ausente = o horário normal do dia da semana. */
+  hours?: OpeningHours;
 }
 
 /** Preço do pacote de vídeos de um jogo: o padrão de Regras, grátis ou um valor (centavos). */
