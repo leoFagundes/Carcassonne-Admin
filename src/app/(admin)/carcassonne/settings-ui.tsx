@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { LuCheck, LuInfo, LuTriangleAlert, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
@@ -86,7 +86,14 @@ export function InfoToggle({ title, children }: { title: string; children: React
   );
 }
 
+/**
+ * Índice de uma página de configurações: cada painel com `id` avisa se tem
+ * alteração não salva (o índice mostra um ponto ao lado do nome).
+ */
+export const SettingsDirtyContext = createContext<((id: string, dirty: boolean) => void) | null>(null);
+
 export function SettingsPanel({
+  id,
   title,
   info,
   alsoIn,
@@ -97,6 +104,8 @@ export function SettingsPanel({
   children,
   className = "",
 }: {
+  /** Âncora do painel (para o índice da página e links diretos). */
+  id?: string;
   title: string;
   /** Explicação aberta pelo "i" ao lado do título. */
   info?: ReactNode;
@@ -108,8 +117,20 @@ export function SettingsPanel({
   children: ReactNode;
   className?: string;
 }) {
+  const report = useContext(SettingsDirtyContext);
+  useEffect(() => {
+    if (!id || !report) return;
+    report(id, dirty);
+    return () => report(id, false);
+  }, [id, report, dirty]);
+
   return (
-    <div className={`flex flex-col rounded-xl border border-primary-gold/15 bg-secondary-black/40 overflow-hidden ${className}`}>
+    <div
+      id={id}
+      className={`flex flex-col rounded-xl border bg-secondary-black/40 overflow-hidden scroll-mt-4 transition-colors ${
+        dirty && !saving ? "border-yellow-400/35" : "border-primary-gold/15"
+      } ${className}`}
+    >
       <div className="flex flex-col gap-6 p-4">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -144,7 +165,17 @@ const sameConfig = (a: unknown, b: unknown) =>
  * seção — reservas, efeitos e temas moram no mesmo documento e um painel não
  * pode desfazer o que outro salvou.
  */
-export function useGeneralConfigSection<K extends keyof GeneralConfigsType>(fields: readonly K[]) {
+export function useGeneralConfigSection<K extends keyof GeneralConfigsType>(
+  fields: readonly K[],
+  options?: {
+    /**
+     * O que gravar, quando o painel cuida só de uma parte de um campo (ex.:
+     * "pubInfo.hours"): caminhos com ponto do Firestore, para não desfazer o
+     * resto do campo que outro painel salvou.
+     */
+    write?: (configs: GeneralConfigsType) => Record<string, unknown>;
+  },
+) {
   const { addAlert } = useAlert();
   const [configs, setConfigs] = useState<GeneralConfigsType>(patternGeneralConfigs);
   const [snapshot, setSnapshot] = useState<GeneralConfigsType>(patternGeneralConfigs);
@@ -181,7 +212,9 @@ export function useGeneralConfigSection<K extends keyof GeneralConfigsType>(fiel
     const data = Object.fromEntries(
       fields.filter((f) => configs[f] !== undefined).map((f) => [f, configs[f]]),
     ) as Partial<GeneralConfigsType>;
-    const ok = await GeneralConfigsRepository.update(data);
+    const ok = await GeneralConfigsRepository.update(
+      options?.write ? (options.write(configs) as Partial<GeneralConfigsType>) : data,
+    );
     setSaving(false);
     if (!ok) {
       addAlert("Erro ao salvar as configurações. Tente novamente.");

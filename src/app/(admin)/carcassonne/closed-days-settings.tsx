@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import GeneralConfigsRepository from "@/services/repositories/GeneralConfigsRepository ";
 import Link from "next/link";
-import { LuCalendarOff, LuPlus, LuTrash } from "react-icons/lu";
+import { LuCalendarOff, LuPartyPopper, LuPlus, LuTrash } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import type { BlockedDate, GeneralConfigsType, OpenDate } from "@/types";
 import { todaySP } from "@/rental/dates";
@@ -107,8 +107,8 @@ export default function ClosedDaysSettings() {
   };
 
   return (
-    <div id="dias-fechados">
-      <SettingsPanel title="Dias fechados (feriados e eventos)" info={INFO} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+    <div>
+      <SettingsPanel id="dias-fechados" title="Dias fechados (feriados e eventos)" info={INFO} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
         <p className="-mt-3 text-xs leading-relaxed text-primary-gold/50">
           Datas em que o Carcassonne não abre ou não atende como sempre. Vale para o site inteiro, conforme a opção de
           cada data.
@@ -226,9 +226,41 @@ const OPEN_INFO = (
       O horário é opcional. Vazio, o selo usa o horário normal do dia da semana; se esse dia estiver marcado como
       fechado no horário de funcionamento, o selo não muda. Também serve para mudar o horário de um dia que já abre.
     </p>
+    <p>
+      <strong>Na tela de reservas</strong>: <strong>Dia normal</strong> (padrão) só libera a data, sem destaque e sem
+      mensagem; o motivo fica só no admin. <strong>Destacar como evento</strong> mostra a data em verde, com o motivo
+      para o cliente.
+    </p>
     <p>Se a mesma data também estiver em Dias fechados, o dia fechado vale mais.</p>
   </>
 );
+
+/** Como a data aparece na tela de reservas: dia normal (padrão) ou destacada como evento. */
+function HighlightPills({ value, onChange }: { value: boolean; onChange: (highlight: boolean) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Como aparece na tela de reservas" className="flex gap-1">
+      {([false, true] as const).map((option) => (
+        <button
+          key={String(option)}
+          type="button"
+          role="radio"
+          aria-checked={value === option}
+          onClick={() => onChange(option)}
+          className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+            value === option
+              ? option
+                ? "border-emerald-400/70 bg-emerald-400/90 text-primary-black"
+                : "border-primary-gold bg-primary-gold text-primary-black"
+              : "border-primary-gold/20 text-primary-gold/55 hover:border-primary-gold/45 hover:text-primary-gold"
+          }`}
+        >
+          {option && <LuPartyPopper size={11} />}
+          {option ? "Destacar como evento" : "Dia normal"}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Configurações → Geral, logo abaixo dos dias fechados. */
 export function OpenDaysSettings() {
@@ -239,6 +271,7 @@ export function OpenDaysSettings() {
   const [scope, setScope] = useState<ClosedScope>("all");
   const [open, setOpen] = useState("");
   const [close, setClose] = useState("");
+  const [highlight, setHighlight] = useState(false);
   const today = todaySP();
 
   if (!s.loaded) return <p className="text-xs text-primary-gold/50 px-1">Carregando os dias abertos extras...</p>;
@@ -260,6 +293,7 @@ export function OpenDaysSettings() {
         ...(reason.trim() ? { reason: reason.trim() } : {}),
         ...(scope === "reserves" ? { scope } : {}),
         ...(open && close ? { hours: { open, close } } : {}),
+        ...(highlight ? { highlight: true } : {}),
       },
     ]);
     setDate("");
@@ -267,11 +301,12 @@ export function OpenDaysSettings() {
     setScope("all");
     setOpen("");
     setClose("");
+    setHighlight(false);
   };
 
   return (
-    <div id="dias-abertos">
-      <SettingsPanel title="Dias abertos extras" info={OPEN_INFO} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+    <div>
+      <SettingsPanel id="dias-abertos" title="Dias abertos extras" info={OPEN_INFO} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
         <p className="-mt-3 text-xs leading-relaxed text-primary-gold/50">
           Datas em que o Carcassonne abre mesmo sendo um dia da semana fechado. Vale para o site inteiro, conforme a
           opção de cada data.
@@ -295,6 +330,17 @@ export function OpenDaysSettings() {
             <input type="time" value={open} onChange={(e) => setOpen(e.target.value)} aria-label="Abre às" className={smallInput} />
             às
             <input type="time" value={close} onChange={(e) => setClose(e.target.value)} aria-label="Fecha às" className={smallInput} />
+          </div>
+          <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-primary-gold/55">
+              <span>Na tela de reservas:</span>
+              <HighlightPills value={highlight} onChange={setHighlight} />
+            </div>
+            <span className="text-[11px] text-primary-gold/40">
+              {highlight
+                ? "O cliente vê a data em verde, com o motivo."
+                : "A data só fica liberada, sem destaque nem mensagem. O motivo fica só no admin."}
+            </span>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <ScopePills value={scope} onChange={setScope} label="O que abre nesse dia" labels={OPEN_SCOPE_LABEL} />
@@ -342,6 +388,25 @@ export function OpenDaysSettings() {
                       update(list.map((item) => (item.date === entry.date ? { ...item, scope: next === "reserves" ? "reserves" : undefined } : item)))
                     }
                   />
+                  {/* Destaque na tela de reservas: toque para trocar */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={!!entry.highlight}
+                    aria-label={`Destacar ${brDate(entry.date)} como evento na tela de reservas`}
+                    title={entry.highlight ? "Destacado como evento na reserva (toque para tirar)" : "Dia normal na reserva (toque para destacar)"}
+                    onClick={() =>
+                      update(list.map((item) => (item.date === entry.date ? { ...item, highlight: item.highlight ? undefined : true } : item)))
+                    }
+                    className={`flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                      entry.highlight
+                        ? "border-emerald-400/60 bg-emerald-400/15 text-emerald-300"
+                        : "border-primary-gold/15 text-primary-gold/45 hover:border-primary-gold/40 hover:text-primary-gold/80"
+                    }`}
+                  >
+                    <LuPartyPopper size={11} />
+                    {entry.highlight ? "Evento" : "Dia normal"}
+                  </button>
                   <button
                     type="button"
                     onClick={() => update(list.filter((item) => item.date !== entry.date))}
@@ -370,7 +435,8 @@ export function OpenDaysSettings() {
           <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/55">Onde isso aparece</span>
           <span>
             <strong className="text-primary-gold/85">Reservas de mesa</strong> (as duas opções): o dia fica liberado no
-            calendário, mesmo sendo um dia da semana sem reservas, e aparece em verde com o motivo.
+            calendário, mesmo sendo um dia da semana sem reservas. Como dia normal, sem nada a mais; destacado como
+            evento, em verde e com o motivo.
           </span>
           <span>
             <strong className="text-primary-gold/85">Aluguel de jogos</strong> (só &quot;Abre tudo&quot;): dá para retirar

@@ -857,6 +857,11 @@ export interface OpenDate {
   scope?: "all" | "reserves";
   /** Horário do dia (selo "Aberto agora"); ausente = o horário normal do dia da semana. */
   hours?: OpeningHours;
+  /**
+   * Na tela de reservas, destaca a data como evento (verde, com o motivo).
+   * Ausente = dia normal: só libera a data, sem destaque nem mensagem.
+   */
+  highlight?: boolean;
 }
 
 /** Preço do pacote de vídeos de um jogo: o padrão de Regras, grátis ou um valor (centavos). */

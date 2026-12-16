@@ -1268,6 +1268,19 @@ html[data-site-theme]:not([data-site-theme="default"]) .admin-top [role="tab"][a
   color: rgb(230 197 107 / 0.85);
 }
 
+/* Configurações: faixa de atalhos (celular) e índice ao lado. Com um tema
+   ativo, o mesmo fundo escuro e a mesma borda das abas do topo, para ler bem
+   por cima do cenário. */
+html[data-site-theme]:not([data-site-theme="default"]) :is(.settings-jump, .settings-index) {
+  background-color: rgb(18 17 17 / 0.9);
+  border-color: rgb(230 197 107 / 0.42);
+}
+
+html[data-site-theme]:not([data-site-theme="default"]) .settings-jump button[aria-current="false"],
+html[data-site-theme]:not([data-site-theme="default"]) .settings-jump button:not([aria-current]) {
+  color: rgb(230 197 107 / 0.85);
+}
+
 /* iPhone: tocar num campo com letra menor que 16px dá zoom na tela inteira (e
    o garçom precisa desfazer com os dedos). Só no Safari do iPhone/iPad; campo
    de letra grande (ex.: valor da calculadora) fica como está. */

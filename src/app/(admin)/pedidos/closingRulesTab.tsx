@@ -8,7 +8,8 @@
  *  - Lançar: observações rápidas, vibração e o papel da mesa (m42).
  *  - Ao vivo: aviso de item cancelado e comanda esquecida.
  * Cada regra é uma linha fechada com o resumo do que vale; tocar abre o editor.
- * Uma barra só para salvar tudo.
+ * Mesmo layout dos Ajustes (índice ao lado / atalhos no celular); escolher uma
+ * regra no índice já abre o editor dela. Uma barra só para salvar tudo.
  * Quem edita: "Editar o cardápio de vendas". Os outros só veem.
  */
 import {
@@ -72,6 +73,11 @@ import { parseBRL } from "@/rental/money";
 import { pickItemsFrom, type PickItem } from "@/pedidos/itemPicker";
 import ItemPicker from "./itemPicker";
 import type { Catalog } from "./saleCatalog";
+import {
+  SettingsBlock,
+  SettingsLayout,
+  type SettingsNavSection,
+} from "../carcassonne/settings-layout";
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 const MAX_SLOTS = 6;
@@ -256,7 +262,14 @@ function Rule({
   const dirty = ctx.dirty(k);
   return (
     <li
-      className={`overflow-hidden rounded-xl border transition-colors ${open ? "border-primary-gold/30 bg-secondary-black/70" : "border-primary-gold/12 bg-secondary-black/40 hover:border-primary-gold/30"}`}
+      data-settings-anchor={k}
+      className={`scroll-mt-28 overflow-hidden rounded-xl border transition-colors @4xl/settings:scroll-mt-4 ${
+        dirty
+          ? "border-yellow-400/35 bg-secondary-black/60"
+          : open
+            ? "border-primary-gold/30 bg-secondary-black/70"
+            : "border-primary-gold/12 bg-secondary-black/40 hover:border-primary-gold/30"
+      }`}
     >
       <button
         type="button"
@@ -275,7 +288,8 @@ function Rule({
             {title}
             {dirty && (
               <span
-                className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-300"
+                role="img"
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-yellow-400"
                 aria-label="mudou, falta salvar"
               />
             )}
@@ -307,52 +321,53 @@ function Rule({
   );
 }
 
-const GROUPS = [
+/** Blocos de regras e as regras de cada um (o índice ao lado e a faixa de atalhos). */
+const NAV: (SettingsNavSection & { items: { id: RuleKey; label: string }[] })[] = [
   {
-    id: "conta",
+    id: "regras-conta",
     title: "Conta",
-    icon: <LuReceipt size={13} />,
-    hint: "O que o fechamento da conta aplica sozinho.",
+    description: "O que o fechamento da conta aplica sozinho: entrada, serviço, descontos, combos e a impressão.",
+    icon: <LuReceipt size={14} />,
+    items: [
+      { id: "entrada", label: "Entrada" },
+      { id: "service", label: "Taxa de serviço" },
+      { id: "consumo", label: "Desconto por consumo" },
+      { id: "combos", label: "Combos automáticos" },
+      { id: "discounts", label: "Modelos de desconto" },
+      { id: "payment", label: "Pagamento" },
+      { id: "bill", label: "Impressão da conta" },
+    ],
   },
   {
-    id: "lancar",
+    id: "regras-lancar",
     title: "Lançar",
-    icon: <LuSmartphone size={13} />,
-    hint: "A tela do garçom.",
+    description: "A tela do garçom: observações rápidas, vibração e o papel da mesa.",
+    icon: <LuSmartphone size={14} />,
+    items: [
+      { id: "quickNotes", label: "Observações rápidas" },
+      { id: "vibrate", label: "Vibração" },
+      { id: "tablePaper", label: "Papel da mesa" },
+    ],
   },
   {
-    id: "aovivo",
+    id: "regras-aovivo",
     title: "Ao vivo",
-    icon: <LuRadio size={13} />,
-    hint: "A aba das comandas abertas.",
+    description: "A aba das comandas abertas: avisos de cancelamento e comanda esquecida.",
+    icon: <LuRadio size={14} />,
+    items: [
+      { id: "cancelNotice", label: "Aviso de item cancelado" },
+      { id: "idleAlert", label: "Comanda esquecida" },
+    ],
   },
-] as const;
+];
 
-function Group({
-  id,
-  children,
-}: {
-  id: (typeof GROUPS)[number]["id"];
-  children: React.ReactNode;
-}) {
-  const g = GROUPS.find((x) => x.id === id)!;
+const RULE_KEYS = new Set<string>(NAV.flatMap((section) => section.items.map((item) => item.id)));
+
+function Group({ index, children }: { index: number; children: React.ReactNode }) {
   return (
-    <section
-      id={`regras-${id}`}
-      aria-labelledby={`regras-${id}-t`}
-      className="flex scroll-mt-4 flex-col gap-2"
-    >
-      <div className="flex items-baseline gap-2 px-1">
-        <h2
-          id={`regras-${id}-t`}
-          className="text-[11px] font-semibold uppercase tracking-[0.18em] text-primary-gold/70"
-        >
-          {g.title}
-        </h2>
-        <span className="text-xs text-primary-gold/40">{g.hint}</span>
-      </div>
+    <SettingsBlock section={NAV[index]}>
       <ul className="flex flex-col gap-1.5">{children}</ul>
-    </section>
+    </SettingsBlock>
   );
 }
 
@@ -985,6 +1000,8 @@ type Props = {
   onSave: (r: ClosingRules) => Promise<void>;
   /** Programas de impressão ligados (o papel da mesa pede a 0.5.3). */
   agents?: { computer: string; version: string }[];
+  /** Conteúdo acima dos blocos (ex.: o aviso de que as regras também estão em outro lugar). */
+  top?: React.ReactNode;
 };
 
 /** Campos de cada regra (o ponto de "falta salvar" na linha). */
@@ -1020,6 +1037,7 @@ export default function ClosingRulesTab({
   catalog,
   onSave,
   agents = [],
+  top,
 }: Props) {
   const { addAlert } = useAlert();
   const [draft, setDraft] = useState<ClosingRules>(
@@ -1080,6 +1098,14 @@ export default function ClosingRulesTab({
         (f) => JSON.stringify(draft[f]) !== JSON.stringify(base[f]),
       ),
   };
+  // Índice: o que falta salvar em cada regra; ir até uma regra fechada já a abre
+  const dirtyByRule = Object.fromEntries(
+    (Object.keys(FIELDS) as RuleKey[]).map((k) => [k, ctx.dirty(k)]),
+  );
+  const openRule = (id: string) => {
+    if (!RULE_KEYS.has(id)) return;
+    setOpen((o) => (o.has(id as RuleKey) ? o : new Set([...o, id as RuleKey])));
+  };
   const oldAgents = agents
     .filter((a) => a.version && olderThan(a.version, "0.5.3"))
     .map((a) => a.computer || "um computador");
@@ -1128,32 +1154,31 @@ export default function ClosingRulesTab({
 
   return (
     <Ctx.Provider value={ctx}>
-      <div className="flex flex-col gap-5">
-        {failed && (
-          <p className="rounded-xl border border-orange-300/30 px-3 py-2 text-xs text-orange-200">
-            Não foi possível ler as regras. Confira a internet e se as regras do
-            banco foram publicadas.
-          </p>
-        )}
-        {!canEdit && (
-          <p className="text-xs text-primary-gold/50">
-            Só quem pode editar o cardápio de vendas muda as regras.
-          </p>
-        )}
-
-        <nav aria-label="Grupos de regras" className="flex flex-wrap gap-1.5">
-          {GROUPS.map((g) => (
-            <a
-              key={g.id}
-              href={`#regras-${g.id}`}
-              className="flex h-9 items-center gap-1.5 rounded-full border border-primary-gold/20 bg-secondary-black/50 px-3.5 text-xs font-semibold text-primary-gold/75 transition-colors hover:border-primary-gold/55 hover:text-primary-gold"
-            >
-              {g.icon} {g.title}
-            </a>
-          ))}
-        </nav>
-
-        <Group id="conta">
+      <SettingsLayout
+        label="Partes das regras de pedidos"
+        sections={NAV}
+        dirty={dirtyByRule}
+        onNavigate={openRule}
+        top={
+          (top || failed || !canEdit) && (
+            <div className="flex flex-col gap-3">
+              {top}
+              {failed && (
+                <p className="rounded-xl border border-orange-300/30 px-3 py-2 text-xs text-orange-200">
+                  Não foi possível ler as regras. Confira a internet e se as
+                  regras do banco foram publicadas.
+                </p>
+              )}
+              {!canEdit && (
+                <p className="text-xs text-primary-gold/50">
+                  Só quem pode editar o cardápio de vendas muda as regras.
+                </p>
+              )}
+            </div>
+          )
+        }
+      >
+        <Group index={0}>
           <Rule
             k="entrada"
             title="Entrada"
@@ -1486,7 +1511,7 @@ export default function ClosingRulesTab({
           </Rule>
         </Group>
 
-        <Group id="lancar">
+        <Group index={1}>
           <Rule
             k="quickNotes"
             title="Observações rápidas"
@@ -1528,7 +1553,7 @@ export default function ClosingRulesTab({
           </Rule>
         </Group>
 
-        <Group id="aovivo">
+        <Group index={2}>
           <Rule
             k="cancelNotice"
             title="Aviso de item cancelado"
@@ -1595,7 +1620,7 @@ export default function ClosingRulesTab({
             </button>
           </div>
         )}
-      </div>
+      </SettingsLayout>
     </Ctx.Provider>
   );
 }

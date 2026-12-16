@@ -69,9 +69,12 @@ export default function OnlinePaymentSection({
   value,
   onChange,
   onOpenRules,
+  dirty = false,
 }: {
   n: number;
   id?: string;
+  /** Alteração não salva nesta seção (borda amarela). */
+  dirty?: boolean;
   value: OnlinePaymentSettings;
   onChange: (next: OnlinePaymentSettings) => void;
   onOpenRules: VoidFunction;
@@ -108,6 +111,7 @@ export default function OnlinePaymentSection({
     <SettingsSection
       id={id}
       n={n}
+      dirty={dirty}
       icon={<LuCreditCard size={18} />}
       title="Pagamento online"
       summary="Se o cliente paga pelo site (Pix ou cartão) e o que acontece quando ele cancela um aluguel pago."

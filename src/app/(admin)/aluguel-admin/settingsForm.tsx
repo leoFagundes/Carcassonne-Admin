@@ -3,11 +3,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  LuArrowDown,
   LuArrowLeftRight,
-  LuMousePointerClick,
   LuBadgePercent,
   LuCalendarDays,
+  LuCreditCard,
   LuGauge,
   LuHourglass,
   LuFilm,
@@ -22,14 +21,11 @@ import { useAlert } from "@/contexts/alertProvider";
 import RentalConfigRepository from "@/services/repositories/RentalConfigRepository";
 import { DEFAULT_RENTAL_SETTINGS } from "@/rental/defaults";
 import { queueModeOf, type QueueMode } from "@/rental/availability";
-import { weekdaysText } from "@/rental/settingsText";
 import { pendingCheckMode } from "@/rental/returns";
 import {
   MAX_PROMO_MESSAGE,
   discountFromDraft,
-  discountLabel,
   draftFromDiscount,
-  isActiveUntil,
   sanitizePromotion,
   type DiscountDraft,
 } from "@/rental/discounts";
@@ -41,9 +37,9 @@ import QuickFiltersEditor from "./quickFiltersEditor";
 import ExtensionSettings from "./extensionSettings";
 import VideoSettings from "./videoSettings";
 import { sanitizeVideoSettings } from "@/rental/videoPack";
-import { formatBRL } from "@/rental/money";
 import { ClosedDaysNoteLive } from "@/app/(admin)/carcassonne/closed-days-settings";
-import { extraRuleText, sanitizeExtension } from "@/rental/extension";
+import { SettingsBlock, SettingsLayout, type SettingsNavSection } from "@/app/(admin)/carcassonne/settings-layout";
+import { sanitizeExtension } from "@/rental/extension";
 import OnlinePaymentSection from "./onlinePaymentSettings";
 import { FieldNote, PillChoice, SettingsSection, ToggleRow } from "./settingsBlocks";
 
@@ -82,120 +78,76 @@ function toDraft(s: RentalSettingsType): Draft {
   };
 }
 
-/** Resumo da promoção para o cartão do topo. */
-function promoSummary(promo: PromoDraft, today: string): string {
-  const all = discountFromDraft(promo.all, today, { withUntil: false });
-  const parts: string[] = [];
-  if (all.ok && all.discount) parts.push(`${discountLabel(all.discount)} em todos`);
-  if (promo.message.trim()) parts.push("mensagem no topo");
-  if (parts.length === 0) return "Sem promoção geral";
-  if (promo.until && !isActiveUntil(promo.until, today)) return "Promoção vencida";
-  return parts.join(" · ") + (promo.until ? ` · até ${formatDateBR(promo.until)}` : "");
-}
-
-const POLICY_SHORT = { full: "reembolso integral", fee: "reembolso com taxa", manual: "análise manual" } as const;
-
-/** Resumo do serviço numa linha: cada item leva à sua seção. */
-function Summary({ local }: { local: Draft }) {
-  const queue =
-    local.allowQueue === false
-      ? "sem fila"
-      : QUEUE_MODE_OPTIONS.find((o) => o.value === queueModeOf(local.queueMode))?.label.toLowerCase();
-  const gap = local.queueGapDays ?? 1;
-  const pay = local.onlinePayment;
-  const items: { href: string; label: string; value: string; tone?: "on" | "off" }[] = [
-    {
-      href: "#cfg-servico",
-      label: "Serviço",
-      value: local.isEnabled ? "Ligado" : "Desligado",
-      tone: local.isEnabled ? "on" : "off",
-    },
-    {
-      href: "#cfg-catalogo",
-      label: "Catálogo",
-      value: `${local.sortByPopularity !== false ? "Mais pedidos primeiro" : "Alfabético"} · ${
-        quickFiltersOf(local).length ? `${quickFiltersOf(local).length} atalhos` : "sem atalhos"
-      }`,
-    },
-    {
-      href: "#cfg-retirada",
-      label: "Retirada",
-      value: `${weekdaysText(local.pickupWeekdays)} · até ${local.maxAdvanceDays} ${local.maxAdvanceDays === 1 ? "dia" : "dias"} antes`,
-    },
-    { href: "#cfg-fila", label: "Fila", value: `${queue} · folga de ${gap} ${gap === 1 ? "dia" : "dias"}` },
-    {
-      href: "#cfg-limites",
-      label: "Limites",
-      value: `${local.maxGamesPerOrder} por pedido · ${local.maxActiveGamesPerCustomer} por cliente`,
-    },
-    {
-      href: "#cfg-tempo",
-      label: "Mais tempo",
-      value: (() => {
-        const ext = sanitizeExtension(local.extension);
-        return ext.enabled ? `Até ${ext.maxPeriods}× o prazo · ${extraRuleText(ext).replace(" por período a mais", "")}` : "Desligado (só o prazo do jogo)";
-      })(),
-    },
-    {
-      href: "#cfg-videos",
-      label: "Vídeos",
-      value: (() => {
-        const v = sanitizeVideoSettings(local.videos);
-        return `${v.defaultPrice ? `${formatBRL(v.defaultPrice)} por jogo` : "Grátis"}${v.allowBuyLater ? " · compra depois" : ""}`;
-      })(),
-    },
-    { href: "#cfg-promocao", label: "Promoção", value: promoSummary(local.promo, todaySP()) },
-    {
-      href: "#cfg-pagamento",
-      label: "Pagamento",
-      value: pay.enabled
-        ? `Online${pay.pixDirect !== false ? " (Pix na tela ou cartão)" : ""} · ${POLICY_SHORT[pay.cancellationPolicy]}`
-        : "No balcão, na retirada",
-    },
-  ];
-  return (
-    <nav aria-label="Resumo das configurações (atalhos para cada seção)" className="flex flex-col gap-1.5">
-      <span className="flex items-center gap-1.5 text-[11px] text-primary-gold/50">
-        <LuMousePointerClick size={13} className="shrink-0 text-primary-gold/40" />
-        Resumo: toque num cartão para ir direto à seção.
-      </span>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((it) => (
-          <a
-            key={it.href}
-            href={it.href}
-            title={`${it.label}: ${it.value}. Ir para a seção`}
-            onClick={(e) => {
-              e.preventDefault();
-              document.querySelector(it.href)?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}
-            className="group flex min-w-0 items-center gap-2 rounded-xl border border-primary-gold/15 bg-primary-black/30 px-3 py-2 transition-colors hover:border-primary-gold/40 hover:bg-primary-gold/[0.04]"
-          >
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/45">{it.label}</span>
-              <span
-                className={`truncate text-xs font-medium first-letter:uppercase ${
-                  it.tone === "on" ? "text-emerald-300" : it.tone === "off" ? "text-invalid-color" : "text-primary-gold/85"
-                }`}
-              >
-                {it.value}
-              </span>
-            </span>
-            <LuArrowDown
-              size={14}
-              aria-hidden="true"
-              className="shrink-0 text-primary-gold/30 transition-all group-hover:translate-y-0.5 group-hover:text-primary-gold"
-            />
-          </a>
-        ))}
-      </div>
-    </nav>
-  );
-}
-
 const numberWidth = "!w-full sm:!w-[260px] !min-w-0";
 
-export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunction }) {
+/** Blocos e itens do índice (os ids são as âncoras #cfg-… usadas em links de outras telas). */
+const NAV: SettingsNavSection[] = [
+  {
+    id: "bloco-servico",
+    title: "Serviço",
+    description: "Se o aluguel está aberto e como o catálogo aparece para o cliente.",
+    icon: <LuPower size={14} />,
+    items: [
+      { id: "cfg-servico", label: "Serviço" },
+      { id: "cfg-catalogo", label: "Ordem e atalhos" },
+    ],
+  },
+  {
+    id: "bloco-funcionamento",
+    title: "Funcionamento",
+    description: "Dias de retirada, fila entre clientes, limites e tempo de aluguel.",
+    icon: <LuCalendarDays size={14} />,
+    items: [
+      { id: "cfg-retirada", label: "Retirada e devolução" },
+      { id: "cfg-fila", label: "Fila e folga" },
+      { id: "cfg-limites", label: "Limites" },
+      { id: "cfg-tempo", label: "Mais tempo de aluguel" },
+    ],
+  },
+  {
+    id: "bloco-vendas",
+    title: "Vendas",
+    description: "O que se vende junto com o aluguel e as promoções.",
+    icon: <LuBadgePercent size={14} />,
+    items: [
+      { id: "cfg-videos", label: "Vídeos de como jogar" },
+      { id: "cfg-promocao", label: "Promoção" },
+    ],
+  },
+  {
+    id: "bloco-clientes",
+    title: "Clientes e pagamento",
+    description: "O que o cliente informa para alugar e como paga.",
+    icon: <LuCreditCard size={14} />,
+    items: [
+      { id: "cfg-cadastro", label: "Cadastro e avisos" },
+      { id: "cfg-pagamento", label: "Pagamento online" },
+    ],
+  },
+];
+
+/** Campos de cada seção (para marcar a que tem alteração não salva). */
+const SECTION_FIELDS: Record<string, (keyof Draft)[]> = {
+  "cfg-servico": ["isEnabled"],
+  "cfg-catalogo": ["sortByPopularity", "quickFilters", "customQuickFilters"],
+  "cfg-retirada": ["pickupWeekdays", "maxAdvanceDays", "pendingCheckPickup", "pendingCheckHold"],
+  "cfg-fila": ["allowQueue", "queueMode", "queueGapDays"],
+  "cfg-limites": ["maxGamesPerOrder", "maxActiveGamesPerCustomer"],
+  "cfg-tempo": ["extension"],
+  "cfg-videos": ["videos"],
+  "cfg-promocao": ["promo"],
+  "cfg-cadastro": ["requireCpf"],
+  "cfg-pagamento": ["onlinePayment"],
+};
+
+export default function SettingsForm({
+  onOpenRules,
+  top,
+}: {
+  onOpenRules: VoidFunction;
+  /** Acima dos blocos (ex.: "também disponível em"). */
+  top?: ReactNode;
+}) {
   const { addAlert } = useAlert();
   const [local, setLocal] = useState<Draft>(() => toDraft(DEFAULT_RENTAL_SETTINGS));
   const [loaded, setLoaded] = useState(false);
@@ -328,13 +280,21 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
     </Link>
   );
 
-  return (
-    <div className="flex flex-col gap-4 min-w-0">
-      <Summary local={local} />
+  // Seção com alteração não salva: ponto no índice e borda amarela
+  const changed = (keys: (keyof Draft)[]) =>
+    !!saved && keys.some((key) => JSON.stringify(saved[key]) !== JSON.stringify(local[key]));
+  const dirtyBySection: Record<string, boolean> = loaded
+    ? Object.fromEntries(Object.entries(SECTION_FIELDS).map(([id, keys]) => [id, changed(keys)]))
+    : {};
+  const sectionDirty = (id: string) => !!dirtyBySection[id];
 
+  return (
+    <SettingsLayout label="Partes das configurações do aluguel" sections={NAV} dirty={dirtyBySection} top={top}>
+      <SettingsBlock section={NAV[0]}>
       {/* 1. Serviço */}
       <SettingsSection
         id="cfg-servico"
+        dirty={sectionDirty("cfg-servico")}
         n={1}
         icon={<LuPower size={18} />}
         title="Serviço"
@@ -362,6 +322,7 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
       {/* Ordem do catálogo: mais pedidos primeiro */}
       <SettingsSection
         id="cfg-catalogo"
+        dirty={sectionDirty("cfg-catalogo")}
         icon={<LuTrophy size={18} />}
         title="Ordem e atalhos do catálogo"
         summary="Em que ordem os jogos aparecem e quais atalhos de filtro ficam embaixo da busca."
@@ -404,9 +365,13 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
         />
       </SettingsSection>
 
+      </SettingsBlock>
+
+      <SettingsBlock section={NAV[1]}>
       {/* 2. Retirada */}
       <SettingsSection
         id="cfg-retirada"
+        dirty={sectionDirty("cfg-retirada")}
         n={2}
         icon={<LuCalendarDays size={18} />}
         title="Retirada e devolução"
@@ -489,6 +454,7 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
       {/* 3. Fila e folga */}
       <SettingsSection
         id="cfg-fila"
+        dirty={sectionDirty("cfg-fila")}
         n={3}
         icon={<LuArrowLeftRight size={18} />}
         title="Fila e folga entre aluguéis"
@@ -552,6 +518,7 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
       {/* 4. Limites */}
       <SettingsSection
         id="cfg-limites"
+        dirty={sectionDirty("cfg-limites")}
         n={4}
         icon={<LuGauge size={18} />}
         title="Limites"
@@ -590,6 +557,7 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
       {/* Mais tempo de aluguel */}
       <SettingsSection
         id="cfg-tempo"
+        dirty={sectionDirty("cfg-tempo")}
         icon={<LuHourglass size={18} />}
         title="Mais tempo de aluguel"
         summary="O cliente escolhe ficar mais tempo com o jogo (2, 3… vezes o prazo), pagando mais por isso."
@@ -610,9 +578,13 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
         <ExtensionSettings value={local.extension} onChange={(extension) => set("extension", extension)} />
       </SettingsSection>
 
+      </SettingsBlock>
+
+      <SettingsBlock section={NAV[2]}>
       {/* Vídeos de como jogar */}
       <SettingsSection
         id="cfg-videos"
+        dirty={sectionDirty("cfg-videos")}
         icon={<LuFilm size={18} />}
         title="Vídeos de como jogar"
         summary="Preço padrão do pacote de vídeos de cada jogo, aviso antes de pagar e compra depois."
@@ -636,6 +608,7 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
       {/* Promoção */}
       <SettingsSection
         id="cfg-promocao"
+        dirty={sectionDirty("cfg-promocao")}
         icon={<LuBadgePercent size={18} />}
         title="Promoção"
         summary="Mensagem no topo da página de jogos e desconto em todos os jogos de uma vez."
@@ -699,9 +672,13 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
         </FieldNote>
       </SettingsSection>
 
+      </SettingsBlock>
+
+      <SettingsBlock section={NAV[3]}>
       {/* 5. Cadastro e avisos */}
       <SettingsSection
         id="cfg-cadastro"
+        dirty={sectionDirty("cfg-cadastro")}
         n={5}
         icon={<LuUserCheck size={18} />}
         title="Cadastro e avisos"
@@ -730,10 +707,12 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
       <OnlinePaymentSection
         n={6}
         id="cfg-pagamento"
+        dirty={sectionDirty("cfg-pagamento")}
         value={local.onlinePayment}
         onChange={(next) => set("onlinePayment", next)}
         onOpenRules={onOpenRules}
       />
+      </SettingsBlock>
 
       {/* Salvar sempre à mão, com aviso de alterações pendentes */}
       <div className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary-gold/25 bg-primary-black/90 backdrop-blur px-3 py-2.5">
@@ -754,6 +733,6 @@ export default function SettingsForm({ onOpenRules }: { onOpenRules: VoidFunctio
           {saving ? "Salvando..." : "Salvar configurações"}
         </button>
       </div>
-    </div>
+    </SettingsLayout>
   );
 }

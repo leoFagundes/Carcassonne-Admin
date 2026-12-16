@@ -19,7 +19,6 @@ import {
 import {
   LuBadgeInfo,
   LuCalendar,
-  LuCalendarCheck,
   LuCalendarOff,
   LuCircleAlert,
   LuClock,
@@ -390,7 +389,9 @@ export default function Reserve() {
 
   const blockedInfo = date instanceof Date ? getBlockedDate(date) : undefined;
   const specialInfo = date instanceof Date ? getSpecialDate(date) : undefined;
+  // Dia aberto extra: mensagem só quando foi marcado como evento (senão é um dia normal)
   const openInfo = date instanceof Date ? getOpenDate(date) : undefined;
+  const openEvent = openInfo?.highlight ? openInfo : undefined;
 
   return (
     <>
@@ -563,7 +564,8 @@ export default function Reserve() {
                   if (view !== "month") return null;
                   if (disableDate({ date, view })) return "my-disabled-day";
                   if (getBlockedDate(date)) return "my-blocked-day";
-                  if (getSpecialDate(date) || getOpenDate(date)) return "my-special-day";
+                  // Dia aberto extra só fica verde quando foi marcado como evento
+                  if (getSpecialDate(date) || getOpenDate(date)?.highlight) return "my-special-day";
                   return null;
                 }}
                 showNeighboringMonth={false}
@@ -608,12 +610,12 @@ export default function Reserve() {
                 </div>
               )}
 
-              {!blockedInfo && !specialInfo && openInfo && (
+              {!blockedInfo && !specialInfo && openEvent && (
                 <div className="w-full flex items-start gap-2.5 bg-green-500/10 border border-green-500/40 rounded-lg px-4 py-3 text-sm text-green-400">
-                  <LuCalendarCheck size={18} className="shrink-0 mt-0.5" />
+                  <LuPartyPopper size={18} className="shrink-0 mt-0.5" />
                   <span className="font-medium">
-                    {openInfo.reason?.trim()
-                      ? openInfo.reason
+                    {openEvent.reason?.trim()
+                      ? openEvent.reason
                       : "Aberto excepcionalmente nesse dia."}
                   </span>
                 </div>

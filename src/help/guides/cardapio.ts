@@ -197,7 +197,7 @@ export const cardapioGuides: Guide[] = [
       "**Partes**: capa, abertura (sem capa), sumário, legenda, cabeçalho e rodapé, avisos, combos, **Regulamento** e **Verso**.",
       "**Nos itens**: fotos, descrições, acompanhamentos, selos Destaque/Vegano e a frase de cada categoria.",
       "**Categorias**: toque numa para deixá-la de fora (ex.: só a carta de drinks).",
-      "O **Verso** (ligado por padrão) segue o cartão da casa: endereço, horário e WhatsApp vêm de Configurações → Informações do pub.",
+      "O **Verso** (ligado por padrão) segue o cartão da casa: endereço, horário e WhatsApp vêm de Configurações → Geral (Endereço e contatos, e Horário de funcionamento).",
     ],
     keywords: ["capa", "sumário", "verso", "regulamento", "carta de drinks", "categorias"],
     link: PDF,

@@ -41,8 +41,8 @@ export default function RulesAndSettingsTab() {
   };
 
   return (
-    <div className="flex flex-col gap-4 w-full max-w-4xl mx-auto">
-      <div role="tablist" aria-label="Regras do aluguel" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+    <div className="flex flex-col gap-4 w-full max-w-6xl mx-auto">
+      <div role="tablist" aria-label="Regras do aluguel" className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-2 sm:grid-cols-2">
         {VIEWS.map((v) => {
           const on = view === v.key;
           return (
@@ -69,15 +69,17 @@ export default function RulesAndSettingsTab() {
       </div>
 
       <div role="tabpanel" aria-hidden={view !== "configuracoes"} className={`${view === "configuracoes" ? "flex" : "hidden"} flex-col gap-3`}>
-        <AlsoInNote alsoIn={{ label: "Configurações → Aluguel", href: "/carcassonne?tab=ajustes&section=aluguel" }} />
-        <SettingsForm onOpenRules={openRules} />
+        <SettingsForm
+          onOpenRules={openRules}
+          top={<AlsoInNote alsoIn={{ label: "Configurações → Aluguel", href: "/carcassonne?tab=ajustes&section=aluguel" }} />}
+        />
       </div>
 
       <div
         role="tabpanel"
         aria-hidden={view !== "regras"}
         id="editor-de-regras"
-        className={`${view === "regras" ? "block" : "hidden"} rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-4 sm:p-5 scroll-mt-4`}
+        className={`${view === "regras" ? "block" : "hidden"} mx-auto w-full max-w-4xl rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-4 sm:p-5 scroll-mt-4`}
       >
         <RulesTab />
       </div>

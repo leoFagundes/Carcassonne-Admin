@@ -376,7 +376,7 @@ export const pedidosGuides: Guide[] = [
     summary: "Entrada, serviço, desconto por consumo, modelos de desconto, impressão da conta, observações rápidas, vibração, papel da mesa e alertas.",
     points: [
       "Fica em **Pedidos → Regras** e também em **Configurações → Pedidos**: é a mesma configuração.",
-      "As regras ficam em três grupos (**Conta**, **Lançar** e **Ao vivo**). Cada linha mostra como está agora; toque nela para abrir e mudar. O ponto laranja marca o que mudou e ainda não foi salvo.",
+      "As regras ficam em três blocos (**Conta**, **Lançar** e **Ao vivo**). Cada linha mostra como está agora; toque nela para abrir e mudar. O índice ao lado (no celular, a faixa de atalhos no topo) leva direto a uma regra e já a abre. O ponto amarelo marca o que mudou e ainda não foi salvo.",
       "**Entrada** e **Desconto por consumo (na entrada)**: cobrar entrada em toda comanda e descontar quando o consumo passa do valor de cada dia.",
       "**Taxa de serviço** e **Combos automáticos**: valem para toda conta, e podem ser desligados numa conta só.",
       "**Modelos de desconto**: descontos prontos (com motivo e itens), escolhidos numa lista com busca e filtro de categoria.",

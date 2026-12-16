@@ -370,8 +370,9 @@ function PedidosPage() {
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>
 
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-10">
-        <div role="tablist" aria-label="Pedidos" onKeyDown={onTabKey} className="flex flex-col gap-1.5 sm:flex-row sm:items-stretch sm:gap-2">
+      {/* Regras usam o layout dos Ajustes (índice ao lado): só essa aba alarga */}
+      <div className={`mx-auto flex w-full flex-col gap-4 pb-10 ${tab === "regras" ? "max-w-6xl" : "max-w-3xl"}`}>
+        <div role="tablist" aria-label="Pedidos" onKeyDown={onTabKey} className="mx-auto flex w-full max-w-3xl flex-col gap-1.5 sm:flex-row sm:items-stretch sm:gap-2">
           {movimento.length > 0 && (
             <div role="none" className="flex flex-col gap-1 sm:shrink-0">
               <span aria-hidden className="px-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-gold/45 sm:hidden">
@@ -430,12 +431,20 @@ function PedidosPage() {
           )}
         </div>
         <div id="pedidos-panel-regras" role="tabpanel" aria-labelledby="pedidos-tab-regras" hidden={tab !== "regras"}>
-          {canOpenRoute("/carcassonne", can) && (
-            <div className="mb-3">
-              <AlsoInNote alsoIn={{ label: "Configurações → Pedidos", href: "/carcassonne?tab=ajustes&section=pedidos" }} />
-            </div>
-          )}
-          <ClosingRulesTab rules={rules} failed={rulesFailed} canEdit={canEditCatalog} sectors={config.sectors} catalog={catalog} onSave={saveClosingRules} agents={print.agents} />
+          <ClosingRulesTab
+            rules={rules}
+            failed={rulesFailed}
+            canEdit={canEditCatalog}
+            sectors={config.sectors}
+            catalog={catalog}
+            onSave={saveClosingRules}
+            agents={print.agents}
+            top={
+              canOpenRoute("/carcassonne", can) && (
+                <AlsoInNote alsoIn={{ label: "Configurações → Pedidos", href: "/carcassonne?tab=ajustes&section=pedidos" }} />
+              )
+            }
+          />
         </div>
         <div id="pedidos-panel-setores" role="tabpanel" aria-labelledby="pedidos-tab-setores" hidden={tab !== "setores"}>
           <SectorsConfig config={configLoaded ? config : null} catalog={catalog} canEdit={canEditCatalog} />

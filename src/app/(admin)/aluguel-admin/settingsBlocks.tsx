@@ -14,9 +14,13 @@ export function SettingsSection({
   summary,
   info,
   aside,
+  dirty = false,
   children,
 }: {
+  /** Âncora da seção (links #cfg-… e o índice da página). */
   id?: string;
+  /** Alteração não salva nesta seção: borda amarela. */
+  dirty?: boolean;
   /** Posição da seção na página (não aparece mais na tela). */
   n?: number;
   icon: ReactNode;
@@ -32,7 +36,10 @@ export function SettingsSection({
   return (
     <section
       id={id}
-      className="scroll-mt-4 flex flex-col gap-4 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-4 sm:p-5 min-w-0"
+      data-settings-anchor={id}
+      className={`scroll-mt-28 @4xl/settings:scroll-mt-4 flex flex-col gap-4 rounded-2xl border bg-secondary-black/50 p-4 sm:p-5 min-w-0 transition-colors ${
+        dirty ? "border-yellow-400/35" : "border-primary-gold/15"
+      }`}
     >
       <header className="flex items-start gap-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary-gold/25 bg-gradient-to-br from-primary-gold/15 to-primary-gold/[0.03] text-primary-gold">

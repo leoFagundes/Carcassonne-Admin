@@ -38,7 +38,7 @@ export const aluguelGuides: Guide[] = [
       "Defina o máximo de jogos por pedido e por cliente, se o CPF é obrigatório e um e-mail da equipe para receber cópia dos pedidos (opcional).",
       "Toque em **Salvar**.",
     ],
-    tips: ["O resumo no topo mostra como está tudo e leva a cada seção; o **i** ao lado de cada título explica a seção."],
+    tips: ["O índice ao lado (no celular, a faixa de atalhos no topo) leva a cada parte e marca o que mudou e ainda não foi salvo; o **i** ao lado de cada título explica a seção."],
     keywords: ["ligar", "abrir", "ativar aluguel", "dias de retirada", "limite"],
     link: REGRAS,
     related: ["regras-retirada", "folga-entre-alugueis"],

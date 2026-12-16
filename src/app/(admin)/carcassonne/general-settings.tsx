@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { LuChevronDown, LuChevronsUpDown, LuChevronUp, LuConstruction, LuEye, LuEyeOff, LuFolder, LuFolderOpen, LuImagePlus, LuLock, LuPlus, LuRotateCcw, LuTrash2 } from "react-icons/lu";
+import { LuChevronDown, LuChevronsUpDown, LuChevronUp, LuClock, LuConstruction, LuGlobe, LuMapPin, LuUserCog, LuEye, LuEyeOff, LuFolder, LuFolderOpen, LuImagePlus, LuLock, LuPlus, LuRotateCcw, LuTrash2 } from "react-icons/lu";
 import {
   ADMIN_PAGES,
   LOCKED_PAGE,
@@ -53,6 +53,7 @@ import {
   sessionHours,
 } from "@/utils/generalSettings";
 import { SettingsPanel, useGeneralConfigSection } from "./settings-ui";
+import { SettingsAnchor, SettingsBlock, SettingsLayout, type SettingsNavSection } from "./settings-layout";
 import ClosedDaysSettings, { OpenDaysSettings } from "./closed-days-settings";
 import { badgeOpenDays, rentalClosedDays } from "@/utils/closedDays";
 import { SITE_LOGOS, SITE_LOGO_ORDER, siteLogo } from "@/utils/siteLogo";
@@ -128,24 +129,34 @@ const INFO = {
   pub: (
     <>
       <p>
-        <strong>O que é:</strong> os dados de contato e o horário do Carcassonne num lugar só. Mudou o telefone? Muda
-        aqui e vale em todo lugar.
+        <strong>O que é:</strong> endereço e contatos do Carcassonne num lugar só. Mudou o telefone? Muda aqui e vale em
+        todo lugar.
       </p>
       <p>
         <strong>Onde aparece:</strong> o endereço na página de reserva, no regulamento, no PDF do cardápio e no e-mail
         de confirmação do aluguel; WhatsApp, Instagram, Facebook e mapa nos contatos do regulamento e no botão de
         WhatsApp das áreas desligadas; Instagram e site no rodapé do PDF do cardápio. O CEP aparece no verso e no
-        regulamento do PDF do cardápio; o horário, também no verso do PDF.
-      </p>
-      <p>
-        <strong>Horário de funcionamento:</strong> aparece no selo &quot;Aberto agora / Fechado&quot; (linktree e
-        página de reserva) e no verso do PDF do cardápio. Não muda os horários que o cliente pode reservar — esses ficam em{" "}
-        <Link href="/carcassonne?tab=ajustes&section=reservas" className="underline underline-offset-2">Configurações → Reservas</Link>.
-        Feriados e outros dias fechados ficam no painel <strong>Dias fechados</strong>, logo abaixo.
+        regulamento do PDF do cardápio.
       </p>
       <p>
         Campo vazio volta ao valor padrão. O e-mail de confirmação de <em>reserva</em> tem o endereço próprio, editável
         em Configurações → E-mails.
+      </p>
+    </>
+  ),
+  hours: (
+    <>
+      <p>
+        <strong>O que é:</strong> o horário de cada dia da semana. Aparece no selo &quot;Aberto agora / Fechado&quot;
+        (linktree e página de reserva) e no verso do PDF do cardápio.
+      </p>
+      <p>
+        Não muda os horários que o cliente pode reservar: esses ficam em{" "}
+        <Link href="/carcassonne?tab=ajustes&section=reservas" className="underline underline-offset-2">Configurações → Reservas</Link>.
+      </p>
+      <p>
+        Uma data diferente da semana normal (feriado, evento, segunda aberta) fica em <strong>Dias fechados</strong> ou{" "}
+        <strong>Dias abertos extras</strong>, logo abaixo.
       </p>
     </>
   ),
@@ -253,16 +264,21 @@ const Loading = () => <p className="text-xs text-primary-gold/50 px-1">Carregand
 
 // ---------- Informações do pub ----------
 
-const PUB_FIELDS = ["pubInfo", "showOpenNow"] as const satisfies readonly (keyof GeneralConfigsType)[];
+// Contatos e horário moram no mesmo campo (pubInfo), em dois painéis: cada um
+// grava só a própria parte (caminhos com ponto), para um não desfazer o outro.
+const CONTACT_KEYS = ["address", "cep", "mapsUrl", "whatsapp", "instagram", "facebook", "email", "website"] as const;
+const PUB_FIELDS = ["pubInfo"] as const satisfies readonly (keyof GeneralConfigsType)[];
+const HOURS_FIELDS = ["pubInfo", "showOpenNow"] as const satisfies readonly (keyof GeneralConfigsType)[];
+
+/** O que está digitado (campo vazio continua vazio); ao usar, vazio cai no padrão. */
+const rawPubInfo = (saved?: Partial<PubInfo>): PubInfo => ({ ...DEFAULT_PUB_INFO, ...saved, hours: mergePubInfo(saved).hours });
 
 function PubInfoSettings() {
-  const s = useGeneralConfigSection(PUB_FIELDS);
-  // O que está digitado (campo vazio continua vazio); ao usar, vazio cai no padrão.
-  const raw: PubInfo = { ...DEFAULT_PUB_INFO, ...s.configs.pubInfo, hours: mergePubInfo(s.configs.pubInfo).hours };
+  const s = useGeneralConfigSection(PUB_FIELDS, {
+    write: (c) => (c.pubInfo ? Object.fromEntries(CONTACT_KEYS.map((key) => [`pubInfo.${key}`, c.pubInfo?.[key] ?? ""])) : {}),
+  });
+  const raw = rawPubInfo(s.configs.pubInfo);
   const setInfo = (patch: Partial<PubInfo>) => s.set({ pubInfo: { ...raw, ...patch } });
-  const setDay = (day: number, value: OpeningHours | null) =>
-    setInfo({ hours: raw.hours.map((h, i) => (i === day ? value : h)) });
-  const preview = openStatus(raw.hours, Date.now(), rentalClosedDays(s.configs.blockedDates), badgeOpenDays(s.configs.openDates));
 
   if (!s.loaded) return <Loading />;
 
@@ -278,7 +294,7 @@ function PubInfoSettings() {
   );
 
   return (
-    <SettingsPanel title="Informações do pub" info={INFO.pub} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+    <SettingsPanel id="pub" title="Endereço e contatos" info={INFO.pub} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="sm:col-span-2">{text("address", "Endereço", DEFAULT_PUB_INFO.address)}</div>
         <div className="sm:col-span-2">{text("mapsUrl", "Link do mapa", "https://maps.google.com/...")}</div>
@@ -299,15 +315,33 @@ function PubInfoSettings() {
         {text("facebook", "Facebook", "CARCASSONNEPUB", "O final do link da página")}
         {text("website", "Site", "carcassonnepub.com.br")}
       </div>
+    </SettingsPanel>
+  );
+}
 
-      <div className="flex flex-col gap-2 pt-2 border-t border-primary-gold/10">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-primary-gold/55">
-          Horário de funcionamento
-        </span>
-        <p className="text-[11px] text-primary-gold/45 -mt-1 leading-relaxed">
-          Usado pelo selo <strong className="text-primary-gold/70">&quot;Aberto agora / Fechado&quot;</strong>, que
-          aparece no linktree e na página de reserva (ligue embaixo), e no verso do PDF do cardápio. Não muda os horários em que o cliente pode reservar.
-          Se fechar depois da meia-noite, use o horário da madrugada (ex.: 18:00 às 02:00).
+// ---------- Horário de funcionamento ----------
+
+function HoursSettings() {
+  const s = useGeneralConfigSection(HOURS_FIELDS, {
+    write: (c) => ({
+      ...(c.pubInfo ? { "pubInfo.hours": rawPubInfo(c.pubInfo).hours } : {}),
+      ...(c.showOpenNow !== undefined ? { showOpenNow: c.showOpenNow } : {}),
+    }),
+  });
+  const raw = rawPubInfo(s.configs.pubInfo);
+  const setDay = (day: number, value: OpeningHours | null) =>
+    // Só o horário muda (o resto fica como veio, para "desfazer" voltar a não ter alteração)
+    s.set({ pubInfo: { ...s.configs.pubInfo, hours: raw.hours.map((h, i) => (i === day ? value : h)) } });
+  const preview = openStatus(raw.hours, Date.now(), rentalClosedDays(s.configs.blockedDates), badgeOpenDays(s.configs.openDates));
+
+  if (!s.loaded) return <Loading />;
+
+  return (
+    <SettingsPanel id="horario" title="Horário de funcionamento" info={INFO.hours} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+      <div className="flex flex-col gap-2">
+        <p className="-mt-3 text-xs text-primary-gold/50 leading-relaxed">
+          O horário de cada dia da semana. Se fechar depois da meia-noite, use o horário da madrugada (ex.: 18:00 às
+          02:00). Exceções de uma data ficam nos dois quadros abaixo.
         </p>
         <div className="flex flex-col gap-1.5">
           {WEEKDAYS.map((name, day) => {
@@ -395,7 +429,7 @@ function SiteNoticeSettings() {
   if (!s.loaded) return <Loading />;
 
   return (
-    <SettingsPanel title="Aviso no site" info={INFO.notice} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+    <SettingsPanel id="aviso" title="Aviso no site" info={INFO.notice} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
       <Checkbox
         checked={notice.enabled}
         setChecked={(e) => setNotice({ enabled: e.target.checked })}
@@ -490,7 +524,7 @@ function AreasSettings() {
   if (!s.loaded) return <Loading />;
 
   return (
-    <SettingsPanel title="Áreas do site" info={INFO.areas} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+    <SettingsPanel id="areas" title="Áreas do site" info={INFO.areas} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
       <div className="flex flex-col gap-1.5">
         {AREAS.map((area) => (
           <div key={area.key} className="flex items-center justify-between gap-3 rounded-lg bg-primary-black/30 px-3 py-2">
@@ -557,7 +591,7 @@ function AdminMenuSettings() {
     }`;
 
   return (
-    <SettingsPanel title="Menu do admin" info={INFO.menu} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+    <SettingsPanel id="menu" title="Menu do admin" info={INFO.menu} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
       <ol className="flex flex-col gap-3" aria-label="Categorias do menu">
         {groups.map((group, gi) => (
           <li key={group.id} className="flex flex-col gap-2 rounded-xl border border-primary-gold/15 bg-primary-black/25 p-2.5">
@@ -784,7 +818,7 @@ function ShareSettings() {
   if (!s.loaded) return <Loading />;
 
   return (
-    <SettingsPanel title="Prévia ao compartilhar" info={INFO.share} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+    <SettingsPanel id="compartilhar" title="Prévia ao compartilhar" info={INFO.share} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
       <Field label="Título">
         <input className={fieldClass} maxLength={70} value={meta.title} onChange={(e) => setMeta({ title: e.target.value })} />
       </Field>
@@ -872,7 +906,7 @@ function SessionSettings() {
   const s = useGeneralConfigSection(SESSION_FIELDS);
   if (!s.loaded) return <Loading />;
   return (
-    <SettingsPanel title="Sessão do admin" info={INFO.session} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+    <SettingsPanel id="sessao" title="Sessão do admin" info={INFO.session} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
       <Pills
         value={sessionHours(s.configs.adminSessionHours)}
         options={SESSION_HOUR_OPTIONS.map((o) => ({ value: o.hours, label: o.label }))}
@@ -905,7 +939,7 @@ function EffectsSettings() {
   if (!s.loaded) return <Loading />;
 
   return (
-    <SettingsPanel title="Efeitos de mouse" info={INFO.effects} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+    <SettingsPanel id="efeitos" title="Efeitos de mouse" info={INFO.effects} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
       <div className="flex flex-col gap-2">
         <Checkbox checked={!!s.configs.clickEffect} setChecked={(e) => s.set({ clickEffect: e.target.checked })} label="Ativar efeito de clique" variant />
         <Checkbox checked={!!s.configs.followCursor} setChecked={(e) => s.set({ followCursor: e.target.checked })} label="Ativar destaque de cursor" variant />
@@ -982,7 +1016,7 @@ function LogoSettings() {
   if (!s.loaded) return <Loading />;
   const value = siteLogo(s.configs.siteLogo);
   return (
-    <SettingsPanel title="Logo" info={INFO.logo} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+    <SettingsPanel id="logo" title="Logo" info={INFO.logo} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
       <div className="grid grid-cols-2 gap-3">
         {SITE_LOGO_ORDER.map((key) => {
           const logo = SITE_LOGOS[key];
@@ -1010,45 +1044,81 @@ function LogoSettings() {
   );
 }
 
-/** Configurações → Geral. */
-function Group({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="flex flex-col gap-3">
-      <div className="flex flex-col gap-0.5 px-1">
-        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/60">{title}</h2>
-        <p className="text-xs text-primary-gold/40">{description}</p>
-      </div>
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">{children}</div>
-    </section>
-  );
-}
+// ---------- A página: blocos por assunto, com índice ----------
 
-/** Configurações → Geral: o que o cliente vê no site e o que muda só no admin. */
+type PanelEntry = { id: string; label: string; render: () => ReactNode };
+type SectionEntry = { id: string; title: string; description: string; icon: ReactNode; panels: PanelEntry[]; pair?: string[] };
+
+const SECTIONS: SectionEntry[] = [
+  {
+    id: "bloco-pub",
+    title: "Pub",
+    description: "Endereço e contatos usados no site, no regulamento e no PDF do cardápio.",
+    icon: <LuMapPin size={14} />,
+    panels: [{ id: "pub", label: "Endereço e contatos", render: () => <PubInfoSettings /> }],
+  },
+  {
+    id: "bloco-funcionamento",
+    title: "Funcionamento",
+    description: "Quando o pub abre: a semana normal e as exceções de cada data.",
+    icon: <LuClock size={14} />,
+    panels: [
+      { id: "horario", label: "Horário da semana", render: () => <HoursSettings /> },
+      { id: "dias-fechados", label: "Dias fechados", render: () => <ClosedDaysSettings /> },
+      { id: "dias-abertos", label: "Dias abertos extras", render: () => <OpenDaysSettings /> },
+    ],
+  },
+  {
+    id: "bloco-site",
+    title: "Site",
+    description: "O que o cliente vê além dos dados do pub: aviso, áreas, logo e o link compartilhado.",
+    icon: <LuGlobe size={14} />,
+    panels: [
+      { id: "aviso", label: "Aviso no site", render: () => <SiteNoticeSettings /> },
+      { id: "areas", label: "Áreas do site", render: () => <AreasSettings /> },
+      { id: "logo", label: "Logo", render: () => <LogoSettings /> },
+      { id: "compartilhar", label: "Prévia ao compartilhar", render: () => <ShareSettings /> },
+    ],
+  },
+  {
+    id: "bloco-admin",
+    title: "Admin",
+    description: "Só para quem usa o admin: menu, tempo de sessão e efeitos.",
+    icon: <LuUserCog size={14} />,
+    panels: [
+      { id: "menu", label: "Menu do admin", render: () => <AdminMenuSettings /> },
+      { id: "sessao", label: "Sessão do admin", render: () => <SessionSettings /> },
+      { id: "efeitos", label: "Efeitos de mouse", render: () => <EffectsSettings /> },
+    ],
+    // Painéis pequenos: lado a lado em telas largas
+    pair: ["sessao", "efeitos"],
+  },
+];
+
+const NAV: SettingsNavSection[] = SECTIONS.map(({ panels, ...section }) => ({
+  ...section,
+  items: panels.map(({ id, label }) => ({ id, label })),
+}));
+
+/** Configurações → Geral: blocos por assunto (Pub, Funcionamento, Site, Admin), com índice ao lado. */
 export default function GeneralSettings() {
   return (
-    <div className="flex flex-col gap-6">
-      <Group title="Site" description="O que o cliente vê: dados do pub, dias fechados e abertos, logo, avisos e áreas.">
-        <div className="flex flex-col gap-4">
-          <PubInfoSettings />
-          <ClosedDaysSettings />
-          <OpenDaysSettings />
-          <ShareSettings />
-        </div>
-        <div className="flex flex-col gap-4">
-          <LogoSettings />
-          <SiteNoticeSettings />
-          <AreasSettings />
-        </div>
-      </Group>
-      <Group title="Admin" description="Só para quem usa o admin: menu, tempo de sessão e efeitos.">
-        <div className="flex flex-col gap-4">
-          <AdminMenuSettings />
-        </div>
-        <div className="flex flex-col gap-4">
-          <SessionSettings />
-          <EffectsSettings />
-        </div>
-      </Group>
-    </div>
+    <SettingsLayout label="Partes da configuração geral" sections={NAV}>
+      {SECTIONS.map((section, i) => {
+        const paired = section.panels.filter((panel) => section.pair?.includes(panel.id));
+        const single = section.panels.filter((panel) => !section.pair?.includes(panel.id));
+        const anchor = (panel: PanelEntry) => (
+          <SettingsAnchor key={panel.id} id={panel.id}>
+            {panel.render()}
+          </SettingsAnchor>
+        );
+        return (
+          <SettingsBlock key={section.id} section={NAV[i]}>
+            {single.map(anchor)}
+            {paired.length > 0 && <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">{paired.map(anchor)}</div>}
+          </SettingsBlock>
+        );
+      })}
+    </SettingsLayout>
   );
 }

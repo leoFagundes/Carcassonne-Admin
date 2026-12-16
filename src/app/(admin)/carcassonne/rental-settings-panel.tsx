@@ -11,17 +11,10 @@ import { AlsoInNote } from "./settings-ui";
 export default function RentalSettingsPanel() {
   const router = useRouter();
   return (
-    <div className="flex flex-col gap-3">
-      <AlsoInNote
-        alsoIn={{
-          label: "Aluguel → Regras",
-          href: "/aluguel-admin?tab=regras",
-        }}
-      />
-      {/* As regras (texto) ficam só na página do aluguel. */}
-      <SettingsForm
-        onOpenRules={() => router.push("/aluguel-admin?tab=regras&view=regras")}
-      />
-    </div>
+    // As regras (texto) ficam só na página do aluguel.
+    <SettingsForm
+      onOpenRules={() => router.push("/aluguel-admin?tab=regras&view=regras")}
+      top={<AlsoInNote alsoIn={{ label: "Aluguel → Regras", href: "/aluguel-admin?tab=regras" }} />}
+    />
   );
 }

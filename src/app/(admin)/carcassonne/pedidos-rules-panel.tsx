@@ -14,7 +14,7 @@ import ClosingRulesTab from "../pedidos/closingRulesTab";
 import type { Catalog } from "../pedidos/saleCatalog";
 import { AlsoInNote } from "./settings-ui";
 
-function Rules({ canEdit }: { canEdit: boolean }) {
+function Rules({ canEdit, top }: { canEdit: boolean; top?: React.ReactNode }) {
   const [rules, setRules] = useState<ClosingRules | null>(null);
   const [failed, setFailed] = useState(false);
   const [config, setConfig] = useState<PedidosConfig>(DEFAULT_PEDIDOS_CONFIG);
@@ -41,15 +41,15 @@ function Rules({ canEdit }: { canEdit: boolean }) {
       .catch((e) => console.error("Erro ao ler o cardápio de vendas:", e));
   }, []);
 
-  return <ClosingRulesTab rules={rules} failed={failed} canEdit={canEdit} sectors={config.sectors} catalog={catalog} onSave={saveClosingRules} />;
+  return <ClosingRulesTab rules={rules} failed={failed} canEdit={canEdit} sectors={config.sectors} catalog={catalog} onSave={saveClosingRules} top={top} />;
 }
 
 export default function PedidosRulesPanel() {
   const { can } = usePermissions();
   return (
-    <div className="flex flex-col gap-3">
-      <AlsoInNote alsoIn={{ label: "Pedidos → Regras", href: "/pedidos?aba=regras" }} />
-      <Rules canEdit={can("pedidos.cardapio")} />
-    </div>
+    <Rules
+      canEdit={can("pedidos.cardapio")}
+      top={<AlsoInNote alsoIn={{ label: "Pedidos → Regras", href: "/pedidos?aba=regras" }} />}
+    />
   );
 }

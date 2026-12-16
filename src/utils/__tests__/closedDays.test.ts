@@ -104,8 +104,8 @@ describe("dias fechados no selo \"Aberto agora\"", () => {
 // ---------- Dias abertos extras ----------
 
 const opened = [
-  { date: "2026-12-28", reason: " Semana de festas ", hours: { open: "16:00", close: "23:00" } },
-  { date: "2026-12-29", scope: "reserves" },
+  { date: "2026-12-28", reason: " Semana de festas ", hours: { open: "16:00", close: "23:00" }, highlight: true },
+  { date: "2026-12-29", scope: "reserves", highlight: "sim" },
   { date: "2026-12-21", hours: { open: "25:00", close: "23:00" } },
   { date: "2026-12-28", reason: "repetida" },
   { date: "28/12/2026" },
@@ -113,10 +113,10 @@ const opened = [
 ];
 
 describe("dias abertos extras: a lista", () => {
-  it("limpa, ordena, tira repetidas, datas e horários quebrados; sem scope = abre tudo", () => {
+  it("limpa, ordena, tira repetidas, datas e horários quebrados; sem scope = abre tudo; sem destaque = dia normal", () => {
     expect(cleanOpenDates(opened)).toEqual([
       { date: "2026-12-21" },
-      { date: "2026-12-28", reason: "Semana de festas", hours: { open: "16:00", close: "23:00" } },
+      { date: "2026-12-28", reason: "Semana de festas", hours: { open: "16:00", close: "23:00" }, highlight: true },
       { date: "2026-12-29", scope: "reserves" },
     ]);
   });

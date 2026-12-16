@@ -1817,19 +1817,24 @@ Equipe Carcassonne Pub`,
         patternCloseButton={false}
       >
         <div className="relative w-[min(100%-2rem,820px)] max-h-[90vh] overflow-y-auto rounded-2xl border border-primary-gold/20 bg-primary-black shadow-2xl">
-          <button
-            onClick={() => setSettingsOpen(false)}
-            aria-label="Fechar"
-            className="absolute top-3 right-3 z-10 p-1.5 rounded-lg text-primary-gold/50 hover:text-primary-gold hover:bg-primary-gold/10 transition-all cursor-pointer"
-          >
-            <LuX size={16} />
-          </button>
+          {/* Cabeçalho fixo: a faixa de atalhos para logo abaixo dele */}
+          <div className="sticky top-0 z-30 flex h-12 items-center justify-between gap-3 border-b border-primary-gold/10 bg-primary-black/95 px-4 backdrop-blur">
+            <span className="text-sm font-semibold uppercase tracking-widest text-primary-gold/80">Configurações de reserva</span>
+            <button
+              onClick={() => setSettingsOpen(false)}
+              aria-label="Fechar"
+              className="p-1.5 rounded-lg text-primary-gold/50 hover:text-primary-gold hover:bg-primary-gold/10 transition-all cursor-pointer"
+            >
+              <LuX size={16} />
+            </button>
+          </div>
           <ReserveSettings
             alsoIn={{
               label: "Configurações → Reservas",
               href: "/carcassonne?tab=ajustes&section=reservas",
             }}
-            className="border-0 rounded-none"
+            className="p-4 pb-6 sm:p-5"
+            stickyTop="top-14"
           />
         </div>
       </Modal>

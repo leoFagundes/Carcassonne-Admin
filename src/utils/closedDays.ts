@@ -81,7 +81,7 @@ export function cleanOpenDates(raw: unknown): OpenDate[] {
   const out: OpenDate[] = [];
   for (const item of raw) {
     if (!item || typeof item !== "object") continue;
-    const { date, reason, scope, hours } = item as Record<string, unknown>;
+    const { date, reason, scope, hours, highlight } = item as Record<string, unknown>;
     if (!isDate(date) || seen.has(date)) continue;
     seen.add(date);
     const h = cleanHoursOf(hours);
@@ -90,6 +90,7 @@ export function cleanOpenDates(raw: unknown): OpenDate[] {
       ...(typeof reason === "string" && reason.trim() ? { reason: reason.trim() } : {}),
       ...(scope === "reserves" ? { scope: "reserves" as const } : {}),
       ...(h ? { hours: h } : {}),
+      ...(highlight === true ? { highlight: true } : {}),
     });
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
