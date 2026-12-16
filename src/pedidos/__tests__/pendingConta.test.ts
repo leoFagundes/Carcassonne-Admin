@@ -93,3 +93,27 @@ describe("conta junta no Ao vivo", () => {
     expect(pendingChanges(draft, [{ id: "a", number: 1001, orderCount: 5 }])).toEqual([]);
   });
 });
+
+describe("mesa separada no Ao vivo", () => {
+  const conta = (id: string, comandaIds: string[], grupo?: string, grupoN?: number) => sanitizePendingConta(id, { comandaIds, grupo, grupoN });
+  const c = (id: string) => ({ id, number: 1, orderCount: 1 });
+  const show = (out: ReturnType<typeof import("../pendingConta").groupByMesa<{ id: string }>>) =>
+    out.map((x) =>
+      "contas" in x ? `{${x.contas.map((k) => `${k.n}:${k.comandas.map((y) => y.id).join("+")}`).join(" ")}}` : "pending" in x ? `[${x.comandas.map((y) => y.id).join("+")}]` : x.id,
+    );
+
+  it("as contas do mesmo grupo ficam juntas, cada uma com o número dela, no lugar da primeira", async () => {
+    const { groupByMesa } = await import("../pendingConta");
+    const out = groupByMesa([c("x"), c("c"), c("a"), c("b")], [conta("p1", ["a", "b"], "g", 1), conta("p2", ["c"], "g", 2)]);
+    expect(show(out)).toEqual(["x", "{1:a+b 2:c}"]);
+  });
+  it("grupo com uma conta só visível vira conta junta (ou comanda sozinha)", async () => {
+    const { groupByMesa } = await import("../pendingConta");
+    expect(show(groupByMesa([c("a"), c("b")], [conta("p1", ["a", "b"], "g", 1), conta("p2", ["z"], "g", 2)]))).toEqual(["[a+b]"]);
+    expect(show(groupByMesa([c("c")], [conta("p2", ["c"], "g", 2), conta("p1", ["z"], "g", 1)]))).toEqual(["c"]);
+  });
+  it("sem grupo: igual à conta junta de sempre", async () => {
+    const { groupByMesa } = await import("../pendingConta");
+    expect(show(groupByMesa([c("a"), c("b"), c("c")], [conta("p1", ["a", "c"])]))).toEqual(["[a+c]", "b"]);
+  });
+});

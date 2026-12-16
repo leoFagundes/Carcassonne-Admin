@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bindingProblem, comboFromEvent, comboLabel, resolveBindings, sanitizeBindings, SHORTCUTS, shouldFire } from "../shortcuts";
+import { bindingProblem, comboFromEvent, comboLabel, FIXED_SHORTCUTS, resolveBindings, sanitizeBindings, SHORTCUTS, shouldFire } from "../shortcuts";
 
 const ev = (over: Partial<{ key: string; code: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }>) => ({
   key: "",
@@ -41,6 +41,11 @@ describe("atalhos guardados no computador", () => {
     expect(b["lancar.avulso"]).toBe("Alt+Q");
     expect(b["lancar.obs"]).toBe("Alt+B");
     expect(Object.keys(b).length).toBe(SHORTCUTS.length);
+  });
+  it("Fechar conta: Alt+1 a Alt+9 escolhem a conta (mesa separada), sem brigar com os atalhos", () => {
+    expect(FIXED_SHORTCUTS.some((x) => x.area === "fechar" && x.keys === "Alt+1 … Alt+9")).toBe(true);
+    const b = resolveBindings({});
+    for (const s of SHORTCUTS.filter((x) => x.area === "fechar" || x.area === "aovivo")) expect(b[s.id], s.id).not.toMatch(/^Alt\+[1-9]$/);
   });
   it("Lançar: Alt+M troca Comanda | Mesa", () => {
     expect(resolveBindings({})["lancar.modoMesa"]).toBe("Alt+M");

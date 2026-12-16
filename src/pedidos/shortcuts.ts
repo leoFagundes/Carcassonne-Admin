@@ -63,6 +63,7 @@ export const FIXED_SHORTCUTS: { area: ShortcutArea; keys: string; label: string 
   { area: "aovivo", keys: "1001,1002 + Ctrl+Enter", label: "Na busca: fecha a conta das duas, já juntas (vírgula, espaço ou +)" },
   { area: "aovivo", keys: "m42 + Ctrl+Enter", label: "Na busca: abre as contas da mesa 42 (m1,2: mesas 1 e 2 juntas)" },
   { area: "aovivo", keys: "Esc", label: "Na busca: limpa" },
+  { area: "fechar", keys: "Alt+1 … Alt+9", label: "Mesa separada em contas: escolhe a conta (pagamento, imprimir e fechar valem para ela)" },
   { area: "vendas", keys: "Enter", label: "Num item: salva o item" },
   { area: "vendas", keys: "Esc", label: "Num item: desfaz as mudanças do item" },
   { area: "contas", keys: "← →", label: "No seletor de dia: dia anterior ou seguinte" },

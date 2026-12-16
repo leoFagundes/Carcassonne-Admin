@@ -5,7 +5,8 @@
  * pagar; comandas com o mesmo número viram uma conta só. O resumo mostra o
  * total de cada conta com as regras (combo e desconto de consumo só valem
  * entre as comandas da mesma conta). Imprimir as contas, abrir uma para
- * ajustar antes, ou só separar.
+ * ajustar antes, ou só separar. Vinda do Fechar conta (onApply), só devolve os
+ * grupos: a separação acontece lá, na mesma tela.
  * Teclado: ↑/↓ trocam de comanda, 1–9 põem na conta, + (ou N) abre conta nova,
  * Ctrl+Enter imprime, Esc fecha sem mudar nada.
  * Desenho: docs/superpowers/specs/2026-12-15-mesas-juntas-contas-da-mesa-design.md
@@ -34,25 +35,36 @@ type Props = {
   rules: ClosingRules | null;
   billing: LiveBilling;
   /** Gravou e quer abrir o fechamento desta conta. */
-  onOpen: (list: Comanda[]) => void;
+  onOpen?: (list: Comanda[]) => void;
+  /** Vinda do Fechar conta: como as contas estão agora (no lugar das contas gravadas). */
+  initial?: string[][];
+  /** Vinda do Fechar conta: comandas de contas com pagamento (não mudam de conta). */
+  locked?: string[];
+  /** Vinda do Fechar conta: devolve os grupos, sem gravar nada. */
+  onApply?: (groups: string[][], print: boolean) => void;
   onClose: () => void;
 };
 
 const MAX_CONTAS = 9;
 
-export default function ContasMesa({ title, start, open, pendings, rules, billing, onOpen, onClose }: Props) {
+const newGrupo = () => Math.random().toString(36).slice(2, 12);
+
+export default function ContasMesa({ title, start, open, pendings, rules, billing, onOpen, initial, locked: lockedList, onApply, onClose }: Props) {
   const { addAlert } = useAlert();
   // As comandas da tela: as do começo e as das contas juntas que tocam nelas
   const [ids] = useState<string[]>(() => {
+    if (initial) return initial.flat().filter((id) => open.some((c) => c.id === id));
     const startIds = start.map((c) => c.id);
     const extra = pendings.filter((p) => p.comandaIds.some((id) => startIds.includes(id))).flatMap((p) => p.comandaIds);
     return [...new Set([...startIds, ...extra])].filter((id) => open.some((c) => c.id === id));
   });
   const byId = useMemo(() => new Map(open.map((c) => [c.id, c])), [open]);
   const relevant = useMemo(() => pendings.filter((p) => p.comandaIds.some((id) => ids.includes(id))), [pendings, ids]);
-  const locked = useMemo(() => lockedIds(relevant), [relevant]);
+  const locked = useMemo(() => (lockedList ? new Set(lockedList) : lockedIds(relevant)), [lockedList, relevant]);
 
-  const [assign, setAssign] = useState<number[]>(() => normalizeAssign(initialAssign(ids, relevant)));
+  const [assign, setAssign] = useState<number[]>(() =>
+    normalizeAssign(initial ? ids.map((id) => Math.max(0, initial.findIndex((g) => g.includes(id)))) : initialAssign(ids, relevant)),
+  );
   const [busy, setBusy] = useState<"print" | "save" | null>(null);
   const [failed, setFailed] = useState<string>("");
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -137,15 +149,19 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
   async function run(mode: "print" | "save", openIdx?: number) {
     if (busy || loading || !rules) return;
     if (tooBig) return setFailed(`No máximo ${MAX_COMANDAS_PER_CONTA} comandas numa conta.`);
+    if (onApply) return onApply(groups, mode === "print");
     setBusy(mode);
     setFailed("");
-    const r = await saveGroups({ plans, drop, byId, orders, rules, combos: billing.combos, byName: billing.myName, sector, print: mode === "print", services: billing.services });
+    const r = await saveGroups({ plans, drop, byId, orders, rules, combos: billing.combos, byName: billing.myName, sector, print: mode === "print", services: billing.services,
+      // Duas contas ou mais: todas no mesmo grupo (o fechamento abre as do grupo juntas)
+      grupo: plans.length > 1 ? (relevant.find((p) => p.grupo)?.grupo ?? newGrupo()) : null,
+    });
     setBusy(null);
     if (r.failed.length) {
       setFailed(r.failed.map((f) => `${f.numbers.join("+")}: ${f.message}`).join(" · "));
       return;
     }
-    if (openIdx !== undefined) {
+    if (openIdx !== undefined && onOpen) {
       onOpen(plans[openIdx].ids.map((id) => byId.get(id)!).filter(Boolean));
       return;
     }
@@ -180,20 +196,20 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
               type="button"
               onClick={() => void run("save")}
               disabled={!!busy || loading}
-              title="Grava as contas sem imprimir (as juntas ficam em montagem)"
+              title={onApply ? "Separa as contas no fechamento, sem imprimir" : "Grava as contas sem imprimir (as juntas ficam em montagem)"}
               className="h-12 cursor-pointer rounded-xl border border-primary-gold/30 px-4 text-sm font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold hover:text-primary-gold disabled:opacity-50"
             >
-              {busy === "save" ? "Gravando…" : "Só separar"}
+              {busy === "save" ? "Gravando…" : onApply ? "Separar" : "Só separar"}
             </button>
             <button
               type="button"
               onClick={() => void run("print")}
-              disabled={!!busy || loading || !toPrint}
+              disabled={!!busy || loading || (!toPrint && !onApply)}
               title="Ctrl+Enter"
               className="flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-primary-gold px-5 text-base font-bold text-primary-black transition hover:brightness-105 disabled:opacity-50 sm:flex-none"
             >
               <LuPrinter size={17} aria-hidden />
-              {busy === "print" ? "Imprimindo…" : !toPrint ? "Tudo já impresso" : toPrint === 1 ? "Imprimir 1 conta" : `Imprimir as ${toPrint} contas`}
+              {busy === "print" ? "Imprimindo…" : onApply ? "Separar e imprimir" : !toPrint ? "Tudo já impresso" : toPrint === 1 ? "Imprimir 1 conta" : `Imprimir as ${toPrint} contas`}
             </button>
           </div>
         </div>
@@ -302,6 +318,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                     <span className="truncate text-[11px] text-primary-gold/55">{notes.length ? notes.join(" · ") : p.ids.length > 1 ? "sem combo nem desconto de consumo" : " "}</span>
                   </span>
                   <span className="shrink-0 text-right text-base font-bold text-primary-gold tabular-nums">{bill ? formatBRL(bill.totalCents) : "…"}</span>
+                  {onOpen && (
                   <button
                     type="button"
                     onClick={() => void run("save", i)}
@@ -311,13 +328,14 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                   >
                     <LuReceiptText size={13} aria-hidden /> Abrir
                   </button>
+                  )}
                 </li>
               );
             })}
           </ul>
           <p className="text-[11px] leading-relaxed text-primary-gold/45">
             Entrada, serviço, combos e desconto de consumo valem dentro de cada conta.{" "}
-            <span className="hidden md:inline">Teclado: ↑ ↓ trocam de comanda, 1 a 9 escolhem a conta, + abre uma nova, Ctrl+Enter imprime.</span>
+            <span className="hidden md:inline">Teclado: ↑ ↓ trocam de comanda, 1 a 9 escolhem a conta, + abre uma nova, Ctrl+Enter {onApply ? "separa e imprime" : "imprime"}.</span>
           </p>
         </section>
       </div>

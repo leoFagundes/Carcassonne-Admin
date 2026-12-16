@@ -10,7 +10,7 @@
  * F9 (de qualquer aba de Pedidos): pergunta o número (aceita o mesmo da busca).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuChevronDown, LuClock, LuLayoutGrid, LuLink, LuList, LuRadio, LuReceiptText, LuSearch, LuUnlink } from "react-icons/lu";
+import { LuChevronDown, LuClock, LuLayers, LuLayoutGrid, LuLink, LuList, LuLoaderCircle, LuPrinter, LuRadio, LuReceiptText, LuSearch, LuUnlink } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { findSector } from "@/pedidos/config";
 import { planGroups } from "@/pedidos/tableContas";
@@ -35,7 +35,7 @@ import CloseBill, { type CloseServices } from "./fechar/closeBill";
 import CancelComandaSheet from "./cancelComandaSheet";
 import type { ComandaOrder, OrderLine } from "@/pedidos/orders";
 import LineActionSheet, { type LineActionMode } from "./lineActionSheet";
-import { groupByConta, pendingChanges, pendingFor, type ContaGroup, type PendingConta } from "@/pedidos/pendingConta";
+import { groupByMesa, pendingChanges, pendingFor, type ContaGroup, type MesaGroup, type PendingConta } from "@/pedidos/pendingConta";
 import { cleanLiveQuery, liveMatches, liveTargets, missingNumbers, parseLiveQuery } from "@/pedidos/liveSearch";
 
 /** O que a aba usa do banco (a página passa o de verdade). */
@@ -97,6 +97,9 @@ export default function LiveComandas({ services, billing, active = true }: { ser
   const [awaitOpen, setAwaitOpen] = useState<{ list: Comanda[]; until: number } | null>(null);
   // Separar: conta impressa pede um segundo toque
   const [sepAsk, setSepAsk] = useState<string | null>(null);
+  // Mesa separada: imprimir as contas sem abrir o fechamento (grupo imprimindo; "de novo?" pedindo confirmação)
+  const [printingMesa, setPrintingMesa] = useState<string | null>(null);
+  const [againAsk, setAgainAsk] = useState<string | null>(null);
   const [separating, setSeparating] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const [rules, setRules] = useState<ClosingRules | null>(null);
@@ -301,6 +304,76 @@ export default function LiveComandas({ services, billing, active = true }: { ser
     const t = setTimeout(() => setSepAsk(null), 4000);
     return () => clearTimeout(t);
   }, [sepAsk]);
+  useEffect(() => {
+    if (!againAsk) return;
+    const t = setTimeout(() => setAgainAsk(null), 4000);
+    return () => clearTimeout(t);
+  }, [againAsk]);
+
+  /** Contas da mesa separada que ainda não saíram no papel (ou mudaram depois). */
+  const mesaMissing = (g: MesaGroup<Comanda>) => g.contas.filter((k) => k.pending.printedAt === null || pendingChanges(k.pending, k.comandas).length > 0);
+  /** Imprime as contas da mesa separada que faltam; todas já impressas: de novo, com um segundo toque. */
+  async function printMesa(g: MesaGroup<Comanda>) {
+    if (!billing || !rules || printingMesa) return;
+    const missing = mesaMissing(g);
+    const again = !missing.length;
+    if (again && againAsk !== g.grupo) return setAgainAsk(g.grupo);
+    setAgainAsk(null);
+    setPrintingMesa(g.grupo);
+    try {
+      const open = new Map((comandas ?? []).map((x) => [x.id, x]));
+      // As comandas de cada conta, todas (a busca pode estar escondendo alguma)
+      const groups = g.contas.map((k) => k.pending.comandaIds.filter((id) => open.has(id)));
+      const orders = Object.fromEntries(await Promise.all(groups.flat().map(async (id) => [id, await ordersOnce(billing.services.subscribeComandaOrders, id)] as const)));
+      const { plans, drop } = planGroups(groups, g.contas.map((k) => k.pending));
+      const want = new Set((again ? g.contas : missing).map((k) => k.pending.id));
+      const sector = findSector(billing.sectors, rules.billSector) ?? billing.sectors[0] ?? "Bar";
+      const r = await saveGroups({ plans, drop, byId: open, orders, rules, combos: billing.combos, byName: billing.myName, sector, print: true, services: billing.services, grupo: g.grupo, reprint: (p) => want.has(p.id) });
+      addAlert(
+        r.failed.length
+          ? `Não foi possível imprimir: ${r.failed.map((x) => `${x.numbers.join("+")} (${x.message})`).join(" · ")}.`
+          : r.printed === 1
+            ? `1 conta enviada para a impressora (${sector}).`
+            : `${r.printed} contas enviadas para a impressora (${sector}).`,
+      );
+    } catch (e) {
+      console.error("Erro ao imprimir as contas da mesa:", e);
+      addAlert("Não foi possível imprimir as contas. Confira a internet.");
+    } finally {
+      setPrintingMesa(null);
+    }
+  }
+  /** Botão "Imprimir as N contas" da mesa separada (Lista e cartão). */
+  const printMesaButton = (g: MesaGroup<Comanda>, full = false) => {
+    const missing = mesaMissing(g).length;
+    const n = g.contas.length;
+    const asking = againAsk === g.grupo;
+    const text =
+      printingMesa === g.grupo
+        ? "Imprimindo…"
+        : asking
+          ? `Imprimir as ${n} de novo?`
+          : !missing
+            ? "Imprimir de novo"
+            : missing === n
+              ? `Imprimir as ${n} contas`
+              : missing === 1
+                ? "Imprimir a que falta"
+                : `Imprimir as ${missing} que faltam`;
+    return (
+      <button
+        type="button"
+        onClick={() => void printMesa(g)}
+        disabled={!!printingMesa || !rules}
+        title={missing ? "Imprime de uma vez as contas que ainda não saíram (ou que mudaram)" : "Todas já saíram: toque de novo para imprimir todas outra vez"}
+        className={`flex h-9 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors disabled:opacity-50 ${full ? "w-full" : ""} ${
+          asking ? "border-orange-300/60 bg-orange-300/15 text-orange-100" : "border-primary-gold/35 text-primary-gold/85 hover:border-primary-gold hover:text-primary-gold"
+        }`}
+      >
+        {printingMesa === g.grupo ? <LuLoaderCircle size={13} className="animate-spin" aria-hidden /> : <LuPrinter size={13} aria-hidden />} {text}
+      </button>
+    );
+  };
 
   /** Tira uma comanda da conta junta (fica em montagem; com uma só, a conta junta some). */
   async function separate(p: PendingConta, c: Comanda) {
@@ -314,7 +387,10 @@ export default function LiveComandas({ services, billing, active = true }: { ser
       const orders = Object.fromEntries(await Promise.all(inConta.map(async (id) => [id, await ordersOnce(billing.services.subscribeComandaOrders, id)] as const)));
       const { plans, drop } = planGroups([inConta.filter((id) => id !== c.id), [c.id]], [p]);
       const sector = findSector(billing.sectors, rules.billSector) ?? billing.sectors[0] ?? "Bar";
-      const r = await saveGroups({ plans, drop, byId: open, orders, rules, combos: billing.combos, byName: billing.myName, sector, print: false, services: billing.services });
+      const r = await saveGroups({ plans, drop, byId: open, orders, rules, combos: billing.combos, byName: billing.myName, sector, print: false, services: billing.services,
+        // Mesa separada: as duas continuam no grupo (o fechamento abre todas juntas)
+        grupo: p.grupo ?? null,
+      });
       addAlert(r.failed.length ? "Não foi possível separar. Confira a internet." : `A ${c.number} saiu da conta junta.`);
     } catch (e) {
       console.error("Erro ao separar a comanda:", e);
@@ -389,20 +465,26 @@ export default function LiveComandas({ services, billing, active = true }: { ser
   };
 
   // Comandas da mesma conta (juntas no fechamento): um contorno em volta, com o fechar da conta toda
-  const groupBox = (g: ContaGroup<Comanda>) => {
+  const groupBox = (g: ContaGroup<Comanda>, n?: number) => {
     const p = g.pending;
+    const inMesa = n !== undefined;
     const draft = p.printedAt === null;
     const numbers = g.comandas.map((c) => c.number);
     const total = g.comandas.reduce((s, c) => s + c.totalCents, 0);
     return (
       <li key={`conta-${p.id}`}>
         <section
-          aria-label={`Conta junta das comandas ${numbers.join(", ")}`}
+          aria-label={inMesa ? `Conta ${n}: comandas ${numbers.join(", ")}` : `Conta junta das comandas ${numbers.join(", ")}`}
           className={`flex flex-col gap-2 rounded-2xl border-2 border-dashed p-2 ${draft ? "border-sky-300/35 bg-sky-300/[0.03]" : "border-amber-300/40 bg-amber-300/[0.03]"}`}
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-1.5 pt-0.5">
             <span className={`flex items-center gap-1.5 text-sm font-semibold ${draft ? "text-sky-100" : "text-amber-100"}`}>
-              <LuLink size={14} aria-hidden /> Conta junta · {numbers.join(" + ")}
+              {inMesa ? (
+                <span className="flex h-6 min-w-6 items-center justify-center rounded-md bg-primary-gold px-1 text-xs font-bold text-primary-black tabular-nums">{n}</span>
+              ) : (
+                <LuLink size={14} aria-hidden />
+              )}
+              {inMesa ? `Conta ${n}` : "Conta junta"} · {numbers.join(" + ")}
             </span>
             <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${draft ? "bg-sky-300/15 text-sky-200" : "bg-amber-300/15 text-amber-200"}`}>
               {draft ? "em montagem" : `impressa ${since(p.printedAt, now)} · ${formatBRL(p.printed.totalCents)}`}
@@ -412,14 +494,16 @@ export default function LiveComandas({ services, billing, active = true }: { ser
               <button
                 type="button"
                 onClick={() => openClosing(g.comandas)}
-                className="ml-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-primary-gold px-3 text-xs font-bold text-primary-black transition hover:brightness-105"
+                className={inMesa
+                  ? "ml-auto flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/35 px-2.5 text-xs font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold hover:text-primary-gold"
+                  : "ml-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-primary-gold px-3 text-xs font-bold text-primary-black transition hover:brightness-105"}
               >
-                <LuReceiptText size={14} aria-hidden /> Fechar conta compartilhada
+                <LuReceiptText size={14} aria-hidden /> {inMesa ? `Abrir a conta ${n}` : "Fechar conta compartilhada"}
               </button>
             )}
           </div>
           <ul className="flex flex-col gap-2">{g.comandas.map((c) => row(c, true))}</ul>
-          {billing && (
+          {billing && g.comandas.length > 1 && (
             <div className="flex flex-wrap items-center gap-1.5 px-1.5 pb-0.5 text-[11px] text-primary-gold/55">
               <span>Separar da conta:</span>
               {g.comandas.map((c) => {
@@ -448,7 +532,39 @@ export default function LiveComandas({ services, billing, active = true }: { ser
       </li>
     );
   };
-  const rows = (list: Comanda[]) => groupByConta(list, pendings).map((x) => ("pending" in x ? groupBox(x) : row(x)));
+  // Mesa separada em contas: um contorno da mesa, com cada conta (numerada) dentro
+  const mesaBox = (g: MesaGroup<Comanda>) => {
+    const all = g.contas.flatMap((k) => k.comandas);
+    const tables = [...new Set(all.map((c) => c.table))];
+    const total = all.reduce((s, c) => s + c.totalCents, 0);
+    return (
+      <li key={`mesa-${g.grupo}`}>
+        <section
+          aria-label={`${tables.length > 1 ? `Mesas ${tables.join(" + ")}` : `Mesa ${tables[0]}`} separada em ${g.contas.length} contas`}
+          className="flex flex-col gap-2 rounded-2xl border border-primary-gold/35 bg-primary-gold/[0.03] p-2"
+        >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-1.5 pt-0.5">
+            <span className="flex items-center gap-1.5 text-sm font-semibold text-primary-gold">
+              <LuLayers size={14} aria-hidden /> {tables.length > 1 ? `Mesas ${tables.join(" + ")}` : `Mesa ${tables[0]}`} · separada em {g.contas.length} contas
+            </span>
+            <span className="text-xs text-primary-gold/55 tabular-nums">consumo {formatBRL(total)}</span>
+            {billing && <span className="ml-auto">{printMesaButton(g)}</span>}
+            {billing && (
+              <button
+                type="button"
+                onClick={() => openClosing(all)}
+                className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-primary-gold px-3 text-xs font-bold text-primary-black transition hover:brightness-105"
+              >
+                <LuReceiptText size={14} aria-hidden /> Fechar as {g.contas.length} contas
+              </button>
+            )}
+          </div>
+          <ul className="flex flex-col gap-2">{g.contas.map((k) => groupBox({ pending: k.pending, comandas: k.comandas }, k.n))}</ul>
+        </section>
+      </li>
+    );
+  };
+  const rows = (list: Comanda[]) => groupByMesa(list, pendings).map((x) => ("contas" in x ? mesaBox(x) : "pending" in x ? groupBox(x) : row(x)));
 
   return (
     <div className="flex flex-col gap-3">
@@ -560,6 +676,9 @@ export default function LiveComandas({ services, billing, active = true }: { ser
             const idleHere = t.comandas.filter((c) => isIdle(c, idleRule, now));
             const old = t.comandas.some((c) => isFromPreviousDay(c, now));
             const canJoin = !!billing;
+            const parts = groupByMesa(t.comandas, pendings);
+            // A mesa toda já separada em contas: o botão abre o Fechar conta com todas
+            const separated = parts.length === 1 && "contas" in parts[0] ? parts[0].contas.length : 0;
             return (
               <li
                 key={t.table}
@@ -577,8 +696,9 @@ export default function LiveComandas({ services, billing, active = true }: { ser
                     </span>
                   </span>
                 </div>
-                <ul className="flex flex-wrap gap-1.5" aria-label={`Comandas da mesa ${t.table}`}>
-                  {t.comandas.map((c) => {
+                <div role="group" className="flex flex-col gap-1.5" aria-label={`Comandas da mesa ${t.table}`}>
+                  {parts.map((part) => {
+                    const chips = (list: Comanda[]) => list.map((c) => {
                     const pend = pendingFor(pendings, c.id);
                     const idle = isIdle(c, idleRule, now);
                     return (
@@ -603,16 +723,42 @@ export default function LiveComandas({ services, billing, active = true }: { ser
                         </button>
                       </li>
                     );
+                    });
+                    if ("contas" in part)
+                      return (
+                        <div key={`mesa-${part.grupo}`} className="flex flex-col gap-1.5 rounded-xl border border-primary-gold/25 bg-primary-gold/[0.03] p-1.5">
+                          <span className="flex items-center gap-1.5 px-0.5 text-[11px] font-semibold text-primary-gold/70">
+                            <LuLayers size={12} aria-hidden /> Separada em {part.contas.length} contas
+                          </span>
+                          {part.contas.map((k) => (
+                            <div key={k.pending.id} className="flex items-center gap-1.5">
+                              <span title={`Conta ${k.n}`} aria-label={`Conta ${k.n}`} className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md bg-primary-gold/15 px-1 text-xs font-bold text-primary-gold tabular-nums">
+                                {k.n}
+                              </span>
+                              <ul className={`flex flex-wrap gap-1.5 ${k.comandas.length > 1 ? "rounded-lg border border-dashed border-primary-gold/30 p-1" : ""}`}>{chips(k.comandas)}</ul>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    if ("pending" in part)
+                      return (
+                        <div key={`conta-${part.pending.id}`} className="flex items-center gap-1.5">
+                          <LuLink size={13} className="shrink-0 text-primary-gold/50" aria-label="Conta junta" />
+                          <ul className="flex flex-wrap gap-1.5 rounded-lg border border-dashed border-primary-gold/30 p-1">{chips(part.comandas)}</ul>
+                        </div>
+                      );
+                    return <ul key={part.id} className="flex flex-wrap gap-1.5">{chips([part])}</ul>;
                   })}
-                </ul>
+                </div>
                 {old && <p className="text-[11px] text-orange-200">Tem comanda de outro dia: fechar antes de lançar de novo.</p>}
+                {canJoin && separated > 0 && "contas" in parts[0] && <div className="mt-auto">{printMesaButton(parts[0], true)}</div>}
                 {canJoin && (
                   <button
                     type="button"
-                    onClick={() => openMesa(t.comandas, [t.table])}
-                    className="mt-auto flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary-gold/30 text-xs font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold hover:text-primary-gold"
+                    onClick={() => (separated ? openClosing(t.comandas) : openMesa(t.comandas, [t.table]))}
+                    className={`${separated ? "" : "mt-auto "}flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary-gold/30 text-xs font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold hover:text-primary-gold`}
                   >
-                    <LuReceiptText size={13} aria-hidden /> {t.comandas.length === 1 ? `Fechar a ${t.comandas[0].number}` : `Contas da mesa (${t.comandas.length} comandas)`}
+                    <LuReceiptText size={13} aria-hidden /> {separated ? `Fechar as ${separated} contas` : t.comandas.length === 1 ? `Fechar a ${t.comandas[0].number}` : `Contas da mesa (${t.comandas.length} comandas)`}
                   </button>
                 )}
               </li>
@@ -736,7 +882,8 @@ export default function LiveComandas({ services, billing, active = true }: { ser
         <CloseBill
           first={closingFor}
           alsoJoin={closingJoin}
-          pending={pendingFor(pendings, closingFor.id)}
+          pendings={pendings}
+          rules={rules}
           openComandas={comandas ?? []}
           sectors={billing.sectors}
           services={billing.services}
@@ -745,11 +892,6 @@ export default function LiveComandas({ services, billing, active = true }: { ser
           combos={billing.combos}
           menu={billing.menu}
           codeCategory={billing.codeCategory}
-          onSeparate={(list) => {
-            setClosingFor(null);
-            setClosingJoin([]);
-            setContasFor({ title: `Contas: ${list.map((c) => c.number).join(", ")}`, list, key: Date.now() });
-          }}
           onClose={() => {
             setClosingFor(null);
             setClosingJoin([]);

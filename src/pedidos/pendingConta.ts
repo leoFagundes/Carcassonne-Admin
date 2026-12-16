@@ -35,6 +35,10 @@ export type PendingDoc = {
   payments: Payment[];
   /** Na hora da impressão: total, linhas, quem imprimiu e quantos pedidos cada comanda tinha. */
   printed: SplitSource & { byName: string; orderCounts: Record<string, number> };
+  /** Mesa separada em contas: as contas do mesmo grupo abrem juntas no fechamento. */
+  grupo?: string;
+  /** Número da conta dentro do grupo (1 a 9). */
+  grupoN?: number;
 };
 
 export type PendingConta = Omit<PendingDoc, "split"> & { id: string; split: SplitState; printedAt: number | null };
@@ -60,8 +64,11 @@ export function pendingDocFrom(input: {
   payments: Payment[];
   bill: BillResult;
   byName: string;
+  grupo?: string | null;
+  grupoN?: number;
 }): PendingDoc {
   return {
+    ...(input.grupo ? { grupo: input.grupo, grupoN: input.grupoN ?? 1 } : {}),
     treino: input.treino,
     comandaIds: input.comandas.map((c) => c.id),
     numbers: input.comandas.map((c) => c.number),
@@ -132,7 +139,14 @@ export function sanitizePendingConta(id: string, raw: unknown): PendingConta {
       orderCounts: counts,
     },
     printedAt: ms(r.printedAt),
+    ...grupoFrom(r),
   };
+}
+
+function grupoFrom(r: Record<string, unknown>): { grupo?: string; grupoN?: number } {
+  if (typeof r.grupo !== "string" || !r.grupo) return {};
+  const n = r.grupoN;
+  return { grupo: r.grupo.slice(0, 40), ...(Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 9 ? { grupoN: n as number } : {}) };
 }
 
 /** Comandas (números) com pedido novo depois da impressão. */
@@ -156,6 +170,42 @@ export function groupByConta<T extends { id: string }>(list: T[], pendings: Pend
   for (const c of list) {
     if (done.has(c.id)) continue;
     const p = pendingFor(pendings, c.id);
+    const together = p ? list.filter((x) => p.comandaIds.includes(x.id)) : [];
+    if (!p || together.length < 2) {
+      out.push(c);
+      continue;
+    }
+    together.forEach((x) => done.add(x.id));
+    out.push({ pending: p, comandas: together });
+  }
+  return out;
+}
+
+export type MesaGroup<T> = { grupo: string; contas: { n: number; pending: PendingConta; comandas: T[] }[] };
+
+/**
+ * Ao vivo com mesa separada: as contas do mesmo grupo (2 ou mais com comanda na
+ * lista) ficam juntas, cada uma com o número dela (na ordem do grupo, como no
+ * Fechar conta), no lugar da primeira comanda que aparece. O resto é como em groupByConta.
+ */
+export function groupByMesa<T extends { id: string }>(list: T[], pendings: PendingConta[]): (T | ContaGroup<T> | MesaGroup<T>)[] {
+  const out: (T | ContaGroup<T> | MesaGroup<T>)[] = [];
+  const done = new Set<string>();
+  for (const c of list) {
+    if (done.has(c.id)) continue;
+    const p = pendingFor(pendings, c.id);
+    if (p?.grupo) {
+      const contas = pendings
+        .filter((x) => x.grupo === p.grupo)
+        .map((x, i) => ({ x, i, comandas: list.filter((y) => x.comandaIds.includes(y.id)) }))
+        .filter((k) => k.comandas.length)
+        .sort((a, b) => (a.x.grupoN ?? 99) - (b.x.grupoN ?? 99) || a.i - b.i);
+      if (contas.length > 1) {
+        contas.forEach((k) => k.comandas.forEach((y) => done.add(y.id)));
+        out.push({ grupo: p.grupo, contas: contas.map((k, i) => ({ n: i + 1, pending: k.x, comandas: k.comandas })) });
+        continue;
+      }
+    }
     const together = p ? list.filter((x) => p.comandaIds.includes(x.id)) : [];
     if (!p || together.length < 2) {
       out.push(c);

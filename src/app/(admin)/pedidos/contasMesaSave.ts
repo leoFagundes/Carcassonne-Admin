@@ -14,7 +14,7 @@ import { pendingDocFrom, type PendingConta } from "@/pedidos/pendingConta";
 import { trimState, type GroupPlan } from "@/pedidos/tableContas";
 import type { CloseServices } from "./fechar/closeBill";
 
-export type ContasSaveServices = Pick<CloseServices, "savePrintedConta" | "saveDraftConta" | "saveDraftContaAt" | "deletePendingConta" | "printConta">;
+export type ContasSaveServices = Pick<CloseServices, "savePrintedConta" | "saveDraftConta" | "saveDraftContaAt" | "deletePendingConta" | "printConta" | "updatePendingConta">;
 
 /** A conta de um grupo, calculada agora (o que a conta antiga tinha só das comandas que saíram fica de fora). */
 export function groupBill(
@@ -46,12 +46,17 @@ export type SaveGroupsInput = {
   sector: string;
   print: boolean;
   services: ContasSaveServices;
+  /** Mesa separada (2+ contas): todas levam este grupo e o número da conta. Uma conta só: null (sai do grupo). */
+  grupo?: string | null;
+  /** Imprimir: conta já impressa e igual sai de novo quando isto diz (pedido novo depois, ou "imprimir tudo"). */
+  reprint?: (p: PendingConta) => boolean;
 };
 
 export type SaveGroupsResult = { printed: number; failed: { numbers: number[]; message: string }[] };
 
 export async function saveGroups(input: SaveGroupsInput): Promise<SaveGroupsResult> {
   const { plans, drop, byId, orders, rules, combos, byName, sector, print, services } = input;
+  const grupo = input.grupo ?? null;
   const result: SaveGroupsResult = { printed: 0, failed: [] };
   // Primeiro as contas antigas que somem (assim nenhuma comanda fica em duas contas)
   for (const p of drop) {
@@ -64,21 +69,37 @@ export async function saveGroups(input: SaveGroupsInput): Promise<SaveGroupsResu
       result.failed.push({ numbers: p.numbers, message: "a conta antiga não foi apagada" });
     }
   }
-  for (const plan of plans) {
+  for (const [index, plan] of plans.entries()) {
     const { pending, status, ids } = plan;
+    const grupoN = index + 1;
+    // Conta que não precisa gravar de novo: só acerta o grupo, se mudou
+    const keepGrupo = async () => {
+      if (!pending || ((pending.grupo ?? null) === grupo && (!grupo || pending.grupoN === grupoN))) return;
+      await services.updatePendingConta(pending.id, { grupo: grupo ?? "", grupoN: grupo ? grupoN : 0 });
+    };
     const numbers = ids.map((id) => byId.get(id)?.number ?? 0);
     try {
       if (ids.length > MAX_COMANDAS_PER_CONTA) throw new Error(`No máximo ${MAX_COMANDAS_PER_CONTA} comandas numa conta.`);
-      const printedSame = status === "igual" && !!pending && pending.printedAt !== null;
+      const printedSame = status === "igual" && !!pending && pending.printedAt !== null && !(print && input.reprint?.(pending));
       if (!print) {
         // Só separar: impressa que não mudou fica como está
-        if (printedSame) continue;
-        if (ids.length === 1) {
+        if (printedSame) {
+          await keepGrupo();
+          continue;
+        }
+        // Sozinha fora de grupo não precisa de conta; dentro do grupo fica gravada (a separação não se perde)
+        if (ids.length === 1 && !grupo) {
           if (pending) await services.deletePendingConta(pending.id);
           continue;
         }
-        if (status === "igual" && pending?.printedAt === null) continue;
-      } else if (printedSame) continue;
+        if (status === "igual" && pending?.printedAt === null) {
+          await keepGrupo();
+          continue;
+        }
+      } else if (printedSame) {
+        await keepGrupo();
+        continue;
+      }
 
       const { bill, state, comandas } = groupBill(ids, pending, byId, orders, rules, combos);
       const doc = pendingDocFrom({
@@ -90,6 +111,8 @@ export async function saveGroups(input: SaveGroupsInput): Promise<SaveGroupsResu
         payments: state.payments,
         bill,
         byName,
+        grupo,
+        grupoN,
       });
       if (!print) {
         if (pending) await services.saveDraftContaAt(pending.id, doc);

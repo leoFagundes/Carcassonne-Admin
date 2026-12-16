@@ -30,6 +30,7 @@ function fake() {
     saveDraftConta: (async (d: { comandaIds: string[] }) => (calls.push(`montagem nova ${d.comandaIds.join("+")}`), "n")) as never,
     saveDraftContaAt: (async (id: string, d: { comandaIds: string[] }) => void calls.push(`montagem ${id} ${d.comandaIds.join("+")}`)) as never,
     deletePendingConta: (async (id: string) => void calls.push(`apaga ${id}`)) as never,
+    updatePendingConta: (async (id: string) => void calls.push(`grupo ${id}`)) as never,
     printConta: (async (x: { numbers: number[] }) => (calls.push(`papel ${x.numbers.join("+")}`), "j")) as never,
   };
   return { calls, services };
@@ -77,5 +78,48 @@ describe("gravar as contas da mesa", () => {
     const r = await run([["d"], ["e"]], [], true, services);
     expect(r.failed).toEqual([{ numbers: [1004], message: "não foi possível gravar (confira a internet)" }]);
     expect(calls).toContain("papel 1005");
+  });
+});
+
+describe("gravar as contas da mesa: grupo", () => {
+  function recorder() {
+    const docs: string[] = [];
+    const tag = (d: { comandaIds: string[]; grupo?: string; grupoN?: number }) => `${d.comandaIds.join("+")}${d.grupo ? ` ${d.grupo}#${d.grupoN}` : ""}`;
+    const services: ContasSaveServices = {
+      savePrintedConta: (async (id: string | null, d: never) => (docs.push(`impressa ${id ?? "nova"} ${tag(d)}`), id ?? "n")) as never,
+      saveDraftConta: (async (d: never) => (docs.push(`montagem nova ${tag(d)}`), "n")) as never,
+      saveDraftContaAt: (async (id: string, d: never) => void docs.push(`montagem ${id} ${tag(d)}`)) as never,
+      deletePendingConta: (async (id: string) => void docs.push(`apaga ${id}`)) as never,
+      updatePendingConta: (async (id: string, d: { grupo: string; grupoN: number }) => void docs.push(`grupo ${id} ${d.grupo}#${d.grupoN}`)) as never,
+      printConta: (async () => "j") as never,
+    };
+    return { docs, services };
+  }
+  const go = (groups: string[][], pendings: PendingConta[], print: boolean, services: ContasSaveServices, grupo: string | null) =>
+    saveGroups({ ...planGroups(groups, pendings), byId: BY_ID, orders: {}, rules: DEFAULT_CLOSING_RULES, combos: [], byName: "Ana", sector: "Bar", print, services, grupo });
+
+  it("duas contas ou mais: todas com o mesmo grupo e o número da conta; a de uma comanda fica gravada", async () => {
+    const { docs, services } = recorder();
+    await go([["a", "b"], ["c"]], [pend("p1", ["a", "b", "c"])], false, services, "g1");
+    expect(docs).toEqual(["montagem p1 a+b g1#1", "montagem nova c g1#2"]);
+  });
+  it("impressa que não mudou só ganha o grupo, sem sair de novo", async () => {
+    const { docs, services } = recorder();
+    await go([["a", "b"], ["c"]], [pend("p1", ["a", "b"], { printedAt: 5 })], true, services, "g1");
+    expect(docs).toEqual(["grupo p1 g1#1", "impressa nova c g1#2"]);
+  });
+  it("uma conta só: sai do grupo", async () => {
+    const { docs, services } = recorder();
+    await go([["a", "b"]], [pend("p1", ["a", "b"], { printedAt: 5, grupo: "g1", grupoN: 1 })], false, services, null);
+    expect(docs).toEqual(["grupo p1 #0"]);
+  });
+});
+
+describe("gravar as contas da mesa: imprimir de novo", () => {
+  it("conta impressa que não mudou sai de novo quando pedido (mudou depois, ou imprimir tudo)", async () => {
+    const { calls, services } = fake();
+    const pendings = [pend("p1", ["a", "b"], { printedAt: 5 }), pend("p2", ["c"], { printedAt: 5 })];
+    await saveGroups({ ...planGroups([["a", "b"], ["c"]], pendings), byId: BY_ID, orders: {}, rules: DEFAULT_CLOSING_RULES, combos: [], byName: "Ana", sector: "Bar", print: true, services, reprint: (p) => p.id === "p2" });
+    expect(calls).toEqual(["impressa p2 c", "papel 1003"]);
   });
 });

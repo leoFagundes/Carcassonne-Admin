@@ -194,7 +194,7 @@ export async function saveDraftContaAt(id: string, data: PendingDoc): Promise<vo
  * Mexeu na conta (pagamentos, divisão, ajustes, comandas): grava sem mudar a foto
  * da impressão. Em montagem, a foto vai junto (é a prévia que o garçom vê).
  */
-export async function updatePendingConta(id: string, data: Omit<PendingDoc, "printed" | "treino"> & { printed?: PendingDoc["printed"] }): Promise<void> {
+export async function updatePendingConta(id: string, data: Partial<Omit<PendingDoc, "treino">>): Promise<void> {
   await updateDoc(doc(db, CONTAS_PENDENTES, id), plain(data));
 }
 
