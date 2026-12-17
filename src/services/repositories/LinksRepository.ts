@@ -9,11 +9,10 @@ import {
   deleteDoc,
   query,
   orderBy,
-  increment,
-  setDoc,
+  onSnapshot,
+  type Unsubscribe,
 } from "firebase/firestore";
 import { LinkType, LinktreeStats } from "@/types";
-import { linktreeDay } from "@/utils/linktree";
 
 class LinksRepository {
   static collectionName = "links";
@@ -79,42 +78,35 @@ class LinksRepository {
     );
   }
 
-  /**
-   * +1 clique no link (total e o dia de Brasília). Qualquer visitante pode:
-   * as regras do banco só deixam somar 1, sem mexer em mais nada.
-   */
-  static async incrementClicks(id: string) {
-    try {
-      await updateDoc(doc(db, this.collectionName, id), {
-        clicks: increment(1),
-        [`clicksByDay.${linktreeDay()}`]: increment(1),
-      });
-    } catch (error) {
-      console.error("Erro ao incrementar cliques: ", error);
-    }
-  }
-
   /** Acessos à página /linktree: um documento só, linktreeStats/page. */
   static statsDoc = () => doc(db, "linktreeStats", "page");
 
-  /** +1 acesso à página (total e o dia de Brasília). */
-  static async recordPageView() {
-    try {
-      await setDoc(
-        this.statsDoc(),
-        { views: increment(1), viewsByDay: { [linktreeDay()]: increment(1) } },
-        { merge: true },
-      );
-    } catch (error) {
-      console.error("Erro ao contar o acesso: ", error);
-    }
+  // Cliques e acessos quem conta é o servidor (/api/public/linktree, por
+  // sendBeacon): o dia sai do relógio do servidor e o envio sobrevive à
+  // saída da página. Ver src/utils/linktreeTrack.ts.
+
+  /** Todos os links, ao vivo (cliques novos chegam sozinhos). Devolve o cancelamento. */
+  static subscribeAll(
+    onData: (links: (LinkType & { id: string })[]) => void,
+    onError?: (error: unknown) => void,
+  ): Unsubscribe {
+    return onSnapshot(
+      query(collection(db, this.collectionName), orderBy("name", "asc")),
+      (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...(d.data() as LinkType) }))),
+      (error) => onError?.(error),
+    );
   }
 
-  /** Acessos à página; sem nenhum ainda, zerado. */
-  static async getPageStats(): Promise<LinktreeStats> {
-    const snap = await getDoc(this.statsDoc());
-    const data = (snap.exists() ? snap.data() : {}) as Partial<LinktreeStats>;
-    return { views: data.views ?? 0, viewsByDay: data.viewsByDay ?? {} };
+  /** Acessos à página, ao vivo; sem nenhum ainda, zerado. Devolve o cancelamento. */
+  static subscribePageStats(onData: (stats: LinktreeStats) => void, onError?: (error: unknown) => void): Unsubscribe {
+    return onSnapshot(
+      this.statsDoc(),
+      (snap) => {
+        const data = (snap.exists() ? snap.data() : {}) as Partial<LinktreeStats>;
+        onData({ views: data.views ?? 0, viewsByDay: data.viewsByDay ?? {} });
+      },
+      (error) => onError?.(error),
+    );
   }
 
   static async delete(id: string) {

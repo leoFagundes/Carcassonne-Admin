@@ -81,3 +81,24 @@ const nextMonth = (ym: string) => {
   const [y, m] = ym.split("-").map(Number);
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 };
+
+/** O que o /linktree manda para o servidor: um acesso à página ou um clique num link. */
+export type LinktreeEvent = { kind: "view" } | { kind: "click"; id: string };
+
+/** Endereço da rota que conta acessos e cliques. */
+export const LINKTREE_TRACK_URL = "/api/public/linktree";
+
+/** Lê o corpo do envio; null = inválido (id de link só com letras e números, como os do Firestore). */
+export function parseLinktreeEvent(body: unknown): LinktreeEvent | null {
+  if (!body || typeof body !== "object") return null;
+  const { kind, id } = body as { kind?: unknown; id?: unknown };
+  if (kind === "view") return { kind: "view" };
+  if (kind === "click" && typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id)) return { kind: "click", id };
+  return null;
+}
+
+/** Robôs que rodam a página (buscadores, prévias de link): não contam. */
+export function isBotAgent(userAgent: string | null): boolean {
+  if (!userAgent) return true;
+  return /bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|embedly|whatsapp|telegram/i.test(userAgent);
+}

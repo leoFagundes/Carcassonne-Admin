@@ -411,13 +411,6 @@ function SettingsPageContent() {
         ]);
 
         setRawLinks(links);
-        // Acessos à página de links: à parte, uma falha aqui não derruba o resto
-        LinksRepository.getPageStats()
-          .then(setLinktreeStats)
-          .catch((e) => {
-            console.error("Erro ao ler os acessos da página de links:", e);
-            setLinktreeStatsFailed(true);
-          });
 
         setRawReserves(reserves);
         computeReserveStats(reserves);
@@ -430,6 +423,30 @@ function SettingsPageContent() {
 
     fetchAll();
   }, []);
+
+  // Estatísticas → Links aberta: cliques e acessos ao vivo (cada toque no
+  // /linktree aparece sem recarregar). Fora dela, nada fica escutando.
+  const linksLive = shownTab === "stats" && shownStats === "links";
+  useEffect(() => {
+    if (!linksLive) return;
+    const offLinks = LinksRepository.subscribeAll(setRawLinks, (e) =>
+      console.error("Erro ao acompanhar os cliques dos links:", e),
+    );
+    const offStats = LinksRepository.subscribePageStats(
+      (stats) => {
+        setLinktreeStats(stats);
+        setLinktreeStatsFailed(false);
+      },
+      (e) => {
+        console.error("Erro ao acompanhar os acessos da página de links:", e);
+        setLinktreeStatsFailed(true);
+      },
+    );
+    return () => {
+      offLinks();
+      offStats();
+    };
+  }, [linksLive]);
 
   function computeChartData(
     reserves: ReserveType[],
@@ -827,6 +844,7 @@ function SettingsPageContent() {
               />
               {periodSelector}
               <LinktreeViews
+                live={linksLive}
                 stats={linktreeStats}
                 failed={linktreeStatsFailed}
                 links={rawLinks}

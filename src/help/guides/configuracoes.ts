@@ -518,6 +518,7 @@ export const configuracoesGuides: Guide[] = [
     points: [
       "**Links**: no período escolhido, os **acessos** à página de links (com o gráfico por dia, ou por mês em períodos longos), os **cliques** e os **cliques por acesso**, e o ranking de cliques de cada link.",
       "Cada aba do navegador conta 1 acesso por dia: recarregar a página não soma de novo. Os dias seguem o horário de Brasília.",
+      "Com a subaba **Links** aberta, os números mudam sozinhos a cada acesso ou clique (selo **Ao vivo**). Robôs de busca e prévias de link (ex.: WhatsApp montando a prévia) não contam.",
       "A contagem de acessos começou em dezembro de 2026; antes disso só há cliques, e os cliques por acesso só consideram os dias com acessos contados.",
       "**E-mails**: enviados hoje e no mês (com o limite do plano), problemas, os últimos 30 dias e o **Histórico de e-mails**.",
       "No histórico: últimas 24 horas por padrão, ou 7, 15 e 30 dias (o Resend guarda cerca de 30). Busque por destinatário ou assunto e filtre por tipo (Reservas, Aluguel, Contas) e por problema.",

@@ -4,6 +4,7 @@
  * Estatísticas → Links: acessos à página /linktree no período escolhido, os
  * cliques nos links no mesmo período e quantos cliques sai por acesso.
  * Cada aba do navegador conta 1 acesso por dia (recarregar não soma).
+ * Com a subaba aberta, os números chegam ao vivo (onSnapshot na página).
  */
 import { useMemo } from "react";
 import { LuEye, LuMousePointerClick, LuPercent } from "react-icons/lu";
@@ -30,12 +31,15 @@ function Tile({ icon, label, value, hint }: { icon: React.ReactNode; label: stri
 }
 
 export default function LinktreeViews({
+  live = false,
   stats,
   failed,
   links,
   start,
   end,
 }: {
+  /** Escutando o banco: acessos e cliques novos aparecem sozinhos. */
+  live?: boolean;
   /** null = ainda carregando. */
   stats: LinktreeStats | null;
   failed: boolean;
@@ -63,7 +67,21 @@ export default function LinktreeViews({
         <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/45">
           Acessos à página de links
         </span>
-        {since && !start && <span className="ml-auto text-[10px] text-primary-gold/25">desde {brDate(since)}</span>}
+        <span className="ml-auto flex items-center gap-2">
+          {since && !start && <span className="text-[10px] text-primary-gold/25">desde {brDate(since)}</span>}
+          {live && !failed && stats !== null && (
+            <span
+              title="Acessos e cliques novos aparecem aqui sem recarregar"
+              className="flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300"
+            >
+              <span className="relative flex h-1.5 w-1.5" aria-hidden>
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300/70" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-300" />
+              </span>
+              Ao vivo
+            </span>
+          )}
+        </span>
       </div>
 
       {failed ? (

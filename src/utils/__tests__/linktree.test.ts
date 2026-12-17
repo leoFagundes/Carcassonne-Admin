@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { firstDay, linktreeDay, linktreeOrder, periodRange, sumInRange, viewsSeries } from "../linktree";
+import { firstDay, isBotAgent, linktreeDay, linktreeOrder, parseLinktreeEvent, periodRange, sumInRange, viewsSeries } from "../linktree";
 
 const ids = (list: { id: string }[]) => list.map((l) => l.id);
 
@@ -72,5 +72,30 @@ describe("estatísticas do linktree", () => {
       ["2026-12", 4],
     ]);
     expect(viewsSeries(undefined, null, "2026-12-16")).toEqual([]);
+  });
+});
+
+describe("envio de acessos e cliques do linktree", () => {
+  it("aceita acesso e clique com id válido", () => {
+    expect(parseLinktreeEvent({ kind: "view" })).toEqual({ kind: "view" });
+    expect(parseLinktreeEvent({ kind: "click", id: "GjJxUNvR9grt3WZD1h0A" })).toEqual({ kind: "click", id: "GjJxUNvR9grt3WZD1h0A" });
+  });
+
+  it("recusa o resto", () => {
+    expect(parseLinktreeEvent(null)).toBeNull();
+    expect(parseLinktreeEvent("view")).toBeNull();
+    expect(parseLinktreeEvent({ kind: "click" })).toBeNull();
+    expect(parseLinktreeEvent({ kind: "click", id: "../admins/x" })).toBeNull();
+    expect(parseLinktreeEvent({ kind: "click", id: "a".repeat(65) })).toBeNull();
+    expect(parseLinktreeEvent({ kind: "delete", id: "x" })).toBeNull();
+  });
+
+  it("robôs não contam; navegadores e apps contam", () => {
+    expect(isBotAgent(null)).toBe(true);
+    expect(isBotAgent("Mozilla/5.0 (compatible; Googlebot/2.1)")).toBe(true);
+    expect(isBotAgent("facebookexternalhit/1.1")).toBe(true);
+    expect(isBotAgent("WhatsApp/2.23.20.0")).toBe(true);
+    expect(isBotAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Instagram 300.0")).toBe(false);
+    expect(isBotAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36")).toBe(false);
   });
 });

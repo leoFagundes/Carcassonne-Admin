@@ -257,49 +257,20 @@ service cloud.firestore {
     // Página de links (linktree)
     // ───────────────────────────────────────────────────────────────────────
 
-    // "AAAA-MM-DD" do dia em Brasília (UTC-3, sem horário de verão) no instante t.
-    function spDay(t) {
-      let b = t - duration.value(3, 'h');
-      return string(b.year()) + '-'
-        + (b.month() < 10 ? '0' : '') + string(b.month()) + '-'
-        + (b.day() < 10 ? '0' : '') + string(b.day());
-    }
+    // Quem conta os cliques e os acessos é o servidor (/api/public/linktree,
+    // com o dia de Brasília pelo relógio dele): o site não grava nada aqui.
 
-    // A contagem do dia d subiu exatamente 1 e nenhum outro dia mudou.
-    function onlyDayPlusOne(oldDays, newDays, d) {
-      return newDays.diff(oldDays).affectedKeys().hasOnly([d])
-        && newDays.get(d, 0) == oldDays.get(d, 0) + 1;
-    }
-
-    // Um contador subindo de 1 em 1: o total e a contagem do dia (de Brasília,
-    // pelo relógio do servidor; aceita o dia antes e o depois para o aparelho
-    // com o relógio um pouco errado perto da meia-noite), sem mexer em mais nada.
-    function countsOneMore(total, byDay) {
-      let before = resource == null ? {} : resource.data;
-      let after = request.resource.data;
-      let oldDays = before.get(byDay, {});
-      let newDays = after.get(byDay, {});
-      return after.diff(before).affectedKeys().hasOnly([total, byDay])
-        && after.get(total, 0) == before.get(total, 0) + 1
-        && (onlyDayPlusOne(oldDays, newDays, spDay(request.time))
-          || onlyDayPlusOne(oldDays, newDays, spDay(request.time - duration.value(1, 'd')))
-          || onlyDayPlusOne(oldDays, newDays, spDay(request.time + duration.value(1, 'd'))));
-    }
-
-    // Links: leitura pública. Admin com "Editar os links" grava; qualquer
-    // visitante só soma 1 clique (o link que tocou).
+    // Links: leitura pública (o /linktree lista). Só admin com "Editar os links" grava.
     match /links/{linkId} {
       allow read: if true;
-      allow create, delete: if can('links.editar');
-      allow update: if can('links.editar') || countsOneMore('clicks', 'clicksByDay');
+      allow write: if can('links.editar');
     }
 
-    // Acessos à página de links: um documento só ("page"). Leitura pública
-    // (só números); qualquer visitante soma 1 acesso.
+    // Acessos à página de links (um documento só, "page"): só admin lê
+    // (Estatísticas → Links); só o servidor grava.
     match /linktreeStats/{docId} {
-      allow read: if true;
-      allow create, update: if docId == 'page' && countsOneMore('views', 'viewsByDay');
-      allow delete: if false;
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // ───────────────────────────────────────────────────────────────────────
@@ -894,9 +865,10 @@ service cloud.firestore {
       // - Pedidos: printJobs (fila de impressão), printAgents (computadores do pub), pedidosConfig (setores e regras), comandas, comandasAbertas, comandaPedidos, contas, contasPendentes e divisoesMesa
       // - adminPresence: quando cada admin mexeu no admin (só Usuários lê)
       // - Lenda da Muralha: lendaProgress (só o próprio admin lê, regra própria); lendaMuralha é pública, mas só o servidor grava
+      // - linktreeStats: acessos à página de links (só admin lê, regra própria)
       allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle', 'rentalVideos', 'videoShareLinks', 'videoPurchases',
                                        'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes',
-                                       'divisoesMesa', 'adminPresence', 'lendaProgress']);
+                                       'divisoesMesa', 'adminPresence', 'lendaProgress', 'linktreeStats']);
       // Escrita bloqueada aqui para TODAS as coleções que têm regra própria acima
       // (senão esta regra, mais solta, somaria e liberaria o que lá é proibido).
       // Ao criar uma regra própria para uma coleção nova, incluir o nome nesta lista.

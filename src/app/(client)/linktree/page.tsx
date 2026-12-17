@@ -11,6 +11,7 @@ import LinksRepository from "@/services/repositories/LinksRepository";
 import { LinkType } from "@/types";
 import { getLucideIcon } from "@/utils/utilFunctions";
 import { linktreeDay, linktreeOrder } from "@/utils/linktree";
+import { sendLinktreeEvent } from "@/utils/linktreeTrack";
 import { useEffect, useMemo, useState } from "react";
 
 // const LINKS: LinkItem[] = [
@@ -171,7 +172,11 @@ function LinkCard({ link, index }: { link: LinkType & { id: string }; index: num
       href={link.url}
       target="_blank"
       rel="noopener noreferrer"
-      onClick={() => LinksRepository.incrementClicks(link.id)}
+      // Toque, Enter e clique do meio (abrir em nova aba) contam
+      onClick={() => sendLinktreeEvent({ kind: "click", id: link.id })}
+      onAuxClick={(e) => {
+        if (e.button === 1) sendLinktreeEvent({ kind: "click", id: link.id });
+      }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{
@@ -265,7 +270,7 @@ export default function LinktreePage() {
     } catch {
       // Sem sessionStorage (modo privado antigo): conta mesmo assim
     }
-    void LinksRepository.recordPageView();
+    sendLinktreeEvent({ kind: "view" });
   }, []);
 
   // Destacados primeiro; entre eles e no resto, a ordem normal
