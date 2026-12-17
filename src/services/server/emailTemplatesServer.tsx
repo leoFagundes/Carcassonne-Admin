@@ -5,7 +5,12 @@ import type { ReactElement } from "react";
 import { AccountActionEmail } from "@/components/react-email/accountActionEmail";
 import { RentalOrderEmail, rentalOrderValues } from "@/components/react-email/rentalOrderEmail";
 import { RentalRefundEmail, rentalRefundValues } from "@/components/react-email/rentalRefundEmail";
-import { StaffReservationEmail, staffReservationValues } from "@/components/react-email/clientResponseTemplate";
+import {
+  ReserveCanceledEmail,
+  StaffReservationEmail,
+  canceledReservationValues,
+  staffReservationValues,
+} from "@/components/react-email/clientResponseTemplate";
 import { RentalStaffEmail, rentalStaffValues, type RentalStaffEmailProps } from "@/components/react-email/rentalStaffEmail";
 import { formatDateBR } from "@/rental/dates";
 import { loadReservationEmailConfig } from "@/services/reservationEmailServer";
@@ -91,6 +96,25 @@ async function sampleEmail(id: EmailTemplateId, copy: TemplateValues): Promise<{
       return {
         subject: fillTemplate(copy.subject, staffReservationValues(props)),
         element: <StaffReservationEmail {...props} config={config} copy={copy} adminUrl={`${siteUrl()}/myreserves`} />,
+      };
+    }
+    case "reserve-canceled": {
+      // Exemplo cancelado pela equipe, com motivo: mostra todas as partes
+      const config = await loadReservationEmailConfig();
+      const [year, month, day] = addDays(today, 2).split("-");
+      const props = {
+        name: "Maria Souza",
+        code: "R4X9",
+        bookingDate: { day, month, year },
+        time: "19:00",
+        adults: 4,
+        childs: 0,
+        canceledBy: "admin" as const,
+        reason: "O pub vai fechar mais cedo neste dia para um evento fechado.",
+      };
+      return {
+        subject: fillTemplate(copy.subject, canceledReservationValues(props)),
+        element: <ReserveCanceledEmail {...props} config={config} copy={copy} reserveUrl={`${siteUrl()}/reserve`} />,
       };
     }
     case "rental-order": {

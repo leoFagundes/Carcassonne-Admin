@@ -66,6 +66,8 @@ import FreelancerRepository from "@/services/repositories/FreelancerRepository";
 import DayNoteRepository from "@/services/repositories/DayNoteRepository";
 import GeneralConfigsRepository from "@/services/repositories/GeneralConfigsRepository ";
 import PrintModal from "./printModal";
+import CancelReserveDialog from "./cancelReserveDialog";
+import { adminApi } from "@/services/rentalApi";
 import ReserveMonthCalendar from "./reserveMonthCalendar";
 import { dayKey } from "@/utils/reserveMonth";
 import { FiX } from "react-icons/fi";
@@ -171,6 +173,7 @@ export default function Rerserve() {
     onConfirm: () => void;
   } | null>(null);
   const [deleteConfirmInput, setDeleteConfirmInput] = useState("");
+  const [cancelTarget, setCancelTarget] = useState<ReserveType | null>(null);
   const [simpleConfirmModal, setSimpleConfirmModal] = useState<{
     message: string;
     onConfirm: () => void;
@@ -330,6 +333,8 @@ export default function Rerserve() {
     id: string | undefined,
     newStatus: "confirmed" | "canceled",
     reserve: ReserveType,
+    /** Ao cancelar: motivo (opcional) e se o cliente é avisado por e-mail. */
+    cancel: { reason?: string; notify?: boolean } = {},
   ) {
     try {
       if (id) {
@@ -338,6 +343,7 @@ export default function Rerserve() {
           ...(newStatus === "canceled" && {
             canceledAt: new Date().toISOString(),
             canceledBy: "admin" as const,
+            ...(cancel.reason ? { canceledReason: cancel.reason.slice(0, 500) } : {}),
           }),
         };
         const ok = await ReserveRepository.update(id, statusChanges);
@@ -357,7 +363,20 @@ export default function Rerserve() {
         );
         setReserves(reservesUpdated);
 
-        addAlert(`Status da reserva #${reserve.code} alterada com sucesso.`);
+        if (newStatus === "canceled" && cancel.notify) {
+          // E-mail "Reserva cancelada" (Configurações → E-mails); o servidor
+          // confere de novo se pode enviar e nunca manda dois do mesmo cancelamento.
+          const r = await adminApi.reserveCanceledEmail(id);
+          addAlert(
+            !r.ok
+              ? `Reserva #${reserve.code} cancelada, mas o e-mail ao cliente não saiu: ${r.message}`
+              : r.data.sent
+                ? `Reserva #${reserve.code} cancelada. O cliente foi avisado por e-mail.`
+                : `Reserva #${reserve.code} cancelada (sem e-mail ao cliente).`,
+          );
+        } else {
+          addAlert(`Status da reserva #${reserve.code} alterada com sucesso.`);
+        }
       } else {
         addAlert("Erro ao buscar ID da reserva");
       }
@@ -1273,13 +1292,7 @@ export default function Rerserve() {
                                         reserve,
                                       )
                                     }
-                                    onCancel={() =>
-                                      changeReserveStatus(
-                                        reserve.id,
-                                        "canceled",
-                                        reserve,
-                                      )
-                                    }
+                                    onCancel={() => setCancelTarget(reserve)}
                                     onDelete={() => {
                                       if (reserve.id) deleteReserve(reserve.id);
                                       else
@@ -1735,6 +1748,18 @@ Equipe Carcassonne Pub`,
             </div>
           </div>
         </div>
+      )}
+
+      {cancelTarget && (
+        <CancelReserveDialog
+          reserve={cancelTarget}
+          onClose={() => setCancelTarget(null)}
+          onConfirm={({ reason, notify }) => {
+            const target = cancelTarget;
+            setCancelTarget(null);
+            changeReserveStatus(target.id, "canceled", target, { reason, notify });
+          }}
+        />
       )}
 
       {/* Modal de confirmação de exclusão em massa */}

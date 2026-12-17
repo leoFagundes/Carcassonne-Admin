@@ -550,3 +550,142 @@ export const StaffReservationEmail = ({
     </Html>
   );
 };
+
+// ── Reserva cancelada (cliente) ───────────────────────────────────────────────
+// Mesmo visual do e-mail de reserva (banner e rodapé do editor de reserva);
+// textos e quando enviar em Configurações → E-mails → "Reserva cancelada".
+
+const canceledBadge: CSSProperties = {
+  display: "inline-block",
+  margin: "0 0 14px",
+  padding: "4px 10px",
+  borderRadius: "999px",
+  backgroundColor: "#fdf2f1",
+  border: "1px solid #f0c9c6",
+  fontSize: "11px",
+  fontWeight: 700,
+  letterSpacing: "1.5px",
+  textTransform: "uppercase",
+  color: "#a3332c",
+};
+const canceledValue: CSSProperties = { ...detailValue, color: color.muted, textDecoration: "line-through" };
+const reasonBox: CSSProperties = {
+  marginTop: "20px",
+  backgroundColor: color.surface,
+  borderLeft: `4px solid ${color.goldBorder}`,
+  borderRadius: "8px",
+  padding: "12px 16px",
+};
+const rebookText: CSSProperties = { ...cancelText, margin: "0 0 16px" };
+
+export interface ReserveCanceledEmailProps {
+  name: string;
+  code: string;
+  bookingDate: { day: string; month: string; year: string };
+  time: string;
+  adults: number;
+  childs: number;
+  /** Quem cancelou: muda o texto de abertura. */
+  canceledBy: "user" | "admin";
+  reason?: string;
+  /** Banner e rodapé do e-mail de reserva; sem isso, o padrão. */
+  config?: Partial<ReservationEmailConfigType> | null;
+  /** Textos editados (Configurações → E-mails); sem isso, o padrão. */
+  copy?: TemplateValues;
+  /** Página de reservas do site (botão). */
+  reserveUrl?: string;
+}
+
+/** Valores das variáveis do e-mail de reserva cancelada ({nome}, {data}, {motivo}…). */
+export function canceledReservationValues(
+  props: Pick<ReserveCanceledEmailProps, "name" | "code" | "bookingDate" | "time" | "adults" | "childs" | "reason">,
+): TemplateValues {
+  const { nome, codigo, data, horario, pessoas } = staffReservationValues(props);
+  return { nome, codigo, data, horario, pessoas, motivo: props.reason?.trim() ?? "" };
+}
+
+export const ReserveCanceledEmail = ({
+  name,
+  code,
+  bookingDate,
+  time,
+  adults,
+  childs,
+  canceledBy,
+  reason,
+  config,
+  copy,
+  reserveUrl = "https://www.carcassonnepub.com.br/reserve",
+}: ReserveCanceledEmailProps) => {
+  const images = mergeReservationEmailConfig(config);
+  const defaults = EMAIL_TEMPLATES["reserve-canceled"].defaults;
+  const t = { ...defaults, ...copy };
+  const values = canceledReservationValues({ name, code, bookingDate, time, adults, childs, reason });
+  const fill = (text: string) => fillTemplate(text, values);
+  const people = adults + childs;
+  const intro = canceledBy === "admin" ? t.introByStaff : t.intro;
+  const why = reason?.trim();
+
+  return (
+    <Html lang="pt-BR">
+      <Head />
+      {t.previewText.trim() && <Preview>{fill(t.previewText)}</Preview>}
+      <Body style={clientMain}>
+        <Container>
+          <Section style={clientCard}>
+            {images.bannerUrl && <Img style={bannerImage} width={620} src={images.bannerUrl} alt="Carcassonne Pub" />}
+
+            <Section style={clientContent}>
+              <Text style={canceledBadge}>Cancelada</Text>
+              {t.heading.trim() && <Heading style={clientHeading}>{fill(t.heading)}</Heading>}
+              {intro.trim() && <Text style={lead}>{richText(fill(intro))}</Text>}
+
+              <Section style={{ ...detailsBox, marginTop: 0 }}>
+                <Row style={detailRow}>
+                  <Column style={detailLabel}>🗓️ Data</Column>
+                  <Column style={canceledValue}>
+                    {formatWeekday(bookingDate)}, {bookingDate.day}/{bookingDate.month}/{bookingDate.year}
+                  </Column>
+                </Row>
+                <Row style={detailRow}>
+                  <Column style={detailLabel}>⏰ Horário</Column>
+                  <Column style={canceledValue}>{time}h</Column>
+                </Row>
+                <Row style={detailRow}>
+                  <Column style={detailLabel}>👥 Pessoas</Column>
+                  <Column style={canceledValue}>
+                    {people} {people === 1 ? "pessoa" : "pessoas"}
+                  </Column>
+                </Row>
+                <Row>
+                  <Column style={detailLabel}>🔖 Código</Column>
+                  <Column style={canceledValue}>{code}</Column>
+                </Row>
+              </Section>
+
+              {why && (
+                <Section style={reasonBox}>
+                  {t.reasonLabel.trim() && <Text style={observationLabel}>{fill(t.reasonLabel)}</Text>}
+                  <Text style={observationValue}>{plainText(why)}</Text>
+                </Section>
+              )}
+
+              <Hr style={divider} />
+
+              {t.rebookText.trim() && <Text style={rebookText}>{richText(fill(t.rebookText))}</Text>}
+              <Section style={{ textAlign: "center" }}>
+                <Button href={reserveUrl} style={adminButton}>
+                  {fill(t.buttonLabel).trim() || defaults.buttonLabel}
+                </Button>
+              </Section>
+
+              {t.signOff.trim() && <Text style={signOff}>{richText(fill(t.signOff))}</Text>}
+            </Section>
+
+            {images.footerImageUrl && <Img style={footerImage} width={620} src={images.footerImageUrl} alt="" />}
+          </Section>
+        </Container>
+      </Body>
+    </Html>
+  );
+};

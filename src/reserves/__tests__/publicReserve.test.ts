@@ -9,6 +9,7 @@ import {
   phoneDigits,
   reserveDateKey,
   sortUpcoming,
+  toContactReserve,
   toPublicReserve,
   MAX_DEVICE_RESERVES,
 } from "../publicReserve";
@@ -29,6 +30,13 @@ const raw = {
 };
 
 describe("reserva para o cliente", () => {
+  it("consulta por e-mail e telefone: só ver, sem id nem código (que cancelam)", () => {
+    const r = toContactReserve(toPublicReserve("abc", raw)!);
+    expect(r).toEqual({ date: "2026-12-05", time: "17:00", firstName: "Gyovanna", adults: 3, childs: 1, status: "confirmed", arrived: false });
+    const json = JSON.stringify(r);
+    for (const secret of ["abc", "h4kw9tmz", "H4KW9TMZ", "Gmail", "99876"]) expect(json).not.toContain(secret);
+  });
+
   it("só os campos seguros", () => {
     const r = toPublicReserve("abc", raw)!;
     expect(r).toEqual({ id: "abc", code: "h4kw9tmz", date: "2026-12-05", time: "17:00", firstName: "Gyovanna", adults: 3, childs: 1, status: "confirmed", arrived: false });

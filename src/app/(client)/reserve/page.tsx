@@ -19,19 +19,16 @@ import {
 import {
   LuBadgeInfo,
   LuCalendar,
-  LuCalendarOff,
   LuCircleAlert,
   LuClock,
-  LuCopy,
   LuMessageCircleWarning,
   LuPartyPopper,
   LuUsers,
 } from "react-icons/lu";
 import Input from "@/components/input";
 import { useAlert } from "@/contexts/alertProvider";
-import Confetti from "react-confetti";
-import { useWindowSize } from "react-use";
-import { useRouter } from "next/navigation";
+import CelebrationConfetti from "./celebrationConfetti";
+import ReserveTicket from "./reserveTicket";
 import GeneralConfigsRepository from "@/services/repositories/GeneralConfigsRepository ";
 import LoaderFullscreen from "@/components/loaderFullscreen";
 import Loader from "@/components/loader";
@@ -97,9 +94,7 @@ export default function Reserve() {
       .catch((error) => console.error(error));
   }, []);
 
-  const { width, height } = useWindowSize();
   const { addAlert } = useAlert();
-  const router = useRouter();
 
   useEffect(() => {
     if (date instanceof Date) {
@@ -536,13 +531,30 @@ export default function Reserve() {
               Continuar
             </Button>
 
-            <span
-              onClick={() => router.push("/cancelreserve")}
-              className="cursor-pointer text-invalid-color/70 hover:text-invalid-color flex items-center gap-2 text-sm transition-colors"
+            {/* Quem já reservou: consultar (de qualquer aparelho) ou cancelar (com o código do e-mail) */}
+            <nav
+              aria-label="Já tem uma reserva"
+              className="flex w-full flex-col items-center gap-2 border-t border-primary-gold/10 pt-4"
             >
-              <LuCalendarOff size={16} className="min-w-[16px]" /> Cancelar uma
-              reserva
-            </span>
+              <span className="text-[11px] uppercase tracking-[0.2em] text-primary-gold/40">
+                Já tem uma reserva?
+              </span>
+              <div className="flex items-center gap-3 text-sm">
+                <a
+                  href="/minhas-reservas"
+                  className="rounded-md px-2 py-1 font-medium text-primary-gold/75 underline-offset-4 transition-colors hover:text-primary-gold hover:underline"
+                >
+                  Consultar
+                </a>
+                <span aria-hidden className="h-3.5 w-px bg-primary-gold/20" />
+                <a
+                  href="/cancelreserve"
+                  className="rounded-md px-2 py-1 font-medium text-invalid-color/80 underline-offset-4 transition-colors hover:text-invalid-color hover:underline"
+                >
+                  Cancelar
+                </a>
+              </div>
+            </nav>
           </div>
         )}
 
@@ -835,53 +847,28 @@ export default function Reserve() {
           </div>
         )}
 
-        {/* Page 5 — sucesso */}
+        {/* Page 5 — sucesso: ingresso minimalista (reserveTicket.tsx) */}
         {page === 5 && (
-          <div className="z-10 flex flex-col items-center gap-4 text-primary-gold max-w-[400px] w-full">
-            <Confetti
-              className="absolute"
-              width={width}
-              height={height}
-              numberOfPieces={100}
+          <div className="z-10 flex flex-col items-center gap-5 text-primary-gold max-w-[400px] w-full">
+            <CelebrationConfetti />
+
+            <ReserveTicket
+              code={reserve.code}
+              bookingDate={reserve.bookingDate}
+              time={reserve.time}
+              adults={reserve.adults}
+              childs={reserve.childs}
+              name={reserve.name}
+              onCopied={() => addAlert("Código copiado!")}
             />
 
-            <div className="flex flex-col items-center gap-5 bg-secondary-black/60 border border-primary-gold/20 rounded-xl p-6 w-full text-center">
-              <img
-                src="images/mascote-feliz.png"
-                alt="Mascote feliz"
-                className="w-36 max-w-full"
-              />
-
-              <div className="flex flex-col gap-1">
-                <p className="font-cinzel text-xl sm:text-2xl text-shimmer-gold font-semibold">
-                  Reserva confirmada!
-                </p>
-                <p className="text-sm text-primary-gold/70 mt-1">
-                  Esperamos por você 🍺
-                </p>
-              </div>
-
-              <div className="h-px w-full bg-primary-gold/15" />
-
+            <div className="flex w-full flex-col items-center gap-4 text-center">
               <div className="flex flex-col items-center gap-1">
-                <span className="text-xs text-primary-gold/50 uppercase tracking-widest">
-                  Código da reserva
-                </span>
-                <span
-                  onClick={() => {
-                    navigator.clipboard.writeText(reserve.code);
-                    addAlert("Código copiado!");
-                  }}
-                  className="font-mono font-bold text-xl tracking-[0.2em] flex items-center gap-2 cursor-pointer hover:text-primary-gold/80 transition-colors"
-                >
-                  {reserve.code}
-                  <LuCopy size={16} />
-                </span>
-                <p className="text-xs text-primary-gold/45 mt-1">
-                  Os detalhes foram enviados para o seu e-mail.
+                <p className="text-xs text-primary-gold/55">
+                  Os detalhes foram enviados para o e-mail informado.
                 </p>
-                <p className="text-[11px] leading-relaxed text-primary-gold/40 mt-1 max-w-[300px]">
-                  Não chegou? Olhe no Spam, no Lixo eletrônico ou em Promoções. Sua reserva também fica em{" "}
+                <p className="text-[11px] leading-relaxed text-primary-gold/40 max-w-[300px]">
+                  Não chegou? Olhe no Spam, no Lixo eletrônico ou em Promoções. A reserva também fica em{" "}
                   <a href="/minhas-reservas" className="underline underline-offset-2 hover:text-primary-gold">
                     Minhas reservas
                   </a>

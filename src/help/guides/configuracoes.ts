@@ -389,7 +389,7 @@ export const configuracoesGuides: Guide[] = [
     area: "configuracoes",
     section: "E-mails",
     title: "Editar os outros e-mails automáticos",
-    summary: "Aviso de nova reserva, confirmação e reembolso do aluguel, avisos da equipe, confirmação de e-mail e nova senha.",
+    summary: "Aviso de nova reserva, reserva cancelada, confirmação e reembolso do aluguel, avisos da equipe, confirmação de e-mail e nova senha.",
     steps: [
       "Em Configurações → **Ajustes → E-mails**, ache o e-mail na categoria dele (**Reservas de mesa**, **Aluguel de jogos** ou **Contas**) e toque em **Editar**.",
       "Mude assunto, prévia, título e textos. Variáveis como {nome}, {codigo}, {jogos}, {total} são trocadas pelos dados de cada envio.",
@@ -399,8 +399,10 @@ export const configuracoesGuides: Guide[] = [
       "Os dados do pedido (jogos, datas, valores, pagamento, endereço) e o botão com o link entram sozinhos.",
       "Os próximos envios saem com a versão nova em até 1 minuto.",
       "**Aviso de nova reserva (equipe)**: vai para os e-mails de **Avisos de reserva** (Configurações → E-mails) a cada reserva, com o mesmo visual do e-mail do cliente (banner e rodapé do e-mail de reserva). Traz o código, data, horário, pessoas, o WhatsApp e o e-mail do cliente (clicáveis), a observação e um botão para abrir as reservas.",
+      "**Reserva cancelada**: vai para o cliente quando a reserva é cancelada, com o mesmo visual do e-mail de reserva. No topo do editor, em **Quando enviar**, ficam duas opções: **Enviar quando o cliente cancela** (pelo site, com o código) e **Enviar quando a equipe cancela** (em Reservas), e, dentro desta, **Perguntar antes de enviar**: ligada, o admin escolhe na hora de cancelar se avisa o cliente; desligada, o aviso sai sempre. Cada caso tem o próprio texto de abertura; o motivo aparece só quando foi informado.",
+      "O e-mail de reserva cancelada não sai para reserva sem e-mail nem para reserva de um dia que já passou (ex.: ao cancelar quem não veio).",
     ],
-    keywords: ["e-mail", "aluguel", "senha", "reembolso", "aviso da equipe", "nova reserva", "e-mail da equipe"],
+    keywords: ["e-mail", "aluguel", "senha", "reembolso", "aviso da equipe", "nova reserva", "e-mail da equipe", "reserva cancelada", "cancelamento"],
     link: EMAILS,
   },
   {

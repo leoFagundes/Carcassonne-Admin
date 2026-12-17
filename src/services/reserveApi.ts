@@ -1,4 +1,4 @@
-import type { PublicReserve } from "@/reserves/publicReserve";
+import type { ContactReserve, PublicReserve } from "@/reserves/publicReserve";
 
 /** Chamadas do site (sem login) para as reservas: tudo passa pelo servidor. */
 
@@ -27,5 +27,5 @@ export const reserveApi = {
   lookup: (code: string) => call<{ reserve: PublicReserve | null }>("/api/reserves/lookup", { code }),
   cancel: (code: string, reason: string) => call<{ reserve: PublicReserve }>("/api/reserves/cancel", { code, reason }),
   mine: (ids: string[]) => call<{ reserves: PublicReserve[] }>("/api/reserves/mine", { ids }),
-  find: (email: string, phone: string) => call<{ reserves: PublicReserve[] }>("/api/reserves/find", { email, phone }),
+  find: (email: string, phone: string) => call<{ reserves: ContactReserve[] }>("/api/reserves/find", { email, phone }),
 };

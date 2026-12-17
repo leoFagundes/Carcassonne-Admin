@@ -1,5 +1,7 @@
 import "server-only";
+import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "./firebaseAdmin";
+import { sendReserveCanceledEmail, type CanceledEmailResult } from "./reserveEmails";
 import { ApiError, isDocId } from "./apiHelpers";
 import { todaySP } from "@/rental/dates";
 import { generateReserveCode, normalizeReserveCode } from "@/utils/utilFunctions";
@@ -8,8 +10,10 @@ import {
   occupancyByDay,
   reserveDateKey,
   sortUpcoming,
+  toContactReserve,
   toPublicReserve,
   MAX_DEVICE_RESERVES,
+  type ContactReserve,
   type PublicReserve,
 } from "@/reserves/publicReserve";
 
@@ -87,7 +91,45 @@ export async function cancelByCode(code: unknown, reason: unknown): Promise<Publ
   if (result.already) throw new ApiError(409, "already_canceled", "Essa reserva já está cancelada.", { reserve: toPublicReserve(doc.id, result) });
   const view = toPublicReserve(doc.id, result);
   if (!view) throw new ApiError(500, "internal", "Erro interno do servidor.");
+  // Confirmação por e-mail (Configurações → E-mails → "Reserva cancelada").
+  // Falha no envio não desfaz o cancelamento: só fica no log.
+  try {
+    await sendReserveCanceledEmail(result);
+  } catch (error) {
+    console.error("Erro ao enviar o e-mail de reserva cancelada:", error);
+  }
   return view;
+}
+
+/**
+ * Admin cancelou em Reservas (a escrita é feita pelo próprio admin, com as
+ * regras do banco): avisa o cliente por e-mail. Uma vez por cancelamento:
+ * `cancelEmailFor` guarda o canceledAt já avisado, então clicar de novo, ou
+ * cancelar, confirmar e cancelar outra vez, nunca manda dois e-mails do mesmo.
+ */
+export async function notifyAdminCancel(id: unknown): Promise<CanceledEmailResult | { sent: false; skipped: "already" }> {
+  if (!isDocId(id)) throw new ApiError(400, "invalid_body", "Reserva inválida.");
+  const ref = reserves().doc(id);
+  const claim = await getAdminDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const data = snap.data();
+    if (!snap.exists || !data) throw new ApiError(404, "not_found", "Reserva não encontrada.");
+    if (data.status !== "canceled" || data.canceledBy !== "admin" || typeof data.canceledAt !== "string") {
+      throw new ApiError(409, "not_canceled", "A reserva não está cancelada pela equipe.");
+    }
+    if (data.cancelEmailFor === data.canceledAt) return null;
+    tx.update(ref, { cancelEmailFor: data.canceledAt });
+    return data;
+  });
+  if (!claim) return { sent: false, skipped: "already" };
+  try {
+    return await sendReserveCanceledEmail(claim);
+  } catch (error) {
+    console.error("Erro ao enviar o e-mail de reserva cancelada:", error);
+    // Libera para uma nova tentativa
+    await ref.update({ cancelEmailFor: FieldValue.delete() }).catch(() => {});
+    throw new ApiError(502, "send_failed", "A reserva foi cancelada, mas o e-mail ao cliente não saiu.");
+  }
 }
 
 /** As reservas guardadas no aparelho do cliente (pelos ids), de hoje em diante. */
@@ -103,8 +145,11 @@ export async function reservesByIds(ids: unknown): Promise<PublicReserve[]> {
   return sortUpcoming(list, todaySP());
 }
 
-/** "Consultar minha reserva" de outro aparelho: o e-mail E o telefone precisam bater. */
-export async function reservesByContact(email: unknown, phone: unknown): Promise<PublicReserve[]> {
+/**
+ * "Consultar minha reserva" de outro aparelho: o e-mail E o telefone precisam
+ * bater. Só para ver: volta sem o id e sem o código (cancelar pede o código do e-mail).
+ */
+export async function reservesByContact(email: unknown, phone: unknown): Promise<ContactReserve[]> {
   if (typeof email !== "string" || typeof phone !== "string" || email.length > 200 || phone.length > 40) {
     throw new ApiError(400, "invalid_body", "Informe o e-mail e o telefone da reserva.");
   }
@@ -117,5 +162,5 @@ export async function reservesByContact(email: unknown, phone: unknown): Promise
     const r = toPublicReserve(d.id, data);
     return r ? [r] : [];
   });
-  return sortUpcoming(list, today).slice(0, 20);
+  return sortUpcoming(list, today).slice(0, 20).map(toContactReserve);
 }

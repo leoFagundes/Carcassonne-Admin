@@ -2,7 +2,10 @@
 
 import Link from "next/link";
 import { LuCalendarCheck, LuCheck, LuPartyPopper, LuUsers, LuX } from "react-icons/lu";
-import type { PublicReserve } from "@/reserves/publicReserve";
+import type { ContactReserve } from "@/reserves/publicReserve";
+
+/** Do aparelho vem com código (dá para cancelar); da consulta por e-mail, sem (só ver). */
+type CardReserve = ContactReserve & { code?: string };
 
 const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
@@ -16,7 +19,7 @@ export function reserveDayLabel(date: string, today: string): string {
   return diff === 0 ? `Hoje, ${dm}` : diff === 1 ? `Amanhã, ${dm}` : `${wd}, ${dm}`;
 }
 
-function StatusChip({ r }: { r: PublicReserve }) {
+function StatusChip({ r }: { r: CardReserve }) {
   if (r.status === "canceled")
     return (
       <span className="flex shrink-0 items-center gap-1 rounded-full border border-invalid-color/40 bg-invalid-color/10 px-2 py-0.5 text-[11px] font-semibold text-invalid-color">
@@ -36,8 +39,11 @@ function StatusChip({ r }: { r: PublicReserve }) {
   );
 }
 
-/** Uma reserva do cliente: dia, horário, pessoas, código e a situação de agora. */
-export default function ReserveCard({ r, today, onForget }: { r: PublicReserve; today: string; onForget?: () => void }) {
+/**
+ * Uma reserva do cliente: dia, horário, pessoas e a situação de agora. Com o
+ * código (reserva deste aparelho), mostra o código e o "Cancelar reserva".
+ */
+export default function ReserveCard({ r, today, onForget }: { r: CardReserve; today: string; onForget?: () => void }) {
   const people = r.adults + r.childs;
   return (
     <div className="flex w-full flex-col gap-2 rounded-xl border border-primary-gold/25 bg-secondary-black/70 p-3 text-left backdrop-blur-sm">
@@ -58,7 +64,7 @@ export default function ReserveCard({ r, today, onForget }: { r: PublicReserve; 
         </span>
         <StatusChip r={r} />
       </div>
-      {(r.status === "confirmed" && !r.arrived) || onForget ? (
+      {(r.status === "confirmed" && !r.arrived && r.code) || onForget ? (
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[11px]">
           {onForget && (
             <button type="button" onClick={onForget} className="text-primary-gold/40 transition-colors hover:text-primary-gold/80">

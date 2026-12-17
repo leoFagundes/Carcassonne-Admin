@@ -65,9 +65,15 @@ export const reservasGuides: Guide[] = [
     steps: [
       "Toque no **ícone de status** à esquerda da reserva (verde = confirmada, vermelho = cancelada).",
       "No menu, escolha **confirmar reserva** ou **cancelar reserva** (só aparece a opção contrária ao status atual).",
+      "Ao cancelar, abre uma confirmação com o **motivo** (opcional). Com **Perguntar antes de enviar** ligado (Configurações → E-mails → **Reserva cancelada**), escolha **Cancelar e avisar** (o cliente recebe o e-mail com o motivo e um botão para reservar de novo) ou **Cancelar sem avisar**.",
+      "Com **Perguntar antes de enviar** desligado, o botão é só **Cancelar reserva** e o e-mail sai sempre.",
+    ],
+    points: [
+      "A pergunta não aparece quando a reserva não tem e-mail, é de um dia que já passou, ou o e-mail está pausado ou desligado para cancelamentos da equipe (Configurações → E-mails → **Reserva cancelada**). A confirmação diz qual é o caso.",
+      "Cada cancelamento avisa o cliente uma vez só. Se a reserva for confirmada de novo e cancelada outra vez, sai um novo aviso.",
     ],
     tips: ["Cancelar mantém a reserva na lista, em vermelho. Para apagar de vez, use **excluir reserva** — veja a diferença no guia relacionado."],
-    keywords: ["desmarcar", "confirmar presença", "status"],
+    keywords: ["desmarcar", "confirmar presença", "status", "avisar cliente", "e-mail de cancelamento", "motivo"],
     link: RES,
     related: ["cancelada-vs-excluida", "editar-reserva"],
   },
@@ -154,7 +160,13 @@ export const reservasGuides: Guide[] = [
     title: "Ver a página de reservas como o cliente vê",
     summary: "Abre o formulário de reserva do site numa aba nova.",
     steps: ["Toque no **link externo** (**Ir para visão do cliente**) no topo de Reservas."],
-    keywords: ["site", "cliente", "página de reserva"],
+    points: [
+      "No primeiro passo, embaixo de **Já tem uma reserva?**, ficam dois links: **Consultar** (abre /minhas-reservas, só para ver a reserva pelo e-mail e telefone) e **Cancelar**, em vermelho (abre o cancelamento, que pede o código do e-mail).",
+      "Ao terminar, aparece uma chuva de confete e o ticket **Reserva confirmada**: o primeiro nome, o dia (com o dia da semana), o horário, as pessoas e o código, com o botão **Copiar**.",
+      "Abaixo do ticket: o aviso de que os detalhes foram para o e-mail (com a dica de olhar no Spam e o link para **Minhas reservas**) e o botão para salvar na agenda (**Google Agenda**, **iPhone / Apple** ou **Outlook**).",
+      "Quem prefere menos animação no celular ou no computador (redução de movimento ligada) não vê o confete.",
+    ],
+    keywords: ["site", "cliente", "página de reserva", "ticket", "tela final", "reserva confirmada", "confete", "consultar", "cancelar", "agenda"],
     link: RES,
   },
 
@@ -265,8 +277,9 @@ export const reservasGuides: Guide[] = [
     points: [
       "Quase sempre o e-mail chegou, mas caiu no **Spam**, no **Lixo eletrônico** ou na aba **Promoções** do Gmail. Peça para procurar por \"Carcassonne\".",
       "No celular em que reservou, o cliente vê o cartão **Sua reserva** (com a situação de agora) no linktree e na página de reserva.",
-      "De qualquer aparelho, ele consulta em **/minhas-reservas** com o e-mail e o telefone da reserva.",
-      "Pelo cartão ele também pode **Cancelar reserva** (abre o cancelamento com o código já preenchido).",
+      "De qualquer aparelho, ele consulta em **/minhas-reservas** (ou em **Consultar**, embaixo de **Já tem uma reserva?** na página de reserva) com o e-mail e o telefone da reserva. A consulta só mostra a reserva: não mostra o código nem deixa cancelar.",
+      "Para cancelar é preciso o **código** que chegou no e-mail, em **Cancelar reserva**. No celular em que reservou, o cartão **Sua reserva** já abre o cancelamento com o código preenchido.",
+      "Depois de cancelar pelo site, o cliente recebe o e-mail **Reserva cancelada** como confirmação (se estiver ligado em Configurações → E-mails).",
     ],
     tips: ["Confira o e-mail digitado na reserva: um erro de digitação é o outro motivo comum."],
     keywords: ["email não chegou", "não recebi", "confirmação", "spam", "minhas reservas", "consultar reserva", "código da reserva"],

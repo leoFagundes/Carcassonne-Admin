@@ -4,6 +4,7 @@
 
 export type EmailTemplateId =
   | "reserve-staff"
+  | "reserve-canceled"
   | "rental-order"
   | "rental-refund"
   | "rental-staff-paid"
@@ -22,7 +23,17 @@ export interface TemplateField {
   hint?: string;
   /** Não pode ficar vazio (ex.: assunto, texto do botão). */
   required?: boolean;
+  /** Liga/desliga em vez de texto: o valor salvo é "sim" ou "nao". */
+  toggle?: boolean;
+  /** Opção que só vale com outra ligada (a chave dela): desligada, esta fica apagada. */
+  requires?: string;
 }
+
+export const TOGGLE_ON = "sim";
+export const TOGGLE_OFF = "nao";
+
+/** Opção liga/desliga do modelo (qualquer coisa diferente de "nao" é ligado). */
+export const templateFlag = (values: TemplateValues, key: string): boolean => values[key] !== TOGGLE_OFF;
 
 export interface EmailTemplateDef {
   id: EmailTemplateId;
@@ -92,6 +103,89 @@ export const EMAIL_TEMPLATES: Record<EmailTemplateId, EmailTemplateDef> = {
       pessoas: "4 pessoas",
       telefone: "(61) 99999-0000",
       email: "maria@exemplo.com",
+    },
+  },
+  "reserve-canceled": {
+    id: "reserve-canceled",
+    title: "Reserva cancelada",
+    description:
+      "Enviado ao cliente quando a reserva de mesa é cancelada, por ele no site ou pela equipe no admin. Usa o mesmo banner e rodapé do e-mail de reserva.",
+    fields: [
+      {
+        key: "sendOnUser",
+        label: "Enviar quando o cliente cancela",
+        toggle: true,
+        hint: "Cancelamento feito no site, com o código da reserva.",
+      },
+      {
+        key: "sendOnAdmin",
+        label: "Enviar quando a equipe cancela",
+        toggle: true,
+        hint: "Cancelamento feito em Reservas, no admin.",
+      },
+      {
+        key: "askOnAdmin",
+        label: "Perguntar antes de enviar",
+        toggle: true,
+        requires: "sendOnAdmin",
+        hint: "Ao cancelar em Reservas, o admin escolhe se avisa o cliente ou não. Desligado, o aviso sai sempre.",
+      },
+      SUBJECT,
+      PREVIEW,
+      HEADING,
+      {
+        key: "intro",
+        label: "Abertura (cancelada pelo cliente)",
+        multiline: true,
+        hint: BOLD,
+      },
+      {
+        key: "introByStaff",
+        label: "Abertura (cancelada pela equipe)",
+        multiline: true,
+        hint: `${BOLD} A prévia ao lado mostra esta versão, com motivo.`,
+      },
+      { key: "reasonLabel", label: "Rótulo do motivo", hint: "O motivo só aparece quando foi informado." },
+      { key: "rebookText", label: "Texto antes do botão", multiline: true, hint: BOLD },
+      {
+        key: "buttonLabel",
+        label: "Texto do botão",
+        required: true,
+        hint: "O botão abre a página de reservas do site.",
+      },
+      SIGN_OFF,
+    ],
+    defaults: {
+      sendOnUser: TOGGLE_ON,
+      sendOnAdmin: TOGGLE_ON,
+      askOnAdmin: TOGGLE_ON,
+      subject: "Reserva cancelada · {data} às {horario} · Carcassonne Pub",
+      previewText: "Reserva {codigo} cancelada",
+      heading: "Reserva cancelada",
+      intro:
+        "Olá, **{nome}**! O cancelamento da reserva de **{data}**, às **{horario}**, foi registrado e a mesa foi liberada.",
+      introByStaff:
+        "Olá, **{nome}**! A reserva de **{data}**, às **{horario}**, foi cancelada pela equipe do Carcassonne Pub.",
+      reasonLabel: "Motivo",
+      rebookText: "Para escolher outro dia ou horário, basta fazer uma nova reserva pelo site.",
+      buttonLabel: "Fazer nova reserva",
+      signOff: "Até a próxima! 🎲\n**Equipe Carcassonne Pub**",
+    },
+    variables: [
+      { token: "{nome}", description: "Nome do cliente" },
+      { token: "{codigo}", description: "Código da reserva" },
+      { token: "{data}", description: "Dia da reserva (ex.: sábado, 06/12/2026)" },
+      { token: "{horario}", description: "Horário (ex.: 19:00h)" },
+      { token: "{pessoas}", description: "“4 pessoas”" },
+      { token: "{motivo}", description: "Motivo do cancelamento (vazio se não informado)" },
+    ],
+    sample: {
+      nome: "Maria Souza",
+      codigo: "R4X9",
+      data: "sábado, 06/12/2026",
+      horario: "19:00h",
+      pessoas: "4 pessoas",
+      motivo: "O pub vai fechar mais cedo neste dia para um evento fechado.",
     },
   },
   "rental-order": {
@@ -316,6 +410,10 @@ export function mergeTemplate(id: EmailTemplateId, source?: Record<string, unkno
   for (const field of def.fields) {
     const v = source[field.key];
     if (typeof v !== "string") continue;
+    if (field.toggle) {
+      if (v === TOGGLE_ON || v === TOGGLE_OFF) out[field.key] = v;
+      continue;
+    }
     if (field.required && !v.trim()) continue;
     out[field.key] = v.slice(0, MAX_FIELD);
   }

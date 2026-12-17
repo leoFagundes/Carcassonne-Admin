@@ -255,6 +255,10 @@ export const rentalApi = {
 };
 
 export const adminApi = {
+  /** Avisa o cliente por e-mail da reserva que a equipe acabou de cancelar. */
+  reserveCanceledEmail: (id: string) =>
+    call<{ sent: boolean; skipped?: string }>("/api/reserves/canceled-email", { id }),
+
   /** Prévia (HTML) de um e-mail automático com os textos ainda não salvos. */
   emailTemplatePreview: (id: import("@/utils/emailTemplates").EmailTemplateId, config: Record<string, string>) =>
     call<{ html: string; subject: string }>("/api/email-templates/preview", { id, config }),

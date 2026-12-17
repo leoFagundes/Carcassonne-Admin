@@ -36,7 +36,7 @@ export const EMAIL_CATEGORIES: EmailCategory[] = [
   {
     id: "reservas",
     title: "Reservas de mesa",
-    description: "Saem a cada reserva feita no site ou criada no admin.",
+    description: "Saem a cada reserva feita no site ou criada no admin, e quando ela é cancelada.",
     entries: [
       {
         kind: "reserve-client",
@@ -49,6 +49,13 @@ export const EMAIL_CATEGORIES: EmailCategory[] = [
         title: "Aviso de nova reserva",
         description: "Vai para os e-mails da equipe (Configurações → Geral) com os dados da reserva e um botão para abrir as reservas.",
         to: "equipe",
+      },
+      {
+        kind: "reserve-canceled",
+        title: "Reserva cancelada",
+        description:
+          "O cliente recebe a data, o horário e o motivo (quando informado), com um botão para reservar de novo. Em Editar fica quando enviar: cancelamento pelo cliente, pela equipe ou os dois.",
+        to: "cliente",
       },
     ],
   },

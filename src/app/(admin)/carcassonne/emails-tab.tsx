@@ -5,6 +5,7 @@ import { doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import {
   LuBellRing,
   LuCalendarCheck,
+  LuCalendarX,
   LuChartColumn,
   LuEye,
   LuEyeOff,
@@ -40,6 +41,7 @@ import RentalStaffEmail from "./rental-staff-email";
 const ICONS: Record<EmailKind, ReactNode> = {
   "reserve-client": <LuCalendarCheck size={16} />,
   "reserve-staff": <LuBellRing size={16} />,
+  "reserve-canceled": <LuCalendarX size={16} />,
   "rental-order": <LuPackage size={16} />,
   "rental-refund": <LuUndo2 size={16} />,
   "rental-staff-paid": <LuWallet size={16} />,

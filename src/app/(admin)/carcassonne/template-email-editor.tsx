@@ -21,7 +21,10 @@ import { useAlert } from "@/contexts/alertProvider";
 import {
   EMAIL_TEMPLATES,
   EMAIL_TEMPLATE_COLLECTION,
+  TOGGLE_OFF,
+  TOGGLE_ON,
   mergeTemplate,
+  templateFlag,
   type EmailTemplateId,
   type TemplateValues,
 } from "@/utils/emailTemplates";
@@ -120,7 +123,7 @@ export default function TemplateEmailEditor({ id, onClose }: { id: EmailTemplate
 
   const save = async () => {
     if (!isDirty || saving) return;
-    const empty = def.fields.find((f) => f.required && !(values[f.key] ?? "").trim());
+    const empty = def.fields.find((f) => f.required && !f.toggle && !(values[f.key] ?? "").trim());
     if (empty) return addAlert(`"${empty.label}" não pode ficar vazio.`);
     setSaving(true);
     try {
@@ -258,7 +261,57 @@ export default function TemplateEmailEditor({ id, onClose }: { id: EmailTemplate
                 </div>
               )}
               <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 flex flex-col gap-4">
-                {def.fields.map((f) => {
+                {def.fields.some((f) => f.toggle) && (
+                  <fieldset className="flex flex-col gap-2 rounded-xl border border-primary-gold/15 bg-primary-black/30 p-3">
+                    <legend className="px-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/70">
+                      Quando enviar
+                    </legend>
+                    {def.fields
+                      .filter((f) => f.toggle)
+                      .map((f) => {
+                        const on = templateFlag(values, f.key);
+                        // Depende de outra opção desligada: fica apagada (o valor salvo é mantido)
+                        const inactive = !!f.requires && !templateFlag(values, f.requires);
+                        return (
+                          <label
+                            key={f.key}
+                            className={`flex items-start justify-between gap-3 ${f.requires ? "ml-3 border-l border-primary-gold/15 pl-3" : ""} ${
+                              inactive ? "pointer-events-none opacity-40" : "cursor-pointer"
+                            }`}
+                          >
+                            <span className="flex min-w-0 flex-col gap-0.5">
+                              <span className="text-sm text-primary-gold/85">{f.label}</span>
+                              {f.hint && <span className="text-[11px] leading-snug text-primary-gold/40">{f.hint}</span>}
+                            </span>
+                            <input
+                              type="checkbox"
+                              role="switch"
+                              checked={on}
+                              disabled={inactive}
+                              onChange={(e) => setValues({ ...values, [f.key]: e.target.checked ? TOGGLE_ON : TOGGLE_OFF })}
+                              className="peer sr-only"
+                            />
+                            <span
+                              aria-hidden
+                              className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-primary-gold/50 ${
+                                on ? "border-primary-gold/60 bg-primary-gold/80" : "border-primary-gold/25 bg-primary-black/60"
+                              }`}
+                            >
+                              <span
+                                className={`absolute top-0.5 h-3.5 w-3.5 rounded-full transition-all ${
+                                  on ? "left-[18px] bg-primary-black" : "left-0.5 bg-primary-gold/50"
+                                }`}
+                              />
+                            </span>
+                          </label>
+                        );
+                      })}
+                    {def.fields.filter((f) => f.toggle && !f.requires).every((f) => !templateFlag(values, f.key)) && (
+                      <span className="text-[11px] text-orange-200/80">Com tudo desligado aqui, este e-mail não é enviado.</span>
+                    )}
+                  </fieldset>
+                )}
+                {def.fields.filter((f) => !f.toggle).map((f) => {
                   const common = {
                     value: values[f.key] ?? "",
                     onChange: (e: React.ChangeEvent<FieldElement>) => setValues({ ...values, [f.key]: e.target.value }),

@@ -18,6 +18,18 @@ export interface PublicReserve {
   arrived: boolean;
 }
 
+/**
+ * Reserva achada pela consulta de e-mail + telefone: só para ver. Sem o id e
+ * sem o código: o código é o que cancela (vem no e-mail), e com o id dava para
+ * pedir o código pela lista "Neste aparelho".
+ */
+export type ContactReserve = Omit<PublicReserve, "id" | "code">;
+
+/** Tira o id e o código (o que permitiria cancelar). */
+export function toContactReserve(r: PublicReserve): ContactReserve {
+  return { date: r.date, time: r.time, firstName: r.firstName, adults: r.adults, childs: r.childs, status: r.status, arrived: r.arrived };
+}
+
 type Raw = Record<string, unknown>;
 
 const isObj = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);

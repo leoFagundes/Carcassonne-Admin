@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { LuCalendarPlus, LuMailQuestion, LuSearch } from "react-icons/lu";
+import { LuCalendarPlus, LuCalendarX, LuMailQuestion, LuSearch } from "react-icons/lu";
 import { FiSkipBack } from "react-icons/fi";
 import Button from "@/components/button";
 import Input from "@/components/input";
@@ -10,18 +10,20 @@ import Loader from "@/components/loader";
 import DeviceReservesPanel from "@/components/reserves/deviceReservesPanel";
 import ReserveCard from "@/components/reserves/reserveCard";
 import { todaySP } from "@/rental/dates";
-import { rememberReserve } from "@/reserves/deviceReserves";
-import type { PublicReserve } from "@/reserves/publicReserve";
+import type { ContactReserve } from "@/reserves/publicReserve";
 import { reserveApi } from "@/services/reserveApi";
 
-type Search = { status: "idle" } | { status: "searching" } | { status: "done"; list: PublicReserve[] } | { status: "error"; message: string };
+type Search = { status: "idle" } | { status: "searching" } | { status: "done"; list: ContactReserve[] } | { status: "error"; message: string };
 
-/** Minhas reservas: as deste aparelho e a consulta por e-mail + telefone (de qualquer aparelho). */
+/**
+ * Minhas reservas: as deste aparelho e a consulta por e-mail + telefone (de
+ * qualquer aparelho). A consulta é só para ver: cancelar pede o código que
+ * chegou no e-mail, em Cancelar reserva.
+ */
 export default function MyReservesPage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [search, setSearch] = useState<Search>({ status: "idle" });
-  const [kept, setKept] = useState<Set<string>>(new Set());
   const today = todaySP();
 
   const onSubmit = async (e: FormEvent) => {
@@ -87,22 +89,21 @@ export default function MyReservesPage() {
                 </p>
               ) : (
                 <div className="flex flex-col gap-2">
-                  {search.list.map((r) => (
-                    <div key={r.id} className="flex flex-col gap-1">
-                      <ReserveCard r={r} today={today} />
-                      <button
-                        type="button"
-                        disabled={kept.has(r.id)}
-                        onClick={() => {
-                          rememberReserve({ id: r.id, date: r.date });
-                          setKept((s) => new Set(s).add(r.id));
-                        }}
-                        className="self-end text-[11px] text-primary-gold/50 transition-colors hover:text-primary-gold disabled:text-emerald-300/80"
-                      >
-                        {kept.has(r.id) ? "Guardada neste aparelho ✓" : "Guardar neste aparelho"}
-                      </button>
-                    </div>
+                  {search.list.map((r, i) => (
+                    <ReserveCard key={`${r.date}-${r.time}-${i}`} r={r} today={today} />
                   ))}
+                  {search.list.some((r) => r.status === "confirmed" && !r.arrived) && (
+                    <p className="flex items-start gap-2 pt-1 text-[11px] leading-relaxed text-primary-gold/50">
+                      <LuCalendarX size={13} className="mt-0.5 shrink-0" />
+                      <span>
+                        Para cancelar, use o código enviado no e-mail da reserva em{" "}
+                        <Link href="/cancelreserve" className="font-semibold text-primary-gold/75 underline underline-offset-2 hover:text-primary-gold">
+                          Cancelar reserva
+                        </Link>
+                        .
+                      </span>
+                    </p>
+                  )}
                 </div>
               ))}
           </form>
