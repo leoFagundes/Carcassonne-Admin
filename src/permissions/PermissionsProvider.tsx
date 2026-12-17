@@ -56,6 +56,9 @@ const LOADING: PermissionsValue = {
 
 const PermissionsContext = createContext<PermissionsValue>(LOADING);
 
+/** Quanto esperar o login voltar antes de tratar como "saiu". */
+const NO_USER_GRACE_MS = 1500;
+
 /**
  * O que o admin logado pode fazer, ao vivo: trocar o perfil dele (ou editar o
  * perfil) vale na hora, sem sair e entrar de novo.
@@ -65,7 +68,22 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
   const [admin, setAdmin] = useState<(AdminType & { id: string }) | null | undefined>(undefined);
   const [profile, setProfile] = useState<PermissionProfile | null | undefined>(undefined);
 
-  useEffect(() => onAuthStateChanged(auth, (u) => setUid(u?.uid ?? null)), []);
+  // Login que some por um instante (outra aba mexendo no armazenamento do
+  // login) não zera as permissões: senão a página some e volta do zero.
+  useEffect(() => {
+    let dropTimer: number | undefined;
+    const off = onAuthStateChanged(auth, (u) => {
+      window.clearTimeout(dropTimer);
+      if (u) return setUid(u.uid);
+      dropTimer = window.setTimeout(() => {
+        if (!auth.currentUser) setUid(null);
+      }, NO_USER_GRACE_MS);
+    });
+    return () => {
+      window.clearTimeout(dropTimer);
+      off();
+    };
+  }, []);
 
   useEffect(() => {
     if (!uid) {

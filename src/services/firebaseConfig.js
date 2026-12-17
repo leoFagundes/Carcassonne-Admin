@@ -1,8 +1,11 @@
 import { initializeApp } from "firebase/app";
 import {
   getAuth,
+  initializeAuth,
   browserLocalPersistence,
-  setPersistence,
+  browserPopupRedirectResolver,
+  browserSessionPersistence,
+  indexedDBLocalPersistence,
 } from "firebase/auth";
 
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
@@ -19,8 +22,21 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-setPersistence(auth, browserLocalPersistence);
+// Login guardado no localStorage desde o começo, em toda aba. Antes era
+// getAuth (que começa no IndexedDB) + setPersistence(localStorage): cada aba
+// nova migrava o login localStorage → IndexedDB → localStorage, apagando-o do
+// localStorage por um instante. A aba que já estava aberta via o login sumir,
+// achava que tinha saído e ia para o login (e dali para Reservas). Com o
+// localStorage em primeiro na lista, ninguém migra nada. Quem tiver o login
+// só no IndexedDB (versão antiga) é trazido para o localStorage uma vez.
+// No servidor (render das páginas) não há armazenamento: segue o getAuth.
+const auth =
+  typeof window === "undefined"
+    ? getAuth(app)
+    : initializeAuth(app, {
+        persistence: [browserLocalPersistence, indexedDBLocalPersistence, browserSessionPersistence],
+        popupRedirectResolver: browserPopupRedirectResolver,
+      });
 // Cache compartilhado entre abas: no modo de uma aba só, abrir o site em outra
 // aba tomava o cache da aba antiga, que passava a dar erro ("refresh the browser
 // tab") e a página parecia recarregar sozinha.

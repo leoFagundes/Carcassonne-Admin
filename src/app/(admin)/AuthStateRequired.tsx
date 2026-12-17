@@ -8,6 +8,9 @@ import LoaderFullscreen from "@/components/loaderFullscreen";
 import { useAlert } from "@/contexts/alertProvider";
 import AdminRepository from "@/services/repositories/AdminRepository";
 
+/** Quanto esperar o login voltar antes de mandar para a tela de entrar. */
+const NO_USER_GRACE_MS = 1500;
+
 export default function AuthStateRequired() {
   const [loading, setLoading] = useState(true);
   const router = useRouter();
@@ -15,13 +18,21 @@ export default function AuthStateRequired() {
   const { addAlert } = useAlert();
 
   useEffect(() => {
+    // Login que some por um instante (outra aba mexendo no armazenamento do
+    // login) não tira ninguém da página: só sai se continuar sem login.
+    let leaveTimer: number | undefined;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setLoading(true);
+      window.clearTimeout(leaveTimer);
       if (!user) {
-        addAlert("Você precisa estar logado para acessar esta página.");
-        router.push("/");
+        leaveTimer = window.setTimeout(() => {
+          if (auth.currentUser) return;
+          setLoading(true);
+          addAlert("Você precisa estar logado para acessar esta página.");
+          router.push("/");
+        }, NO_USER_GRACE_MS);
         return;
       }
+      setLoading(true);
 
       // Estar logado não basta: só quem tem documento em /admins entra.
       // Contas comuns (ex.: clientes do aluguel) são deslogadas aqui.
@@ -48,7 +59,10 @@ export default function AuthStateRequired() {
       setLoading(false);
     });
 
-    return () => unsubscribe();
+    return () => {
+      window.clearTimeout(leaveTimer);
+      unsubscribe();
+    };
   }, [router]);
 
   return <div>{loading && <LoaderFullscreen />}</div>;
