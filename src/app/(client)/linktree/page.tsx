@@ -10,7 +10,7 @@ import { SITE_LOGOS } from "@/utils/siteLogo";
 import LinksRepository from "@/services/repositories/LinksRepository";
 import { LinkType } from "@/types";
 import { getLucideIcon } from "@/utils/utilFunctions";
-import { linktreeOrder } from "@/utils/linktree";
+import { linktreeDay, linktreeOrder } from "@/utils/linktree";
 import { useEffect, useMemo, useState } from "react";
 
 // const LINKS: LinkItem[] = [
@@ -254,6 +254,18 @@ export default function LinktreePage() {
 
   useEffect(() => {
     fetchLinks();
+  }, []);
+
+  // Conta 1 acesso por aba e por dia (recarregar a página não conta de novo)
+  useEffect(() => {
+    const key = `linktree-view:${linktreeDay()}`;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch {
+      // Sem sessionStorage (modo privado antigo): conta mesmo assim
+    }
+    void LinksRepository.recordPageView();
   }, []);
 
   // Destacados primeiro; entre eles e no resto, a ordem normal

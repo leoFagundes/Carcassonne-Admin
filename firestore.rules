@@ -254,6 +254,55 @@ service cloud.firestore {
     }
 
     // ───────────────────────────────────────────────────────────────────────
+    // Página de links (linktree)
+    // ───────────────────────────────────────────────────────────────────────
+
+    // "AAAA-MM-DD" do dia em Brasília (UTC-3, sem horário de verão) no instante t.
+    function spDay(t) {
+      let b = t - duration.value(3, 'h');
+      return string(b.year()) + '-'
+        + (b.month() < 10 ? '0' : '') + string(b.month()) + '-'
+        + (b.day() < 10 ? '0' : '') + string(b.day());
+    }
+
+    // A contagem do dia d subiu exatamente 1 e nenhum outro dia mudou.
+    function onlyDayPlusOne(oldDays, newDays, d) {
+      return newDays.diff(oldDays).affectedKeys().hasOnly([d])
+        && newDays.get(d, 0) == oldDays.get(d, 0) + 1;
+    }
+
+    // Um contador subindo de 1 em 1: o total e a contagem do dia (de Brasília,
+    // pelo relógio do servidor; aceita o dia antes e o depois para o aparelho
+    // com o relógio um pouco errado perto da meia-noite), sem mexer em mais nada.
+    function countsOneMore(total, byDay) {
+      let before = resource == null ? {} : resource.data;
+      let after = request.resource.data;
+      let oldDays = before.get(byDay, {});
+      let newDays = after.get(byDay, {});
+      return after.diff(before).affectedKeys().hasOnly([total, byDay])
+        && after.get(total, 0) == before.get(total, 0) + 1
+        && (onlyDayPlusOne(oldDays, newDays, spDay(request.time))
+          || onlyDayPlusOne(oldDays, newDays, spDay(request.time - duration.value(1, 'd')))
+          || onlyDayPlusOne(oldDays, newDays, spDay(request.time + duration.value(1, 'd'))));
+    }
+
+    // Links: leitura pública. Admin com "Editar os links" grava; qualquer
+    // visitante só soma 1 clique (o link que tocou).
+    match /links/{linkId} {
+      allow read: if true;
+      allow create, delete: if can('links.editar');
+      allow update: if can('links.editar') || countsOneMore('clicks', 'clicksByDay');
+    }
+
+    // Acessos à página de links: um documento só ("page"). Leitura pública
+    // (só números); qualquer visitante soma 1 acesso.
+    match /linktreeStats/{docId} {
+      allow read: if true;
+      allow create, update: if docId == 'page' && countsOneMore('views', 'viewsByDay');
+      allow delete: if false;
+    }
+
+    // ───────────────────────────────────────────────────────────────────────
     // Aluguel de jogos
     // Muita coisa aqui só o servidor grava (pagamento, reservas de datas,
     // vídeos): o admin e o cliente só leem.
@@ -816,8 +865,6 @@ service cloud.firestore {
         || (c in ['menuItems', 'combos', 'infos', 'descriptions', 'typesOrder', 'popups'] && can('cardapio.editar'))
         // Eventos: eventos, perguntas do quiz, times e jogos do bolão
         || (c in ['events', 'quiz-questions', 'bolao-teams', 'bolao-matches'] && can('eventos.gerenciar'))
-        // Página de links (linktree)
-        || (c == 'links' && can('links.editar'))
         // Mural de fotos
         || (c == 'carcaImages' && can('config.mural'))
         // Modelos dos e-mails enviados
@@ -859,7 +906,7 @@ service cloud.firestore {
                             'rentalGames', 'rental-config', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle',
                             'rentalVideos', 'videoShareLinks', 'videoPurchases',
                             'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes',
-                            'divisoesMesa', 'adminPresence', 'lendaProgress', 'lendaMuralha'])
+                            'divisoesMesa', 'adminPresence', 'lendaProgress', 'lendaMuralha', 'links', 'linktreeStats'])
         && canWriteCollection(collection);
     }
 

@@ -4,7 +4,9 @@ import PageHelp from "../pageHelp";
 
 import { useAlert } from "@/contexts/alertProvider";
 import ReserveRepository from "@/services/repositories/ReserveRepository";
-import { LinkType, ReserveType } from "@/types";
+import { LinkType, LinktreeStats, ReserveType } from "@/types";
+import { firstDay, periodRange, sumInRange, viewsSeries } from "@/utils/linktree";
+import LinktreeViews from "./linktree-views";
 import { auth } from "@/services/firebaseConfig";
 
 import React, { Suspense, useEffect, useState } from "react";
@@ -255,6 +257,9 @@ function SettingsPageContent() {
   /** Reservas do período escolhido (confirmadas e canceladas). */
   const [periodReserves, setPeriodReserves] = useState<ReserveType[]>([]);
   const [rawLinks, setRawLinks] = useState<(LinkType & { id: string })[]>([]);
+  // Acessos à página /linktree (null = carregando)
+  const [linktreeStats, setLinktreeStats] = useState<LinktreeStats | null>(null);
+  const [linktreeStatsFailed, setLinktreeStatsFailed] = useState(false);
   const [dayOfWeekData, setDayOfWeekData] = useState<
     { name: string; reservas: number }[]
   >([]);
@@ -406,6 +411,13 @@ function SettingsPageContent() {
         ]);
 
         setRawLinks(links);
+        // Acessos à página de links: à parte, uma falha aqui não derruba o resto
+        LinksRepository.getPageStats()
+          .then(setLinktreeStats)
+          .catch((e) => {
+            console.error("Erro ao ler os acessos da página de links:", e);
+            setLinktreeStatsFailed(true);
+          });
 
         setRawReserves(reserves);
         computeReserveStats(reserves);
@@ -507,53 +519,14 @@ function SettingsPageContent() {
         })),
     );
 
-    // Datas em UTC como string YYYY-MM-DD para evitar problemas de fuso
-    const todayStr = new Date().toISOString().slice(0, 10);
-    let startStr: string | null = null;
-    if (period !== "all") {
-      const ms =
-        period === "7d"
-          ? 7
-          : period === "30d"
-            ? 30
-            : period === "3m"
-              ? 90
-              : period === "6m"
-                ? 180
-                : period === "1y"
-                  ? 365
-                  : null;
-      if (ms !== null) {
-        startStr = new Date(Date.now() - ms * 86400000)
-          .toISOString()
-          .slice(0, 10);
-      } else if (period === "custom") {
-        startStr = cStart || null;
-      }
-    }
-    const endStr = period === "custom" && cEnd ? cEnd : todayStr;
+    // Período em datas de Brasília (AAAA-MM-DD), igual às chaves de clicksByDay
+    const { start: startStr, end: endStr } = periodRange(period, cStart, cEnd);
 
-    // First click date (earliest clicksByDay key across all links)
-    const allDayKeys = links.flatMap((l) => Object.keys(l.clicksByDay ?? {}));
-    if (allDayKeys.length > 0) {
-      const earliest = [...allDayKeys].sort()[0];
-      const [y, m, d] = earliest.split("-");
-      setFirstClickDate(`${d}/${m}/${y}`);
-    } else {
-      setFirstClickDate("");
-    }
+    // Primeiro dia com clique (de todos os links)
+    const earliest = firstDay(...links.map((l) => l.clicksByDay));
+    setFirstClickDate(earliest ? `${earliest.slice(8, 10)}/${earliest.slice(5, 7)}/${earliest.slice(0, 4)}` : "");
 
-    // Link clicks — compara strings YYYY-MM-DD (evita mismatch de fuso)
-    const linkData = links.map((l) => {
-      const byDay = l.clicksByDay ?? {};
-      const clicks = Object.entries(byDay).reduce((sum, [dateStr, count]) => {
-        if (period === "all") return sum + count;
-        if (startStr && dateStr < startStr) return sum;
-        if (dateStr > endStr) return sum;
-        return sum + count;
-      }, 0);
-      return { name: l.name, clicks };
-    });
+    const linkData = links.map((l) => ({ name: l.name, clicks: sumInRange(l.clicksByDay, startStr, endStr) }));
     const sorted = [...linkData].sort((a, b) => b.clicks - a.clicks);
     setLinkClicksData(sorted);
   }
@@ -609,6 +582,7 @@ function SettingsPageContent() {
   const sinceLabel = chartPeriod === "all" && reserveStats.firstReserveDate ? reserveStats.firstReserveDate : undefined;
 
   // Período compartilhado pelas subabas Reservas e Links.
+  const linkRange = periodRange(chartPeriod, debouncedCustomStart, debouncedCustomEnd);
   const periodSelector = (
       <div className="flex flex-col gap-2 bg-secondary-black/40 border border-primary-gold/15 rounded-xl px-4 py-3">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -843,9 +817,22 @@ function SettingsPageContent() {
             <div className="flex flex-col gap-4">
               <RegisterSheets
                 id="links"
-                sheets={[{ name: "Cliques por link", rows: [["Link", "Cliques"], ...linkClicksData.map((l) => [l.name, l.clicks])] }]}
+                sheets={[
+                  { name: "Cliques por link", rows: [["Link", "Cliques"], ...linkClicksData.map((l) => [l.name, l.clicks])] },
+                  {
+                    name: "Acessos à página",
+                    rows: [["Período", "Acessos"], ...viewsSeries(linktreeStats?.viewsByDay, linkRange.start, linkRange.end).map((p) => [p.label, p.views])],
+                  },
+                ]}
               />
               {periodSelector}
+              <LinktreeViews
+                stats={linktreeStats}
+                failed={linktreeStatsFailed}
+                links={rawLinks}
+                start={linkRange.start}
+                end={linkRange.end}
+              />
       {/* ── LINK CLICKS CHART ── */}
       {linkClicksData.length > 0 && (
         <div className="bg-secondary-black/40 border border-primary-gold/15 rounded-xl p-4 flex flex-col gap-3">

@@ -1,4 +1,4 @@
-﻿import { db } from "@/services/firebaseConfig";
+import { db } from "@/services/firebaseConfig";
 import {
   collection,
   addDoc,
@@ -10,8 +10,10 @@ import {
   query,
   orderBy,
   increment,
+  setDoc,
 } from "firebase/firestore";
-import { LinkType } from "@/types";
+import { LinkType, LinktreeStats } from "@/types";
+import { linktreeDay } from "@/utils/linktree";
 
 class LinksRepository {
   static collectionName = "links";
@@ -48,7 +50,7 @@ class LinksRepository {
 
   static async create(data: LinkType) {
     try {
-      const docRef = await addDoc(collection(db, this.collectionName), data);
+      await addDoc(collection(db, this.collectionName), data);
       return true;
     } catch (error) {
       console.error("Erro ao criar link: ", error);
@@ -77,16 +79,42 @@ class LinksRepository {
     );
   }
 
+  /**
+   * +1 clique no link (total e o dia de Brasília). Qualquer visitante pode:
+   * as regras do banco só deixam somar 1, sem mexer em mais nada.
+   */
   static async incrementClicks(id: string) {
     try {
-      const today = new Date().toISOString().slice(0, 10);
       await updateDoc(doc(db, this.collectionName, id), {
         clicks: increment(1),
-        [`clicksByDay.${today}`]: increment(1),
+        [`clicksByDay.${linktreeDay()}`]: increment(1),
       });
     } catch (error) {
       console.error("Erro ao incrementar cliques: ", error);
     }
+  }
+
+  /** Acessos à página /linktree: um documento só, linktreeStats/page. */
+  static statsDoc = () => doc(db, "linktreeStats", "page");
+
+  /** +1 acesso à página (total e o dia de Brasília). */
+  static async recordPageView() {
+    try {
+      await setDoc(
+        this.statsDoc(),
+        { views: increment(1), viewsByDay: { [linktreeDay()]: increment(1) } },
+        { merge: true },
+      );
+    } catch (error) {
+      console.error("Erro ao contar o acesso: ", error);
+    }
+  }
+
+  /** Acessos à página; sem nenhum ainda, zerado. */
+  static async getPageStats(): Promise<LinktreeStats> {
+    const snap = await getDoc(this.statsDoc());
+    const data = (snap.exists() ? snap.data() : {}) as Partial<LinktreeStats>;
+    return { views: data.views ?? 0, viewsByDay: data.viewsByDay ?? {} };
   }
 
   static async delete(id: string) {

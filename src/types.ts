@@ -418,6 +418,12 @@ export interface LinkType {
   isFeatured?: boolean;
 }
 
+/** Acessos à página /linktree (linktreeStats/page): total e por dia (AAAA-MM-DD, Brasília). */
+export interface LinktreeStats {
+  views: number;
+  viewsByDay: Record<string, number>;
+}
+
 export interface EventItemType {
   id?: string;
   name: string;
