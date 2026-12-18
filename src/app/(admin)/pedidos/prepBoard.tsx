@@ -11,7 +11,7 @@
  * estava aberta. Esc sai.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuArrowDownUp, LuCheck, LuChefHat, LuFlag, LuHistory, LuMaximize, LuMinimize, LuTriangleAlert, LuUndo2, LuVolume2, LuX } from "react-icons/lu";
+import { LuArrowDownUp, LuArrowRight, LuBan, LuCheck, LuChefHat, LuFlag, LuHistory, LuMaximize, LuMinimize, LuTriangleAlert, LuUndo2, LuVolume2, LuX } from "react-icons/lu";
 import BottomSheet from "../lancar/bottomSheet";
 import { LayerContext, useLayerKeys, useNewLayer } from "../lancar/layers";
 import { useAlert } from "@/contexts/alertProvider";
@@ -34,7 +34,7 @@ import {
   type PrepState,
 } from "@/pedidos/preparo";
 import { workdayDate } from "@/pedidos/workday";
-import type { subscribeOrdersSince } from "@/services/repositories/ComandaRepository";
+import type { subscribeOpenComandas, subscribeOrdersSince } from "@/services/repositories/ComandaRepository";
 import type { setPrepMarks, subscribePrepState } from "@/services/repositories/PreparoRepository";
 import { playPrepSound, unlockPrepSound, watchPrepSound } from "./prepSound";
 
@@ -46,7 +46,7 @@ const NEW_MS = 60_000;
 const ALTERED_MS = 10 * 60_000;
 /** Pedido novo com até essa idade toca o som (cartão antigo que volta não toca). */
 const SOUND_MAX_AGE_MS = 2 * 60_000;
-const EMPTY: PrepState = { done: {}, priority: {}, checked: {} };
+const EMPTY: PrepState = { done: {}, priority: {}, checked: {}, canceled: {} };
 
 const LOOK: Record<PrepLevel, { border: string; line: string; chip: string; dot: string; label: string }> = {
   ok: { border: "border-primary-gold/10", line: "bg-emerald-400/50", chip: "bg-emerald-400/10 text-emerald-200/90", dot: "bg-emerald-400", label: "no tempo" },
@@ -63,6 +63,8 @@ const elapsed = (ms: number, now: number) => {
 /** O que a tela usa do banco (a página passa o de verdade). */
 export type PrepServices = {
   subscribeOrdersSince: typeof subscribeOrdersSince;
+  /** Mesa de agora de cada comanda (comanda que mudou de mesa depois do envio). */
+  subscribeOpenComandas: typeof subscribeOpenComandas;
   subscribePrepState: typeof subscribePrepState;
   setPrepMarks: typeof setPrepMarks;
 };
@@ -140,8 +142,18 @@ export default function PrepBoard({ sectors, rule, services, onClose }: Props) {
       }),
     [subState, today],
   );
-  const { done, priority, checked } = shared ?? EMPTY;
-  const mark = (field: keyof PrepState, marks: Record<string, number | null>) =>
+  const { done, priority, checked, canceled } = shared ?? EMPTY;
+  const subOpen = services.subscribeOpenComandas;
+  const [openTables, setOpenTables] = useState<Record<string, number>>({});
+  useEffect(
+    () =>
+      subOpen(
+        (list) => setOpenTables(Object.fromEntries(list.map((c) => [c.id, c.table]))),
+        (e) => console.error("Erro ao ler as mesas das comandas (preparo):", e),
+      ),
+    [subOpen],
+  );
+  const mark = (field: "done" | "priority" | "checked", marks: Record<string, number | null>) =>
     writeMarks(today, field, marks).catch((e) => {
       console.error("Erro ao gravar (preparo):", e);
       addAlert("Não deu para gravar na tela de preparo. Confira a internet.", { tone: "error" });
@@ -222,35 +234,48 @@ export default function PrepBoard({ sectors, rule, services, onClose }: Props) {
   // Setor guardado que não existe mais: volta para Todos
   const activeSector = sector && sectors.some((s) => s.toLowerCase() === sector.toLowerCase()) ? sector : null;
   const cards = useMemo(
-    () => (shared ? sortCards(prepCards(ofToday, { sectorOrder: sectors, sector: activeSector, done }), order, priority) : []),
-    [shared, ofToday, sectors, activeSector, done, order, priority],
+    () => {
+      if (!shared) return [];
+      const list = prepCards(ofToday, { sectorOrder: sectors, sector: activeSector, done, canceledComandas: canceled, currentTables: openTables });
+      // Comanda cancelada vai para o topo, junto das priorizadas: a cozinha precisa ver
+      const first: Record<string, number> = { ...priority };
+      for (const c of list) if (c.comandaCanceled) first[c.orderId] = 0;
+      return sortCards(list, order, first);
+    },
+    [shared, ofToday, sectors, activeSector, done, canceled, openTables, order, priority],
   );
   const queue = useMemo(() => tableQueue(cards), [cards]);
   const totals = useMemo(() => (rule.totals ? prepTotals(cards, checked) : []), [rule.totals, cards, checked]);
   const counts = useMemo(() => {
     const c = { ok: 0, atencao: 0, atrasado: 0 } as Record<PrepLevel, number>;
-    for (const k of cards) c[prepLevel(k.createdAt, now, rule)]++;
+    for (const k of cards) if (!k.comandaCanceled) c[prepLevel(k.createdAt, now, rule)]++;
     return c;
   }, [cards, now, rule]);
   // Prontos de hoje (para trazer de volta), o mais recente primeiro
   const doneList = useMemo(() => {
-    const all = prepCards(ofToday, { sectorOrder: sectors, sector: null, done: {} });
+    const all = prepCards(ofToday, { sectorOrder: sectors, sector: null, done: {}, currentTables: openTables });
     return all
       .flatMap((c) => c.sectors.filter((s) => s.doneKey in done).map((s) => ({ card: c, sector: s.sector, key: s.doneKey, at: done[s.doneKey] })))
       .sort((a, b) => b.at - a.at);
-  }, [ofToday, sectors, done]);
+  }, [ofToday, sectors, done, openTables]);
   const avg = useMemo(() => avgPrepMinutes(doneList.map((d) => ({ createdAt: d.card.createdAt, at: d.at }))), [doneList]);
 
   // Pedido novo na tela: toca o som escolhido (trocar de setor ou voltar um pronto não toca)
   const seen = useRef<{ sector: string | null; ids: Set<string> } | null>(null);
   useEffect(() => {
     if (!shared || orders === null) return;
-    const ids = new Set(cards.map((c) => c.orderId));
+    // Cada aviso tem uma chave e uma hora: pedido novo, item cancelado, comanda cancelada
+    const events = cards.flatMap((c) => [
+      { id: c.orderId, at: c.createdAt },
+      ...(c.changedAt !== null ? [{ id: `x:${c.orderId}:${c.changedAt}`, at: c.changedAt }] : []),
+      ...(c.comandaCanceled ? [{ id: `c:${c.orderId}`, at: c.comandaCanceled.at }] : []),
+    ]);
+    const ids = new Set(events.map((e) => e.id));
     const prev = seen.current;
     seen.current = { sector: activeSector, ids: new Set([...(prev?.sector === activeSector ? prev.ids : []), ...ids]) };
     if (!prev || prev.sector !== activeSector) return;
     const t = Date.now();
-    if (cards.some((c) => !prev.ids.has(c.orderId) && t - c.createdAt < SOUND_MAX_AGE_MS)) playPrepSound(rule.sound);
+    if (events.some((e) => !prev.ids.has(e.id) && t - e.at < SOUND_MAX_AGE_MS)) playPrepSound(rule.sound);
   }, [cards, shared, orders, activeSector, rule.sound]);
 
   const markDone = (card: PrepCard) => {
@@ -262,7 +287,10 @@ export default function PrepBoard({ sectors, rule, services, onClose }: Props) {
     const prio = priority[card.orderId];
     const gone = prio !== undefined && !prepCards(ofToday.filter((o) => o.id === card.orderId), { sectorOrder: sectors, sector: null, done: next }).length;
     if (gone) void mark("priority", { [card.orderId]: null });
-    setUndo({ keys, prio: gone ? { id: card.orderId, at: prio } : undefined, label: `Comanda ${card.number}${card.sectors.length === 1 && !activeSector ? ` (${card.sectors[0].sector})` : ""} pronta` });
+    setUndo({ keys, prio: gone ? { id: card.orderId, at: prio } : undefined, label: card.comandaCanceled
+        ? `Comanda ${card.number} tirada da tela`
+        : `Comanda ${card.number}${card.sectors.length === 1 && !activeSector ? ` (${card.sectors[0].sector})` : ""} pronta`,
+    });
   };
   const restore = (keys: string[]) => void mark("done", Object.fromEntries(keys.map((k) => [k, null])));
   const togglePriority = (id: string) => void mark("priority", { [id]: id in priority ? null : Date.now() });
@@ -524,7 +552,10 @@ function Ticket({
   const multi = card.sectors.length > 1 || showSector;
   const progress = cardProgress(card, checked);
   const allChecked = progress.total > 0 && progress.done === progress.total;
-  const frame = altered
+  const dead = card.comandaCanceled;
+  const frame = dead
+    ? "border-red-400/60 bg-[linear-gradient(180deg,rgba(248,113,113,0.10),rgba(248,113,113,0.02)_45%),#1a1a1a] ring-1 ring-red-400/30"
+    : altered
     ? "border-orange-300/60 bg-secondary-black ring-1 ring-orange-300/30"
     : prioritized
       ? "border-primary-gold/55 bg-[linear-gradient(180deg,rgba(230,197,107,0.09),rgba(230,197,107,0.02)_40%),#1a1a1a] ring-1 ring-primary-gold/25"
@@ -532,11 +563,23 @@ function Ticket({
   return (
     <li
       className={`relative flex flex-col overflow-hidden rounded-2xl border shadow-[0_6px_20px_rgba(0,0,0,0.35)] ${frame} ${fresh ? "animate-[prepIn_.45s_ease-out]" : ""}`}
-      aria-label={`${prioritized ? "Prioridade. " : ""}${altered ? "Alterado. " : ""}Comanda ${card.number}, mesa ${card.table}, ${elapsed(card.createdAt, now)}, ${look.label}`}
+      aria-label={`${dead ? "Comanda cancelada, não fazer. " : ""}${prioritized ? "Prioridade. " : ""}${altered ? "Alterado. " : ""}Comanda ${card.number}, mesa ${card.nowTable ?? card.table}, ${elapsed(card.createdAt, now)}, ${look.label}`}
     >
       <span className={`absolute inset-x-0 top-0 h-[3px] ${look.line}`} aria-hidden />
 
-      {(prioritized || altered) && (
+      {dead && (
+        <div className="flex items-start gap-2 bg-red-500/90 px-4 py-2 text-white" role="note">
+          <LuBan size={16} className="mt-0.5 shrink-0" aria-hidden />
+          <span className="flex min-w-0 flex-col leading-tight">
+            <span className="text-sm font-bold uppercase tracking-wide">Comanda cancelada: não fazer</span>
+            <span className="text-xs text-white/85">
+              {dead.reason ? `${dead.reason} · ` : ""}às {clock(dead.at)}
+            </span>
+          </span>
+        </div>
+      )}
+
+      {!dead && (prioritized || altered) && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3.5 text-[10px] font-semibold uppercase tracking-[0.2em]">
           {prioritized && (
             <span className="flex items-center gap-1.5 text-primary-gold">
@@ -552,14 +595,23 @@ function Ticket({
       )}
 
       {/* Comanda, mesa e tempo */}
-      <div className={`flex items-start justify-between gap-3 px-4 pb-3 ${prioritized || altered ? "pt-2" : "pt-4"}`}>
+      <div className={`flex items-start justify-between gap-3 px-4 pb-3 ${!dead && (prioritized || altered) ? "pt-2" : "pt-4"}`}>
         <div className="flex min-w-0 flex-col">
           <span className="text-[10px] font-medium uppercase tracking-[0.2em] text-primary-gold/40">Comanda</span>
           <span className="font-mono text-[1.9rem] font-semibold leading-none text-primary-gold tabular-nums">{card.number}</span>
           <span className="mt-1.5 text-xs text-primary-gold/50">
-            Mesa <strong className="font-semibold text-primary-gold/85">{card.table}</strong>
+            Mesa{" "}
+            {card.nowTable !== null ? (
+              <>
+                <s className="text-primary-gold/40">{card.table}</s> <LuArrowRight size={11} className="inline" aria-label="agora" />{" "}
+                <strong className="rounded bg-sky-300/15 px-1 font-semibold text-sky-100">{card.nowTable}</strong>
+              </>
+            ) : (
+              <strong className="font-semibold text-primary-gold/85">{card.table}</strong>
+            )}
             {card.waiterName ? ` · ${card.waiterName}` : ""}
           </span>
+          {card.nowTable !== null && <span className="mt-1 text-[11px] text-sky-200/85">A comanda mudou de mesa</span>}
           {queue && (
             <span className="mt-1.5 self-start rounded-full border border-sky-300/25 bg-sky-300/[0.07] px-2 py-0.5 text-[11px] font-medium text-sky-200/90" title="Envios desta mesa que estão na fila">
               {queue.pos}º de {queue.total} envios da mesa
@@ -581,7 +633,7 @@ function Ticket({
         </div>
       </div>
 
-      {card.allCanceled && (
+      {card.allCanceled && !dead && (
         <div className="mx-4 mb-2 rounded-lg border border-red-400/30 bg-red-400/10 px-2.5 py-1.5 text-center text-xs font-semibold text-red-200">Pedido cancelado: não fazer</div>
       )}
 
@@ -604,16 +656,22 @@ function Ticket({
                     </li>
                   );
                 const key = itemKey(card.orderId, s, i);
-                const made = !it.canceled && key in checked;
+                const off = it.canceled || !!dead;
+                const made = !off && key in checked;
                 const body = (
                   <>
-                    <span className={`w-7 shrink-0 text-right font-mono text-base font-semibold tabular-nums ${it.canceled || made ? "text-primary-gold/25 line-through" : "text-primary-gold/55"}`}>{it.qty}x</span>
+                    <span className={`w-7 shrink-0 text-right font-mono text-base font-semibold tabular-nums ${off || made ? "text-primary-gold/25 line-through" : "text-primary-gold/55"}`}>{it.qty}x</span>
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className={`text-[16px] font-medium [overflow-wrap:anywhere] ${it.canceled || made ? "text-primary-gold/30 line-through" : "text-[#efe8d8]"}`}>{it.name}</span>
-                      {it.notes && <span className={`text-[13px] italic [overflow-wrap:anywhere] ${it.canceled || made ? "text-primary-gold/25" : "text-primary-gold/60"}`}>{it.notes}</span>}
-                      {it.canceled && <span className={`text-[11px] font-medium ${altered ? "text-orange-200" : "text-red-300/70"}`}>cancelado</span>}
+                      <span className={`text-[16px] font-medium [overflow-wrap:anywhere] ${off || made ? "text-primary-gold/30 line-through" : "text-[#efe8d8]"}`}>{it.name}</span>
+                      {it.notes && <span className={`text-[13px] italic [overflow-wrap:anywhere] ${off || made ? "text-primary-gold/25" : "text-primary-gold/60"}`}>{it.notes}</span>}
+                      {it.movedTo && !off && (
+                        <span className="mt-0.5 flex items-center gap-1 self-start rounded bg-sky-300/10 px-1.5 py-0.5 text-[11px] font-semibold text-sky-100">
+                          <LuArrowRight size={11} aria-hidden /> vai para a {it.movedTo}
+                        </span>
+                      )}
+                      {it.canceled && !dead && <span className={`text-[11px] font-medium ${altered ? "text-orange-200" : "text-red-300/70"}`}>cancelado</span>}
                     </span>
-                    {!it.canceled && (
+                    {!off && (
                       <span
                         className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors ${made ? "border-emerald-400/50 bg-emerald-400/15 text-emerald-300" : "border-primary-gold/15 text-transparent group-hover:border-primary-gold/35"}`}
                         aria-hidden
@@ -625,7 +683,7 @@ function Ticket({
                 );
                 return (
                   <li key={i}>
-                    {it.canceled ? (
+                    {off ? (
                       <div className="flex gap-2.5 px-1.5 py-1 leading-snug">{body}</div>
                     ) : (
                       <button
@@ -647,6 +705,7 @@ function Ticket({
       </div>
 
       <div className="mt-auto flex border-t border-primary-gold/10">
+        {!dead && (
         <button
           type="button"
           onClick={onPriority}
@@ -659,15 +718,26 @@ function Ticket({
         >
           <LuFlag size={17} className={prioritized ? "fill-primary-gold" : ""} />
         </button>
+        )}
         <button
           type="button"
           onClick={onDone}
           className={`flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 text-sm font-semibold transition-colors focus-visible:outline-none ${
-            allChecked ? "bg-emerald-400/15 text-emerald-100 hover:bg-emerald-400/20 focus-visible:bg-emerald-400/25" : "text-emerald-200/85 hover:bg-emerald-400/10 hover:text-emerald-100 focus-visible:bg-emerald-400/10 active:bg-emerald-400/15"
+            dead
+              ? "text-red-100 hover:bg-red-400/15 focus-visible:bg-red-400/15"
+              : allChecked ? "bg-emerald-400/15 text-emerald-100 hover:bg-emerald-400/20 focus-visible:bg-emerald-400/25" : "text-emerald-200/85 hover:bg-emerald-400/10 hover:text-emerald-100 focus-visible:bg-emerald-400/10 active:bg-emerald-400/15"
           }`}
         >
-          <LuCheck size={18} aria-hidden /> Pronto
-          {progress.total > 1 && progress.done > 0 && (
+          {dead ? (
+            <>
+              <LuX size={18} aria-hidden /> Tirar da tela
+            </>
+          ) : (
+            <>
+              <LuCheck size={18} aria-hidden /> Pronto
+            </>
+          )}
+          {!dead && progress.total > 1 && progress.done > 0 && (
             <span className="font-mono text-xs font-medium tabular-nums opacity-70">
               {progress.done}/{progress.total}
             </span>

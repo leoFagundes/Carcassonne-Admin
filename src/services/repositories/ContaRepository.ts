@@ -9,6 +9,7 @@ import { CONTAS_PENDENTES, sanitizePendingConta, type PendingConta, type Pending
 import type { CashMethod } from "@/caixa/types";
 import CashRepository from "./CashRepository";
 import { COMANDA_PEDIDOS, COMANDAS, COMANDAS_ABERTAS, TREINO } from "./ComandaRepository";
+import { markPrepComandasCanceled } from "./PreparoRepository";
 import type { TestCleanup } from "@/pedidos/testContas";
 
 // Fechar a conta (Pedidos, etapa 3). As regras (firestore.rules) conferem quem
@@ -62,6 +63,8 @@ export async function closeConta(input: { comandas: Comanda[]; doc: Omit<ContaDo
   });
 
   await Promise.allSettled(input.comandas.map((c) => deleteDoc(doc(db, COMANDAS_ABERTAS, c.key))));
+  // Comanda cancelada: a tela de preparo mostra "não fazer"
+  if (input.doc.canceled && !TREINO) await markPrepComandasCanceled(input.comandas.map((c) => c.id), input.doc.canceled.reason);
   return contaId;
 }
 
@@ -73,6 +76,7 @@ export async function closeConta(input: { comandas: Comanda[]; doc: Omit<ContaDo
  */
 export async function reopenConta(contaId: string): Promise<void> {
   const user = me();
+  let canceledIds: string[] = [];
   await runTransaction(db, async (tx) => {
     const contaRef = doc(db, CONTAS, contaId);
     const snap = await tx.get(contaRef);
@@ -101,6 +105,7 @@ export async function reopenConta(contaId: string): Promise<void> {
       pointers.push({ key: c.key, exists: p.exists() });
     }
 
+    canceledIds = conta.canceled ? comandas.map((c) => c.id) : [];
     tx.update(contaRef, { reopenedAt: serverTimestamp(), reopenedBy: user.uid, reopenedByName: user.name });
     for (const c of comandas) {
       tx.update(doc(db, COMANDAS, c.id), { status: "aberta", closedAt: null, closedBy: "", closedByName: "", contaId: "" });
@@ -110,6 +115,8 @@ export async function reopenConta(contaId: string): Promise<void> {
       else tx.set(doc(db, COMANDAS_ABERTAS, p.key), { comandaId: comandas[i].id });
     }
   });
+  // Cancelamento desfeito: a tela de preparo volta a mostrar os pedidos normais
+  await markPrepComandasCanceled(canceledIds, null);
 }
 
 // ── Comandas de teste (src/pedidos/testContas.ts) ──

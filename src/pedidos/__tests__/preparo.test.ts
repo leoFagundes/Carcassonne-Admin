@@ -177,6 +177,68 @@ describe("tela de preparo: itens riscados (feitos)", () => {
   });
 });
 
+describe("tela de preparo: comanda cancelada", () => {
+  const o1 = order("o1", T0, [line("a", "Batata", 2, "Cozinha"), line("b", "Chopp", 1, "Bar")]);
+  const o2 = order("o2", T0, [line("a", "Pastel", 1, "Cozinha")], { comandaId: "c-outra", number: 1002 });
+  const canceledComandas = { "c-o1": { at: T0 + 5, reason: "Cliente desistiu" } };
+
+  it("os envios da comanda cancelada ficam na tela marcados, com a hora e o motivo", () => {
+    const cards = prepCards([o1, o2], { sectorOrder: SECTORS, sector: null, done: {}, canceledComandas });
+    expect(cards.map((c) => [c.orderId, c.comandaCanceled])).toEqual([
+      ["o1", { at: T0 + 5, reason: "Cliente desistiu" }],
+      ["o2", null],
+    ]);
+    expect(cards[0].comandaId).toBe("c-o1");
+  });
+
+  it("os totais não contam a comanda cancelada", () => {
+    const cards = prepCards([o1, o2], { sectorOrder: SECTORS, sector: null, done: {}, canceledComandas });
+    expect(prepTotals(cards, {})).toEqual([{ name: "Pastel", qty: 1 }]);
+  });
+
+  it("depois do Pronto (Tirar da tela), o cartão some como os outros", () => {
+    const done = { [doneKey("o1", "Bar")]: T0, [doneKey("o1", "Cozinha")]: T0 };
+    expect(prepCards([o1], { sectorOrder: SECTORS, sector: null, done, canceledComandas })).toEqual([]);
+  });
+});
+
+describe("tela de preparo: item transferido e comanda que mudou de mesa", () => {
+  const moved = { qty: 1, byName: "Ana", at: T0 + 5, toNumber: 1005, toOrderId: "t1" };
+  const o1 = order("o1", T0, [line("a", "Batata", 3, "Cozinha")], { moved: { a: [moved] } });
+  const t1 = order("t1", T0 + 5, [line("a", "Batata", 1, "Cozinha")], { comandaId: "c-1005", number: 1005, table: 8, transfer: { fromNumber: 1001, fromOrderId: "o1" } });
+
+  it("o que foi transferido continua no cartão (ainda é para fazer), dizendo para qual comanda e mesa vai", () => {
+    const [card] = prepCards([o1, t1], { sectorOrder: SECTORS, sector: null, done: {} });
+    expect(card.sectors[0].items).toEqual([
+      { qty: 2, name: "Batata" },
+      { qty: 1, name: "Batata", movedTo: "comanda 1005 · mesa 8" },
+    ]);
+    expect(prepTotals([card], {})).toEqual([{ name: "Batata", qty: 3 }]);
+  });
+
+  it("sem o envio de destino na tela: só o número da comanda", () => {
+    const [card] = prepCards([o1], { sectorOrder: SECTORS, sector: null, done: {} });
+    expect(card.sectors[0].items[1]).toEqual({ qty: 1, name: "Batata", movedTo: "comanda 1005" });
+  });
+
+  it("a chave do item que ficou não muda com a transferência", () => {
+    const before = prepCards([{ ...o1, moved: {} }], { sectorOrder: SECTORS, sector: null, done: {} })[0];
+    const after = prepCards([o1, t1], { sectorOrder: SECTORS, sector: null, done: {} })[0];
+    expect(itemKey("o1", after.sectors[0], 0)).toBe(itemKey("o1", before.sectors[0], 0));
+  });
+
+  it("comanda que mudou de mesa: o cartão mostra a mesa de agora, e a fila da mesa usa ela", () => {
+    const a = order("a", T0, [line("a", "X", 1, "Bar")], { comandaId: "c-a", table: 5 });
+    const b = order("b", T0 + 10, [line("a", "X", 1, "Bar")], { comandaId: "c-b", table: 8 });
+    const cards = prepCards([a, b], { sectorOrder: SECTORS, sector: null, done: {}, currentTables: { "c-a": 8, "c-b": 8 } });
+    expect(cards.map((c) => [c.table, c.nowTable])).toEqual([
+      [5, 8],
+      [8, null],
+    ]);
+    expect(tableQueue(cards)).toEqual({ a: { pos: 1, total: 2 }, b: { pos: 2, total: 2 } });
+  });
+});
+
 describe("regra da tela de preparo", () => {
   const base = { enabled: false, warnMinutes: 30, lateMinutes: 60, totals: false, fontSize: "normal", sound: "nenhum" };
   it("vem desligada, com amarelo em 30 min e vermelho em 1h, sem totais, letra normal e sem som", () => {
@@ -254,11 +316,18 @@ describe("tela de preparo: alterado, mesa, totais e tempo médio", () => {
 
 describe("tela de preparo: estado compartilhado entre os aparelhos", () => {
   it("só guarda números nos três mapas; o resto vira vazio", () => {
-    expect(sanitizePrepState(undefined)).toEqual({ done: {}, priority: {}, checked: {} });
+    expect(sanitizePrepState(undefined)).toEqual({ done: {}, priority: {}, checked: {}, canceled: {} });
     expect(sanitizePrepState({ done: { "o1|bar": T0, ruim: "x" }, priority: { o1: T0 }, checked: null, outro: 1 })).toEqual({
       done: { "o1|bar": T0 },
       priority: { o1: T0 },
       checked: {},
+      canceled: {},
+    });
+  });
+
+  it("comandas canceladas: hora e motivo; o que vier errado fica de fora", () => {
+    expect(sanitizePrepState({ canceled: { c1: { at: T0, reason: "Cliente desistiu" }, c2: { at: "x" }, c3: 5 } }).canceled).toEqual({
+      c1: { at: T0, reason: "Cliente desistiu" },
     });
   });
 });

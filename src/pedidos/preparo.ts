@@ -6,12 +6,16 @@
  */
 import { splitBySector, type ComandaOrder, type OrderLine } from "./orders";
 
-export type PrepItem = { qty: number; name: string; notes?: string; obs?: boolean; canceled?: boolean };
+/** `movedTo`: unidades transferidas para outra comanda ("comanda 1005 · mesa 8"): ainda é para fazer, mas vai para lá. */
+export type PrepItem = { qty: number; name: string; notes?: string; obs?: boolean; canceled?: boolean; movedTo?: string };
 export type PrepSector = { sector: string; doneKey: string; items: PrepItem[] };
 export type PrepCard = {
   orderId: string;
+  comandaId: string;
   number: number;
   table: number;
+  /** A comanda mudou de mesa depois do envio: a mesa de agora (null = a mesma). */
+  nowTable: number | null;
   waiterName: string;
   createdAt: number;
   sectors: PrepSector[];
@@ -19,7 +23,11 @@ export type PrepCard = {
   allCanceled: boolean;
   /** Hora do último cancelamento do que está no cartão (null = não mudou). */
   changedAt: number | null;
+  /** A comanda inteira foi cancelada (Ao vivo → Cancelar comanda): não fazer. */
+  comandaCanceled: CanceledComanda | null;
 };
+/** Comanda cancelada: quando e por quê. */
+export type CanceledComanda = { at: number; reason: string };
 /** Pronto de cada envio + setor, com a hora em que marcou. */
 export type DoneMap = Record<string, number>;
 export type PrepOrder = "antigos" | "novos";
@@ -32,17 +40,29 @@ export const doneKey = (orderId: string, sector: string) => `${orderId}|${sector
 
 const canceledQty = (o: ComandaOrder, key: string) => (o.canceled[key] ?? []).reduce((s, e) => s + e.qty, 0);
 
-function sectorsOf(o: ComandaOrder, sectorOrder: string[]): PrepSector[] {
+function sectorsOf(o: ComandaOrder, sectorOrder: string[], tableOf: (orderId: string) => number | undefined): PrepSector[] {
   const active: OrderLine[] = [];
   const gone: OrderLine[] = [];
+  const away: { line: OrderLine; to: string }[] = [];
   for (const l of o.items) {
     const out = l.tag === "obs" ? 0 : Math.min(l.qty, canceledQty(o, l.key));
-    if (l.qty - out > 0) active.push(out ? { ...l, qty: l.qty - out } : l);
+    // Transferido: sai da conta desta comanda, mas a cozinha ainda faz (e entrega lá)
+    let left = l.qty - out;
+    for (const e of l.tag === "obs" ? [] : (o.moved[l.key] ?? [])) {
+      const q = Math.min(left, e.qty);
+      if (q <= 0) break;
+      left -= q;
+      const table = e.toOrderId ? tableOf(e.toOrderId) : undefined;
+      away.push({ line: { ...l, qty: q }, to: `comanda ${e.toNumber ?? "?"}${table !== undefined ? ` · mesa ${table}` : ""}` });
+    }
+    if (left > 0) active.push(left === l.qty ? l : { ...l, qty: left });
     if (out > 0) gone.push({ ...l, qty: out });
   }
   const bySector = new Map<string, PrepItem[]>();
-  for (const s of splitBySector(active, sectorOrder)) bySector.set(s.sector, [...s.items]);
-  for (const s of splitBySector(gone, sectorOrder)) bySector.set(s.sector, [...(bySector.get(s.sector) ?? []), ...s.items.map((i) => ({ ...i, canceled: true }))]);
+  const add = (sector: string, items: PrepItem[]) => bySector.set(sector, [...(bySector.get(sector) ?? []), ...items]);
+  for (const s of splitBySector(active, sectorOrder)) add(s.sector, s.items);
+  for (const a of away) for (const s of splitBySector([a.line], sectorOrder)) add(s.sector, s.items.map((i) => ({ ...i, movedTo: a.to })));
+  for (const s of splitBySector(gone, sectorOrder)) add(s.sector, s.items.map((i) => ({ ...i, canceled: true })));
   // Na ordem dos setores (a mesma do papel)
   const rank = (name: string) => {
     const i = sectorOrder.findIndex((x) => x.toLowerCase() === name.toLowerCase());
@@ -54,13 +74,25 @@ function sectorsOf(o: ComandaOrder, sectorOrder: string[]): PrepSector[] {
 }
 
 /** Os cartões a fazer: `sector` null = todos os setores. */
-export function prepCards(orders: ComandaOrder[], opts: { sectorOrder: string[]; sector: string | null; done: DoneMap }): PrepCard[] {
+export function prepCards(
+  orders: ComandaOrder[],
+  opts: {
+    sectorOrder: string[];
+    sector: string | null;
+    done: DoneMap;
+    canceledComandas?: Record<string, CanceledComanda>;
+    /** Mesa de agora de cada comanda aberta (pelo id). */
+    currentTables?: Record<string, number>;
+  },
+): PrepCard[] {
   const want = opts.sector?.toLowerCase() ?? null;
+  const tables = new Map(orders.map((o) => [o.id, opts.currentTables?.[o.comandaId] ?? o.table]));
+  const tableOf = (id: string) => tables.get(id);
   const cards: PrepCard[] = [];
   for (const o of orders) {
     // Transferência: o item já foi pedido (e feito) pela comanda de origem
     if (o.treino || o.transfer || o.createdAt === null) continue;
-    const all = sectorsOf(o, opts.sectorOrder);
+    const all = sectorsOf(o, opts.sectorOrder, tableOf);
     const sectors = all.filter((s) => (want === null || s.sector.toLowerCase() === want) && !(s.doneKey in opts.done));
     if (!sectors.length) continue;
     const real = all.flatMap((s) => s.items).filter((i) => !i.obs);
@@ -68,13 +100,16 @@ export function prepCards(orders: ComandaOrder[], opts: { sectorOrder: string[];
     const events = Object.values(o.canceled).flat();
     cards.push({
       orderId: o.id,
+      comandaId: o.comandaId,
       number: o.number,
       table: o.table,
+      nowTable: opts.currentTables?.[o.comandaId] !== undefined && opts.currentTables[o.comandaId] !== o.table ? opts.currentTables[o.comandaId] : null,
       waiterName: o.waiterName,
       createdAt: o.createdAt,
       sectors,
       allCanceled: real.length > 0 && real.every((i) => i.canceled),
       changedAt: touched && events.length ? Math.max(...events.map((e) => e.at)) : null,
+      comandaCanceled: opts.canceledComandas?.[o.comandaId] ?? null,
     });
   }
   return cards;
@@ -136,7 +171,10 @@ export function pruneDone(done: DoneMap, now: number): DoneMap {
 /** Envios da mesma mesa na fila: a posição de cada um (só mesas com 2 ou mais). */
 export function tableQueue(cards: PrepCard[]): Record<string, { pos: number; total: number }> {
   const byTable = new Map<number, PrepCard[]>();
-  for (const c of cards) byTable.set(c.table, [...(byTable.get(c.table) ?? []), c]);
+  for (const c of cards) {
+    const t = c.nowTable ?? c.table;
+    byTable.set(t, [...(byTable.get(t) ?? []), c]);
+  }
   const out: Record<string, { pos: number; total: number }> = {};
   for (const list of byTable.values()) {
     if (list.length < 2) continue;
@@ -149,7 +187,7 @@ export function tableQueue(cards: PrepCard[]): Record<string, { pos: number; tot
 export function prepTotals(cards: PrepCard[], checked: CheckedMap): { name: string; qty: number }[] {
   const sum = new Map<string, number>();
   for (const c of cards)
-    for (const s of c.sectors)
+    for (const s of c.comandaCanceled ? [] : c.sectors)
       s.items.forEach((it, i) => {
         if (it.obs || it.canceled || itemKey(c.orderId, s, i) in checked) return;
         sum.set(it.name, (sum.get(it.name) ?? 0) + it.qty);
@@ -164,7 +202,13 @@ export function avgPrepMinutes(list: { createdAt: number; at: number }[]): numbe
 }
 
 /** Estado da tela de preparo, o mesmo em todos os aparelhos (um documento por dia de trabalho). */
-export type PrepState = { done: DoneMap; priority: PriorityMap; checked: CheckedMap };
+export type PrepState = {
+  done: DoneMap;
+  priority: PriorityMap;
+  checked: CheckedMap;
+  /** Comandas canceladas no dia (pelo id da comanda): grava o Cancelar comanda; o Reabrir apaga. */
+  canceled: Record<string, CanceledComanda>;
+};
 export const PREP_STATE_COLLECTION = "preparo";
 
 const numberMap = (raw: unknown): Record<string, number> =>
@@ -174,5 +218,11 @@ const numberMap = (raw: unknown): Record<string, number> =>
 
 export function sanitizePrepState(raw: unknown): PrepState {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  return { done: numberMap(r.done), priority: numberMap(r.priority), checked: numberMap(r.checked) };
+  const canceled: Record<string, CanceledComanda> = {};
+  if (r.canceled && typeof r.canceled === "object" && !Array.isArray(r.canceled))
+    for (const [id, v] of Object.entries(r.canceled as Record<string, unknown>)) {
+      const c = v && typeof v === "object" ? (v as Record<string, unknown>) : null;
+      if (c && typeof c.at === "number" && Number.isFinite(c.at)) canceled[id] = { at: c.at, reason: typeof c.reason === "string" ? c.reason.slice(0, 80) : "" };
+    }
+  return { done: numberMap(r.done), priority: numberMap(r.priority), checked: numberMap(r.checked), canceled };
 }
