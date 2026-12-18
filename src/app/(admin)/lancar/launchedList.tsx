@@ -9,14 +9,14 @@ import LineTagChip from "./lineTag";
 const hour = (ms: number | null) => (ms === null ? "agora" : new Date(ms).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }));
 
 export default function LaunchedList({ orders, onRepeat }: { orders: ComandaOrder[]; /** "Pedir de novo" (copia o envio para a comanda). */ onRepeat?: (order: ComandaOrder) => void }) {
-  if (!orders.length) return <p className="text-xs text-primary-gold/45">Nada lançado ainda.</p>;
+  if (!orders.length) return <p className="text-xs text-primary-gold/60">Nada lançado ainda.</p>;
   return (
     <ol className="flex flex-col gap-2">
       {orders.map((o) => {
         const unprinted = unprintedItems(o.items);
         return (
           <li key={o.id} className="rounded-lg border border-primary-gold/10 bg-primary-black/30 px-2.5 py-2">
-            <div className="flex items-baseline justify-between gap-2 text-[11px] text-primary-gold/50">
+            <div className="flex items-baseline justify-between gap-2 text-[11px] text-primary-gold/65">
               <span>
                 {hour(o.createdAt)} · mesa {o.table} · {o.transfer ? `veio da ${o.transfer.fromNumber}` : o.waiterName || "garçom"}
               </span>
@@ -32,20 +32,20 @@ export default function LaunchedList({ orders, onRepeat }: { orders: ComandaOrde
                   ...moved.map((e) => `${e.qty} foi para a ${e.toNumber}`),
                 ].filter(Boolean);
                 return (
-                <li key={l.key || i} className={l.tag === "obs" ? "italic text-sky-100/80" : live === 0 ? "text-primary-gold/40 line-through" : undefined}>
+                <li key={l.key || i} className={l.tag === "obs" ? "italic text-sky-100/80" : live === 0 ? "text-primary-gold/60 line-through" : undefined}>
                   {l.tag === "obs" ? <LineTagChip tag="obs" /> : `${live || l.qty}x `}
                   {l.name}
                   {l.tag === "avulso" && <LineTagChip tag="avulso" />}
-                  {l.kind === "combo" && <span className="text-primary-gold/45"> ({l.parts.map((p) => p.name).join(", ")})</span>}
-                  {l.side && <span className="text-primary-gold/50"> · {l.side}</span>}
-                  {l.addons.length > 0 && <span className="text-primary-gold/50"> {addonLabels(l).join(" · ")}</span>}
+                  {l.kind === "combo" && <span className="text-primary-gold/60"> ({l.parts.map((p) => p.name).join(", ")})</span>}
+                  {l.side && <span className="text-primary-gold/65"> · {l.side}</span>}
+                  {l.addons.length > 0 && <span className="text-primary-gold/65"> {addonLabels(l).join(" · ")}</span>}
                   {l.notes && <span className="italic text-sky-200/70"> · {l.notes}</span>}
                   {notes.length > 0 && <span className="ml-1 inline-block text-[11px] text-orange-200/80">({notes.join(" · ")})</span>}
                 </li>
                 );
               })}
             </ul>
-            {unprinted.length > 0 && <p className="mt-1 text-[11px] text-primary-gold/45">Sem papel (o garçom pega): {unprinted.join(", ")}</p>}
+            {unprinted.length > 0 && <p className="mt-1 text-[11px] text-primary-gold/60">Sem papel (o garçom pega): {unprinted.join(", ")}</p>}
             {onRepeat && (
               <button
                 type="button"

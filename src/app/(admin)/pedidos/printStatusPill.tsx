@@ -112,15 +112,15 @@ export default function PrintStatusPill({ status, agents }: { status: PrintStatu
           className="absolute left-1/2 top-10 z-40 flex w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 flex-col gap-3 rounded-xl border border-primary-gold/25 bg-secondary-black p-3.5 text-left shadow-2xl shadow-black/60"
         >
           <div className="flex flex-col gap-1.5">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-primary-gold/45">Setores</span>
-            {status.sectors.length === 0 && <span className="text-xs text-primary-gold/50">Nenhum setor cadastrado.</span>}
+            <span className="text-[10px] font-bold uppercase tracking-widest text-primary-gold/60">Setores</span>
+            {status.sectors.length === 0 && <span className="text-xs text-primary-gold/65">Nenhum setor cadastrado.</span>}
             {status.sectors.map((s) => (
               <div key={s.sector} className="flex items-start gap-2 text-sm">
                 <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${SECTOR[s.state].dot}`} />
                 <span className="min-w-0 flex-1 leading-tight">
                   <strong className="text-primary-gold">{s.sector}</strong> <span className="text-primary-gold/60">{SECTOR[s.state].text}</span>
                   {(s.printer || s.error) && (
-                    <span className="block text-[11px] text-primary-gold/45">
+                    <span className="block text-[11px] text-primary-gold/60">
                       {[s.printer && `${s.printer} · ${s.computer}`, s.error].filter(Boolean).join(" · ")}
                     </span>
                   )}
@@ -129,23 +129,23 @@ export default function PrintStatusPill({ status, agents }: { status: PrintStatu
             ))}
           </div>
           <div className="flex flex-col gap-1.5 border-t border-primary-gold/10 pt-2.5">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-primary-gold/45">Computadores com o programa</span>
-            {agents.length === 0 && <span className="text-xs text-primary-gold/50">Nenhum computador conectou ainda. O programa é instalado pela aba Impressão.</span>}
+            <span className="text-[10px] font-bold uppercase tracking-widest text-primary-gold/60">Computadores com o programa</span>
+            {agents.length === 0 && <span className="text-xs text-primary-gold/65">Nenhum computador conectou ainda. O programa é instalado pela aba Impressão.</span>}
             {agents.map((a) => {
               const online = isAgentOnline(a, now);
               return (
                 <div key={a.id} className="flex items-center gap-2 text-xs">
                   <span className={`h-2 w-2 shrink-0 rounded-full ${online ? (a.paused ? "bg-orange-300" : "bg-emerald-400") : "bg-primary-gold/25"}`} />
                   <span className="min-w-0 flex-1 truncate text-primary-gold/85">
-                    {a.computer} <span className="text-primary-gold/45">· versão {a.version || "?"}</span>
+                    {a.computer} <span className="text-primary-gold/60">· versão {a.version || "?"}</span>
                   </span>
-                  <span className="shrink-0 text-primary-gold/50">{online ? (a.paused ? "pausado" : "ligado") : `desligado (${ago(a.lastSeen, now)})`}</span>
+                  <span className="shrink-0 text-primary-gold/65">{online ? (a.paused ? "pausado" : "ligado") : `desligado (${ago(a.lastSeen, now)})`}</span>
                 </div>
               );
             })}
           </div>
           {status.tone !== "ok" && (
-            <p className="text-[11px] leading-relaxed text-primary-gold/55">
+            <p className="text-[11px] leading-relaxed text-primary-gold/70">
               Os pedidos não se perdem: ficam na fila e saem quando a impressora ou o programa voltar. Confira no computador do pub o cabo, a energia, o papel e se o
               programa está aberto.
             </p>

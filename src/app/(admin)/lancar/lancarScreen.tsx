@@ -18,6 +18,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LuChevronUp, LuMessageSquareText, LuPencil, LuPlus, LuReceiptText, LuSearch, LuSend, LuSmartphone, LuStar, LuTrash2 } from "react-icons/lu";
 import { favoriteEntries, toggleFavorite } from "@/pedidos/favorites";
+import { buildInfoIndex } from "@/pedidos/itemDetail";
 import AdminNameEditor from "@/components/adminNameEditor";
 import { useAlert } from "@/contexts/alertProvider";
 import { DEFAULT_PEDIDOS_CONFIG, type PedidosConfig } from "@/pedidos/config";
@@ -124,6 +125,8 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const vib = rules.vibrate;
   const print = usePrintStatus(services.subscribeAgents, config.sectors);
   const menu = useMemo(() => (catalog ? buildLaunchMenu(catalog, index, catalog.categories, config.itemOrder) : { categories: [], combos: [] }), [catalog, index, config.itemOrder]);
+  // Foto e descrição dos itens (segurar um item no cardápio abre o card)
+  const info = useMemo(() => (catalog ? buildInfoIndex(catalog) : undefined), [catalog]);
 
   // ── Favoritos da conta (estrela no canto; o gerente liga em Regras → Lançar) ──
   const [showFavs, setShowFavs] = useState(false);
@@ -666,7 +669,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
 
   const tableNote = (() => {
     if (!target) return null;
-    if (open === undefined) return <span className="text-primary-gold/45">procurando…</span>;
+    if (open === undefined) return <span className="text-primary-gold/60">procurando…</span>;
     if (open && isFromPreviousDay(open, Date.now())) return <span className="font-semibold text-invalid-color">de um dia anterior · o caixa precisa fechar</span>;
     if (open === null)
       return target.table === null ? (
@@ -681,7 +684,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
       <span className="text-primary-gold/80">
         mesa <strong>{table}</strong>
         {target.table !== null && target.table !== open.table && <span className="font-semibold text-orange-200"> (antes na {open.table})</span>}
-        <span className="text-primary-gold/50"> · já tem {formatBRL(open.totalCents)}</span>
+        <span className="text-primary-gold/65"> · já tem {formatBRL(open.totalCents)}</span>
       </span>
     );
   })();
@@ -694,7 +697,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
           type="button"
           onClick={() => (confirmClear ? (resetLines(), setConfirmClear(false)) : setConfirmClear(true))}
           className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 self-start rounded-lg px-3 text-xs transition-colors ${
-            confirmClear ? "bg-invalid-color/15 text-invalid-color" : "text-primary-gold/40 hover:text-invalid-color"
+            confirmClear ? "bg-invalid-color/15 text-invalid-color" : "text-primary-gold/60 hover:text-invalid-color"
           }`}
         >
           <LuTrash2 size={13} /> {confirmClear ? `Confirmar: limpar os ${count} itens` : "Limpar a comanda"}
@@ -786,6 +789,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
             onSent={setSent}
             onNeedName={() => setAskName(true)}
             favorites={favMenu}
+            info={info}
             onExit={() => {
               clearMesaDraft(window.localStorage, uid);
               setMesa(null);
@@ -805,7 +809,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
             className="mx-auto flex w-full max-w-xl flex-col gap-1.5"
           >
             <div className="flex items-end justify-between gap-2">
-              <label htmlFor="lancar-comanda" className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">
+              <label htmlFor="lancar-comanda" className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70">
                 {fieldMode === "mesa" ? "Mesa" : "Comanda,mesa"}
               </label>
               <div className="flex items-center gap-2">
@@ -885,7 +889,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
                 enterKeyHint="go"
                 placeholder={fieldMode === "mesa" ? "42 ou 1,2" : "1001,5"}
                 disabled={sending}
-                className="h-14 min-w-0 flex-1 rounded-xl border border-primary-gold/30 bg-secondary-black/85 px-4 font-mono text-2xl backdrop-blur-md font-semibold tracking-wide text-primary-gold outline-none placeholder:text-primary-gold/25 focus:border-primary-gold"
+                className="h-14 min-w-0 flex-1 rounded-xl border border-primary-gold/30 bg-secondary-black/85 px-4 font-mono text-2xl backdrop-blur-md font-semibold tracking-wide text-primary-gold outline-none placeholder:text-primary-gold/45 focus:border-primary-gold"
               />
               <button
                 type="submit"
@@ -910,14 +914,14 @@ export default function LancarScreen({ services }: { services: LancarServices })
             ) : moveAsk ? (
               <TableMoveAsk ask={moveAsk} buttons={moveButtons} onChoose={chooseTable} onCancel={cancelMoveAsk} />
             ) : pending ? (
-              <span className="text-xs text-primary-gold/55">Conferindo a comanda {pending.number}…</span>
+              <span className="text-xs text-primary-gold/70">Conferindo a comanda {pending.number}…</span>
             ) : (
               fieldMode === "mesa" ? (
-                <span className="text-xs text-primary-gold/50">
+                <span className="text-xs text-primary-gold/65">
                   Abre as comandas da mesa para lançar em várias de uma vez. Mesas juntas: <strong className="font-mono text-primary-gold/75">1,2</strong>.
                 </span>
               ) : (
-                <span className="text-xs text-primary-gold/50">
+                <span className="text-xs text-primary-gold/65">
                   Comanda nova precisa da mesa. Depois, só a comanda já usa a última mesa. Para lançar em várias comandas da mesma mesa: <strong className="text-primary-gold/75">Mesa</strong>, em cima. Para só olhar a comanda: <LuSearch size={11} className="inline" /> Consultar
                   <span className="hidden lg:inline"> (Shift+Enter)</span>.
                 </span>
@@ -995,12 +999,14 @@ export default function LancarScreen({ services }: { services: LancarServices })
               disabled={sending}
               actions={freeButtons}
               favorites={favMenu}
+              info={info}
+              vibrate={vib}
             />
             <aside className="hidden lg:block">
               <div className="sticky top-2 flex max-h-[calc(100dvh-1rem)] flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/40 p-3">
                 <div className="flex items-baseline justify-between">
                   <h2 className="text-sm font-semibold uppercase tracking-widest text-primary-gold/70">Comanda {target.number}</h2>
-                  <span className="text-xs text-primary-gold/50">
+                  <span className="text-xs text-primary-gold/65">
                     {count} {count === 1 ? "item" : "itens"}
                   </span>
                 </div>
@@ -1038,10 +1044,10 @@ export default function LancarScreen({ services }: { services: LancarServices })
             >
               <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-primary-gold/15 px-1.5 text-sm font-bold text-primary-gold tabular-nums">{count}</span>
               <span className="flex min-w-0 flex-col leading-tight">
-                <span className="text-[11px] text-primary-gold/55">{lines.length ? "Ver comanda" : "Comanda vazia"}</span>
+                <span className="text-[11px] text-primary-gold/70">{lines.length ? "Ver comanda" : "Comanda vazia"}</span>
                 <span className="text-base font-bold text-primary-gold tabular-nums">{formatBRL(total)}</span>
               </span>
-              {lines.length > 0 && <LuChevronUp size={16} className="ml-auto shrink-0 text-primary-gold/45" />}
+              {lines.length > 0 && <LuChevronUp size={16} className="ml-auto shrink-0 text-primary-gold/60" />}
             </button>
             {sendButton()}
           </div>

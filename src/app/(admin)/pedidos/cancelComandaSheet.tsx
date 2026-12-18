@@ -111,7 +111,7 @@ export default function CancelComandaSheet({ comanda, orders, services, pending,
               <li>Fica registrada em Contas, com o motivo, quem cancelou e quando. Não soma no total do dia.</li>
               <li>O número fica livre para uma comanda nova.</li>
               <li>O que já foi impresso não é desfeito no bar ou na cozinha: avisar o setor.</li>
-              <li className="text-primary-gold/55">Cancelou por engano: em Contas, Reabrir devolve a comanda (no mesmo dia de trabalho).</li>
+              <li className="text-primary-gold/70">Cancelou por engano: em Contas, Reabrir devolve a comanda (no mesmo dia de trabalho).</li>
             </ul>
 
             <fieldset className="flex flex-col gap-2">

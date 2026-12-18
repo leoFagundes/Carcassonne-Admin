@@ -50,8 +50,8 @@ function Chips({ label, options, value, onChange }: { label: string; options: { 
   );
 }
 
-const fieldLabel = "text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55";
-const inputClass = "h-12 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/30 focus:border-primary-gold";
+const fieldLabel = "text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70";
+const inputClass = "h-12 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/45 focus:border-primary-gold";
 
 export default function FreeLineSheet({ tag, line, sectors, onSave, onRemove, onClose }: Props) {
   const isObs = tag === "obs";
@@ -161,7 +161,7 @@ export default function FreeLineSheet({ tag, line, sectors, onSave, onRemove, on
         <div className="flex flex-col gap-1.5">
           <span className={fieldLabel}>{isObs ? "Vai para" : "Impressora"}</span>
           <Chips label={isObs ? "Vai para" : "Impressora"} options={sectorOptions} value={chosen} onChange={setSector} />
-          {isObs && chosen === ALL_SECTORS && <span className="text-[11px] text-primary-gold/45">Sai em cada setor que recebe item deste envio.</span>}
+          {isObs && chosen === ALL_SECTORS && <span className="text-[11px] text-primary-gold/60">Sai em cada setor que recebe item deste envio.</span>}
         </div>
       </div>
     </BottomSheet>

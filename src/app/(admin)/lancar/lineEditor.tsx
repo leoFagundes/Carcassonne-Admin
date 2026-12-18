@@ -63,7 +63,7 @@ function Section({
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">
+        <h3 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70">
           {title}
         </h3>
         {hint}
@@ -279,7 +279,7 @@ export default function LineEditor({
                   escolha uma
                 </span>
               ) : (
-                <span className="text-[11px] text-primary-gold/40">
+                <span className="text-[11px] text-primary-gold/60">
                   opcional
                 </span>
               ))
@@ -305,7 +305,7 @@ export default function LineEditor({
               autoComplete="off"
               placeholder="Outra metade: código ou sabor"
               aria-label="Outra metade: código ou sabor"
-              className="h-11 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/30 focus:border-primary-gold sm:text-sm"
+              className="h-11 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/45 focus:border-primary-gold sm:text-sm"
             />
             <div
               role="radiogroup"
@@ -358,7 +358,7 @@ export default function LineEditor({
                           ? "border-orange-300 bg-orange-300/15 font-semibold text-orange-200"
                           : "border-primary-gold bg-primary-gold font-semibold text-primary-black"
                         : out
-                          ? "border-primary-gold/10 text-primary-gold/40"
+                          ? "border-primary-gold/10 text-primary-gold/60"
                           : "border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/60"
                     }`}
                   >
@@ -379,7 +379,7 @@ export default function LineEditor({
                 );
               })}
               {halfTerm.trim() && shownChoices.length === 0 && (
-                <p className="col-span-2 py-2 text-xs text-primary-gold/45">
+                <p className="col-span-2 py-2 text-xs text-primary-gold/60">
                   Nenhuma pizza que divide com “{halfTerm.trim()}”.
                 </p>
               )}
@@ -459,7 +459,7 @@ export default function LineEditor({
                   maxLength={MAX_ADDON_NOTE}
                   placeholder="Detalhe do extra (ex.: molho barbecue)"
                   aria-label="Detalhe do extra"
-                  className="h-12 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/30 focus:border-primary-gold sm:text-sm"
+                  className="h-12 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/45 focus:border-primary-gold sm:text-sm"
                 />
               )}
             </div>
@@ -475,7 +475,7 @@ export default function LineEditor({
             enterKeyHint="done"
             placeholder="Ex.: sem cebola, molho à parte"
             aria-label="Observação"
-            className="w-full resize-none rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 py-2.5 text-base text-primary-gold outline-none placeholder:text-primary-gold/30 focus:border-primary-gold sm:text-sm"
+            className="w-full resize-none rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 py-2.5 text-base text-primary-gold outline-none placeholder:text-primary-gold/45 focus:border-primary-gold sm:text-sm"
           />
           <div className="flex flex-wrap gap-1.5">
             {quickNotes.map((n) => (

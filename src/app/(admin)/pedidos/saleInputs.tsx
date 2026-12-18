@@ -9,7 +9,7 @@ import { MAX_CODE } from "@/pedidos/catalog";
 type Base = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type">;
 
 export const inputClass =
-  "rounded-lg border border-primary-gold/20 bg-primary-black/60 px-2.5 py-1.5 text-sm text-primary-gold placeholder:text-primary-gold/25 focus:border-primary-gold/70 focus:outline-none disabled:opacity-60";
+  "rounded-lg border border-primary-gold/20 bg-primary-black/60 px-2.5 py-1.5 text-sm text-primary-gold placeholder:text-primary-gold/45 focus:border-primary-gold/70 focus:outline-none disabled:opacity-60";
 
 /** Código de lançamento: só números, até 5 dígitos. Vazio = null. */
 export function CodeInput({ value, onChange, invalid, className = "", ...rest }: Base & { value: number | null; onChange: (v: number | null) => void; invalid?: boolean }) {
@@ -42,7 +42,7 @@ export function MoneyInput({ value, onChange, className = "", ...rest }: Base & 
   const invalid = !!text.trim() && parsed === null;
   return (
     <div className={`relative ${className}`}>
-      <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-primary-gold/40">R$</span>
+      <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-primary-gold/60">R$</span>
       <input
         {...rest}
         type="text"

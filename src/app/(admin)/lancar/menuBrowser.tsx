@@ -8,6 +8,7 @@
  * código + Enter lança direto. "3*101" (ou "3x chopp") lança 3 de uma vez.
  * Pizza que divide tem o botão "½": escolhe a outra metade na hora.
  * Favoritos (da conta, quando o gerente deixa): a primeira categoria da grade.
+ * Segurar um item (ou "i" com ele em foco) abre o card com foto e descrição.
  */
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import { LuChevronLeft, LuChevronRight, LuPackage, LuSearch, LuStar, LuX } from "react-icons/lu";
@@ -15,6 +16,9 @@ import { EXTRA_PREFIX, matchesSearch, unavailableWord, type LaunchCombo, type La
 import { directHalf, parseHalfTerm } from "@/pedidos/halfPizza";
 import { parseQtyTerm } from "@/pedidos/quick";
 import { formatBRL } from "@/rental/money";
+import type { DetailTarget, InfoIndex } from "@/pedidos/itemDetail";
+import ItemInfoSheet from "./itemInfoSheet";
+import { useHold } from "./useHold";
 
 const COMBOS = "__combos";
 const FAVS = "__favoritos";
@@ -40,7 +44,14 @@ type Props = {
   actions?: React.ReactNode;
   /** Favoritos da conta (vazio ou ausente: a categoria não aparece). */
   favorites?: { groups: LaunchGroup[]; combos: LaunchCombo[] };
+  /** Descrição e foto dos itens (segurar o item abre o card). Sem isso, segurar não faz nada. */
+  info?: InfoIndex;
+  /** Vibração ligada nas regras (vibra ao abrir o card). */
+  vibrate?: boolean;
 };
+
+const HOLD_HINT = "lancar-segurar-dica";
+const holdLi = "select-none [-webkit-touch-callout:none]";
 
 function Count({ n }: { n: number | undefined }) {
   if (!n) return null;
@@ -54,7 +65,11 @@ function Count({ n }: { n: number | undefined }) {
 const halfBtn =
   "flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-sky-300/30 text-sm font-bold text-sky-200/85 transition-colors hover:border-sky-300/60 hover:bg-sky-300/10 active:bg-sky-300/15 disabled:cursor-default disabled:opacity-40";
 
-function ItemRow({ group, counts, onAdd, onHalf, disabled }: { group: LaunchGroup; counts: Map<number, number>; onAdd: (e: LaunchItem) => void; onHalf?: (e: LaunchItem) => void; disabled?: boolean }) {
+type HoldProps = { onInfo?: () => void; vibrate?: boolean };
+
+function ItemRow({ group, counts, onAdd, onHalf, disabled, onInfo, vibrate }: { group: LaunchGroup; counts: Map<number, number>; onAdd: (e: LaunchItem) => void; onHalf?: (e: LaunchItem) => void; disabled?: boolean } & HoldProps) {
+  const hold = useHold(onInfo, vibrate);
+  const hint = onInfo ? HOLD_HINT : undefined;
   const single = group.options.length === 1 ? group.options[0] : null;
   // Meio a meio: com um só tamanho que divide, "½" vai direto nele; com dois ou mais, arma e o toque na opção escolhe o tamanho
   const canHalf = !!onHalf && group.options.some((o) => o.half && !o.soldOut);
@@ -64,17 +79,19 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled }: { group: LaunchGrou
 
   if (single) {
     return (
-      <li className="flex gap-2">
+      <li className={`flex gap-2 ${holdLi}`} {...hold}>
         <button
           type="button"
-          disabled={disabled || single.soldOut}
+          disabled={disabled}
+          aria-disabled={single.soldOut || undefined}
+          aria-describedby={hint}
           aria-label={single.soldOut ? `${group.name}: ${unavailableWord(single)}` : undefined}
-          onClick={() => onAdd(single)}
-          className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] active:bg-primary-gold/10 hover:border-primary-gold/35 disabled:cursor-default disabled:opacity-40"
+          onClick={() => !single.soldOut && onAdd(single)}
+          className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] active:bg-primary-gold/10 hover:border-primary-gold/35 disabled:cursor-default disabled:opacity-40 aria-disabled:cursor-default aria-disabled:opacity-40"
         >
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="text-[15px] font-medium text-primary-gold/95">{group.name}</span>
-            <span className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-primary-gold/40">
+            <span className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-primary-gold/60">
               <span className="font-mono">{single.code}</span>
               {group.subtype && <span>{group.subtype}</span>}
               {single.soldOut ? <span className="font-semibold text-orange-300">{single.offMenu ? "Indisponível" : "em falta"}</span> : extrasHint(single) && <span className="text-sky-200">{extrasHint(single)}</span>}
@@ -93,11 +110,11 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled }: { group: LaunchGrou
   }
 
   return (
-    <li className="flex flex-col gap-2 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5">
+    <li className={`flex flex-col gap-2 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 ${holdLi}`} {...hold}>
       <span className="flex items-start gap-2">
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="text-[15px] font-medium text-primary-gold/95">{group.name}</span>
-          <span className="mt-0.5 text-[11px] text-primary-gold/40">{halfArmed ? <span className="text-sky-200/80">Meio a meio: toque no tamanho</span> : group.subtype}</span>
+          <span className="mt-0.5 text-[11px] text-primary-gold/60">{halfArmed ? <span className="text-sky-200/80">Meio a meio: toque no tamanho</span> : group.subtype}</span>
         </span>
         {canHalf && (
           <button
@@ -121,15 +138,18 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled }: { group: LaunchGrou
             <button
               key={o.code}
               type="button"
-              disabled={disabled || o.soldOut || (halfArmed && !o.half)}
+              disabled={disabled || (halfArmed && !o.half)}
+              aria-disabled={o.soldOut || undefined}
+              aria-describedby={hint}
               aria-label={o.soldOut ? `${o.name}: ${unavailableWord(o)}` : asHalf ? `${o.name} meio a meio` : undefined}
               onClick={() => {
+                if (o.soldOut) return;
                 if (asHalf) {
                   setHalfArmed(false);
                   onHalf?.(o);
                 } else onAdd(o);
               }}
-              className={`relative flex min-h-12 cursor-pointer flex-col items-start justify-center rounded-lg border px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] disabled:cursor-default disabled:opacity-40 ${
+              className={`relative flex min-h-12 cursor-pointer flex-col items-start justify-center rounded-lg border px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] disabled:cursor-default disabled:opacity-40 aria-disabled:cursor-default aria-disabled:opacity-40 ${
                 asHalf ? "border-sky-300/60 bg-sky-300/10 active:bg-sky-300/20" : "border-primary-gold/25 hover:border-primary-gold/60 active:bg-primary-gold/10"
               }`}
             >
@@ -138,7 +158,7 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled }: { group: LaunchGrou
                 {label}
               </span>
               <span className="text-xs text-primary-gold/60 tabular-nums">
-                <span className="font-mono text-primary-gold/35">{o.code}</span> · {o.soldOut ? <span className="font-semibold text-orange-300">{o.offMenu ? "Indisponível" : "em falta"}</span> : formatBRL(o.priceCents)}
+                <span className="font-mono text-primary-gold/60">{o.code}</span> · {o.soldOut ? <span className="font-semibold text-orange-300">{o.offMenu ? "Indisponível" : "em falta"}</span> : formatBRL(o.priceCents)}
               </span>
               {!!counts.get(o.code) && (
                 <span className="absolute -right-1.5 -top-1.5">
@@ -153,20 +173,23 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled }: { group: LaunchGrou
   );
 }
 
-function ComboRow({ combo, count, onAdd, disabled }: { combo: LaunchCombo; count?: number; onAdd: () => void; disabled?: boolean }) {
+function ComboRow({ combo, count, onAdd, disabled, onInfo, vibrate }: { combo: LaunchCombo; count?: number; onAdd: () => void; disabled?: boolean } & HoldProps) {
+  const hold = useHold(onInfo, vibrate);
   return (
-    <li>
+    <li className={holdLi} {...hold}>
       <button
         type="button"
-        disabled={disabled || combo.soldOut}
+        disabled={disabled}
+        aria-disabled={combo.soldOut || undefined}
+        aria-describedby={onInfo ? HOLD_HINT : undefined}
         aria-label={combo.soldOut ? `${combo.name}: em falta` : undefined}
-        onClick={onAdd}
-        className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] active:bg-primary-gold/10 hover:border-primary-gold/35 disabled:cursor-default disabled:opacity-40"
+        onClick={() => !combo.soldOut && onAdd()}
+        className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] active:bg-primary-gold/10 hover:border-primary-gold/35 disabled:cursor-default disabled:opacity-40 aria-disabled:cursor-default aria-disabled:opacity-40"
       >
-        <LuPackage size={18} className="shrink-0 text-primary-gold/45" />
+        <LuPackage size={18} className="shrink-0 text-primary-gold/60" />
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="text-[15px] font-medium text-primary-gold/95">{combo.name}</span>
-          <span className="mt-0.5 text-[11px] text-primary-gold/40">
+          <span className="mt-0.5 text-[11px] text-primary-gold/60">
             <span className="font-mono">{combo.code}</span> · {combo.soldOut ? <span className="font-semibold text-orange-300">em falta</span> : combo.slots.map((s) => (s.qty > 1 ? `${s.qty}x ${s.label}` : s.label)).join(" + ")}
           </span>
         </span>
@@ -180,14 +203,18 @@ function ComboRow({ combo, count, onAdd, disabled }: { combo: LaunchCombo; count
 const tileClass =
   "relative flex min-h-[4.5rem] cursor-pointer flex-col items-start justify-center gap-0.5 rounded-2xl border border-primary-gold/15 bg-secondary-black/75 px-4 py-3 text-left backdrop-blur-sm transition-colors active:scale-[0.98] active:bg-primary-gold/10 hover:border-primary-gold/45";
 
-const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ menu, counts, onAddItem, onAddCombo, onSubmitSearch, halfPreview, onSubmitHalf, onAddHalf, onEscape, disabled, actions, favorites }, searchRef) {
+const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ menu, counts, onAddItem, onAddCombo, onSubmitSearch, halfPreview, onSubmitHalf, onAddHalf, onEscape, disabled, actions, favorites, info, vibrate }, searchRef) {
   const favCount = favorites ? favorites.groups.length + favorites.combos.length : 0;
   const tabs = useMemo(() => [...(favCount ? [FAVS] : []), ...menu.categories.map((c) => c.name), ...(menu.combos.length ? [COMBOS] : [])], [menu, favCount]);
   // Categoria aberta (null = a grade de categorias)
   const [chosen, setChosen] = useState<string | null>(null);
   const [rawTerm, setTerm] = useState("");
   const [error, setError] = useState("");
+  // Card de detalhes (segurar o item)
+  const [detail, setDetail] = useState<DetailTarget | null>(null);
   const top = useRef<HTMLDivElement>(null);
+  const groupInfo = (g: LaunchGroup) => (info ? () => setDetail({ kind: "group", group: g }) : undefined);
+  const comboInfo = (c: LaunchCombo) => (info ? () => setDetail({ kind: "combo", combo: c }) : undefined);
   const active = chosen && tabs.includes(chosen) ? chosen : null;
   // "3*101": quantidade + o que buscar
   const { qty, term } = parseQtyTerm(rawTerm);
@@ -255,7 +282,7 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
           className="flex flex-col gap-1"
         >
           <label className="flex h-12 items-center gap-2 rounded-xl border border-primary-gold/30 bg-secondary-black/90 px-3 shadow-[0_4px_14px_rgba(0,0,0,0.35)] backdrop-blur-md focus-within:border-primary-gold">
-            <LuSearch size={17} className="shrink-0 text-primary-gold/45" />
+            <LuSearch size={17} className="shrink-0 text-primary-gold/60" />
             <input
               ref={searchRef}
               id="lancar-busca"
@@ -278,7 +305,7 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
               enterKeyHint="search"
               placeholder="Buscar item ou código"
               aria-label="Buscar item ou código"
-              className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/30"
+              className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/45"
             />
             {qty > 1 && searching && <span className="shrink-0 rounded-md bg-primary-gold/15 px-1.5 py-0.5 text-xs font-bold text-primary-gold tabular-nums">{qty}×</span>}
             {rawTerm && (
@@ -289,7 +316,7 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
                   setError("");
                 }}
                 aria-label="Limpar a busca"
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-primary-gold/45 hover:text-primary-gold"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-primary-gold/60 hover:text-primary-gold"
               >
                 <LuX size={16} />
               </button>
@@ -328,36 +355,36 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
 
       {pair ? null : found ? (
         found.groups.length + found.combos.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/50">Nada encontrado para “{term.trim()}”.</p>
+          <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/65">Nada encontrado para “{term.trim()}”.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {found.groups.map((g) => (
-              <ItemRow key={g.itemId} group={g} counts={counts} onAdd={onAddItem} onHalf={onAddHalf} disabled={disabled} />
+              <ItemRow key={g.itemId} group={g} counts={counts} onAdd={onAddItem} onHalf={onAddHalf} disabled={disabled} onInfo={groupInfo(g)} vibrate={vibrate} />
             ))}
             {found.combos.map((c) => (
-              <ComboRow key={c.code} combo={c} count={counts.get(c.code)} onAdd={() => onAddCombo(c)} disabled={disabled} />
+              <ComboRow key={c.code} combo={c} count={counts.get(c.code)} onAdd={() => onAddCombo(c)} disabled={disabled} onInfo={comboInfo(c)} vibrate={vibrate} />
             ))}
           </ul>
         )
       ) : active === FAVS && favorites ? (
         <ul className="flex flex-col gap-2">
           {favorites.groups.map((g) => (
-            <ItemRow key={g.itemId} group={g} counts={counts} onAdd={onAddItem} onHalf={onAddHalf} disabled={disabled} />
+            <ItemRow key={g.itemId} group={g} counts={counts} onAdd={onAddItem} onHalf={onAddHalf} disabled={disabled} onInfo={groupInfo(g)} vibrate={vibrate} />
           ))}
           {favorites.combos.map((c) => (
-            <ComboRow key={c.code} combo={c} count={counts.get(c.code)} onAdd={() => onAddCombo(c)} disabled={disabled} />
+            <ComboRow key={c.code} combo={c} count={counts.get(c.code)} onAdd={() => onAddCombo(c)} disabled={disabled} onInfo={comboInfo(c)} vibrate={vibrate} />
           ))}
         </ul>
       ) : active === COMBOS ? (
         <ul className="flex flex-col gap-2">
           {menu.combos.map((c) => (
-            <ComboRow key={c.code} combo={c} count={counts.get(c.code)} onAdd={() => onAddCombo(c)} disabled={disabled} />
+            <ComboRow key={c.code} combo={c} count={counts.get(c.code)} onAdd={() => onAddCombo(c)} disabled={disabled} onInfo={comboInfo(c)} vibrate={vibrate} />
           ))}
         </ul>
       ) : category ? (
         <ul className="flex flex-col gap-2">
           {category.groups.map((g) => (
-            <ItemRow key={g.itemId} group={g} counts={counts} onAdd={onAddItem} onHalf={onAddHalf} disabled={disabled} />
+            <ItemRow key={g.itemId} group={g} counts={counts} onAdd={onAddItem} onHalf={onAddHalf} disabled={disabled} onInfo={groupInfo(g)} vibrate={vibrate} />
           ))}
         </ul>
       ) : (
@@ -368,12 +395,12 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
               return (
                 <button key={t} type="button" onClick={() => setChosen(t)} className={tileClass}>
                   <span className="flex w-full items-center gap-1.5">
-                    {t === COMBOS && <LuPackage size={15} className="shrink-0 text-primary-gold/50" />}
+                    {t === COMBOS && <LuPackage size={15} className="shrink-0 text-primary-gold/65" />}
                     {t === FAVS && <LuStar size={15} aria-hidden className="shrink-0 fill-primary-gold text-primary-gold" />}
                     <span className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-primary-gold/95">{label(t)}</span>
-                    <LuChevronRight size={15} className="shrink-0 text-primary-gold/30" />
+                    <LuChevronRight size={15} className="shrink-0 text-primary-gold/60" />
                   </span>
-                  <span className="text-[11px] text-primary-gold/40">
+                  <span className="text-[11px] text-primary-gold/60">
                     {size(t)} {size(t) === 1 ? "item" : "itens"}
                   </span>
                   {n > 0 && (
@@ -385,9 +412,24 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
               );
             })}
           </nav>
-          {tabs.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/50">Cardápio vazio.</p>}
+          {tabs.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/65">Cardápio vazio.</p>}
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </div>
+      )}
+      {info && (
+        <span id={HOLD_HINT} hidden>
+          Segure o item ou aperte i para ver a foto e a descrição.
+        </span>
+      )}
+      {detail && info && (
+        <ItemInfoSheet
+          target={detail}
+          info={info}
+          counts={counts}
+          disabled={disabled}
+          onClose={() => setDetail(null)}
+          onLaunch={(e) => (e.kind === "combo" ? onAddCombo(e) : onAddItem(e))}
+        />
       )}
     </div>
   );

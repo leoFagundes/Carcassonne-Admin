@@ -70,7 +70,7 @@ export default function ItemPicker({ items, categories, selected, onToggle, labe
           ))}
         </select>
         <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-primary-gold/25 bg-secondary-black/70 px-2.5 focus-within:border-primary-gold">
-          <LuSearch size={14} className="shrink-0 text-primary-gold/45" aria-hidden />
+          <LuSearch size={14} className="shrink-0 text-primary-gold/60" aria-hidden />
           <input
             value={term}
             disabled={disabled}
@@ -107,7 +107,7 @@ export default function ItemPicker({ items, categories, selected, onToggle, labe
                 if (shown[at]) onToggle(shown[at].code);
               }
             }}
-            className="min-w-0 flex-1 bg-transparent text-sm text-primary-gold outline-none placeholder:text-primary-gold/30"
+            className="min-w-0 flex-1 bg-transparent text-sm text-primary-gold outline-none placeholder:text-primary-gold/45"
           />
         </label>
       </div>
@@ -135,15 +135,15 @@ export default function ItemPicker({ items, categories, selected, onToggle, labe
                   >
                     {on && <LuCheck size={11} strokeWidth={3} />}
                   </span>
-                  <span className="w-12 shrink-0 font-mono text-xs text-primary-gold/50 tabular-nums">{it.code}</span>
+                  <span className="w-12 shrink-0 font-mono text-xs text-primary-gold/65 tabular-nums">{it.code}</span>
                   <span className={`min-w-0 flex-1 truncate ${on ? "text-sky-100" : "text-primary-gold/90"}`}>{it.name}</span>
-                  {!category && <span className="shrink-0 text-[11px] text-primary-gold/40">{it.category}</span>}
+                  {!category && <span className="shrink-0 text-[11px] text-primary-gold/60">{it.category}</span>}
                 </li>
               );
             })}
-            {!shown.length && <li className="px-3 py-3 text-sm text-primary-gold/50">Nenhum item encontrado.</li>}
+            {!shown.length && <li className="px-3 py-3 text-sm text-primary-gold/65">Nenhum item encontrado.</li>}
           </ul>
-          <div className="flex items-center justify-between gap-2 border-t border-primary-gold/10 px-3 py-1.5 text-[11px] text-primary-gold/45">
+          <div className="flex items-center justify-between gap-2 border-t border-primary-gold/10 px-3 py-1.5 text-[11px] text-primary-gold/60">
             <span>
               {total > shown.length ? `Mostrando ${shown.length} de ${total}. Refine a busca.` : `${total} ${total === 1 ? "item" : "itens"}`}
               {selected.length > 0 && ` · ${selected.length} ${selected.length === 1 ? "marcado" : "marcados"}`}

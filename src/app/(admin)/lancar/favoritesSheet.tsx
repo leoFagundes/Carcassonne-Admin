@@ -32,11 +32,11 @@ function Row({ entry, on, full, onToggle }: { entry: LaunchItem | LaunchCombo; o
           on ? "border-primary-gold/55 bg-primary-gold/10" : "border-primary-gold/12 bg-secondary-black/50 hover:border-primary-gold/35"
         }`}
       >
-        <LuStar size={20} aria-hidden className={`shrink-0 ${on ? "fill-primary-gold text-primary-gold" : "text-primary-gold/35"}`} />
-        {entry.kind === "combo" && <LuPackage size={15} aria-hidden className="shrink-0 text-primary-gold/45" />}
+        <LuStar size={20} aria-hidden className={`shrink-0 ${on ? "fill-primary-gold text-primary-gold" : "text-primary-gold/60"}`} />
+        {entry.kind === "combo" && <LuPackage size={15} aria-hidden className="shrink-0 text-primary-gold/60" />}
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="text-[15px] font-medium text-primary-gold/95">{entry.name}</span>
-          <span className="font-mono text-[11px] text-primary-gold/45">{entry.code}</span>
+          <span className="font-mono text-[11px] text-primary-gold/60">{entry.code}</span>
         </span>
         <span className="shrink-0 text-sm tabular-nums text-primary-gold/70">{formatBRL(entry.priceCents)}</span>
       </button>
@@ -84,7 +84,7 @@ export default function FavoritesSheet({ menu, keys, onToggle, onClose }: Props)
     >
       <div className="flex flex-col gap-4">
         <label className="flex h-12 items-center gap-2 rounded-xl border border-primary-gold/30 bg-secondary-black/90 px-3 focus-within:border-primary-gold">
-          <LuSearch size={17} className="shrink-0 text-primary-gold/45" aria-hidden />
+          <LuSearch size={17} className="shrink-0 text-primary-gold/60" aria-hidden />
           <input
             id="favoritos-busca"
             value={term}
@@ -93,10 +93,10 @@ export default function FavoritesSheet({ menu, keys, onToggle, onClose }: Props)
             enterKeyHint="search"
             placeholder="Buscar item ou código"
             aria-label="Buscar item ou código"
-            className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/30"
+            className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/45"
           />
           {term && (
-            <button type="button" onClick={() => setTerm("")} aria-label="Limpar a busca" className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-primary-gold/45 hover:text-primary-gold">
+            <button type="button" onClick={() => setTerm("")} aria-label="Limpar a busca" className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-primary-gold/60 hover:text-primary-gold">
               <LuX size={16} />
             </button>
           )}
@@ -114,7 +114,7 @@ export default function FavoritesSheet({ menu, keys, onToggle, onClose }: Props)
                 ))}
               </ul>
             ) : (
-              <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-4 text-center text-sm text-primary-gold/55">Nenhum ainda. Toque na estrela dos itens abaixo.</p>
+              <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-4 text-center text-sm text-primary-gold/70">Nenhum ainda. Toque na estrela dos itens abaixo.</p>
             )}
           </section>
         )}
@@ -129,7 +129,7 @@ export default function FavoritesSheet({ menu, keys, onToggle, onClose }: Props)
             </ul>
           </section>
         ))}
-        {t && sections.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/55">Nada encontrado para “{t}”.</p>}
+        {t && sections.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/70">Nada encontrado para “{t}”.</p>}
       </div>
     </BottomSheet>
   );

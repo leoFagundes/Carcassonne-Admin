@@ -41,7 +41,7 @@ const STATUS: Record<PrintJobStatus, { label: string; className: string; icon: t
   imprimindo: { label: "Imprimindo", className: "border-sky-400/30 text-sky-300", icon: LuLoader },
   impresso: { label: "Impresso", className: "border-emerald-400/30 text-emerald-300", icon: LuCircleCheck },
   erro: { label: "Erro na impressora", className: "border-orange-400/35 text-orange-300", icon: LuCircleAlert },
-  cancelado: { label: "Cancelado", className: "border-primary-gold/15 text-primary-gold/45", icon: LuBan },
+  cancelado: { label: "Cancelado", className: "border-primary-gold/15 text-primary-gold/60", icon: LuBan },
 };
 
 function AgentsCard({ agents, now }: { agents: PrintAgentInfo[] | null; now: number }) {
@@ -53,7 +53,7 @@ function AgentsCard({ agents, now }: { agents: PrintAgentInfo[] | null; now: num
       {agents === null ? (
         <div className="h-12 animate-pulse rounded-xl bg-primary-gold/5" />
       ) : agents.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-3 text-sm leading-relaxed text-primary-gold/55">
+        <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-3 text-sm leading-relaxed text-primary-gold/70">
           Nenhum computador conectado ainda. Abra o programa no computador do pub e entre com a conta do pub.
         </p>
       ) : (
@@ -65,7 +65,7 @@ function AgentsCard({ agents, now }: { agents: PrintAgentInfo[] | null; now: num
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${online ? (agent.paused ? "bg-orange-300" : "bg-emerald-400") : "bg-invalid-color/80"}`} />
                   <span className="text-sm font-medium text-primary-gold/90">{agent.computer}</span>
-                  <span className="text-xs text-primary-gold/45">
+                  <span className="text-xs text-primary-gold/60">
                     {online ? (agent.paused ? "Ligado, impressão pausada" : "Ligado") : `Desligado · último sinal ${ago(agent.lastSeen, now)}`}
                     {agent.version ? ` · versão ${agent.version}` : ""}
                   </span>
@@ -80,7 +80,7 @@ function AgentsCard({ agents, now }: { agents: PrintAgentInfo[] | null; now: num
                         className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] ${p.ok ? "border-primary-gold/15 text-primary-gold/65" : "border-orange-400/35 text-orange-300"}`}
                       >
                         <LuPrinter size={11} /> {p.name}
-                        <span className="text-primary-gold/40">· {p.sectors.map((s) => (s === "*" ? "todos" : s)).join(", ") || "sem setor"}</span>
+                        <span className="text-primary-gold/60">· {p.sectors.map((s) => (s === "*" ? "todos" : s)).join(", ") || "sem setor"}</span>
                       </li>
                     ))}
                   </ul>
@@ -107,7 +107,7 @@ function JobRow({ job, now, services }: { job: PrintJob; now: number; services: 
   const [confirming, setConfirming] = useState(false);
   const [working, setWorking] = useState(false);
   const expired = job.status !== "impresso" && job.status !== "cancelado" && isJobExpired(job, now);
-  const s = expired ? { label: "Não impresso: pedido antigo", className: "border-primary-gold/15 text-primary-gold/45", icon: LuClock } : STATUS[job.status];
+  const s = expired ? { label: "Não impresso: pedido antigo", className: "border-primary-gold/15 text-primary-gold/60", icon: LuClock } : STATUS[job.status];
   const Icon = s.icon;
   // Aguardando/erro: cancelar (o programa tenta de novo sozinho). Já saiu, cancelado ou antigo: reenviar.
   const showCancel = canCancelJob(job) && !expired;
@@ -159,10 +159,10 @@ function JobRow({ job, now, services }: { job: PrintJob; now: number; services: 
             {job.sector}
             {TYPE_LABEL[jobType(job)]}
             {job.comanda && job.comanda !== "000" ? ` ${job.comanda}` : ""}
-            {job.table && job.table !== "Teste" ? <span className="whitespace-nowrap text-primary-gold/50"> · mesa {job.table}</span> : null}
-            {job.resentFrom ? <span className="text-primary-gold/50"> · reenvio</span> : null}
+            {job.table && job.table !== "Teste" ? <span className="whitespace-nowrap text-primary-gold/65"> · mesa {job.table}</span> : null}
+            {job.resentFrom ? <span className="text-primary-gold/65"> · reenvio</span> : null}
           </span>
-          <span className="ml-auto whitespace-nowrap text-xs text-primary-gold/40">{ago(job.createdAt, now)}</span>
+          <span className="ml-auto whitespace-nowrap text-xs text-primary-gold/60">{ago(job.createdAt, now)}</span>
         </button>
         {showCancel && (
           <button
@@ -186,7 +186,7 @@ function JobRow({ job, now, services }: { job: PrintJob; now: number; services: 
         </span>
       )}
       {open && (job.printer || job.status === "cancelado" || job.createdByName) && (
-        <span className="text-[11px] text-primary-gold/50">
+        <span className="text-[11px] text-primary-gold/65">
           {job.createdByName ? `Pedido por ${job.createdByName}` : ""}
           {job.status === "impresso" && job.printer ? `${job.createdByName ? " · " : ""}saiu em ${job.printer}` : ""}
           {job.status === "cancelado" ? `${job.createdByName ? " · " : ""}cancelado${job.canceledByName ? ` por ${job.canceledByName}` : ""}${job.canceledAt ? ` ${ago(job.canceledAt, now)}` : ""}` : ""}
@@ -453,14 +453,14 @@ export default function PrintQueue({ sectors, active = true, services = PrintJob
             <option value="teste">Só testes</option>
           </select>
           <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-primary-gold/25 bg-secondary-black/70 px-2.5 focus-within:border-primary-gold sm:max-w-56">
-            <LuSearch size={13} className="shrink-0 text-primary-gold/45" />
+            <LuSearch size={13} className="shrink-0 text-primary-gold/60" />
             <input
               value={filter.search}
               onChange={(e) => setFilter((f) => ({ ...f, search: e.target.value.replace(/\D/g, "").slice(0, 6) }))}
               inputMode="numeric"
               placeholder="Comanda ou mesa"
               aria-label="Buscar pelo número da comanda ou da mesa"
-              className="min-w-0 flex-1 bg-transparent text-xs text-primary-gold outline-none placeholder:text-primary-gold/35"
+              className="min-w-0 flex-1 bg-transparent text-xs text-primary-gold outline-none placeholder:text-primary-gold/45"
             />
           </label>
         </div>
@@ -468,7 +468,7 @@ export default function PrintQueue({ sectors, active = true, services = PrintJob
         {history === null ? (
           <div className="h-12 animate-pulse rounded-xl bg-primary-gold/5" />
         ) : filtered.length === 0 ? (
-          <p className="text-sm text-primary-gold/50">{history.length ? "Nenhuma impressão com esse filtro." : "Nenhuma impressão nesse período."}</p>
+          <p className="text-sm text-primary-gold/65">{history.length ? "Nenhuma impressão com esse filtro." : "Nenhuma impressão nesse período."}</p>
         ) : (
           <ul className="flex flex-col gap-1.5" aria-label="Histórico de impressão">
             {filtered.slice(0, shown).map((job) => (
@@ -488,7 +488,7 @@ export default function PrintQueue({ sectors, active = true, services = PrintJob
         {history !== null && history.length >= PERIOD_MAX[period] && (
           <p className="text-[11px] text-orange-200/80">Mostrando as {PERIOD_MAX[period]} mais recentes do período.</p>
         )}
-        <p className="text-[11px] leading-relaxed text-primary-gold/40">
+        <p className="text-[11px] leading-relaxed text-primary-gold/60">
           O dia vira às 6h. Toque numa impressão para ver como ela sai no papel (sem acentos). Se a impressora falhar, o programa tenta de novo sozinho, esperando um pouco mais a cada vez. Reenviar cria uma cópia marcada como REENVIO.
         </p>
       </section>

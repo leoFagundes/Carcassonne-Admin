@@ -118,7 +118,7 @@ export default function SoldOutPanel({ services, active, items }: { services: So
       <li key={it.refId} className="flex items-center justify-between gap-2 rounded-lg px-1 py-0.5">
         <span className={`min-w-0 truncate text-sm ${out ? "text-orange-200" : "text-primary-gold/85"}`}>
           {it.name}
-          <span className="ml-1.5 font-mono text-[11px] text-primary-gold/40">{it.codes.join(", ")}</span>
+          <span className="ml-1.5 font-mono text-[11px] text-primary-gold/60">{it.codes.join(", ")}</span>
         </span>
         <button
           type="button"
@@ -150,10 +150,10 @@ export default function SoldOutPanel({ services, active, items }: { services: So
       >
         <LuPackageX size={15} className="shrink-0 text-primary-gold/60" />
         <span className="min-w-0 flex-1 truncate text-primary-gold/85">
-          Em falta: {outNames.length ? <strong className="text-orange-200">{outNames.join(", ")}</strong> : <span className="text-primary-gold/50">nada</span>}
+          Em falta: {outNames.length ? <strong className="text-orange-200">{outNames.join(", ")}</strong> : <span className="text-primary-gold/65">nada</span>}
         </span>
-        <kbd className="hidden rounded border border-primary-gold/20 px-1.5 text-[10px] text-primary-gold/45 sm:inline">{shortcut}</kbd>
-        <LuChevronDown size={15} className={`shrink-0 text-primary-gold/40 transition-transform ${open ? "rotate-180" : ""}`} />
+        <kbd className="hidden rounded border border-primary-gold/20 px-1.5 text-[10px] text-primary-gold/60 sm:inline">{shortcut}</kbd>
+        <LuChevronDown size={15} className={`shrink-0 text-primary-gold/60 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <div className="flex flex-col gap-4 border-t border-primary-gold/10 px-3.5 pt-3 pb-3.5">
@@ -163,7 +163,7 @@ export default function SoldOutPanel({ services, active, items }: { services: So
                 <LuPackageX size={13} /> Itens · acabou hoje
               </h3>
               <label className="flex h-10 items-center gap-2 rounded-lg border border-primary-gold/20 bg-primary-black/40 px-2.5 focus-within:border-primary-gold">
-                <LuSearch size={14} className="shrink-0 text-primary-gold/45" />
+                <LuSearch size={14} className="shrink-0 text-primary-gold/60" />
                 <input
                   ref={search}
                   value={term}
@@ -178,23 +178,23 @@ export default function SoldOutPanel({ services, active, items }: { services: So
                   placeholder="Buscar item por nome ou código"
                   aria-label="Buscar item para marcar em falta"
                   autoComplete="off"
-                  className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/35 sm:text-sm"
+                  className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/45 sm:text-sm"
                 />
                 {term && (
-                  <button type="button" onClick={() => setTerm("")} aria-label="Limpar a busca" className="cursor-pointer text-primary-gold/45 hover:text-primary-gold">
+                  <button type="button" onClick={() => setTerm("")} aria-label="Limpar a busca" className="cursor-pointer text-primary-gold/60 hover:text-primary-gold">
                     <LuX size={14} />
                   </button>
                 )}
               </label>
-              {term.trim() && !results.length && <p className="text-xs text-primary-gold/45">Nenhum item com esse nome ou código.</p>}
+              {term.trim() && !results.length && <p className="text-xs text-primary-gold/60">Nenhum item com esse nome ou código.</p>}
               {results.length > 0 && <ul className="flex flex-col gap-1">{results.map(itemButton)}</ul>}
               {outItems.length > 0 && (
                 <>
-                  <span className="pt-1 text-[11px] text-primary-gold/50">Em falta hoje</span>
+                  <span className="pt-1 text-[11px] text-primary-gold/65">Em falta hoje</span>
                   <ul className="flex flex-col gap-1">{outItems.filter((i) => !results.includes(i)).map(itemButton)}</ul>
                 </>
               )}
-              <p className="text-[11px] leading-relaxed text-primary-gold/45">Fica apagado no Lançar (o garçom não consegue pôr) só hoje: na virada do dia volta sozinho. O cardápio do cliente não muda.</p>
+              <p className="text-[11px] leading-relaxed text-primary-gold/60">Fica apagado no Lançar (o garçom não consegue pôr) só hoje: na virada do dia volta sozinho. O cardápio do cliente não muda.</p>
             </section>
           )}
           {hasSides && (
@@ -205,12 +205,12 @@ export default function SoldOutPanel({ services, active, items }: { services: So
               <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 {sides!.map((s) => (
                   <li key={s.id} className="flex items-center justify-between gap-2 rounded-lg px-1 py-0.5">
-                    <span className={`truncate text-sm ${s.available ? "text-primary-gold/85" : "text-primary-gold/50"}`}>{s.name}</span>
+                    <span className={`truncate text-sm ${s.available ? "text-primary-gold/85" : "text-primary-gold/65"}`}>{s.name}</span>
                     <AvailabilitySwitch side={s} disabled={busy === s.id} onToggle={() => void toggleSide(s)} />
                   </li>
                 ))}
               </ul>
-              <p className="text-[11px] leading-relaxed text-primary-gold/45">Fica em falta até religar: o garçom não consegue lançar e o cardápio do cliente esconde.</p>
+              <p className="text-[11px] leading-relaxed text-primary-gold/60">Fica em falta até religar: o garçom não consegue lançar e o cardápio do cliente esconde.</p>
             </section>
           )}
         </div>

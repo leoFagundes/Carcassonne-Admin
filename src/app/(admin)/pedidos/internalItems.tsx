@@ -41,12 +41,12 @@ function ChoicesInput({ item, disabled, onChange }: { item: InternalItem; disabl
   };
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="text-[11px] text-primary-gold/50">Opções:</span>
+      <span className="text-[11px] text-primary-gold/65">Opções:</span>
       {item.choices.map((c) => (
         <span key={c} className="flex items-center gap-0.5 rounded-full border border-primary-gold/25 py-0.5 pl-2.5 pr-1 text-xs text-primary-gold/85">
           {c}
           {!disabled && (
-            <button type="button" onClick={() => onChange(item.choices.filter((x) => x !== c))} aria-label={`Tirar a opção ${c}`} className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-primary-gold/45 hover:text-invalid-color">
+            <button type="button" onClick={() => onChange(item.choices.filter((x) => x !== c))} aria-label={`Tirar a opção ${c}`} className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-primary-gold/60 hover:text-invalid-color">
               <LuX size={11} />
             </button>
           )}
@@ -68,11 +68,11 @@ function ChoicesInput({ item, disabled, onChange }: { item: InternalItem; disabl
           onBlur={() => text.trim() && add()}
           placeholder={item.choices.length ? "outra opção" : "ex.: Coca (Enter)"}
           aria-label={`Acrescentar opção em ${item.name || "item sem nome"}`}
-          className="h-7 w-32 rounded-full border border-dashed border-primary-gold/25 bg-transparent px-2.5 text-base text-primary-gold outline-none placeholder:text-primary-gold/30 focus:border-primary-gold sm:text-xs"
+          className="h-7 w-32 rounded-full border border-dashed border-primary-gold/25 bg-transparent px-2.5 text-base text-primary-gold outline-none placeholder:text-primary-gold/45 focus:border-primary-gold sm:text-xs"
         />
       )}
       {item.choices.length === 1 && <span className="text-[11px] text-orange-200/80">Uma opção só não é escolha: acrescente outra.</span>}
-      {item.choices.length === 0 && !disabled && <span className="text-[11px] text-primary-gold/35">(sem opções: lança direto)</span>}
+      {item.choices.length === 0 && !disabled && <span className="text-[11px] text-primary-gold/60">(sem opções: lança direto)</span>}
     </div>
   );
 }
@@ -144,7 +144,7 @@ export default function InternalItems({ services, config, usage, canEdit }: Prop
           <h3 id="itens-internos" className="text-sm font-semibold text-primary-gold/85">
             Outros
           </h3>
-          <p className="text-[11px] leading-relaxed text-primary-gold/45">
+          <p className="text-[11px] leading-relaxed text-primary-gold/60">
             Vendidos sem estar no cardápio do cliente (embalagem, dose extra, taxa da rolha). Ligados e completos, aparecem para o garçom na categoria &ldquo;{INTERNAL_CATEGORY}&rdquo;. O código não pode ser um que o cardápio já usa.
           </p>
         </div>
@@ -162,14 +162,14 @@ export default function InternalItems({ services, config, usage, canEdit }: Prop
       {failed && <p className="px-1 text-xs text-orange-300/90">Não deu para ler os Outros.</p>}
       {saved === null && !failed && <div className="h-12 animate-pulse rounded-xl bg-primary-gold/5" />}
       {saved !== null && list.length === 0 && (
-        <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-4 text-center text-xs text-primary-gold/50">Nenhum item em Outros.</p>
+        <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-4 text-center text-xs text-primary-gold/65">Nenhum item em Outros.</p>
       )}
 
       {list.length > 0 && (
         <ul className="flex flex-col gap-1.5">
           {list.map((x) => {
             const problems = extraProblems(x, list, config, usage);
-            const state = !x.active ? { label: "Desligado", cls: "text-primary-gold/45" } : problems.length ? { label: "Parado", cls: "text-orange-300" } : { label: "Pronto", cls: "text-emerald-300" };
+            const state = !x.active ? { label: "Desligado", cls: "text-primary-gold/60" } : problems.length ? { label: "Parado", cls: "text-orange-300" } : { label: "Pronto", cls: "text-emerald-300" };
             return (
               <li key={x.id} className="flex flex-col gap-1.5 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3 py-2.5">
                 <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
@@ -216,7 +216,7 @@ export default function InternalItems({ services, config, usage, canEdit }: Prop
                         >
                           Excluir
                         </button>
-                        <button type="button" onClick={() => setConfirmDelete(null)} className="cursor-pointer px-1.5 py-1 text-primary-gold/55 hover:text-primary-gold">
+                        <button type="button" onClick={() => setConfirmDelete(null)} className="cursor-pointer px-1.5 py-1 text-primary-gold/70 hover:text-primary-gold">
                           Não
                         </button>
                       </span>
@@ -225,7 +225,7 @@ export default function InternalItems({ services, config, usage, canEdit }: Prop
                         type="button"
                         onClick={() => setConfirmDelete(x.id)}
                         aria-label={`Excluir ${x.name || "item sem nome"}`}
-                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-primary-gold/40 hover:text-invalid-color"
+                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-primary-gold/60 hover:text-invalid-color"
                       >
                         <LuTrash2 size={14} />
                       </button>
@@ -248,7 +248,7 @@ export default function InternalItems({ services, config, usage, canEdit }: Prop
           <button type="button" onClick={() => void save()} disabled={saving} className="cursor-pointer rounded-lg bg-primary-gold px-3 py-1.5 text-xs font-semibold text-primary-black transition hover:brightness-105 disabled:opacity-60">
             {saving ? "Salvando…" : "Salvar Outros"} <span className="font-normal opacity-60">Enter</span>
           </button>
-          <button type="button" onClick={() => setDraft(null)} disabled={saving} className="cursor-pointer rounded-lg px-2 py-1.5 text-xs text-primary-gold/55 hover:text-primary-gold disabled:opacity-40">
+          <button type="button" onClick={() => setDraft(null)} disabled={saving} className="cursor-pointer rounded-lg px-2 py-1.5 text-xs text-primary-gold/70 hover:text-primary-gold disabled:opacity-40">
             Descartar mudanças <span className="opacity-60">Esc</span>
           </button>
         </div>

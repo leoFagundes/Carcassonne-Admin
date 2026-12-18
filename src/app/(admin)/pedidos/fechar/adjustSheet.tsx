@@ -87,7 +87,7 @@ export default function AdjustSheet({ title, subtitle, kind, unitCents, maxQty, 
         className="flex flex-col gap-4"
       >
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">Tipo</legend>
+          <legend className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70">Tipo</legend>
           <div className="grid grid-cols-2 gap-2">
             {modes.map((m, i) => (
               <label
@@ -127,7 +127,7 @@ export default function AdjustSheet({ title, subtitle, kind, unitCents, maxQty, 
               </button>
               <span className="w-12 text-center text-lg font-bold text-primary-gold tabular-nums" aria-live="polite">
                 {qty}
-                <span className="text-xs font-normal text-primary-gold/45">/{maxQty}</span>
+                <span className="text-xs font-normal text-primary-gold/60">/{maxQty}</span>
               </span>
               <button type="button" aria-label="Mais uma" onClick={() => setQty((q) => Math.min(maxQty, q + 1))} className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg border border-primary-gold/25 text-primary-gold hover:border-primary-gold/60">
                 <LuPlus size={16} />
@@ -138,7 +138,7 @@ export default function AdjustSheet({ title, subtitle, kind, unitCents, maxQty, 
 
         {(mode === "valor" || mode === "percentual") && (
           <label className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">{mode === "valor" ? "Valor do desconto (R$)" : "Porcentagem"}</span>
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70">{mode === "valor" ? "Valor do desconto (R$)" : "Porcentagem"}</span>
             <input
               value={value}
               onChange={(e) => {
@@ -154,7 +154,7 @@ export default function AdjustSheet({ title, subtitle, kind, unitCents, maxQty, 
         )}
 
         <label className="flex flex-col gap-1.5">
-          <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">Motivo</span>
+          <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70">Motivo</span>
           <input
             value={reason}
             onChange={(e) => {

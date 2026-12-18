@@ -177,7 +177,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
           ) : (
             <p>Nada aberto com esse número hoje.</p>
           )}
-          <p className="text-xs text-primary-gold/50">Para lançar nela, a comanda abre de novo e pede a mesa.</p>
+          <p className="text-xs text-primary-gold/65">Para lançar nela, a comanda abre de novo e pede a mesa.</p>
         </div>
       ) : open && bill ? (
         <div className="flex flex-col gap-3">
@@ -186,7 +186,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
               {staleComandaMessage(open)}
             </p>
           )}
-          <p className="text-xs text-primary-gold/55">
+          <p className="text-xs text-primary-gold/70">
             Abriu: {open.openedByName || "garçom"}, {hour(open.openedAt)}
             {open.orderCount > 1 && ` · último pedido: ${open.lastWaiterName || "garçom"}, ${since(open.lastOrderAt, now)}`}
           </p>
@@ -218,14 +218,14 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
                       {r.type === "combo" && <LuPackage size={13} className="shrink-0 text-emerald-300/80" aria-hidden />}
                       {r.label}
                     </span>
-                    {r.detail && <span className="text-xs text-primary-gold/50">{r.detail}</span>}
+                    {r.detail && <span className="text-xs text-primary-gold/65">{r.detail}</span>}
                     {r.type === "combo" && <span className="text-xs text-emerald-300/80">Combo automático · economia de {formatBRL(r.discountCents)}</span>}
                     {r.auto === "consumo" && <span className="text-xs text-emerald-300/80">Desconto por consumo · −{formatBRL(r.discountCents)}</span>}
                   </span>
                   <span className="shrink-0 tabular-nums text-primary-gold/85">{formatBRL(r.netCents)}</span>
                 </li>
               ))}
-            {bill.rows.length === 0 && <li className="py-3 text-sm text-primary-gold/50">Nada lançado ainda.</li>}
+            {bill.rows.length === 0 && <li className="py-3 text-sm text-primary-gold/65">Nada lançado ainda.</li>}
           </ul>
 
           <div className="flex flex-col gap-0.5 rounded-xl border border-primary-gold/15 bg-secondary-black/50 px-3 py-2.5">
@@ -241,7 +241,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
               <span className="font-semibold text-primary-gold">Prévia da conta</span>
               <span className="text-2xl font-bold tabular-nums text-primary-gold">{formatBRL(bill.totalCents)}</span>
             </div>
-            <span className="text-[11px] text-primary-gold/45">O valor final sai no fechamento (descontos e cortesias do gerente).</span>
+            <span className="text-[11px] text-primary-gold/60">O valor final sai no fechamento (descontos e cortesias do gerente).</span>
           </div>
           </>
           )}
@@ -265,7 +265,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
               className="flex h-12 items-center gap-2 rounded-xl border border-primary-gold/30 px-3 text-sm font-semibold text-primary-gold/90 transition-colors hover:border-primary-gold"
             >
               <LuCalculator size={16} aria-hidden /> Dividir na calculadora
-              <span className="ml-auto text-xs font-normal text-primary-gold/50">{joined && pending ? `conta junta ${pending.numbers.join(" + ")}` : "igual, por item ou por comanda"}</span>
+              <span className="ml-auto text-xs font-normal text-primary-gold/65">{joined && pending ? `conta junta ${pending.numbers.join(" + ")}` : "igual, por item ou por comanda"}</span>
             </Link>
           )}
 

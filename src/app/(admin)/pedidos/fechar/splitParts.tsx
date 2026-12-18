@@ -39,7 +39,7 @@ export function ItemOwners({ rows, people, owners, onOwners }: { rows: Row[]; pe
   };
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-[11px] leading-relaxed text-primary-gold/50">Marque quem consumiu cada linha. Linha sem ninguém marcado é dividida por todos.</p>
+      <p className="text-[11px] leading-relaxed text-primary-gold/65">Marque quem consumiu cada linha. Linha sem ninguém marcado é dividida por todos.</p>
       <ul className="flex max-h-72 flex-col gap-1.5 overflow-y-auto pr-1">
         {rows
           .filter((r) => r.netCents > 0)

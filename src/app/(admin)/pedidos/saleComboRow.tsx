@@ -58,7 +58,7 @@ function SlotPicker({ slot, options, onToggle, onClose }: { slot: ComboSlot; opt
       }}
     >
       <div className="relative">
-        <LuSearch size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-primary-gold/40" />
+        <LuSearch size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-primary-gold/60" />
         <input
           ref={input}
           value={q}
@@ -75,20 +75,20 @@ function SlotPicker({ slot, options, onToggle, onClose }: { slot: ComboSlot; opt
         />
       </div>
       {options.length === 0 ? (
-        <p className="text-[11px] text-primary-gold/45">Nenhum item configurado ainda. Configure os itens acima para escolher aqui.</p>
+        <p className="text-[11px] text-primary-gold/60">Nenhum item configurado ainda. Configure os itens acima para escolher aqui.</p>
       ) : (
         <ul className="flex max-h-56 flex-col gap-0.5 overflow-y-auto">
           {shown.slice(0, 60).map((o) => (
             <li key={`${o.itemId}:${o.optionId}`}>
               <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs text-primary-gold/75 hover:bg-primary-gold/5">
                 <input type="checkbox" checked={chosen(o)} onChange={() => onToggle(o)} className="h-3.5 w-3.5 accent-[#e6c56b]" />
-                <span className="w-12 shrink-0 font-mono text-[11px] text-primary-gold/40">{o.code ?? "—"}</span>
+                <span className="w-12 shrink-0 font-mono text-[11px] text-primary-gold/60">{o.code ?? "—"}</span>
                 <span className="min-w-0 flex-1 truncate">{o.name}</span>
-                <span className="shrink-0 text-[10px] text-primary-gold/35">{o.category}</span>
+                <span className="shrink-0 text-[10px] text-primary-gold/60">{o.category}</span>
               </label>
             </li>
           ))}
-          {shown.length === 0 && <li className="px-2 py-1 text-[11px] text-primary-gold/45">Nada encontrado.</li>}
+          {shown.length === 0 && <li className="px-2 py-1 text-[11px] text-primary-gold/60">Nada encontrado.</li>}
         </ul>
       )}
       <button type="button" onClick={onClose} className="w-fit cursor-pointer text-[11px] text-primary-gold/60 hover:text-primary-gold">
@@ -112,8 +112,8 @@ export default function SaleComboRow({ combo, sale, dirty, saving, problems, sta
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <StatusTag status={status} dirty={dirty} />
       <span className="text-sm font-medium text-primary-gold/90">{combo.name}</span>
-      <span className="ml-auto text-[11px] text-primary-gold/40">Cardápio: {combo.value || "sem preço"}</span>
-      {combo.description && <p className="w-full text-[11px] leading-relaxed text-primary-gold/45">{combo.description}</p>}
+      <span className="ml-auto text-[11px] text-primary-gold/60">Cardápio: {combo.value || "sem preço"}</span>
+      {combo.description && <p className="w-full text-[11px] leading-relaxed text-primary-gold/60">{combo.description}</p>}
     </div>
   );
 
@@ -177,11 +177,11 @@ export default function SaleComboRow({ combo, sale, dirty, saving, problems, sta
         {head}
         <fieldset disabled={!canEdit || saving} className="flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 text-[11px] text-primary-gold/45">
+            <label className="flex items-center gap-2 text-[11px] text-primary-gold/60">
               Código
               <CodeInput value={sale.code} onChange={(code) => update({ code })} invalid={sale.code !== null && (usage.get(sale.code)?.length ?? 0) > 1} />
             </label>
-            <label className="flex items-center gap-2 text-[11px] text-primary-gold/45">
+            <label className="flex items-center gap-2 text-[11px] text-primary-gold/60">
               Preço
               <MoneyInput value={sale.priceCents} onChange={(priceCents) => update({ priceCents })} aria-label="Preço do combo" />
             </label>
@@ -199,11 +199,11 @@ export default function SaleComboRow({ combo, sale, dirty, saving, problems, sta
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="text-[10px] uppercase tracking-wide text-primary-gold/35">O que vem no combo</span>
+            <span className="text-[10px] uppercase tracking-wide text-primary-gold/60">O que vem no combo</span>
             {sale.slots.map((slot, i) => (
               <div key={slot.id} className="flex flex-col gap-2 rounded-lg border border-primary-gold/10 bg-primary-black/20 p-2.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="w-5 text-center text-xs text-primary-gold/40">{i + 1}.</span>
+                  <span className="w-5 text-center text-xs text-primary-gold/60">{i + 1}.</span>
                   <input
                     value={slot.label}
                     onChange={(e) => setSlot(i, { label: e.target.value.slice(0, 60) })}
@@ -211,7 +211,7 @@ export default function SaleComboRow({ combo, sale, dirty, saving, problems, sta
                     aria-label={`Nome da parte ${i + 1}`}
                     className={`${inputClass} min-w-0 flex-1`}
                   />
-                  <label className="flex items-center gap-1.5 text-[11px] text-primary-gold/45">
+                  <label className="flex items-center gap-1.5 text-[11px] text-primary-gold/60">
                     Qtd.
                     <input
                       type="number"
@@ -223,16 +223,16 @@ export default function SaleComboRow({ combo, sale, dirty, saving, problems, sta
                     />
                   </label>
                   <div className="flex">
-                    <button type="button" onClick={() => moveSlot(i, -1)} disabled={i === 0} className="cursor-pointer p-1 text-primary-gold/40 hover:text-primary-gold disabled:opacity-20" aria-label="Subir">
+                    <button type="button" onClick={() => moveSlot(i, -1)} disabled={i === 0} className="cursor-pointer p-1 text-primary-gold/60 hover:text-primary-gold disabled:opacity-20" aria-label="Subir">
                       <LuArrowUp size={13} />
                     </button>
-                    <button type="button" onClick={() => moveSlot(i, 1)} disabled={i === sale.slots.length - 1} className="cursor-pointer p-1 text-primary-gold/40 hover:text-primary-gold disabled:opacity-20" aria-label="Descer">
+                    <button type="button" onClick={() => moveSlot(i, 1)} disabled={i === sale.slots.length - 1} className="cursor-pointer p-1 text-primary-gold/60 hover:text-primary-gold disabled:opacity-20" aria-label="Descer">
                       <LuArrowDown size={13} />
                     </button>
                     <button
                       type="button"
                       onClick={() => update({ slots: sale.slots.filter((_, j) => j !== i) })}
-                      className="cursor-pointer p-1 text-primary-gold/35 hover:text-invalid-color"
+                      className="cursor-pointer p-1 text-primary-gold/60 hover:text-invalid-color"
                       aria-label={`Tirar a parte ${slot.label}`}
                     >
                       <LuX size={14} />
@@ -250,7 +250,7 @@ export default function SaleComboRow({ combo, sale, dirty, saving, problems, sta
                       );
                     })
                   ) : (
-                    <span className="text-[11px] text-primary-gold/40">Sem itens: só aparece na conta (ex.: Passaporte).</span>
+                    <span className="text-[11px] text-primary-gold/60">Sem itens: só aparece na conta (ex.: Passaporte).</span>
                   )}
                   {canEdit && (
                     <button type="button" onClick={() => setPicking(picking === slot.id ? null : slot.id)} className="cursor-pointer text-[11px] text-primary-gold/60 hover:text-primary-gold hover:underline">
@@ -265,7 +265,7 @@ export default function SaleComboRow({ combo, sale, dirty, saving, problems, sta
               <button
                 type="button"
                 onClick={() => update({ slots: [...sale.slots, { id: newSaleId(), label: "", qty: 1, choices: [] }] })}
-                className="flex w-fit cursor-pointer items-center gap-1 text-[11px] text-primary-gold/50 hover:text-primary-gold"
+                className="flex w-fit cursor-pointer items-center gap-1 text-[11px] text-primary-gold/65 hover:text-primary-gold"
               >
                 <LuPlus size={12} /> parte do combo
               </button>
@@ -291,7 +291,7 @@ export default function SaleComboRow({ combo, sale, dirty, saving, problems, sta
               <button
                 type="button"
                 onClick={() => (confirmRemove ? (setConfirmRemove(false), onRemove()) : setConfirmRemove(true))}
-                className={`ml-auto flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] transition-colors ${confirmRemove ? "bg-invalid-color/15 text-invalid-color" : "text-primary-gold/35 hover:text-invalid-color"}`}
+                className={`ml-auto flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] transition-colors ${confirmRemove ? "bg-invalid-color/15 text-invalid-color" : "text-primary-gold/60 hover:text-invalid-color"}`}
               >
                 <LuTrash2 size={12} /> {confirmRemove ? "Confirmar: tirar os dados de venda" : "Tirar os dados de venda"}
               </button>

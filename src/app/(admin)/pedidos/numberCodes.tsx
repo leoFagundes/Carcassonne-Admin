@@ -113,7 +113,7 @@ export default function NumberCodes({ category, total, itemCount, unconfigured =
         )}
         .
         {unconfigured > 0 && (
-          <span className="text-xs text-primary-gold/50">
+          <span className="text-xs text-primary-gold/65">
             {" "}
             ({unconfigured} sem dados de venda: {unconfigured === 1 ? "pega" : "pegam"} o próximo código livre ao configurar.)
           </span>
@@ -139,7 +139,7 @@ export default function NumberCodes({ category, total, itemCount, unconfigured =
         </label>
       </div>
       {!problem && (
-        <p className="text-xs leading-relaxed text-primary-gold/55">
+        <p className="text-xs leading-relaxed text-primary-gold/70">
           {total > 0 ? `Os itens ficam com ${s}${total > 1 ? ` a ${lastNeeded}` : ""}, na ordem da lista. ` : ""}
           {e > lastNeeded ? `Item novo em ${category} pega o próximo livre (${lastNeeded + 1} em diante, até ${e}).` : `A faixa fica cheia: item novo em ${category} vai ficar sem código.`}
         </p>
@@ -162,7 +162,7 @@ export default function NumberCodes({ category, total, itemCount, unconfigured =
         <button type="button" disabled={!!problem} onClick={apply} className="h-9 cursor-pointer rounded-lg bg-primary-gold px-4 text-xs font-bold text-primary-black disabled:opacity-40">
           {lost.length ? `Zerar ${lost.length} e reservar` : "Reservar e numerar"}
         </button>
-        <span className="text-[11px] text-primary-gold/45">Fica como alteração não salva: confira e use Salvar tudo.</span>
+        <span className="text-[11px] text-primary-gold/60">Fica como alteração não salva: confira e use Salvar tudo.</span>
       </div>
     </div>
   );

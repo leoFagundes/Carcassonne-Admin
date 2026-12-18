@@ -236,7 +236,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
               <li key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-primary-gold/15 bg-secondary-black/50 px-3 py-2">
                 <span className="flex min-w-[6.5rem] flex-col leading-tight">
                   <span className="font-mono text-lg font-bold text-primary-gold">{c.number}</span>
-                  <span className="text-[11px] text-primary-gold/50 tabular-nums">
+                  <span className="text-[11px] text-primary-gold/65 tabular-nums">
                     mesa {c.table} · {formatBRL(c.totalCents)}
                     {st && <span className={`ml-1 ${st.tone}`}>· {st.text}</span>}
                   </span>
@@ -281,7 +281,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                       disabled={!!busy}
                       aria-label={`Pôr a comanda ${c.number} numa conta nova`}
                       title="Conta nova (+)"
-                      className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-dashed border-primary-gold/30 text-primary-gold/55 transition-colors hover:border-primary-gold hover:text-primary-gold disabled:opacity-50"
+                      className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-dashed border-primary-gold/30 text-primary-gold/70 transition-colors hover:border-primary-gold hover:text-primary-gold disabled:opacity-50"
                     >
                       <LuPlus size={15} />
                     </button>
@@ -294,7 +294,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
 
         {/* Resumo: cada conta com o total pelas regras */}
         <section aria-label="Resumo das contas" className="flex flex-col gap-2">
-          <h3 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">
+          <h3 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70">
             {count === 1 ? "Uma conta só" : `${count} contas`}
           </h3>
           <ul className="flex flex-col gap-2">
@@ -315,7 +315,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                       <span className="font-mono">{numbers}</span>
                       {tag && <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${tag.tone}`}>{tag.text}</span>}
                     </span>
-                    <span className="truncate text-[11px] text-primary-gold/55">{notes.length ? notes.join(" · ") : p.ids.length > 1 ? "sem combo nem desconto de consumo" : " "}</span>
+                    <span className="truncate text-[11px] text-primary-gold/70">{notes.length ? notes.join(" · ") : p.ids.length > 1 ? "sem combo nem desconto de consumo" : " "}</span>
                   </span>
                   <span className="shrink-0 text-right text-base font-bold text-primary-gold tabular-nums">{bill ? formatBRL(bill.totalCents) : "…"}</span>
                   {onOpen && (
@@ -333,7 +333,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
               );
             })}
           </ul>
-          <p className="text-[11px] leading-relaxed text-primary-gold/45">
+          <p className="text-[11px] leading-relaxed text-primary-gold/60">
             Entrada, serviço, combos e desconto de consumo valem dentro de cada conta.{" "}
             <span className="hidden md:inline">Teclado: ↑ ↓ trocam de comanda, 1 a 9 escolhem a conta, + abre uma nova, Ctrl+Enter {onApply ? "separa e imprime" : "imprime"}.</span>
           </p>

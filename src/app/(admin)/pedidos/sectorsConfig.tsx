@@ -214,7 +214,7 @@ export default function SectorsConfig({ config: loaded, catalog, canEdit: canEdi
       <section className="flex flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-4 sm:p-5">
         <div className="flex flex-col gap-1">
           <h2 className="text-base font-semibold text-primary-gold">Setores de impressão</h2>
-          <p className="text-sm leading-relaxed text-primary-gold/55">
+          <p className="text-sm leading-relaxed text-primary-gold/70">
             Cada item do pedido sai na impressora do setor dele. No programa de impressão, cada impressora atende um ou mais setores.
           </p>
         </div>
@@ -250,7 +250,7 @@ export default function SectorsConfig({ config: loaded, catalog, canEdit: canEdi
                           type="button"
                           onClick={() => removeSector(s)}
                           aria-label={`Tirar o setor ${s}`}
-                          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-primary-gold/45 hover:bg-primary-gold/10 hover:text-primary-gold"
+                          className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-primary-gold/60 hover:bg-primary-gold/10 hover:text-primary-gold"
                         >
                           <LuX size={14} />
                         </button>
@@ -262,8 +262,8 @@ export default function SectorsConfig({ config: loaded, catalog, canEdit: canEdi
                     <LuPrinter size={12} className="shrink-0" aria-hidden /> {line}
                   </p>
                 )}
-                <p className="text-xs leading-relaxed text-primary-gold/80">{c.categories.length ? c.categories.join(", ") : <span className="text-primary-gold/45">Nenhuma categoria</span>}</p>
-                <p className="text-[11px] text-primary-gold/50">
+                <p className="text-xs leading-relaxed text-primary-gold/80">{c.categories.length ? c.categories.join(", ") : <span className="text-primary-gold/60">Nenhuma categoria</span>}</p>
+                <p className="text-[11px] text-primary-gold/65">
                   {c.items} {c.items === 1 ? "item sai aqui" : "itens saem aqui"}
                   {c.own ? ` · ${c.own} por setor próprio` : ""}
                 </p>
@@ -272,7 +272,7 @@ export default function SectorsConfig({ config: loaded, catalog, canEdit: canEdi
           })}
         </ul>
         {(overview.noPrint.categories.length > 0 || overview.noPrint.items > 0) && (
-          <p className="text-xs text-primary-gold/55">
+          <p className="text-xs text-primary-gold/70">
             <strong className="font-semibold text-primary-gold/75">Não imprime</strong>
             {overview.noPrint.categories.length ? `: ${overview.noPrint.categories.join(", ")}` : ""} · {overview.noPrint.items} {overview.noPrint.items === 1 ? "item" : "itens"} (o garçom pega)
           </p>
@@ -305,11 +305,11 @@ export default function SectorsConfig({ config: loaded, catalog, canEdit: canEdi
       <section className="flex flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-4 sm:p-5">
         <div className="flex flex-col gap-1">
           <h2 className="text-base font-semibold text-primary-gold">Setor de cada categoria</h2>
-          <p className="text-sm leading-relaxed text-primary-gold/55">
+          <p className="text-sm leading-relaxed text-primary-gold/70">
             Vale para todos os itens da categoria. Um item que precise de outro setor (ex.: porção que sai no Bar) escolhe o dele no Cardápio de vendas:
             a escolha do item vale mais que a da categoria.
           </p>
-          <p className="text-sm leading-relaxed text-primary-gold/55">
+          <p className="text-sm leading-relaxed text-primary-gold/70">
             <strong className="font-semibold text-primary-gold/75">Não imprimir</strong>: o item entra na comanda e na conta, só não sai no papel (ex.: refrigerante que o próprio garçom pega).
           </p>
         </div>
@@ -324,7 +324,7 @@ export default function SectorsConfig({ config: loaded, catalog, canEdit: canEdi
               <li key={c} className="flex flex-col py-2">
                 <div className="flex items-center justify-between gap-3">
                   <span className="min-w-0 text-sm text-primary-gold/85">
-                    {c} <span className="whitespace-nowrap text-[11px] text-primary-gold/40">{n} {n === 1 ? "item" : "itens"}</span>
+                    {c} <span className="whitespace-nowrap text-[11px] text-primary-gold/60">{n} {n === 1 ? "item" : "itens"}</span>
                   </span>
                   <select
                     value={current}
@@ -362,7 +362,7 @@ export default function SectorsConfig({ config: loaded, catalog, canEdit: canEdi
                     {out.map((x) => (
                       <li key={x.id} className="flex items-center gap-2 py-1">
                         <span className="min-w-0 flex-1 truncate text-sm text-primary-gold/85">{x.name}</span>
-                        <span className="hidden shrink-0 text-[11px] text-primary-gold/45 sm:inline">sai em</span>
+                        <span className="hidden shrink-0 text-[11px] text-primary-gold/60 sm:inline">sai em</span>
                         <span className={`shrink-0 rounded-full border px-2 py-0.5 text-xs ${x.missing ? "border-orange-300/50 text-orange-200" : "border-primary-gold/30 text-primary-gold/85"}`}>
                           {x.missing ? `${x.own} (não existe mais)` : sectorLabel(x.own)}
                         </span>
@@ -387,7 +387,7 @@ export default function SectorsConfig({ config: loaded, catalog, canEdit: canEdi
       {canEdit && dirty && (
         <div className="sticky bottom-2 flex items-center justify-end gap-2 rounded-xl border border-primary-gold/20 bg-secondary-black/95 px-4 py-2.5 shadow-lg backdrop-blur">
           <span className="mr-auto text-xs text-primary-gold/60">Mudanças não salvas</span>
-          <button type="button" onClick={() => setTouched(false)} disabled={saving} className="cursor-pointer rounded-lg px-2 py-1.5 text-xs text-primary-gold/55 hover:text-primary-gold">
+          <button type="button" onClick={() => setTouched(false)} disabled={saving} className="cursor-pointer rounded-lg px-2 py-1.5 text-xs text-primary-gold/70 hover:text-primary-gold">
             Descartar
           </button>
           <button

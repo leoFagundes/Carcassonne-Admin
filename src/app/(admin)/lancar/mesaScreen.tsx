@@ -53,6 +53,7 @@ import ComboPicker from "./comboPicker";
 import FreeLineSheet from "./freeLineSheet";
 import LineEditor from "./lineEditor";
 import MenuBrowser from "./menuBrowser";
+import type { InfoIndex } from "@/pedidos/itemDetail";
 import type { SentOrder } from "./sentStatus";
 import { emitFlushed, setQueue } from "./sendQueueStore";
 
@@ -84,6 +85,8 @@ type Props = {
   onNeedName: () => void;
   /** Favoritos da conta (categoria no cardápio). */
   favorites?: { groups: LaunchGroup[]; combos: LaunchCombo[] };
+  /** Foto e descrição dos itens (segurar o item no cardápio). */
+  info?: InfoIndex;
 };
 
 const wantsDetails = (e: LaunchItem) => e.sides.length > 0 || e.addons.length > 0;
@@ -91,7 +94,7 @@ const wantsDetails = (e: LaunchItem) => e.sides.length > 0 || e.addons.length > 
 /** Detalhes abertos: a linha numa comanda; ao fechar, vai igual para `copyTo`. */
 type Editing = { number: number; key: string; justAdded: boolean; half?: boolean; copyTo: number[] };
 
-export default function MesaScreen({ tables, index, menu, config, rules, services, uid, waiterName, initial, printWarningFor, onSent, onExit, onNeedName, favorites }: Props) {
+export default function MesaScreen({ tables, index, menu, config, rules, services, uid, waiterName, initial, printWarningFor, onSent, onExit, onNeedName, favorites, info }: Props) {
   const { addAlert } = useAlert();
   const [groups, setGroups] = useState<MesaGroup[]>(initial ?? []);
   const [selected, setSelected] = useState<number[]>([]);
@@ -518,7 +521,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
           </button>
         </div>
       )}
-      {withLines.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/45">Marque as comandas e toque nos itens do cardápio.</p>}
+      {withLines.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/60">Marque as comandas e toque nos itens do cardápio.</p>}
       {withLines.length > 1 && (
         <button
           type="button"
@@ -534,9 +537,9 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
           <div className="flex items-center justify-between gap-2 border-b border-primary-gold/10 pb-1">
             <h3 className="text-base font-bold text-primary-gold">
               <span className="font-mono">{g.number}</span>
-              {multi && <span className="ml-1.5 text-xs font-normal text-primary-gold/50">mesa {tableFor(g.number)}</span>}
+              {multi && <span className="ml-1.5 text-xs font-normal text-primary-gold/65">mesa {tableFor(g.number)}</span>}
             </h3>
-            <span className="ml-auto text-xs text-primary-gold/55 tabular-nums">
+            <span className="ml-auto text-xs text-primary-gold/70 tabular-nums">
               {itemCount(g.lines)} {itemCount(g.lines) === 1 ? "item" : "itens"} · {formatBRL(orderTotalCents(g.lines))}
             </span>
             <button
@@ -545,7 +548,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
               disabled={sending}
               aria-label={`Esvaziar a comanda ${g.number} (tira o que não foi enviado)`}
               title="Tira o que não foi enviado"
-              className="flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs text-primary-gold/55 transition-colors hover:bg-invalid-color/10 hover:text-invalid-color disabled:opacity-50"
+              className="flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 text-xs text-primary-gold/70 transition-colors hover:bg-invalid-color/10 hover:text-invalid-color disabled:opacity-50"
             >
               <LuEraser size={12} aria-hidden /> Esvaziar
             </button>
@@ -589,7 +592,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
       <div className="flex flex-col gap-2.5 rounded-2xl border border-primary-gold/20 bg-secondary-black/60 p-3">
         <div className="flex items-center gap-2">
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
-            <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">{multi ? "Mesas juntas" : "Mesa"}</span>
+            <span className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70">{multi ? "Mesas juntas" : "Mesa"}</span>
             <span className="font-mono text-2xl font-bold text-primary-gold">{tables.join(" + ")}</span>
           </span>
           <button
@@ -657,7 +660,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
                     type="button"
                     onClick={() => removeComanda(g.number)}
                     aria-label={`Tirar a comanda ${g.number} da mesa`}
-                    className="flex w-8 cursor-pointer items-center justify-center rounded-r-xl border border-l-0 border-primary-gold/20 text-primary-gold/45 hover:text-invalid-color"
+                    className="flex w-8 cursor-pointer items-center justify-center rounded-r-xl border border-l-0 border-primary-gold/20 text-primary-gold/60 hover:text-invalid-color"
                   >
                     <LuX size={13} />
                   </button>
@@ -674,7 +677,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
                 }}
                 className="flex h-12 items-center rounded-xl border border-dashed border-primary-gold/30 focus-within:border-primary-gold"
               >
-                <LuPlus size={14} className="ml-2.5 shrink-0 text-primary-gold/50" aria-hidden />
+                <LuPlus size={14} className="ml-2.5 shrink-0 text-primary-gold/65" aria-hidden />
                 <input
                   ref={addInput}
                   value={adding}
@@ -688,7 +691,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
                   placeholder="comanda"
                   aria-label="Pôr outra comanda na mesa (número e Enter)"
                   disabled={sending}
-                  className="h-full w-[5.5rem] bg-transparent px-1.5 font-mono text-base text-primary-gold outline-none placeholder:font-sans placeholder:text-sm placeholder:text-primary-gold/35"
+                  className="h-full w-[5.5rem] bg-transparent px-1.5 font-mono text-base text-primary-gold outline-none placeholder:font-sans placeholder:text-sm placeholder:text-primary-gold/45"
                 />
                 {adding && (
                   <button type="submit" className="mr-1 h-9 cursor-pointer rounded-lg bg-primary-gold px-2.5 text-xs font-bold text-primary-black">
@@ -704,7 +707,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
             {addErr}
           </span>
         )}
-        {openList && groups.length === 0 && <span className="text-xs text-primary-gold/50">Nenhuma comanda aberta {multi ? "nestas mesas" : "nesta mesa"}. Ponha o número de cada pessoa em &quot;comanda&quot;.</span>}
+        {openList && groups.length === 0 && <span className="text-xs text-primary-gold/65">Nenhuma comanda aberta {multi ? "nestas mesas" : "nesta mesa"}. Ponha o número de cada pessoa em &quot;comanda&quot;.</span>}
       </div>
 
       {/* Cardápio + conferência (lado a lado no computador) */}
@@ -725,6 +728,8 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
           onEscape={() => addInput.current?.focus()}
           disabled={sending}
           favorites={favorites}
+          info={info}
+          vibrate={vib}
           actions={
             <>
               <button
@@ -750,7 +755,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
           <div className="sticky top-2 flex max-h-[calc(100dvh-1rem)] flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/40 p-3">
             <div className="flex items-baseline justify-between">
               <h2 className="text-sm font-semibold uppercase tracking-widest text-primary-gold/70">{mesaName}</h2>
-              <span className="text-xs text-primary-gold/50">
+              <span className="text-xs text-primary-gold/65">
                 {count} {count === 1 ? "item" : "itens"}
               </span>
             </div>
@@ -782,10 +787,10 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
           >
             <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-primary-gold/15 px-1.5 text-sm font-bold text-primary-gold tabular-nums">{count}</span>
             <span className="flex min-w-0 flex-col leading-tight">
-              <span className="text-[11px] text-primary-gold/55">{withLines.length ? `Conferir · ${withLines.length === 1 ? "1 comanda" : `${withLines.length} comandas`}` : "Nada para enviar"}</span>
+              <span className="text-[11px] text-primary-gold/70">{withLines.length ? `Conferir · ${withLines.length === 1 ? "1 comanda" : `${withLines.length} comandas`}` : "Nada para enviar"}</span>
               <span className="text-base font-bold text-primary-gold tabular-nums">{formatBRL(total)}</span>
             </span>
-            {withLines.length > 0 && <LuChevronUp size={16} className="ml-auto shrink-0 text-primary-gold/45" />}
+            {withLines.length > 0 && <LuChevronUp size={16} className="ml-auto shrink-0 text-primary-gold/60" />}
           </button>
           {sendButton()}
         </div>

@@ -69,11 +69,11 @@ function Switch({
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
         <span>{label}</span>
         {hint && (
-          <span className="text-[11px] text-primary-gold/45">{hint}</span>
+          <span className="text-[11px] text-primary-gold/60">{hint}</span>
         )}
       </span>
       {kbd && (
-        <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">
+        <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/60 lg:inline">
           {kbd}
         </kbd>
       )}
@@ -102,29 +102,29 @@ function Row({
   const body = (
     <>
       <span
-        className={`mt-px w-8 shrink-0 text-right text-sm font-bold tabular-nums ${canceled ? "text-primary-gold/35" : "text-primary-gold"}`}
+        className={`mt-px w-8 shrink-0 text-right text-sm font-bold tabular-nums ${canceled ? "text-primary-gold/60" : "text-primary-gold"}`}
       >
         {row.qty}x
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-snug">
         <span
-          className={`flex flex-wrap items-center gap-x-1.5 text-sm font-medium ${canceled ? "text-primary-gold/40 line-through" : "text-primary-gold/95"}`}
+          className={`flex flex-wrap items-center gap-x-1.5 text-sm font-medium ${canceled ? "text-primary-gold/60 line-through" : "text-primary-gold/95"}`}
         >
           {row.type === "combo" && (
             <LuPackage size={14} className="text-emerald-300/80" aria-hidden />
           )}
           {row.type === "entrada" && (
-            <LuTicket size={14} className="text-primary-gold/50" aria-hidden />
+            <LuTicket size={14} className="text-primary-gold/65" aria-hidden />
           )}
           {row.label}
           {number !== null && (
-            <span className="rounded bg-primary-gold/10 px-1 font-mono text-[10px] font-normal text-primary-gold/55">
+            <span className="rounded bg-primary-gold/10 px-1 font-mono text-[10px] font-normal text-primary-gold/70">
               {number}
             </span>
           )}
         </span>
         {row.detail && (
-          <span className="text-xs text-primary-gold/50">{row.detail}</span>
+          <span className="text-xs text-primary-gold/65">{row.detail}</span>
         )}
         {row.type === "combo" && (
           <span className="flex flex-wrap items-center gap-x-2 text-xs text-emerald-300/85">
@@ -158,12 +158,12 @@ function Row({
       </span>
       <span className="flex shrink-0 flex-col items-end leading-tight tabular-nums">
         {row.discountCents > 0 && (
-          <span className="text-[11px] text-primary-gold/40 line-through">
+          <span className="text-[11px] text-primary-gold/60 line-through">
             {formatBRL(row.grossCents)}
           </span>
         )}
         <span
-          className={`text-sm font-semibold ${canceled ? "text-primary-gold/40" : "text-primary-gold"}`}
+          className={`text-sm font-semibold ${canceled ? "text-primary-gold/60" : "text-primary-gold"}`}
         >
           {formatBRL(row.netCents)}
         </span>
@@ -197,7 +197,7 @@ function Row({
           onClick={() => onRemoveAdded(row)}
           aria-label={`Tirar da conta: ${row.label}`}
           title="Tirar da conta"
-          className="flex w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-primary-gold/12 text-primary-gold/45 hover:border-invalid-color/50 hover:text-invalid-color"
+          className="flex w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-primary-gold/12 text-primary-gold/60 hover:border-invalid-color/50 hover:text-invalid-color"
         >
           <LuX size={15} />
         </button>
@@ -300,7 +300,7 @@ export default function BillLines({
           ))}
         </ul>
       ) : (
-        <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/50">
+        <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/65">
           Nada lançado nesta conta.
         </p>
       )}
@@ -311,10 +311,10 @@ export default function BillLines({
           className="flex h-10 w-fit cursor-pointer items-center gap-2 rounded-lg border border-dashed border-primary-gold/25 px-3 text-sm text-primary-gold/70 hover:border-primary-gold/50 hover:text-primary-gold"
         >
           <LuPlus size={14} /> Pôr na conta
-          <span className="text-[11px] text-primary-gold/40">
+          <span className="text-[11px] text-primary-gold/60">
             item esquecido ou avulso
           </span>
-          <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">
+          <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/60 lg:inline">
             {addKey}
           </kbd>
         </button>
@@ -349,7 +349,7 @@ export default function BillLines({
                   type="button"
                   onClick={() => onRemoveContaAdjustment(adjustment.id)}
                   aria-label="Tirar o desconto na conta"
-                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-primary-gold/45 hover:bg-invalid-color/10 hover:text-invalid-color"
+                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-primary-gold/60 hover:bg-invalid-color/10 hover:text-invalid-color"
                 >
                   <LuX size={14} />
                 </button>
@@ -452,12 +452,12 @@ export default function BillLines({
                   {readyCombos.length > 2 && ` e mais ${readyCombos.length - 2}`}
                 </span>
               ) : (
-                <span className="text-[11px] text-primary-gold/45">
+                <span className="text-[11px] text-primary-gold/60">
                   Itens lançados separados que formam um combo
                 </span>
               )}
             </span>
-            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">
+            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/60 lg:inline">
               {buildKey}
             </kbd>
           </button>
@@ -473,7 +473,7 @@ export default function BillLines({
               <LuPercent size={13} />
             </span>
             <span className="flex-1">Desconto na conta toda</span>
-            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">
+            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/60 lg:inline">
               {discountKey}
             </kbd>
           </button>
@@ -484,7 +484,7 @@ export default function BillLines({
             role="group"
             aria-label="Modelos de desconto"
           >
-            <span className="px-1 text-[11px] uppercase tracking-widest text-primary-gold/45">
+            <span className="px-1 text-[11px] uppercase tracking-widest text-primary-gold/60">
               Modelos de desconto
             </span>
             {templates.map(({ t, applied }) => (
@@ -500,11 +500,11 @@ export default function BillLines({
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">
                   <span>{t.name}</span>
-                  <span className="text-[11px] text-primary-gold/45">
+                  <span className="text-[11px] text-primary-gold/60">
                     {templateScope(t)}
                   </span>
                 </span>
-                <span className="shrink-0 text-[11px] text-primary-gold/55">
+                <span className="shrink-0 text-[11px] text-primary-gold/70">
                   {applied
                     ? t.categories.length || t.codes.length
                       ? `${applied} ${applied === 1 ? "item" : "itens"} · tirar`

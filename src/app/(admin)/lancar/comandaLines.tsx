@@ -17,7 +17,7 @@ type Props = {
 
 export default function ComandaLines({ lines, index, onEdit }: Props) {
   if (!lines.length) {
-    return <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/45">Toque nos itens do cardápio para montar a comanda.</p>;
+    return <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/60">Toque nos itens do cardápio para montar a comanda.</p>;
   }
   return (
     <ul className="flex flex-col gap-1.5">
@@ -44,7 +44,7 @@ export default function ComandaLines({ lines, index, onEdit }: Props) {
                   {l.name}
                   {l.tag === "avulso" && <LineTagChip tag="avulso" />}
                 </span>
-                {details.length > 0 && <span className="text-xs text-primary-gold/55">{details.join(" · ")}</span>}
+                {details.length > 0 && <span className="text-xs text-primary-gold/70">{details.join(" · ")}</span>}
                 {l.notes && <span className="text-xs italic text-sky-200/80">“{l.notes}”</span>}
                 {problem && (
                   <span className="flex items-center gap-1 text-xs font-medium text-orange-300">
@@ -53,7 +53,7 @@ export default function ComandaLines({ lines, index, onEdit }: Props) {
                 )}
               </span>
               <span className="shrink-0 text-sm font-semibold text-primary-gold tabular-nums">{l.tag === "obs" ? "" : formatBRL(lineTotalCents(l))}</span>
-              <LuChevronRight size={16} className="mt-0.5 shrink-0 text-primary-gold/30" />
+              <LuChevronRight size={16} className="mt-0.5 shrink-0 text-primary-gold/60" />
             </button>
           </li>
         );

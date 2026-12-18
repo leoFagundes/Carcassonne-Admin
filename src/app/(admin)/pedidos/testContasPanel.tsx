@@ -103,12 +103,12 @@ export default function TestContasPanel({
           aria-label="Fechar"
           disabled={progress !== null}
           onClick={onClose}
-          className="cursor-pointer text-primary-gold/50 hover:text-primary-gold disabled:opacity-40"
+          className="cursor-pointer text-primary-gold/65 hover:text-primary-gold disabled:opacity-40"
         >
           <LuX size={15} />
         </button>
       </div>
-      <p className="text-xs text-primary-gold/55">
+      <p className="text-xs text-primary-gold/70">
         Contas marcadas como teste, de todos os dias. Não entram no total do dia
         nem nas estatísticas.
       </p>
@@ -118,10 +118,10 @@ export default function TestContasPanel({
         </p>
       )}
       {list === null && !failed && (
-        <p className="text-xs text-primary-gold/50">Carregando…</p>
+        <p className="text-xs text-primary-gold/65">Carregando…</p>
       )}
       {list !== null && !list.length && (
-        <p className="text-xs text-primary-gold/50">
+        <p className="text-xs text-primary-gold/65">
           Nenhuma comanda de teste.
         </p>
       )}
@@ -136,7 +136,7 @@ export default function TestContasPanel({
                 <span className="font-mono font-bold text-primary-gold">
                   {c.numbers.join(" + ")}
                 </span>
-                <span className="text-xs text-primary-gold/50">
+                <span className="text-xs text-primary-gold/65">
                   {" "}
                   · {when(c.closedAt)}
                   {c.reopenedAt !== null ? " · reaberta" : ""}

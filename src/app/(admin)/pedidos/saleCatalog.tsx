@@ -406,7 +406,7 @@ export default function SaleCatalog({
         {topOpen && (
         <div id="vendas-topo" className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <p className="text-sm leading-relaxed text-primary-gold/55">
+          <p className="text-sm leading-relaxed text-primary-gold/70">
             Código, preço e setor de cada item para lançar os pedidos. Nada aqui muda o cardápio que o cliente vê, e item sem dados de venda continua no cardápio normalmente.
           </p>
         </div>
@@ -498,7 +498,7 @@ export default function SaleCatalog({
                     setRangeDrafts({});
                   }}
                   disabled={!!bulk}
-                  className="cursor-pointer rounded-lg px-2 py-1.5 text-xs text-primary-gold/55 hover:text-primary-gold disabled:opacity-40"
+                  className="cursor-pointer rounded-lg px-2 py-1.5 text-xs text-primary-gold/70 hover:text-primary-gold disabled:opacity-40"
                 >
                   Descartar mudanças
                 </button>
@@ -526,7 +526,7 @@ export default function SaleCatalog({
 
       <div className="flex flex-wrap gap-2">
         <div className="relative min-w-[12rem] flex-1">
-          <LuSearch size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-primary-gold/40" />
+          <LuSearch size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-primary-gold/60" />
           <input
             ref={searchRef}
             value={q}
@@ -546,7 +546,7 @@ export default function SaleCatalog({
         </select>
       </div>
 
-      {groups.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/50">Nenhum item com esse filtro.</p>}
+      {groups.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/65">Nenhum item com esse filtro.</p>}
 
       {groups.map(({ cat, rows: list }) => {
         const catSector = resolveSector(config.sectors, config.categorySectors[cat]);
@@ -576,7 +576,7 @@ export default function SaleCatalog({
                     );
                   })()}
               </span>
-              <button type="button" onClick={onGoToSectors} className="cursor-pointer text-[11px] text-primary-gold/45 hover:text-primary-gold hover:underline">
+              <button type="button" onClick={onGoToSectors} className="cursor-pointer text-[11px] text-primary-gold/60 hover:text-primary-gold hover:underline">
                 {catSector ? `Setor da categoria: ${sectorLabel(catSector)}` : "Categoria sem setor (definir em Setores)"}
               </button>
             </div>
@@ -622,7 +622,7 @@ export default function SaleCatalog({
         <section className="flex flex-col gap-2 border-t border-primary-gold/10 pt-4">
           <div className="flex flex-col gap-0.5 px-1">
             <h3 className="text-sm font-semibold text-primary-gold/85">Combos</h3>
-            <p className="text-[11px] leading-relaxed text-primary-gold/45">
+            <p className="text-[11px] leading-relaxed text-primary-gold/60">
               Cada parte do combo é &ldquo;um destes itens&rdquo;: na hora do pedido, escolhe-se qual. Cada item sai na impressora do setor dele.
             </p>
           </div>

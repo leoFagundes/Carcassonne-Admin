@@ -47,7 +47,7 @@ function Check({ ok, icon, title, children, action }: { ok: boolean | null; icon
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h3 className="flex items-center gap-1.5 text-sm font-semibold text-primary-gold">
-            <span className="text-primary-gold/50">{icon}</span>
+            <span className="text-primary-gold/65">{icon}</span>
             {title}
             <span className="sr-only">{ok === null ? " (carregando)" : ok ? " (ok)" : " (falta resolver)"}</span>
           </h3>
@@ -135,7 +135,7 @@ export default function NightCloseModal({
           <p
             role="status"
             className={`rounded-xl px-3.5 py-3 text-sm font-semibold ${
-              !ready ? "bg-primary-gold/5 text-primary-gold/50" : r.allOk ? "bg-emerald-300/10 text-emerald-200" : "bg-orange-300/10 text-orange-200"
+              !ready ? "bg-primary-gold/5 text-primary-gold/65" : r.allOk ? "bg-emerald-300/10 text-emerald-200" : "bg-orange-300/10 text-orange-200"
             }`}
           >
             {!ready ? "Conferindo…" : r.allOk ? "Tudo certo para fechar a noite." : `Falta resolver ${pendingCount === 1 ? "1 coisa" : `${pendingCount} coisas`} antes de ir embora.`}
@@ -166,7 +166,7 @@ export default function NightCloseModal({
                   {r.comandas.list.map((c) => (
                     <li key={c.id} className="flex items-center gap-1.5 rounded-lg border border-primary-gold/15 bg-primary-black/30 px-2 py-1 text-xs">
                       <span className="font-mono font-bold text-primary-gold">{c.number}</span>
-                      <span className="text-primary-gold/50">mesa {c.table}</span>
+                      <span className="text-primary-gold/65">mesa {c.table}</span>
                       <span className="tabular-nums text-primary-gold/70">{formatBRL(c.totalCents)}</span>
                       {c.printed && <span className="rounded bg-amber-300/15 px-1 text-[9px] font-bold uppercase tracking-wider text-amber-200">conta impressa</span>}
                       {c.oldDay && <span className="rounded bg-orange-300/15 px-1 text-[9px] font-bold uppercase tracking-wider text-orange-200">dia anterior</span>}
@@ -217,13 +217,13 @@ export default function NightCloseModal({
               : r.notas.ok
                 ? `Todas as ${r.notas.total} contas passadas.`
                 : `${r.notas.done} de ${r.notas.total} contas passadas${r.notas.missingWithCpf ? ` · ${plural(r.notas.missingWithCpf, "das que faltam tem CPF", "das que faltam têm CPF")}` : ""}.`}
-            <span className="mt-0.5 block text-[11px] text-primary-gold/40">&ldquo;Passada&rdquo; = nota já lançada, marcada no Resumo do dia. Vale só o que foi marcado neste navegador.</span>
+            <span className="mt-0.5 block text-[11px] text-primary-gold/60">&ldquo;Passada&rdquo; = nota já lançada, marcada no Resumo do dia. Vale só o que foi marcado neste navegador.</span>
           </Check>
 
           <section className="flex flex-col gap-2 rounded-xl border border-primary-gold/15 bg-primary-black/30 p-3.5">
             <h3 className="flex items-center gap-1.5 text-sm font-semibold text-primary-gold">
-              <LuWallet size={14} className="text-primary-gold/50" aria-hidden /> Para conferir o Caixa
-              {contas !== null && <span className="ml-auto text-xs font-normal text-primary-gold/50">{plural(r.caixa.contas, "conta", "contas")}</span>}
+              <LuWallet size={14} className="text-primary-gold/65" aria-hidden /> Para conferir o Caixa
+              {contas !== null && <span className="ml-auto text-xs font-normal text-primary-gold/65">{plural(r.caixa.contas, "conta", "contas")}</span>}
             </h3>
             {contas === null ? (
               <div className="h-16 animate-pulse rounded-lg bg-primary-gold/5" />
@@ -240,7 +240,7 @@ export default function NightCloseModal({
                     {r.caixa.payments.map((p) => (
                       <li key={p.name} className="flex justify-between">
                         <span>
-                          {p.name} <span className="text-primary-gold/40">· {p.count}×</span>
+                          {p.name} <span className="text-primary-gold/60">· {p.count}×</span>
                         </span>
                         <span className="tabular-nums">{formatBRL(p.cents)}</span>
                       </li>
@@ -259,7 +259,7 @@ export default function NightCloseModal({
                 >
                   Levar para o Caixa <LuArrowRight size={15} />
                 </button>
-                <span className="text-right text-[11px] text-primary-gold/45">
+                <span className="text-right text-[11px] text-primary-gold/60">
                   Abre o Caixa → Fechar dia já preenchido (formas, repique = serviço, clientes = comandas). Nada é salvo antes de conferir.
                   {!r.comandas.ok && " Comandas ainda abertas ficam de fora."}
                 </span>

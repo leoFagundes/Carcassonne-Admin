@@ -38,17 +38,17 @@ export default function OptionLabelsPanel({
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-0.5">
           <h3 className="text-sm font-semibold text-primary-gold">Nomes das opções</h3>
-          <p className="text-xs leading-relaxed text-primary-gold/50">
+          <p className="text-xs leading-relaxed text-primary-gold/65">
             Troca o nome em todos os itens de uma vez. É o nome que sai na comanda e na conta (ex.: “Pizza de Calabresa (Grande)”); o cardápio do cliente não muda.
           </p>
         </div>
-        <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-primary-gold/45 hover:text-primary-gold">
+        <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-primary-gold/60 hover:text-primary-gold">
           <LuX size={16} />
         </button>
       </div>
 
       {labels.length === 0 ? (
-        <p className="py-3 text-center text-xs text-primary-gold/45">Nenhum item com opções nomeadas.</p>
+        <p className="py-3 text-center text-xs text-primary-gold/60">Nenhum item com opções nomeadas.</p>
       ) : (
         <>
           {withParens.length > 0 && (
@@ -69,9 +69,9 @@ export default function OptionLabelsPanel({
                     <span className="block truncate" title={l.label}>
                       {l.label}
                     </span>
-                    <span className="text-[10px] text-primary-gold/35">{l.count === 1 ? "1 item" : `${l.count} itens`}</span>
+                    <span className="text-[10px] text-primary-gold/60">{l.count === 1 ? "1 item" : `${l.count} itens`}</span>
                   </span>
-                  <LuArrowRight size={13} aria-hidden className={changed ? "text-primary-gold" : "text-primary-gold/25"} />
+                  <LuArrowRight size={13} aria-hidden className={changed ? "text-primary-gold" : "text-primary-gold/60"} />
                   <input
                     value={value(l.label)}
                     onChange={(e) => setNext((prev) => ({ ...prev, [l.label]: e.target.value.slice(0, 40) }))}
@@ -98,11 +98,11 @@ export default function OptionLabelsPanel({
               Trocar {pending.length ? `${pending.length} ${pending.length === 1 ? "nome" : "nomes"}` : "nomes"}
             </button>
             {Object.keys(next).length > 0 && (
-              <button type="button" onClick={() => setNext({})} className="cursor-pointer rounded-lg px-2 py-1.5 text-xs text-primary-gold/55 hover:text-primary-gold">
+              <button type="button" onClick={() => setNext({})} className="cursor-pointer rounded-lg px-2 py-1.5 text-xs text-primary-gold/70 hover:text-primary-gold">
                 Desfazer as trocas
               </button>
             )}
-            <span className="text-[11px] text-primary-gold/40">Depois, Salvar tudo grava.</span>
+            <span className="text-[11px] text-primary-gold/60">Depois, Salvar tudo grava.</span>
           </div>
         </>
       )}

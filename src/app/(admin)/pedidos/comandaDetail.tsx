@@ -22,7 +22,7 @@ const LOOK: Record<PrintJobStatus, { label: string; cls: string; icon: React.Rea
   imprimindo: { label: "imprimindo", cls: "border-sky-400/30 text-sky-300", icon: <LuPrinter size={11} /> },
   impresso: { label: "saiu", cls: "border-emerald-400/30 text-emerald-300", icon: <LuCheck size={11} /> },
   erro: { label: "erro", cls: "border-orange-300/40 text-orange-300", icon: <LuTriangleAlert size={11} /> },
-  cancelado: { label: "cancelado", cls: "border-primary-gold/15 text-primary-gold/40", icon: <LuX size={11} /> },
+  cancelado: { label: "cancelado", cls: "border-primary-gold/15 text-primary-gold/60", icon: <LuX size={11} /> },
 };
 
 function JobChip({ job, services }: { job: PrintJob; services: LiveServices }) {
@@ -60,7 +60,7 @@ function JobChip({ job, services }: { job: PrintJob; services: LiveServices }) {
           type="button"
           disabled={busy}
           onClick={() => run(() => services.cancelJob(job.id), `Impressão de ${job.sector} cancelada.`)}
-          className="ml-0.5 cursor-pointer rounded px-1 text-primary-gold/50 hover:bg-invalid-color/10 hover:text-invalid-color disabled:opacity-40"
+          className="ml-0.5 cursor-pointer rounded px-1 text-primary-gold/65 hover:bg-invalid-color/10 hover:text-invalid-color disabled:opacity-40"
         >
           Cancelar
         </button>
@@ -74,7 +74,7 @@ function OrderTotal({ order }: { order: ComandaOrder }) {
   const live = orderTotalCents(liveLines(order));
   return (
     <span className="font-semibold text-primary-gold/80 tabular-nums">
-      {live !== order.totalCents && <span className="mr-1.5 font-normal text-primary-gold/35 line-through">{formatBRL(order.totalCents)}</span>}
+      {live !== order.totalCents && <span className="mr-1.5 font-normal text-primary-gold/60 line-through">{formatBRL(order.totalCents)}</span>}
       {formatBRL(live)}
     </span>
   );
@@ -94,7 +94,7 @@ type Props = {
 };
 
 const actionBtn =
-  "flex h-9 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-primary-gold/35 sm:h-7 sm:w-7 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold focus-visible:text-primary-gold focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary-gold/60";
+  "flex h-9 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-primary-gold/60 sm:h-7 sm:w-7 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold focus-visible:text-primary-gold focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary-gold/60";
 
 export default function ComandaDetail({ comanda, services, onCloseBill, onCancel, onLineAction, lineActions, onMove }: Props) {
   const [orders, setOrders] = useState<ComandaOrder[] | null>(null);
@@ -133,7 +133,7 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
         <ol className="flex flex-col gap-2">
           {orders.map((o, i) => (
             <li key={o.id} className="flex flex-col gap-1.5 rounded-lg border border-primary-gold/10 bg-primary-black/30 px-3 py-2">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[11px] text-primary-gold/50">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[11px] text-primary-gold/65">
                 <span>
                   <strong className="text-primary-gold/75">{i + 1}º envio</strong>
                   {o.transfer && <span className="ml-1.5 rounded bg-sky-400/10 px-1.5 py-px font-semibold text-sky-200/85">veio da {o.transfer.fromNumber}</span>} · {hour(o.createdAt)} · mesa {o.table} ·{" "}
@@ -153,13 +153,13 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
                   return (
                   <li key={l.key || k} className="flex flex-col">
                   <div className="flex items-center justify-between gap-3">
-                    <span className={`min-w-0 ${l.tag === "obs" ? "italic text-sky-100/80" : ""} ${gone ? "text-primary-gold/40 line-through decoration-primary-gold/30" : ""}`}>
+                    <span className={`min-w-0 ${l.tag === "obs" ? "italic text-sky-100/80" : ""} ${gone ? "text-primary-gold/60 line-through decoration-primary-gold/30" : ""}`}>
                       {l.tag === "obs" ? <LineTagChip tag="obs" /> : `${gone ? l.qty : live}x `}
                       {l.name}
                       {l.tag === "avulso" && <LineTagChip tag="avulso" />}
-                      {l.kind === "combo" && <span className="text-primary-gold/45"> ({l.parts.map((p) => p.name).join(", ")})</span>}
-                      {l.side && <span className="text-primary-gold/55"> · {l.side}</span>}
-                  {l.addons.length > 0 && <span className="text-primary-gold/55"> {addonLabels(l).join(" · ")}</span>}
+                      {l.kind === "combo" && <span className="text-primary-gold/60"> ({l.parts.map((p) => p.name).join(", ")})</span>}
+                      {l.side && <span className="text-primary-gold/70"> · {l.side}</span>}
+                  {l.addons.length > 0 && <span className="text-primary-gold/70"> {addonLabels(l).join(" · ")}</span>}
                       {l.notes && <span className="italic text-sky-200/70"> · {l.notes}</span>}
                     </span>
                     <span className="flex shrink-0 items-center gap-1">
@@ -173,7 +173,7 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
                           <LuBan size={13} />
                         </button>
                       )}
-                      <span className={`text-primary-gold/55 tabular-nums ${gone ? "line-through opacity-60" : ""}`}>{l.tag === "obs" ? "" : formatBRL(lineTotalCents({ ...l, qty: gone ? l.qty : live }))}</span>
+                      <span className={`text-primary-gold/70 tabular-nums ${gone ? "line-through opacity-60" : ""}`}>{l.tag === "obs" ? "" : formatBRL(lineTotalCents({ ...l, qty: gone ? l.qty : live }))}</span>
                     </span>
                   </div>
                   {events.map((e, j) => (
@@ -191,7 +191,7 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
                     <JobChip key={j.id} job={j} services={services} />
                   ))}
                   {unprintedItems(o.items).length > 0 && (
-                    <span className="rounded-full border border-primary-gold/15 px-2 py-0.5 text-[11px] text-primary-gold/50">sem papel: {unprintedItems(o.items).join(", ")}</span>
+                    <span className="rounded-full border border-primary-gold/15 px-2 py-0.5 text-[11px] text-primary-gold/65">sem papel: {unprintedItems(o.items).join(", ")}</span>
                   )}
                 </div>
               )}

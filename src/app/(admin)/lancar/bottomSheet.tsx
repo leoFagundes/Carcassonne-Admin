@@ -129,13 +129,13 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
         <div className="flex shrink-0 items-start gap-3 border-b border-primary-gold/10 px-4 pb-3 pt-2.5 sm:pt-4">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <h2 className="text-base font-semibold leading-snug text-primary-gold">{title}</h2>
-            {subtitle && <div className="text-xs text-primary-gold/55">{subtitle}</div>}
+            {subtitle && <div className="text-xs text-primary-gold/70">{subtitle}</div>}
           </div>
           <button
             type="button"
             onClick={() => close.current()}
             aria-label="Fechar"
-            className="-mr-1 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-primary-gold/50 hover:bg-primary-gold/10 hover:text-primary-gold"
+            className="-mr-1 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-primary-gold/65 hover:bg-primary-gold/10 hover:text-primary-gold"
           >
             <LuX size={18} />
           </button>

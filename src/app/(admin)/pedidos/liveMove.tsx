@@ -73,10 +73,10 @@ export default function MoveSheet({ comanda, open, pendings, onPick, onClose }: 
       >
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="text-sm font-semibold text-primary-gold">{o.label}</span>
-          {d && <span className="truncate text-[11px] text-primary-gold/55 tabular-nums">{d}</span>}
+          {d && <span className="truncate text-[11px] text-primary-gold/70 tabular-nums">{d}</span>}
           {o.plan.printed.length > 0 && <span className="text-[11px] text-orange-200/85">a conta impressa volta para montagem</span>}
         </span>
-        <LuArrowRight size={15} className="shrink-0 text-primary-gold/40" aria-hidden />
+        <LuArrowRight size={15} className="shrink-0 text-primary-gold/60" aria-hidden />
       </button>
     );
   };
@@ -105,23 +105,23 @@ export default function MoveSheet({ comanda, open, pendings, onPick, onClose }: 
               enterKeyHint="go"
               placeholder="Filtrar: comanda ou mesa (m12)"
               aria-label="Filtrar por comanda ou mesa"
-              className="h-11 w-full rounded-xl border border-primary-gold/30 bg-primary-black/60 px-3 font-mono text-base text-primary-gold outline-none placeholder:font-sans placeholder:text-sm placeholder:text-primary-gold/35 focus:border-primary-gold"
+              className="h-11 w-full rounded-xl border border-primary-gold/30 bg-primary-black/60 px-3 font-mono text-base text-primary-gold outline-none placeholder:font-sans placeholder:text-sm placeholder:text-primary-gold/45 focus:border-primary-gold"
             />
             <div ref={list} onKeyDown={onListKey} className="flex flex-col gap-3">
               {here.length > 0 && (
                 <section aria-label="Nesta conta" className="flex flex-col gap-1.5">
-                  <h4 className="px-1 text-[11px] font-semibold uppercase tracking-widest text-primary-gold/45">Nesta conta</h4>
+                  <h4 className="px-1 text-[11px] font-semibold uppercase tracking-widest text-primary-gold/60">Nesta conta</h4>
                   {here.map(row)}
                 </section>
               )}
               {join.length > 0 && (
                 <section aria-label="Juntar com outra conta" className="flex flex-col gap-1.5">
-                  <h4 className="px-1 text-[11px] font-semibold uppercase tracking-widest text-primary-gold/45">Juntar com</h4>
+                  <h4 className="px-1 text-[11px] font-semibold uppercase tracking-widest text-primary-gold/60">Juntar com</h4>
                   {join.map(row)}
                 </section>
               )}
               {!shown.length && (
-                <p className="px-1 py-2 text-sm text-primary-gold/55">{q ? `Nada aberto com ${q}.` : "Não há outra conta aberta para juntar."}</p>
+                <p className="px-1 py-2 text-sm text-primary-gold/70">{q ? `Nada aberto com ${q}.` : "Não há outra conta aberta para juntar."}</p>
               )}
             </div>
           </>

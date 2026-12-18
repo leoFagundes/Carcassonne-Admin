@@ -354,13 +354,13 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
                       </button>
                     )}
                     <span className={`font-mono font-bold text-primary-gold ${many ? "" : "pl-1"}`}>{c.number}</span>
-                    <span className="text-xs text-primary-gold/50">mesa {c.table}</span>
+                    <span className="text-xs text-primary-gold/65">mesa {c.table}</span>
                     {allOpen.length > 1 && !lastPaid ? (
                       <button
                         type="button"
                         onClick={() => removeComanda(c.id)}
                         aria-label={`Tirar a comanda ${c.number} da conta`}
-                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-primary-gold/45 hover:bg-invalid-color/10 hover:text-invalid-color"
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-primary-gold/60 hover:bg-invalid-color/10 hover:text-invalid-color"
                       >
                         <LuX size={13} />
                       </button>
@@ -379,7 +379,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
             }}
             className="flex h-9 items-center gap-1 rounded-lg border border-dashed border-primary-gold/30 pl-2 pr-1 focus-within:border-primary-gold"
           >
-            <LuPlus size={14} className="text-primary-gold/50" aria-hidden />
+            <LuPlus size={14} className="text-primary-gold/65" aria-hidden />
             <input
               ref={joinRef}
               value={join}
@@ -392,9 +392,9 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
               autoComplete="off"
               placeholder={many && activeIndex >= 0 ? `Juntar na conta ${activeIndex + 1}` : "Juntar comanda"}
               aria-label={many && activeIndex >= 0 ? `Juntar outra comanda na conta ${activeIndex + 1} (número)` : "Juntar outra comanda (número)"}
-              className={`${many ? "w-36" : "w-28"} bg-transparent text-sm text-primary-gold outline-none placeholder:text-primary-gold/35`}
+              className={`${many ? "w-36" : "w-28"} bg-transparent text-sm text-primary-gold outline-none placeholder:text-primary-gold/45`}
             />
-            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">{joinKey}</kbd>
+            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/60 lg:inline">{joinKey}</kbd>
           </form>
           {allOpen.length > 1 && (
             <button
@@ -428,7 +428,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
                 className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/40 px-3 font-semibold text-primary-gold transition-colors hover:border-primary-gold disabled:opacity-50"
               >
                 {openingEmpty ? <LuLoaderCircle size={13} className="animate-spin" /> : null}
-                Juntar a {emptyOffer} só com a entrada <span className="font-normal text-primary-gold/50">(Enter)</span>
+                Juntar a {emptyOffer} só com a entrada <span className="font-normal text-primary-gold/65">(Enter)</span>
               </button>
             )}
           </div>
@@ -484,7 +484,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
                   />
                 ),
               )}
-              {!canDiscount && <p className="text-[11px] text-primary-gold/40">Desconto, cortesia e cancelar item: só quem tem a permissão &ldquo;Dar desconto e cortesia&rdquo;.</p>}
+              {!canDiscount && <p className="text-[11px] text-primary-gold/60">Desconto, cortesia e cancelar item: só quem tem a permissão &ldquo;Dar desconto e cortesia&rdquo;.</p>}
             </div>
 
             <div ref={setSideEl} className="flex flex-col gap-3 lg:sticky lg:top-0 lg:self-start" />

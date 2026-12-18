@@ -95,7 +95,7 @@ function Editor({ row, comandas, moves, onMoves, onDone }: { row: BillRow; coman
               role="radio"
               aria-checked={tab === t}
               onClick={() => setTab(t)}
-              className={`h-8 cursor-pointer rounded-md text-xs font-semibold transition-colors ${tab === t ? "bg-primary-gold/20 text-primary-gold" : "text-primary-gold/55 hover:text-primary-gold"}`}
+              className={`h-8 cursor-pointer rounded-md text-xs font-semibold transition-colors ${tab === t ? "bg-primary-gold/20 text-primary-gold" : "text-primary-gold/70 hover:text-primary-gold"}`}
             >
               {t === "igual" ? "Dividir o valor" : "Passar unidades"}
             </button>
@@ -113,7 +113,7 @@ function Editor({ row, comandas, moves, onMoves, onDone }: { row: BillRow; coman
               </button>
             ))}
           </div>
-          <span className="text-xs text-primary-gold/55" aria-live="polite">
+          <span className="text-xs text-primary-gold/70" aria-live="polite">
             {payers === 1 ? (
               <>
                 Tudo na comanda <strong className="text-primary-gold">{comandas[on.indexOf(true)]?.number}</strong>: {formatBRL(row.netCents)}
@@ -131,7 +131,7 @@ function Editor({ row, comandas, moves, onMoves, onDone }: { row: BillRow; coman
           <ul className="flex flex-col gap-1.5">
             {units.map((who, u) => (
               <li key={u} className="flex items-center gap-2">
-                <span className="w-16 shrink-0 text-xs text-primary-gold/55">Unidade {u + 1}</span>
+                <span className="w-16 shrink-0 text-xs text-primary-gold/70">Unidade {u + 1}</span>
                 <span role="radiogroup" aria-label={`Unidade ${u + 1} de ${row.label}`} className="flex flex-wrap gap-1">
                   {comandas.map((c, i) => (
                     <button
@@ -159,7 +159,7 @@ function Editor({ row, comandas, moves, onMoves, onDone }: { row: BillRow; coman
           type="button"
           onClick={reset}
           disabled={!moves[row.key]}
-          className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs text-primary-gold/55 hover:text-primary-gold disabled:cursor-default disabled:opacity-30"
+          className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs text-primary-gold/70 hover:text-primary-gold disabled:cursor-default disabled:opacity-30"
         >
           <LuRotateCcw size={13} /> {owner !== null ? `Tudo de volta na ${comandas[owner]?.number}` : "Voltar ao normal"}
         </button>
@@ -236,12 +236,12 @@ export default function ComandaMovesEditor({
           <section key={c.id} aria-label={`Comanda ${c.number}`} className="shrink-0 overflow-hidden rounded-xl border border-primary-gold/15">
             <header className="flex items-center justify-between gap-2 bg-primary-gold/[0.06] px-3 py-2">
               <span className="font-mono text-sm font-bold text-primary-gold">Comanda {c.number}</span>
-              <span className="text-xs text-primary-gold/55">
+              <span className="text-xs text-primary-gold/70">
                 paga <strong className="text-sm tabular-nums text-primary-gold">{formatBRL(totals[i] ?? 0)}</strong>
               </span>
             </header>
             <ul className="flex flex-col">
-              {own.length === 0 && incoming.length === 0 && <li className="px-3 py-2 text-xs text-primary-gold/40">Nada nesta comanda.</li>}
+              {own.length === 0 && incoming.length === 0 && <li className="px-3 py-2 text-xs text-primary-gold/60">Nada nesta comanda.</li>}
               {own.map((r) => {
                 const isOpen = open === r.key;
                 const moved = !!moves[r.key];
@@ -258,16 +258,16 @@ export default function ComandaMovesEditor({
                       className={`flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-primary-gold/[0.05] ${isOpen ? "bg-primary-gold/[0.07]" : ""}`}
                     >
                       <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                        <span className={`truncate text-sm ${moved && mine === 0 ? "text-primary-gold/40 line-through" : "text-primary-gold/90"}`}>
+                        <span className={`truncate text-sm ${moved && mine === 0 ? "text-primary-gold/60 line-through" : "text-primary-gold/90"}`}>
                           {r.qty}x {r.label}
                         </span>
                         {moved && <span className="truncate text-[11px] font-semibold text-sky-200/85">{describe(r)}</span>}
                       </span>
                       <span className="flex shrink-0 flex-col items-end leading-tight">
                         <span className="text-sm tabular-nums text-primary-gold/85">{formatBRL(mine)}</span>
-                        {moved && mine !== r.netCents && <span className="text-[10px] tabular-nums text-primary-gold/40 line-through">{formatBRL(r.netCents)}</span>}
+                        {moved && mine !== r.netCents && <span className="text-[10px] tabular-nums text-primary-gold/60 line-through">{formatBRL(r.netCents)}</span>}
                       </span>
-                      <LuChevronDown size={14} className={`shrink-0 text-primary-gold/40 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                      <LuChevronDown size={14} className={`shrink-0 text-primary-gold/60 transition-transform ${isOpen ? "rotate-180" : ""}`} />
                     </button>
                     {isOpen && <Editor row={r} comandas={comandas} moves={moves} onMoves={onMoves} onDone={() => close(r.key)} />}
                   </li>
@@ -301,7 +301,7 @@ export default function ComandaMovesEditor({
       </div>
 
       {changed > 0 && (
-        <button type="button" onClick={() => onMoves({})} className="flex h-9 cursor-pointer items-center gap-1.5 self-start rounded-lg px-2 text-xs text-primary-gold/55 hover:text-primary-gold">
+        <button type="button" onClick={() => onMoves({})} className="flex h-9 cursor-pointer items-center gap-1.5 self-start rounded-lg px-2 text-xs text-primary-gold/70 hover:text-primary-gold">
           <LuRotateCcw size={13} /> Desfazer {changed === 1 ? "a mudança" : `as ${changed} mudanças`} (cada comanda paga o que é dela)
         </button>
       )}

@@ -152,7 +152,7 @@ export default function LineActionSheet({ mode, comanda, order, line, open, sect
                 <LuPlus size={16} />
               </button>
             </div>
-            <span className="text-sm text-primary-gold/50">de {left}</span>
+            <span className="text-sm text-primary-gold/65">de {left}</span>
           </div>
         )}
 
@@ -235,7 +235,7 @@ export default function LineActionSheet({ mode, comanda, order, line, open, sect
               </p>
             ) : suggestions.length > 0 ? (
               <div className="flex flex-col gap-1.5">
-                <span className="text-xs text-primary-gold/55">Abertas agora</span>
+                <span className="text-xs text-primary-gold/70">Abertas agora</span>
                 <div className="flex flex-wrap gap-1.5">
                   {suggestions.map((c) => (
                     <button
@@ -245,7 +245,7 @@ export default function LineActionSheet({ mode, comanda, order, line, open, sect
                       className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/20 px-2.5 text-sm text-primary-gold/80 hover:border-primary-gold/55"
                     >
                       <span className="font-mono font-bold text-primary-gold">{c.number}</span>
-                      <span className="text-xs text-primary-gold/50">mesa {c.table}</span>
+                      <span className="text-xs text-primary-gold/65">mesa {c.table}</span>
                     </button>
                   ))}
                 </div>

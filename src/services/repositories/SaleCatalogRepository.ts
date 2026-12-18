@@ -22,12 +22,16 @@ export type SaleItem = {
   /** Escolhas do item (acompanhamentos, sabores). */
   sideDish: string[];
   isVisible: boolean;
+  /** Para o card de detalhes do Lançar (segurar o item). */
+  description?: string;
+  image?: string;
+  isVegan?: boolean;
   sale: MenuSale | null;
 };
 
 export type SaleCombo = { id: string; name: string; value: string; description: string; sale: ComboSale | null };
 
-export type CategoryOrder = { name: string; order: number; subtypes: { name: string; order: number }[] };
+export type CategoryOrder = { name: string; order: number; illustration?: string; subtypes: { name: string; order: number; illustration?: string }[] };
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()) : []);
@@ -49,6 +53,9 @@ export async function loadSaleCatalog(): Promise<{ items: SaleItem[]; combos: Sa
       observation: list(r.observation),
       sideDish: list(r.sideDish),
       isVisible: r.isVisible !== false,
+      description: str(r.description),
+      image: str(r.image),
+      isVegan: r.isVegan === true,
       sale: sanitizeMenuSale(r.sale),
     };
   });
@@ -57,14 +64,15 @@ export async function loadSaleCatalog(): Promise<{ items: SaleItem[]; combos: Sa
     return { id: d.id, name: str(r.name).trim() || "Combo", value: str(r.value), description: str(r.description), sale: sanitizeComboSale(r.sale) };
   });
   const categories = orderSnap.docs
-    .map((d) => d.data().type as { name?: unknown; order?: unknown; subtypes?: unknown } | undefined)
-    .filter((t): t is { name: string; order: number; subtypes?: unknown } => !!t && typeof t.name === "string")
+    .map((d) => d.data().type as { name?: unknown; order?: unknown; illustration?: unknown; subtypes?: unknown } | undefined)
+    .filter((t): t is { name: string; order: number; illustration?: unknown; subtypes?: unknown } => !!t && typeof t.name === "string")
     .map((t) => ({
       name: t.name,
       order: typeof t.order === "number" ? t.order : 999,
+      ...(typeof t.illustration === "string" ? { illustration: t.illustration } : {}),
       subtypes: (Array.isArray(t.subtypes) ? t.subtypes : [])
-        .filter((s): s is { name: string; order?: number } => !!s && typeof s.name === "string")
-        .map((s) => ({ name: s.name, order: typeof s.order === "number" ? s.order : 999 })),
+        .filter((s): s is { name: string; order?: number; illustration?: unknown } => !!s && typeof s.name === "string")
+        .map((s) => ({ name: s.name, order: typeof s.order === "number" ? s.order : 999, ...(typeof s.illustration === "string" ? { illustration: s.illustration } : {}) })),
     }));
   return { items, combos, categories };
 }

@@ -301,7 +301,7 @@ function Rule({
         </span>
         <LuChevronDown
           size={16}
-          className={`shrink-0 text-primary-gold/45 transition-transform ${open ? "rotate-180" : ""}`}
+          className={`shrink-0 text-primary-gold/60 transition-transform ${open ? "rotate-180" : ""}`}
           aria-hidden
         />
       </button>
@@ -311,7 +311,7 @@ function Rule({
           className="flex flex-col gap-3 border-t border-primary-gold/10 px-3.5 pt-3 pb-4"
         >
           {hint && (
-            <p className="text-xs leading-relaxed text-primary-gold/55">
+            <p className="text-xs leading-relaxed text-primary-gold/70">
               {hint}
             </p>
           )}
@@ -401,11 +401,11 @@ function QuickNotesEditor({
   const setAt = (i: number, n: QuickNote) =>
     onChange(notes.map((x, j) => (j === i ? n : x)));
   const chip = (on: boolean) =>
-    `h-8 cursor-pointer rounded-full border px-2.5 text-xs transition-colors disabled:cursor-default ${on ? "border-primary-gold/70 bg-primary-gold/15 font-semibold text-primary-gold" : "border-primary-gold/15 text-primary-gold/55 hover:border-primary-gold/40"}`;
+    `h-8 cursor-pointer rounded-full border px-2.5 text-xs transition-colors disabled:cursor-default ${on ? "border-primary-gold/70 bg-primary-gold/15 font-semibold text-primary-gold" : "border-primary-gold/15 text-primary-gold/70 hover:border-primary-gold/40"}`;
   return (
     <div className="flex flex-col gap-2.5">
       {!notes.length && (
-        <p className="text-sm text-primary-gold/50">
+        <p className="text-sm text-primary-gold/65">
           Nenhuma observação rápida: o garçom escreve à mão.
         </p>
       )}
@@ -430,7 +430,7 @@ function QuickNotesEditor({
                 disabled={disabled}
                 onClick={() => onChange(notes.filter((_, j) => j !== i))}
                 aria-label={`Tirar a observação ${n.text || i + 1}`}
-                className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-primary-gold/45 hover:text-invalid-color disabled:opacity-40"
+                className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-primary-gold/60 hover:text-invalid-color disabled:opacity-40"
               >
                 <LuTrash2 size={15} />
               </button>
@@ -541,7 +541,7 @@ function TablePaperPicker({
                 </span>
                 {o.title}
               </span>
-              <span className="pl-6 text-xs leading-relaxed text-primary-gold/55">
+              <span className="pl-6 text-xs leading-relaxed text-primary-gold/70">
                 {o.text}
               </span>
             </button>
@@ -677,14 +677,14 @@ function SlotEditor({
             type="button"
             onClick={onRemove}
             aria-label="Tirar esta parte"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-primary-gold/45 hover:bg-invalid-color/10 hover:text-invalid-color"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-primary-gold/60 hover:bg-invalid-color/10 hover:text-invalid-color"
           >
             <LuTrash2 size={15} />
           </button>
         )}
       </div>
       {slot.entrada ? (
-        <p className="text-xs text-primary-gold/50">
+        <p className="text-xs text-primary-gold/65">
           Usa a entrada da comanda (o preço do dia).
         </p>
       ) : (
@@ -698,7 +698,7 @@ function SlotEditor({
                 key={c}
                 className="flex h-8 items-center gap-1 rounded-full border border-primary-gold/25 pl-2.5 pr-1 text-xs text-primary-gold/85"
               >
-                <span className="font-mono text-primary-gold/50">{c}</span>{" "}
+                <span className="font-mono text-primary-gold/65">{c}</span>{" "}
                 {names.get(c) ?? "(código sem item)"}
                 {!disabled && (
                   <button
@@ -710,7 +710,7 @@ function SlotEditor({
                       })
                     }
                     aria-label={`Tirar ${names.get(c) ?? c}`}
-                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-primary-gold/45 hover:text-invalid-color"
+                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-primary-gold/60 hover:text-invalid-color"
                   >
                     <LuX size={12} />
                   </button>
@@ -786,7 +786,7 @@ function ComboEditor({
             type="button"
             onClick={onRemove}
             aria-label={`Apagar o combo ${combo.name}`}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-primary-gold/45 hover:bg-invalid-color/10 hover:text-invalid-color"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-primary-gold/60 hover:bg-invalid-color/10 hover:text-invalid-color"
           >
             <LuTrash2 size={15} />
           </button>
@@ -905,7 +905,7 @@ function DiscountEditor({
             type="button"
             onClick={onRemove}
             aria-label={`Apagar o modelo ${t.name}`}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-primary-gold/45 hover:bg-invalid-color/10 hover:text-invalid-color"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-primary-gold/60 hover:bg-invalid-color/10 hover:text-invalid-color"
           >
             <LuTrash2 size={15} />
           </button>
@@ -913,7 +913,7 @@ function DiscountEditor({
       </div>
       {shownCats.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-primary-gold/55">Categorias</span>
+          <span className="text-xs text-primary-gold/70">Categorias</span>
           <div className="flex flex-wrap gap-1.5">
             {shownCats.map((c) => {
               const on = t.categories.includes(c);
@@ -934,7 +934,7 @@ function DiscountEditor({
         </div>
       )}
       <div className="flex flex-col gap-1.5">
-        <span className="text-xs text-primary-gold/55">
+        <span className="text-xs text-primary-gold/70">
           Itens específicos{" "}
           {t.categories.length > 0 && "(além das categorias marcadas)"}
         </span>
@@ -945,7 +945,7 @@ function DiscountEditor({
                 key={c}
                 className="flex h-8 items-center gap-1 rounded-full border border-primary-gold/25 pl-2.5 pr-1 text-xs text-primary-gold/85"
               >
-                <span className="font-mono text-primary-gold/50">{c}</span>{" "}
+                <span className="font-mono text-primary-gold/65">{c}</span>{" "}
                 {names.get(c) ?? "(código sem item)"}
                 {!disabled && (
                   <button
@@ -954,7 +954,7 @@ function DiscountEditor({
                       onChange({ ...t, codes: t.codes.filter((x) => x !== c) })
                     }
                     aria-label={`Tirar ${names.get(c) ?? c}`}
-                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-primary-gold/45 hover:text-invalid-color"
+                    className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-primary-gold/60 hover:text-invalid-color"
                   >
                     <LuX size={12} />
                   </button>
@@ -1186,7 +1186,7 @@ export default function ClosingRulesTab({
                 </p>
               )}
               {!canEdit && (
-                <p className="text-xs text-primary-gold/50">
+                <p className="text-xs text-primary-gold/65">
                   Só quem pode editar o cardápio de vendas muda as regras.
                 </p>
               )}
@@ -1225,7 +1225,7 @@ export default function ClosingRulesTab({
               {WEEKDAY_SHORT.map((d, i) => (
                 <label
                   key={d}
-                  className="flex flex-col gap-1 text-[11px] uppercase tracking-wider text-primary-gold/55"
+                  className="flex flex-col gap-1 text-[11px] uppercase tracking-wider text-primary-gold/70"
                 >
                   {d}
                   <MoneyField
@@ -1346,7 +1346,7 @@ export default function ClosingRulesTab({
                         />
                         {name}
                         {!day.enabled && (
-                          <span className="text-xs font-normal normal-case text-primary-gold/45">
+                          <span className="text-xs font-normal normal-case text-primary-gold/60">
                             sem desconto
                           </span>
                         )}
@@ -1445,7 +1445,7 @@ export default function ClosingRulesTab({
               ))}
             </ul>
             {!draft.discounts.length && (
-              <p className="text-sm text-primary-gold/50">
+              <p className="text-sm text-primary-gold/65">
                 Nenhum modelo de desconto.
               </p>
             )}
@@ -1488,7 +1488,7 @@ export default function ClosingRulesTab({
                 label="No fechamento, só o tipo (Dinheiro, Crédito, Débito, Pix)"
                 disabled={disabled}
               />
-              <p className="pl-[50px] text-xs leading-relaxed text-primary-gold/50">
+              <p className="pl-[50px] text-xs leading-relaxed text-primary-gold/65">
                 Em vez de cada forma do Caixa (cada maquininha ou bandeira),
                 quem fecha escolhe só o tipo. No Caixa → Fechar dia, &quot;Levar
                 para o Caixa&quot; traz o total de cada tipo: se o tipo tem uma

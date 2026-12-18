@@ -16,8 +16,8 @@ import SaleEditor from "./saleEditor";
 export const STATUS_LOOK: Record<SaleStatus, { label: string; dot: string; text: string }> = {
   pronto: { label: "Pronto", dot: "bg-emerald-400", text: "text-emerald-300" },
   faltando: { label: "Faltando", dot: "bg-orange-300", text: "text-orange-300" },
-  fora: { label: "Fora dos pedidos", dot: "bg-primary-gold/30", text: "text-primary-gold/45" },
-  "nao-configurado": { label: "Não configurado", dot: "border border-primary-gold/40", text: "text-primary-gold/45" },
+  fora: { label: "Fora dos pedidos", dot: "bg-primary-gold/30", text: "text-primary-gold/60" },
+  "nao-configurado": { label: "Não configurado", dot: "border border-primary-gold/40", text: "text-primary-gold/60" },
 };
 
 export function StatusTag({ status, dirty }: { status: SaleStatus; dirty: boolean }) {
@@ -59,14 +59,14 @@ function Summary({ sale, printsAt }: { sale: MenuSale; printsAt: string | null }
       {sale.options.map((o) => (
         <span key={o.id} className="flex items-center gap-1 rounded-md border border-primary-gold/15 bg-primary-black/40 px-1.5 py-0.5 tabular-nums">
           <span className={`font-mono font-semibold ${o.code === null ? "text-orange-300" : "text-primary-gold"}`}>{o.code ?? "sem código"}</span>
-          {o.label && <span className="text-primary-gold/55">{o.label}</span>}
+          {o.label && <span className="text-primary-gold/70">{o.label}</span>}
           <span className={o.priceCents === null ? "text-orange-300" : "text-primary-gold/75"}>{o.priceCents === null ? "sem preço" : formatBRL(o.priceCents)}</span>
         </span>
       ))}
-      <span className={`flex items-center gap-1 ${printsAt ? "text-primary-gold/50" : "text-orange-300"}`}>
+      <span className={`flex items-center gap-1 ${printsAt ? "text-primary-gold/65" : "text-orange-300"}`}>
         <LuPrinter size={11} /> {printsAt ? sectorLabel(printsAt) : "sem impressora"}
       </span>
-      {sale.addons.length > 0 && <span className="text-primary-gold/40">· {sale.addons.length === 1 ? "1 extra" : `${sale.addons.length} extras`}</span>}
+      {sale.addons.length > 0 && <span className="text-primary-gold/60">· {sale.addons.length === 1 ? "1 extra" : `${sale.addons.length} extras`}</span>}
     </span>
   );
 }
@@ -108,9 +108,9 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
     <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
       <StatusTag status={status} dirty={dirty} />
       <span className="text-sm font-medium text-primary-gold/90">{item.name}</span>
-      {item.subtype && <span className="text-[11px] text-primary-gold/40">{item.subtype}</span>}
+      {item.subtype && <span className="text-[11px] text-primary-gold/60">{item.subtype}</span>}
       {!item.isVisible && (
-        <span className="flex items-center gap-1 text-[10px] text-primary-gold/40" title="Escondido no cardápio do cliente">
+        <span className="flex items-center gap-1 text-[10px] text-primary-gold/60" title="Escondido no cardápio do cliente">
           <LuEyeOff size={11} /> oculto no cardápio
         </span>
       )}
@@ -124,7 +124,7 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
     return (
       <li className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-primary-gold/10 bg-primary-black/20 px-3.5 py-2.5 ${faded}`}>
         {title}
-        <span className="ml-auto max-w-full truncate text-[11px] text-primary-gold/40" title={item.value}>
+        <span className="ml-auto max-w-full truncate text-[11px] text-primary-gold/60" title={item.value}>
           Cardápio: {item.value || "sem preço"}
         </span>
         {canEdit && (
@@ -158,7 +158,7 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
                 disabled={!move[d]}
                 aria-label={d === "up" ? `Subir ${item.name}` : `Descer ${item.name}`}
                 title={d === "up" ? "Subir na categoria" : "Descer na categoria"}
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-primary-gold/45 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold disabled:cursor-default disabled:opacity-20 disabled:hover:bg-transparent"
+                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-primary-gold/60 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold disabled:cursor-default disabled:opacity-20 disabled:hover:bg-transparent"
               >
                 {d === "up" ? <LuArrowUp size={14} /> : <LuArrowDown size={14} />}
               </button>
@@ -174,7 +174,7 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
         >
           <span className="flex w-full items-center gap-2">
             {title}
-            <span className="ml-auto flex shrink-0 items-center gap-1 text-[11px] text-primary-gold/40">
+            <span className="ml-auto flex shrink-0 items-center gap-1 text-[11px] text-primary-gold/60">
               {canEdit ? <LuPencil size={11} /> : <LuChevronDown size={12} />} {canEdit ? "Editar" : "Ver"}
             </span>
           </span>
@@ -207,7 +207,7 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
       >
         <div className="flex flex-wrap items-center gap-2">
           {title}
-          <button type="button" onClick={close} disabled={dirty} className="ml-auto cursor-pointer text-[11px] text-primary-gold/45 hover:text-primary-gold disabled:hidden">
+          <button type="button" onClick={close} disabled={dirty} className="ml-auto cursor-pointer text-[11px] text-primary-gold/60 hover:text-primary-gold disabled:hidden">
             Fechar <span className="hidden opacity-60 sm:inline">Esc</span>
           </button>
         </div>
@@ -241,13 +241,13 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
                 </button>
               </>
             ) : (
-              <span className="text-[11px] text-primary-gold/40">Salvo. Qualquer mudança aparece aqui para salvar.</span>
+              <span className="text-[11px] text-primary-gold/60">Salvo. Qualquer mudança aparece aqui para salvar.</span>
             )}
             {item.sale && (
               <button
                 type="button"
                 onClick={() => (confirmRemove ? (setConfirmRemove(false), setOpen(false), onRemove()) : setConfirmRemove(true))}
-                className={`ml-auto flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] transition-colors ${confirmRemove ? "bg-invalid-color/15 text-invalid-color" : "text-primary-gold/35 hover:text-invalid-color"}`}
+                className={`ml-auto flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-[11px] transition-colors ${confirmRemove ? "bg-invalid-color/15 text-invalid-color" : "text-primary-gold/60 hover:text-invalid-color"}`}
               >
                 <LuTrash2 size={12} /> {confirmRemove ? "Confirmar: voltar a não configurado" : "Voltar a não configurado"}
               </button>

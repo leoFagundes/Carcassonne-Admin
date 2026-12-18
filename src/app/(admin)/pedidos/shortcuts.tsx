@@ -187,7 +187,7 @@ function Row({ id, label, combo, bindings }: { id: ShortcutId; label: string; co
             }}
             aria-label={`Voltar ${label} ao padrão (${comboLabel(DEFAULTS[id])})`}
             title={`Padrão: ${comboLabel(DEFAULTS[id])}`}
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-primary-gold/45 hover:text-primary-gold"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-primary-gold/60 hover:text-primary-gold"
           >
             <LuRotateCcw size={13} />
           </button>
@@ -245,7 +245,7 @@ export default function ShortcutsHelp({ areas }: { areas: ShortcutArea[] }) {
               if (!list.length && !fixed.length) return null;
               return (
                 <section key={area} className="flex flex-col">
-                  <h3 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">{AREA_LABEL[area]}</h3>
+                  <h3 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70">{AREA_LABEL[area]}</h3>
                   <ul className="divide-y divide-primary-gold/10">
                     {list.map((s) => (
                       <Row key={s.id} id={s.id} label={s.label} combo={bindings[s.id]} bindings={bindings} />
@@ -254,7 +254,7 @@ export default function ShortcutsHelp({ areas }: { areas: ShortcutArea[] }) {
                       <li key={`${f.keys}-${f.label}`} className="flex items-center gap-2 py-2">
                         <span className="min-w-0 flex-1 text-sm text-primary-gold/60">{f.label}</span>
                         <kbd className={`${kbd} opacity-70`}>{f.keys}</kbd>
-                        <span className="w-[4.5rem] text-right text-[10px] text-primary-gold/35">fixo</span>
+                        <span className="w-[4.5rem] text-right text-[10px] text-primary-gold/60">fixo</span>
                       </li>
                     ))}
                   </ul>

@@ -92,15 +92,15 @@ function ContaCard({ conta, done, onToggle }: { conta: Conta; done: boolean; onT
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="flex flex-col leading-tight">
           <span className="font-mono text-base font-bold text-primary-gold">{conta.numbers.join(" + ")}</span>
-          <span className="text-[11px] text-primary-gold/50">
+          <span className="text-[11px] text-primary-gold/65">
             mesa {conta.tables.join(", ")} · {time(conta.closedAt)}
           </span>
         </span>
-        <span className="ml-auto">{conta.cpf ? <CopyCpf cpf={conta.cpf} /> : <span className="text-[11px] text-primary-gold/35">sem CPF</span>}</span>
+        <span className="ml-auto">{conta.cpf ? <CopyCpf cpf={conta.cpf} /> : <span className="text-[11px] text-primary-gold/60">sem CPF</span>}</span>
       </div>
 
       <div className="flex flex-col">
-        <div className="flex items-center gap-2 border-b border-primary-gold/10 pb-1 text-[10px] font-semibold uppercase tracking-widest text-primary-gold/40" aria-hidden>
+        <div className="flex items-center gap-2 border-b border-primary-gold/10 pb-1 text-[10px] font-semibold uppercase tracking-widest text-primary-gold/60" aria-hidden>
           <span className="w-12 shrink-0">Cód</span>
           <span className="w-9 shrink-0 text-right">Qtd</span>
           <span className="min-w-0 flex-1">Item</span>
@@ -109,12 +109,12 @@ function ContaCard({ conta, done, onToggle }: { conta: Conta; done: boolean; onT
         <ul className="flex flex-col">
           {lines.map((l, i) => (
             <li key={i} className="flex items-start gap-2 border-b border-primary-gold/[0.06] py-1.5 last:border-b-0">
-              <span className={`${codeCell} ${l.code === null ? "text-primary-gold/35" : ""}`}>{l.code === null ? "—" : l.code}</span>
+              <span className={`${codeCell} ${l.code === null ? "text-primary-gold/60" : ""}`}>{l.code === null ? "—" : l.code}</span>
               <span className={qtyCell}>{l.qty}</span>
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block text-sm text-primary-gold/90">{l.label}</span>
                 {(l.note || l.partCodes?.length) && (
-                  <span className={`block text-[11px] ${l.discountCents > 0 && !l.partCodes ? "text-sky-200/80" : "text-primary-gold/45"}`}>
+                  <span className={`block text-[11px] ${l.discountCents > 0 && !l.partCodes ? "text-sky-200/80" : "text-primary-gold/60"}`}>
                     {l.note}
                     {l.partCodes?.length ? ` · códigos ${l.partCodes.join(", ")}` : ""}
                     {l.discountCents > 0 && ` · −${formatBRL(l.discountCents)}`}
@@ -144,7 +144,7 @@ function ContaCard({ conta, done, onToggle }: { conta: Conta; done: boolean; onT
         <span className="flex justify-between text-sm font-bold text-primary-gold">
           Total <span className="tabular-nums">{formatBRL(conta.totalCents)}</span>
         </span>
-        <span className="mt-1 text-[11px] text-primary-gold/55">
+        <span className="mt-1 text-[11px] text-primary-gold/70">
           {conta.payments.length ? conta.payments.map((p) => `${p.methodName} ${formatBRL(p.amountCents)}`).join(" · ") : "Sem pagamento (conta zerada)"}
         </span>
       </div>
@@ -177,7 +177,7 @@ function ItemsView({ contas }: { contas: Conta[] }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col">
-        <div className="flex items-center gap-2 border-b border-primary-gold/10 pb-1 text-[10px] font-semibold uppercase tracking-widest text-primary-gold/40" aria-hidden>
+        <div className="flex items-center gap-2 border-b border-primary-gold/10 pb-1 text-[10px] font-semibold uppercase tracking-widest text-primary-gold/60" aria-hidden>
           <span className="w-12 shrink-0">Cód</span>
           <span className="min-w-0 flex-1">Item</span>
           <span className="w-9 shrink-0 text-right">Qtd</span>
@@ -186,7 +186,7 @@ function ItemsView({ contas }: { contas: Conta[] }) {
         <ul className="flex flex-col">
           {items.map((it) => (
             <li key={`${it.code}|${it.label}`} className="flex items-baseline gap-2 border-b border-primary-gold/[0.06] py-1.5 last:border-b-0">
-              <span className={`${codeCell} ${it.code === null ? "text-primary-gold/35" : ""}`}>{it.code === null ? "—" : it.code}</span>
+              <span className={`${codeCell} ${it.code === null ? "text-primary-gold/60" : ""}`}>{it.code === null ? "—" : it.code}</span>
               <span className="min-w-0 flex-1 text-sm text-primary-gold/90">
                 {it.label}
                 {it.netCents < it.grossCents && <span className="block text-[11px] text-sky-200/75">−{formatBRL(it.grossCents - it.netCents)} em descontos</span>}
@@ -217,7 +217,7 @@ function ItemsView({ contas }: { contas: Conta[] }) {
             {s.payments.map((p) => (
               <li key={p.name} className="flex justify-between">
                 <span>
-                  {p.name} <span className="text-primary-gold/40">· {p.count}×</span>
+                  {p.name} <span className="text-primary-gold/60">· {p.count}×</span>
                 </span>
                 <span className="tabular-nums">{formatBRL(p.cents)}</span>
               </li>
@@ -286,7 +286,7 @@ export default function DayListingModal({ contas, day, dayName, onClose }: { con
           </div>
           {view === "contas" && (
             <>
-              <label className={`flex h-9 items-center gap-2 px-1 text-xs ${withCpf ? "cursor-pointer text-primary-gold/75" : "text-primary-gold/35"}`}>
+              <label className={`flex h-9 items-center gap-2 px-1 text-xs ${withCpf ? "cursor-pointer text-primary-gold/75" : "text-primary-gold/60"}`}>
                 <input type="checkbox" checked={onlyCpf} disabled={!withCpf && !onlyCpf} onChange={(e) => setOnlyCpf(e.target.checked)} className="h-4 w-4 accent-[#e6c56b]" />
                 Só com CPF ({withCpf})
               </label>
@@ -304,7 +304,7 @@ export default function DayListingModal({ contas, day, dayName, onClose }: { con
             list.length ? (
               <ItemsView contas={list} />
             ) : (
-              <p className="py-8 text-center text-sm text-primary-gold/50">Nenhuma conta neste dia.</p>
+              <p className="py-8 text-center text-sm text-primary-gold/65">Nenhuma conta neste dia.</p>
             )
           ) : shown.length ? (
             <ul className="flex flex-col gap-2.5">
@@ -313,11 +313,11 @@ export default function DayListingModal({ contas, day, dayName, onClose }: { con
               ))}
             </ul>
           ) : (
-            <p className="py-8 text-center text-sm text-primary-gold/50">{onlyCpf ? "Nenhuma conta com CPF neste dia." : "Nenhuma conta neste dia."}</p>
+            <p className="py-8 text-center text-sm text-primary-gold/65">{onlyCpf ? "Nenhuma conta com CPF neste dia." : "Nenhuma conta neste dia."}</p>
           )}
         </div>
         {view === "contas" && shown.length > 0 && (
-          <div className="flex flex-col gap-1 text-[11px] leading-relaxed text-primary-gold/45">
+          <div className="flex flex-col gap-1 text-[11px] leading-relaxed text-primary-gold/60">
             <p>
               <strong className="font-semibold text-primary-gold/65">Passada:</strong> marque depois de lançar a nota da conta no outro sistema. Serve só de controle (não muda a conta) e
               aparece no Fechamento da noite como contas que faltam lançar.

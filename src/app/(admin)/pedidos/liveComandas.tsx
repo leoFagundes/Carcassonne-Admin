@@ -468,7 +468,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
             {ts.length > 1 ? "Mesas" : "Mesa"}
             {ts.map((n, i) => (
               <span key={n} className="flex items-baseline gap-1">
-                {i > 0 && <LuLink size={12} className="self-center text-primary-gold/55" aria-hidden />}
+                {i > 0 && <LuLink size={12} className="self-center text-primary-gold/70" aria-hidden />}
                 {n}
               </span>
             ))}
@@ -524,7 +524,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
             <span className="font-mono text-xl font-bold text-primary-gold tabular-nums">{c.number}</span>
           </span>
           <span className="flex w-14 shrink-0 flex-col leading-tight">
-            <span className="text-[10px] uppercase tracking-wider text-primary-gold/40">mesa</span>
+            <span className="text-[10px] uppercase tracking-wider text-primary-gold/60">mesa</span>
             <span className="text-base font-semibold text-primary-gold/90 tabular-nums">{c.table}</span>
           </span>
           {/* No celular, o andamento vai para a linha de baixo */}
@@ -533,7 +533,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
               Último envio {since(c.lastOrderAt, now)}
               {c.lastWaiterName && ` · ${c.lastWaiterName}`}
             </span>
-            <span className="truncate text-[11px] text-primary-gold/40">
+            <span className="truncate text-[11px] text-primary-gold/60">
               Aberta {since(c.openedAt, now)} · {c.itemCount} {c.itemCount === 1 ? "item" : "itens"} · {c.orderCount} {c.orderCount === 1 ? "envio" : "envios"}
             </span>
             {/* No grupo, o cabeçalho já diz da conta; aqui só o que é desta comanda */}
@@ -555,7 +555,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
             )}
           </span>
           <span className="ml-auto shrink-0 text-right text-base font-bold text-primary-gold tabular-nums sm:ml-0">{formatBRL(c.totalCents)}</span>
-          <LuChevronDown size={15} className={`shrink-0 text-primary-gold/40 transition-transform ${expanded ? "rotate-180" : ""}`} />
+          <LuChevronDown size={15} className={`shrink-0 text-primary-gold/60 transition-transform ${expanded ? "rotate-180" : ""}`} />
         </button>
         {expanded && (
           <ComandaDetail comanda={c} services={services} onCloseBill={billing ? () => openClosing([c]) : undefined}
@@ -597,7 +597,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
             <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${draft ? "bg-sky-300/15 text-sky-200" : "bg-amber-300/15 text-amber-200"}`}>
               {draft ? "em montagem" : `impressa ${since(p.printedAt, now)} · ${formatBRL(p.printed.totalCents)}`}
             </span>
-            <span className="text-xs text-primary-gold/55 tabular-nums">consumo {formatBRL(total)}</span>
+            <span className="text-xs text-primary-gold/70 tabular-nums">consumo {formatBRL(total)}</span>
             {billing && (
               <button
                 type="button"
@@ -612,7 +612,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
           </div>
           <ul className="flex flex-col gap-2">{g.comandas.map((c) => row(c, true))}</ul>
           {billing && g.comandas.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5 px-1.5 pb-0.5 text-[11px] text-primary-gold/55">
+            <div className="flex flex-wrap items-center gap-1.5 px-1.5 pb-0.5 text-[11px] text-primary-gold/70">
               <span>Separar da conta:</span>
               {g.comandas.map((c) => {
                 const asking = sepAsk === c.id;
@@ -659,7 +659,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
             <span className="flex items-center gap-1.5 text-sm font-semibold text-primary-gold">
               <LuLayers size={14} aria-hidden /> {tables.length > 1 ? `Mesas ${tables.join(" + ")}` : `Mesa ${tables[0]}`} · separada em {g.contas.length} contas
             </span>
-            <span className="text-xs text-primary-gold/55 tabular-nums">consumo {formatBRL(total)}</span>
+            <span className="text-xs text-primary-gold/70 tabular-nums">consumo {formatBRL(total)}</span>
             {billing && <span className="ml-auto">{printMesaButton(g)}</span>}
             {billing && (
               <button
@@ -728,7 +728,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
               }}
               data-v={v}
               className={`flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors ${
-                view === v ? "bg-primary-gold/15 text-primary-gold" : "text-primary-gold/50 hover:text-primary-gold/80"
+                view === v ? "bg-primary-gold/15 text-primary-gold" : "text-primary-gold/65 hover:text-primary-gold/80"
               }`}
             >
               {icon} {label}
@@ -739,7 +739,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
           className="flex h-10 w-full items-center gap-1.5 rounded-lg border border-primary-gold/20 bg-primary-black/40 px-2.5 focus-within:border-primary-gold/60 sm:h-9 sm:w-auto"
           title={billing ? "Enter abre a comanda. Ctrl+Enter fecha a conta (1001,1002 junta as duas; m42 junta a mesa)." : "Enter abre a comanda."}
         >
-          <LuSearch size={14} className="text-primary-gold/45" />
+          <LuSearch size={14} className="text-primary-gold/60" />
           <input
             ref={search}
             value={q}
@@ -761,9 +761,9 @@ export default function LiveComandas({ services, billing, active = true }: { ser
             aria-label="Buscar comanda ou mesa"
             aria-describedby={searchErr ? "aovivo-busca-erro" : undefined}
             aria-invalid={!!searchErr}
-            className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/30 sm:w-44 sm:flex-none sm:text-sm"
+            className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/45 sm:w-44 sm:flex-none sm:text-sm"
           />
-          <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 sm:inline">/</kbd>
+          <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/60 sm:inline">/</kbd>
         </label>
       </div>
 
@@ -780,7 +780,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
       )}
 
       {comandas !== null && !shown.length && (
-        <div className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/50">
+        <div className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/65">
           {filterIdle ? "Nenhuma comanda parada com essa busca." : q ? `Nenhuma comanda aberta com ${q}.` : "Nenhuma comanda aberta. As comandas aparecem aqui assim que um garçom lança o primeiro pedido."}
         </div>
       )}
@@ -808,12 +808,12 @@ export default function LiveComandas({ services, billing, active = true }: { ser
                 <div ref={dm.ref} {...dm.handlers} title={dragOn ? `Segure e arraste para juntar ${joined ? "estas mesas" : "esta mesa"} com outra` : undefined} className={`${dm.dragClass} ${dragOn ? "cursor-grab active:cursor-grabbing" : ""} flex items-center justify-between gap-2`}>
                   <span className="flex items-baseline gap-1.5">
                     {dragOn && <span className="self-center"><DragGrip label="Arrastar a mesa" /></span>}
-                    <span className="text-[10px] uppercase tracking-widest text-primary-gold/45">{joined ? "mesas" : "mesa"}</span>
+                    <span className="text-[10px] uppercase tracking-widest text-primary-gold/60">{joined ? "mesas" : "mesa"}</span>
                     {joined ? (
                       <span className="flex items-baseline gap-1 font-mono text-2xl font-bold text-primary-gold tabular-nums" aria-label={`Mesas ${mesaList(t.tables)}`}>
                         {t.tables.map((n, i) => (
                           <span key={n} className="flex items-baseline gap-1">
-                            {i > 0 && <LuLink size={13} className="self-center text-primary-gold/55" aria-hidden />}
+                            {i > 0 && <LuLink size={13} className="self-center text-primary-gold/70" aria-hidden />}
                             {n}
                           </span>
                         ))}
@@ -824,7 +824,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
                   </span>
                   <span className="text-right leading-tight">
                     <span className="block text-base font-bold text-primary-gold tabular-nums">{formatBRL(t.totalCents)}</span>
-                    <span className="block text-[11px] text-primary-gold/45">
+                    <span className="block text-[11px] text-primary-gold/60">
                       {t.comandas.length} {t.comandas.length === 1 ? "comanda" : "comandas"} · último {since(t.lastOrderAt, now)}
                     </span>
                   </span>
@@ -859,7 +859,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
                           }`}
                         >
                           <span className="font-mono text-sm font-bold text-primary-gold tabular-nums">{c.number}</span>
-                          <span className="flex flex-col text-[10px] leading-tight text-primary-gold/55">
+                          <span className="flex flex-col text-[10px] leading-tight text-primary-gold/70">
                             <span className="tabular-nums">
                               {joined && <span className="font-semibold text-primary-gold/80">mesa {c.table} · </span>}
                               {formatBRL(c.totalCents)}
@@ -928,7 +928,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
                         <DragDrop key={`conta-${part.pending.id}`} target={{ kind: "conta", pendingId: part.pending.id }}>
                         {(d) => (
                         <div ref={d.drop.ref} className={`relative flex items-center gap-1.5 rounded-lg ${dropClass(d.drop)}`}>
-                          <LuLink size={13} className="shrink-0 text-primary-gold/50" aria-label="Conta junta" />
+                          <LuLink size={13} className="shrink-0 text-primary-gold/65" aria-label="Conta junta" />
                           <ul className="flex flex-wrap gap-1.5 rounded-lg border border-dashed border-primary-gold/30 p-1">{chips(part.comandas)}</ul>
                         </div>
                         )}
@@ -965,7 +965,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
           <ul className="flex flex-col gap-2">{rows(g.comandas)}</ul>
         </section>
       ))}
-      {view === "lista" && byDay.older.length > 0 && byDay.today.length > 0 && <h3 className="px-1 pt-1 text-xs font-semibold uppercase tracking-widest text-primary-gold/50">Hoje</h3>}
+      {view === "lista" && byDay.older.length > 0 && byDay.today.length > 0 && <h3 className="px-1 pt-1 text-xs font-semibold uppercase tracking-widest text-primary-gold/65">Hoje</h3>}
 
       {view === "lista" && <ul className="flex flex-col gap-2">{rows(byDay.today)}</ul>}
       <SeparateZone />

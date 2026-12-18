@@ -657,7 +657,7 @@ export default function ContaBlock({
             <button
               type="button"
               onClick={() => void undoPrinted()}
-              className={`cursor-pointer rounded px-1.5 py-0.5 underline-offset-2 hover:underline ${undoAsk ? "bg-invalid-color/15 font-semibold text-invalid-color" : "text-primary-gold/50"}`}
+              className={`cursor-pointer rounded px-1.5 py-0.5 underline-offset-2 hover:underline ${undoAsk ? "bg-invalid-color/15 font-semibold text-invalid-color" : "text-primary-gold/65"}`}
             >
               {undoAsk ? "Desfazer mesmo? (as comandas continuam abertas)" : "Desfazer conta impressa"}
             </button>
@@ -732,7 +732,7 @@ export default function ContaBlock({
       )}
       <div className="flex flex-col gap-1.5 rounded-2xl border border-primary-gold/12 bg-secondary-black/40 px-3.5 py-3">
         <label htmlFor={`close-cpf-${slot.key}`} className="flex items-baseline justify-between gap-2 text-sm font-semibold text-primary-gold/85">
-          CPF na nota <span className="text-[11px] font-normal text-primary-gold/40">opcional</span>
+          CPF na nota <span className="text-[11px] font-normal text-primary-gold/60">opcional</span>
         </label>
         <input
           id={`close-cpf-${slot.key}`}
@@ -747,9 +747,9 @@ export default function ContaBlock({
             setCpfError("");
           }}
           onBlur={() => setCpfError(cpfProblem(cpf) ?? "")}
-          className={`h-10 rounded-lg border bg-secondary-black px-3 font-mono text-base tabular-nums text-primary-gold outline-none placeholder:text-primary-gold/25 sm:text-sm ${cpfError ? "border-orange-300/70" : "border-primary-gold/25 focus:border-primary-gold"}`}
+          className={`h-10 rounded-lg border bg-secondary-black px-3 font-mono text-base tabular-nums text-primary-gold outline-none placeholder:text-primary-gold/45 sm:text-sm ${cpfError ? "border-orange-300/70" : "border-primary-gold/25 focus:border-primary-gold"}`}
         />
-        <p id={`close-cpf-hint-${slot.key}`} className={`text-[11px] ${cpfError ? "text-orange-300" : cpf && !cpfProblem(cpf) ? "text-emerald-300/80" : "text-primary-gold/40"}`}>
+        <p id={`close-cpf-hint-${slot.key}`} className={`text-[11px] ${cpfError ? "text-orange-300" : cpf && !cpfProblem(cpf) ? "text-emerald-300/80" : "text-primary-gold/60"}`}>
           {cpfError || (cpf && !cpfProblem(cpf) ? "CPF certo. Sai no Resumo do dia (aba Contas)." : "Se o cliente pedir. Dá para pôr depois, na aba Contas.")}
         </p>
       </div>
@@ -767,7 +767,7 @@ export default function ContaBlock({
           {many && <span className="mr-1.5 text-xs font-semibold uppercase tracking-wider text-primary-gold/60">{label}</span>}
           {formatBRL(total)}
         </span>
-        <span className={`text-xs tabular-nums ${overpaid ? "text-orange-300" : remaining === 0 ? "text-emerald-300" : "text-primary-gold/55"}`}>
+        <span className={`text-xs tabular-nums ${overpaid ? "text-orange-300" : remaining === 0 ? "text-emerald-300" : "text-primary-gold/70"}`}>
           {overpaid ? `Pago a mais: ${formatBRL(overpaid)}` : remaining === 0 ? "Tudo pago" : `Falta ${formatBRL(remaining)}`}
         </span>
       </div>
@@ -787,14 +787,14 @@ export default function ContaBlock({
           {busy === "print" ? <LuLoaderCircle size={15} className="animate-spin" /> : <LuPrinter size={15} />}{" "}
           <span className="sm:hidden">{printed ? "Reimprimir" : "Imprimir"}</span>
           <span className="hidden sm:inline">{printed ? (many ? `Imprimir a ${label} de novo` : "Imprimir de novo") : many ? `Imprimir a ${label}` : "Imprimir conta"}</span>
-          <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">{printKey}</kbd>
+          <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/60 lg:inline">{printKey}</kbd>
         </button>
         <label className="flex h-11 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-xs text-primary-gold/65">
           <input type="checkbox" checked={printOnClose} onChange={(e) => setPrintOnClose(e.target.checked)} className="h-4 w-4 accent-[#e6c56b]" />
           Imprimir ao fechar
         </label>
         {canDiscount && (
-          <label title="Fica fora das estatísticas e do total do dia; dá para apagar depois na aba Contas" className="flex h-11 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-xs text-primary-gold/45">
+          <label title="Fica fora das estatísticas e do total do dia; dá para apagar depois na aba Contas" className="flex h-11 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-xs text-primary-gold/60">
             <input type="checkbox" checked={teste} onChange={(e) => setTeste(e.target.checked)} className="h-4 w-4 accent-[#e6c56b]" />
             Teste
           </label>

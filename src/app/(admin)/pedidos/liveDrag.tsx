@@ -198,7 +198,7 @@ export function dropClass(s: { valid: boolean; invalid: boolean; isOver: boolean
 /** Alça para arrastar (cartão da mesa). */
 export function DragGrip({ label }: { label: string }) {
   return (
-    <span aria-hidden title={label} className="flex h-7 w-5 shrink-0 cursor-grab items-center justify-center text-primary-gold/35 active:cursor-grabbing">
+    <span aria-hidden title={label} className="flex h-7 w-5 shrink-0 cursor-grab items-center justify-center text-primary-gold/60 active:cursor-grabbing">
       <LuGripVertical size={15} />
     </span>
   );

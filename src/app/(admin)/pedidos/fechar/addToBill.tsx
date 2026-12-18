@@ -85,7 +85,7 @@ export default function AddToBill({ menu, comandas, byName, onAdd, onClose }: Pr
         setMode(m);
         setError("");
       }}
-      className={`h-10 flex-1 cursor-pointer rounded-lg text-sm ${mode === m ? "bg-primary-gold/15 font-semibold text-primary-gold" : "text-primary-gold/55 hover:text-primary-gold"}`}
+      className={`h-10 flex-1 cursor-pointer rounded-lg text-sm ${mode === m ? "bg-primary-gold/15 font-semibold text-primary-gold" : "text-primary-gold/70 hover:text-primary-gold"}`}
     >
       {label}
     </button>
@@ -120,7 +120,7 @@ export default function AddToBill({ menu, comandas, byName, onAdd, onClose }: Pr
           <div className="flex flex-col gap-2">
             {picked ? (
               <div className="flex items-center gap-3 rounded-xl border border-primary-gold/40 bg-primary-gold/[0.06] px-3 py-2.5">
-                <span className="font-mono text-xs text-primary-gold/55">{picked.code}</span>
+                <span className="font-mono text-xs text-primary-gold/70">{picked.code}</span>
                 <span className="min-w-0 flex-1 text-sm font-medium text-primary-gold">{picked.name}</span>
                 <span className="text-sm tabular-nums text-primary-gold/80">{formatBRL(picked.priceCents)}</span>
                 <button type="button" onClick={() => setPicked(null)} className="cursor-pointer rounded-md px-2 py-1 text-xs text-primary-gold/60 hover:text-primary-gold">
@@ -152,7 +152,7 @@ export default function AddToBill({ menu, comandas, byName, onAdd, onClose }: Pr
                   aria-expanded={results.length > 0}
                   className={`${inputClass} h-12 w-full text-base`}
                 />
-                {term.trim() && !results.length && <p className="text-xs text-primary-gold/50">Nada no cardápio com isso. Para algo fora do cardápio, use Avulso.</p>}
+                {term.trim() && !results.length && <p className="text-xs text-primary-gold/65">Nada no cardápio com isso. Para algo fora do cardápio, use Avulso.</p>}
                 {results.length > 0 && (
                   <ul id="add-to-bill-results" role="listbox" aria-label="Itens do cardápio" className="flex flex-col gap-1">
                     {results.map((m, i) => (
@@ -162,7 +162,7 @@ export default function AddToBill({ menu, comandas, byName, onAdd, onClose }: Pr
                           onClick={() => choose(m)}
                           className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left text-sm ${i === hi ? "bg-primary-gold/15 text-primary-gold" : "text-primary-gold/80 hover:bg-primary-gold/10"}`}
                         >
-                          <span className="w-12 shrink-0 font-mono text-xs text-primary-gold/55">{m.code}</span>
+                          <span className="w-12 shrink-0 font-mono text-xs text-primary-gold/70">{m.code}</span>
                           <span className="min-w-0 flex-1">{m.name}</span>
                           <span className="tabular-nums text-primary-gold/70">{formatBRL(m.priceCents)}</span>
                         </button>
@@ -217,7 +217,7 @@ export default function AddToBill({ menu, comandas, byName, onAdd, onClose }: Pr
 
         {comandas.length > 1 && (
           <fieldset className="flex flex-wrap items-center gap-2">
-            <legend className="mb-1 text-xs text-primary-gold/55">Na comanda</legend>
+            <legend className="mb-1 text-xs text-primary-gold/70">Na comanda</legend>
             {comandas.map((c) => (
               <label key={c.id} className={`flex h-10 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm ${comandaId === c.id ? "border-primary-gold/60 text-primary-gold" : "border-primary-gold/15 text-primary-gold/60"}`}>
                 <input type="radio" name="add-comanda" checked={comandaId === c.id} onChange={() => setComandaId(c.id)} className="accent-[#e6c56b]" />

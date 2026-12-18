@@ -45,7 +45,7 @@ function Step({ n, title, hint, children }: { n: number; title: string; hint?: s
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary-gold/15 text-[10px] font-semibold text-primary-gold">{n}</span>
         <h4 className="text-xs font-semibold text-primary-gold/85">{title}</h4>
-        {hint && <span className="text-[11px] text-primary-gold/40">{hint}</span>}
+        {hint && <span className="text-[11px] text-primary-gold/60">{hint}</span>}
       </div>
       <div className="sm:pl-7">{children}</div>
     </section>
@@ -84,7 +84,7 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
             const c = freeCode();
             if (c !== null) setOption(i, { code: c });
           }}
-          className="cursor-pointer whitespace-nowrap text-[11px] text-primary-gold/50 underline-offset-2 hover:text-primary-gold hover:underline"
+          className="cursor-pointer whitespace-nowrap text-[11px] text-primary-gold/65 underline-offset-2 hover:text-primary-gold hover:underline"
           title="Preenche com o menor código ainda não usado"
         >
           usar {freeCode() ?? "—"}
@@ -100,11 +100,11 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
           {!multi ? (
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-end gap-3">
-                <label className="flex flex-col gap-1 text-[11px] text-primary-gold/50">
+                <label className="flex flex-col gap-1 text-[11px] text-primary-gold/65">
                   Código para lançar
                   {codeField(sale.options[0], 0)}
                 </label>
-                <label className="flex flex-col gap-1 text-[11px] text-primary-gold/50">
+                <label className="flex flex-col gap-1 text-[11px] text-primary-gold/65">
                   Preço
                   <MoneyInput value={sale.options[0].priceCents} onChange={(priceCents) => setOption(0, { priceCents })} aria-label="Preço" />
                 </label>
@@ -112,14 +112,14 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
               <button
                 type="button"
                 onClick={() => update({ options: [{ ...sale.options[0], label: sale.options[0].label || "" }, blankOption()] })}
-                className="flex w-fit cursor-pointer items-center gap-1 text-[11px] text-primary-gold/50 hover:text-primary-gold"
+                className="flex w-fit cursor-pointer items-center gap-1 text-[11px] text-primary-gold/65 hover:text-primary-gold"
               >
                 <LuPlus size={12} /> Tem tamanhos ou sabores com preço diferente? Separar em opções
               </button>
             </div>
           ) : (
             <div className="flex flex-col gap-1.5">
-              <div className="grid grid-cols-[minmax(4.5rem,1fr)_auto_6rem_1.75rem] gap-1.5 text-[10px] sm:grid-cols-[minmax(4.5rem,1fr)_auto_7rem_1.75rem] sm:gap-2 uppercase tracking-wide text-primary-gold/35">
+              <div className="grid grid-cols-[minmax(4.5rem,1fr)_auto_6rem_1.75rem] gap-1.5 text-[10px] sm:grid-cols-[minmax(4.5rem,1fr)_auto_7rem_1.75rem] sm:gap-2 uppercase tracking-wide text-primary-gold/60">
                 <span>Opção</span>
                 <span>Código</span>
                 <span className="text-right">Preço</span>
@@ -139,7 +139,7 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
                   <button
                     type="button"
                     onClick={() => update({ options: sale.options.filter((_, j) => j !== i) })}
-                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-primary-gold/35 hover:bg-invalid-color/10 hover:text-invalid-color"
+                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-primary-gold/60 hover:bg-invalid-color/10 hover:text-invalid-color"
                     aria-label={`Tirar a opção ${o.label}`}
                   >
                     <LuX size={14} />
@@ -150,7 +150,7 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
                 <button
                   type="button"
                   onClick={() => update({ options: [...sale.options, blankOption()] })}
-                  className="flex w-fit cursor-pointer items-center gap-1 text-[11px] text-primary-gold/50 hover:text-primary-gold"
+                  className="flex w-fit cursor-pointer items-center gap-1 text-[11px] text-primary-gold/65 hover:text-primary-gold"
                 >
                   <LuPlus size={12} /> outra opção
                 </button>
@@ -187,14 +187,14 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
             )}
           </div>
           {sectorMissing && <p className="mt-1 text-[11px] text-orange-200/80">O setor {sale.sector} não existe mais; escolha outro.</p>}
-          {printsAt === NO_PRINT && <p className="mt-1 text-[11px] text-primary-gold/50">Entra na comanda e na conta; só não sai no papel (o garçom pega).</p>}
+          {printsAt === NO_PRINT && <p className="mt-1 text-[11px] text-primary-gold/65">Entra na comanda e na conta; só não sai no papel (o garçom pega).</p>}
         </Step>
 
         <Step n={3} title="Extras cobrados à parte" hint="opcional">
           <div className="flex flex-col gap-1.5">
             {sale.addons.map((a, i) => (
               <div key={a.id} className="flex items-center gap-2">
-                <span className="text-xs text-primary-gold/40">+</span>
+                <span className="text-xs text-primary-gold/60">+</span>
                 <input
                   value={a.label}
                   onChange={(e) => setAddon(i, { label: e.target.value.slice(0, 40) })}
@@ -206,7 +206,7 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
                 <button
                   type="button"
                   onClick={() => update({ addons: sale.addons.filter((_, j) => j !== i) })}
-                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-primary-gold/35 hover:bg-invalid-color/10 hover:text-invalid-color"
+                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-primary-gold/60 hover:bg-invalid-color/10 hover:text-invalid-color"
                   aria-label={`Tirar o extra ${a.label}`}
                 >
                   <LuX size={14} />
@@ -217,7 +217,7 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
               <button
                 type="button"
                 onClick={() => update({ addons: [...sale.addons, { id: newSaleId(), label: "", priceCents: null }] })}
-                className="flex w-fit cursor-pointer items-center gap-1 text-[11px] text-primary-gold/50 hover:text-primary-gold"
+                className="flex w-fit cursor-pointer items-center gap-1 text-[11px] text-primary-gold/65 hover:text-primary-gold"
               >
                 <LuPlus size={12} /> {sale.addons.length ? "outro extra" : "adicionar um extra (ex.: + bacon R$ 5,00)"}
               </button>
@@ -238,7 +238,7 @@ function HalfPicker({ options, onToggle }: { options: SaleOption[]; onToggle: (i
     <div className="mt-3 flex flex-col gap-1.5 rounded-lg border border-primary-gold/10 bg-primary-gold/[0.03] px-3 py-2.5">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <span className="text-xs font-semibold text-primary-gold/85">Meio a meio</span>
-        <span className="text-[11px] text-primary-gold/40">
+        <span className="text-[11px] text-primary-gold/60">
           {multi ? "divide com a mesma opção das outras pizzas marcadas" : "divide com as outras pizzas marcadas"}
         </span>
       </div>
@@ -289,7 +289,7 @@ export function SalePreviewCard({
   const lines = salePreview(itemName, sale);
   return (
     <aside className="flex flex-col gap-2.5 self-start rounded-xl border border-primary-gold/15 bg-primary-black/40 p-3">
-      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/45">Na hora do pedido</span>
+      <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/60">Na hora do pedido</span>
       <div className={`flex flex-col gap-1 rounded-lg bg-[#f4efe2] px-3 py-2 font-mono text-[11px] text-[#2a241a] ${sale.active ? "" : "opacity-40"}`}>
         {lines.map((l) => (
           <div key={l.id} className="flex gap-2">
@@ -329,7 +329,7 @@ export function SalePreviewCard({
           </p>
         )
       ) : (
-        <p className="text-[11px] text-primary-gold/50">Fora dos pedidos: não aparece na hora de lançar.</p>
+        <p className="text-[11px] text-primary-gold/65">Fora dos pedidos: não aparece na hora de lançar.</p>
       )}
       {onToggleActive && (
         <label className="flex cursor-pointer items-center gap-2 border-t border-primary-gold/10 pt-2 text-[11px] text-primary-gold/65">

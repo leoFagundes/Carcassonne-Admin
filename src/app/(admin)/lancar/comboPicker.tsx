@@ -76,7 +76,7 @@ export default function ComboPicker({ combo, onConfirm, onCancel }: Props) {
                     on ? "border-primary-gold bg-primary-gold text-primary-black" : "border-primary-gold/25 text-primary-gold/80 hover:border-primary-gold/60"
                   }`}
                 >
-                  {ci < 9 && <span className={`font-mono text-xs ${on ? "text-primary-black/60" : "text-primary-gold/40"}`}>{ci + 1}</span>}
+                  {ci < 9 && <span className={`font-mono text-xs ${on ? "text-primary-black/60" : "text-primary-gold/60"}`}>{ci + 1}</span>}
                   {c.name}
                 </button>
               );

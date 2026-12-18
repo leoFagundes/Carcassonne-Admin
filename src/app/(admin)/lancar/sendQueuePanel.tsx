@@ -91,11 +91,11 @@ export default function SendQueuePanel({
           <ul className="flex flex-col gap-0.5 pl-4.5">
             {waiting.map((q) => (
               <li key={q.id} className="text-xs text-primary-gold/75">
-                <strong className="text-primary-gold/90">{head(q)}</strong> · {sizeLabel(q)} · <span className="text-primary-gold/50">{since(q.queuedAt, now)}</span>
+                <strong className="text-primary-gold/90">{head(q)}</strong> · {sizeLabel(q)} · <span className="text-primary-gold/65">{since(q.queuedAt, now)}</span>
               </li>
             ))}
           </ul>
-          <p className="pl-4.5 text-[11px] text-primary-gold/45">Saem sozinhos, mesmo em outra tela do admin. Não feche o navegador até sair.</p>
+          <p className="pl-4.5 text-[11px] text-primary-gold/60">Saem sozinhos, mesmo em outra tela do admin. Não feche o navegador até sair.</p>
         </div>
       )}
 
@@ -142,12 +142,12 @@ export default function SendQueuePanel({
               <LuX size={13} /> {confirmDrop === q.id ? "Descartar mesmo?" : "Descartar"}
             </button>
           </div>
-          {!canReturn && <p className="pl-6 text-[11px] text-primary-gold/45">Para pôr de volta, envie ou limpe a comanda que está na tela.</p>}
+          {!canReturn && <p className="pl-6 text-[11px] text-primary-gold/60">Para pôr de volta, envie ou limpe a comanda que está na tela.</p>}
         </div>
       ))}
 
       {others > 0 && (
-        <p className="rounded-lg border border-primary-gold/10 px-3 py-1.5 text-[11px] text-primary-gold/50">
+        <p className="rounded-lg border border-primary-gold/10 px-3 py-1.5 text-[11px] text-primary-gold/65">
           {others === 1 ? "1 pedido guardado" : `${others} pedidos guardados`} neste aparelho por outra conta: sai quando essa conta entrar no admin.
         </p>
       )}

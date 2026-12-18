@@ -132,7 +132,7 @@ function PrintAgentCard() {
         </span>
         <div className="flex min-w-0 flex-col gap-0.5">
           <h2 className="text-base font-semibold text-primary-gold">Programa de impressão</h2>
-          <p className="text-sm leading-relaxed text-primary-gold/55">
+          <p className="text-sm leading-relaxed text-primary-gold/70">
             Roda no computador do pub ligado às impressoras térmicas e imprime os pedidos e as contas.
           </p>
         </div>
@@ -149,13 +149,13 @@ function PrintAgentCard() {
           >
             <LuDownload size={16} /> Baixar o programa
           </a>
-          <span className="text-xs leading-relaxed text-primary-gold/50">
+          <span className="text-xs leading-relaxed text-primary-gold/65">
             {file.version ? `Versão ${file.version} · ` : ""}
             {formatBytes(file.size)} · enviado em {dateTime(file.updated)}
           </span>
         </div>
       ) : (
-        <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-3 text-sm text-primary-gold/55">
+        <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-3 text-sm text-primary-gold/70">
           {failed ? "Não foi possível ler o programa agora. Recarregue a página." : "Nenhuma versão enviada ainda."}
         </p>
       )}
@@ -184,7 +184,7 @@ function PrintAgentCard() {
             </button>
           )}
           <input ref={input} type="file" accept=".exe" className="hidden" onChange={(e) => void send(e.target.files?.[0])} />
-          <p className="text-[11px] text-primary-gold/40">A versão nova substitui a anterior para todos.</p>
+          <p className="text-[11px] text-primary-gold/60">A versão nova substitui a anterior para todos.</p>
         </div>
       )}
     </section>
@@ -310,7 +310,7 @@ function PedidosPage() {
       onClick={() => go(t.id)}
       className={`flex min-w-0 flex-auto cursor-pointer items-center justify-center whitespace-nowrap rounded-lg font-semibold transition-colors ${
         big ? "min-h-11 gap-2 px-3 text-sm" : "min-h-12 flex-col gap-0.5 px-1 py-1.5 text-xs sm:min-h-10 sm:flex-row sm:gap-1.5 sm:px-3 sm:text-sm"
-      } ${tab === t.id ? "border border-primary-gold/50 bg-primary-gold/15 text-primary-gold" : "border border-transparent text-primary-gold/55 hover:bg-primary-gold/5 hover:text-primary-gold/85"}`}
+      } ${tab === t.id ? "border border-primary-gold/50 bg-primary-gold/15 text-primary-gold" : "border border-transparent text-primary-gold/70 hover:bg-primary-gold/5 hover:text-primary-gold/85"}`}
     >
       {t.icon}
       {t.short ? (
@@ -377,7 +377,7 @@ function PedidosPage() {
         <div role="tablist" aria-label="Pedidos" onKeyDown={onTabKey} className="mx-auto flex w-full max-w-3xl flex-col gap-1.5 sm:flex-row sm:items-stretch sm:gap-2">
           {movimento.length > 0 && (
             <div role="none" className="flex flex-col gap-1 sm:shrink-0">
-              <span aria-hidden className="px-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-gold/45 sm:hidden">
+              <span aria-hidden className="px-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-gold/60 sm:hidden">
                 No movimento
               </span>
               <div role="none" className="grid grid-cols-2 gap-1 rounded-xl border border-primary-gold/25 bg-secondary-black/80 p-1 sm:flex">
@@ -386,7 +386,7 @@ function PedidosPage() {
             </div>
           )}
           <div role="none" className="flex min-w-0 flex-1 flex-col gap-1">
-            <span aria-hidden className="px-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-gold/45 sm:hidden">
+            <span aria-hidden className="px-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-primary-gold/60 sm:hidden">
               Ajustes
             </span>
             <div role="none" className="grid grid-cols-4 gap-1 rounded-xl border border-primary-gold/15 bg-secondary-black/50 p-1 sm:flex">
@@ -419,7 +419,7 @@ function PedidosPage() {
           {catalog ? (
             <SaleCatalog catalog={catalog} setCatalog={setCatalog} config={config} canEdit={canEditCatalog} onGoToSectors={() => go("setores")} extrasServices={EXTRAS_SERVICES} active={tab === "vendas"} seek={seek} />
           ) : catalogFailed ? (
-            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/55">
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/70">
               Não foi possível ler o cardápio.
               <button type="button" onClick={loadCatalog} className="cursor-pointer text-xs text-primary-gold underline">
                 Tentar de novo

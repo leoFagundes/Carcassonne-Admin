@@ -16,9 +16,9 @@ const OPEN_KEY = "contas-resumo-aberto";
 function Tile({ label, value, hint, strong }: { label: string; value: string; hint?: string; strong?: boolean }) {
   return (
     <div className={`flex flex-col gap-0.5 rounded-xl border px-3 py-2.5 ${strong ? "border-primary-gold/35 bg-primary-gold/[0.07]" : "border-primary-gold/12 bg-primary-black/30"}`}>
-      <span className="text-[10px] font-semibold uppercase tracking-widest text-primary-gold/50">{label}</span>
+      <span className="text-[10px] font-semibold uppercase tracking-widest text-primary-gold/65">{label}</span>
       <span className={`font-bold text-primary-gold tabular-nums ${strong ? "text-2xl" : "text-xl"}`}>{value}</span>
-      {hint && <span className="text-[11px] text-primary-gold/45">{hint}</span>}
+      {hint && <span className="text-[11px] text-primary-gold/60">{hint}</span>}
     </div>
   );
 }
@@ -29,14 +29,14 @@ function Box({ title, icon, aside, children }: { title: string; icon: React.Reac
       <h3 className="flex items-center gap-2 text-sm font-semibold text-primary-gold">
         {icon}
         {title}
-        {aside && <span className="ml-auto text-xs font-normal text-primary-gold/55 tabular-nums">{aside}</span>}
+        {aside && <span className="ml-auto text-xs font-normal text-primary-gold/70 tabular-nums">{aside}</span>}
       </h3>
       {children}
     </section>
   );
 }
 
-const empty = (text: string) => <p className="py-2 text-xs text-primary-gold/40">{text}</p>;
+const empty = (text: string) => <p className="py-2 text-xs text-primary-gold/60">{text}</p>;
 
 export default function DaySummaryPanel({ contas, isToday }: { contas: Conta[]; isToday: boolean }) {
   const s = useMemo(() => daySummary(contas), [contas]);
@@ -58,9 +58,9 @@ export default function DaySummaryPanel({ contas, isToday }: { contas: Conta[]; 
       <button type="button" aria-expanded={open} onClick={toggle} className="flex cursor-pointer items-center gap-2 text-left">
         <LuChartColumn size={16} className="text-primary-gold/60" aria-hidden />
         <span className="text-base font-semibold text-primary-gold">Números do dia</span>
-        <span className="text-xs text-primary-gold/45">{isToday ? "até agora" : "dia fechado"}</span>
+        <span className="text-xs text-primary-gold/60">{isToday ? "até agora" : "dia fechado"}</span>
         {!open && <span className="ml-auto text-sm font-semibold text-primary-gold tabular-nums">{formatBRL(s.totalCents)}</span>}
-        <LuChevronDown size={15} className={`shrink-0 text-primary-gold/45 transition-transform ${open ? "ml-auto rotate-180" : ""}`} aria-hidden />
+        <LuChevronDown size={15} className={`shrink-0 text-primary-gold/60 transition-transform ${open ? "ml-auto rotate-180" : ""}`} aria-hidden />
       </button>
 
       {open && (
@@ -73,7 +73,7 @@ export default function DaySummaryPanel({ contas, isToday }: { contas: Conta[]; 
           </div>
 
           <div className="grid gap-2 md:grid-cols-2">
-            <Box title="Formas de pagamento" icon={<LuCreditCard size={14} className="text-primary-gold/55" aria-hidden />} aside={paid ? formatBRL(paid) : undefined}>
+            <Box title="Formas de pagamento" icon={<LuCreditCard size={14} className="text-primary-gold/70" aria-hidden />} aside={paid ? formatBRL(paid) : undefined}>
               {s.payments.length ? (
                 <ul className="flex flex-col gap-2.5">
                   {s.payments.map((p) => {
@@ -82,7 +82,7 @@ export default function DaySummaryPanel({ contas, isToday }: { contas: Conta[]; 
                       <li key={p.name} className="flex flex-col gap-1">
                         <div className="flex items-baseline gap-2 text-sm">
                           <span className="min-w-0 flex-1 truncate text-primary-gold/85">{p.name}</span>
-                          <span className="text-[11px] text-primary-gold/45 tabular-nums">
+                          <span className="text-[11px] text-primary-gold/60 tabular-nums">
                             {pct}% · {p.count}×
                           </span>
                           <span className="w-24 text-right font-semibold text-primary-gold tabular-nums">{formatBRL(p.cents)}</span>
@@ -99,12 +99,12 @@ export default function DaySummaryPanel({ contas, isToday }: { contas: Conta[]; 
               )}
             </Box>
 
-            <Box title="Mais pedidos" icon={<LuTrophy size={14} className="text-primary-gold/55" aria-hidden />}>
+            <Box title="Mais pedidos" icon={<LuTrophy size={14} className="text-primary-gold/70" aria-hidden />}>
               {s.topItems.length ? (
                 <ol className="flex flex-col gap-1.5">
                   {s.topItems.map((t, i) => (
                     <li key={t.label} className="flex items-center gap-2.5 text-sm">
-                      <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${i < 3 ? "bg-primary-gold/20 text-primary-gold" : "text-primary-gold/40"}`}>{i + 1}</span>
+                      <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${i < 3 ? "bg-primary-gold/20 text-primary-gold" : "text-primary-gold/60"}`}>{i + 1}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-primary-gold/85">{t.label}</span>
                         <span className="mt-0.5 block h-1 rounded-full bg-primary-gold/35" style={{ width: `${Math.max((t.qty / topMax) * 100, 4)}%` }} aria-hidden />
@@ -130,7 +130,7 @@ export default function DaySummaryPanel({ contas, isToday }: { contas: Conta[]; 
                       </span>
                       <span className="min-w-0 flex-1 leading-tight">
                         <span className="block truncate text-primary-gold/85">{d.reason}</span>
-                        <span className="block text-[11px] text-primary-gold/45">
+                        <span className="block text-[11px] text-primary-gold/60">
                           {d.count} {d.count === 1 ? "vez" : "vezes"}
                           {d.by.length > 0 && ` · por ${d.by.join(", ")}`}
                         </span>
@@ -143,7 +143,7 @@ export default function DaySummaryPanel({ contas, isToday }: { contas: Conta[]; 
                       <span className="mt-0.5 shrink-0 rounded bg-primary-gold/10 px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-primary-gold/60">regra</span>
                       <span className="min-w-0 flex-1 leading-tight">
                         <span className="block text-primary-gold/85">Entrada por consumo</span>
-                        <span className="block text-[11px] text-primary-gold/45">automático, das Regras</span>
+                        <span className="block text-[11px] text-primary-gold/60">automático, das Regras</span>
                       </span>
                       <span className="font-semibold text-primary-gold/85 tabular-nums">− {formatBRL(s.consumoCents)}</span>
                     </li>
@@ -164,9 +164,9 @@ export default function DaySummaryPanel({ contas, isToday }: { contas: Conta[]; 
                         <span className="block text-primary-gold/85">
                           <span className="font-mono font-bold">{c.numbers.join(" + ")}</span> · {c.reason}
                         </span>
-                        <span className="block text-[11px] text-primary-gold/45">por {c.byName || "—"}</span>
+                        <span className="block text-[11px] text-primary-gold/60">por {c.byName || "—"}</span>
                       </span>
-                      <span className="text-primary-gold/50 line-through tabular-nums">{formatBRL(c.cents)}</span>
+                      <span className="text-primary-gold/65 line-through tabular-nums">{formatBRL(c.cents)}</span>
                     </li>
                   ))}
                   {s.canceledItems.map((c, i) => (
@@ -176,9 +176,9 @@ export default function DaySummaryPanel({ contas, isToday }: { contas: Conta[]; 
                         <span className="block truncate text-primary-gold/85">
                           {c.qty}x {c.label}
                         </span>
-                        {c.reason && <span className="block text-[11px] text-primary-gold/45">{c.reason}</span>}
+                        {c.reason && <span className="block text-[11px] text-primary-gold/60">{c.reason}</span>}
                       </span>
-                      <span className="text-primary-gold/50 line-through tabular-nums">{formatBRL(c.cents)}</span>
+                      <span className="text-primary-gold/65 line-through tabular-nums">{formatBRL(c.cents)}</span>
                     </li>
                   ))}
                   {s.reopened > 0 && (

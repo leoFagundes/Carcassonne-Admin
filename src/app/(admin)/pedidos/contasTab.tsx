@@ -71,17 +71,17 @@ function CpfNota({ conta, services }: { conta: Conta; services: ContasServices }
   if (!editing)
     return (
       <div className="flex flex-wrap items-center gap-2 border-t border-primary-gold/10 pt-2 text-xs">
-        <LuIdCard size={14} className="text-primary-gold/45" aria-hidden />
+        <LuIdCard size={14} className="text-primary-gold/60" aria-hidden />
         {conta.cpf ? (
           <>
             <span className="text-primary-gold/60">CPF na nota</span>
             <span className="font-mono text-primary-gold tabular-nums">{formatCpf(conta.cpf)}</span>
-            <button type="button" onClick={start} className="h-8 cursor-pointer rounded-lg px-2 text-primary-gold/55 underline-offset-2 hover:text-primary-gold hover:underline">
+            <button type="button" onClick={start} className="h-8 cursor-pointer rounded-lg px-2 text-primary-gold/70 underline-offset-2 hover:text-primary-gold hover:underline">
               Mudar
             </button>
           </>
         ) : (
-          <button type="button" onClick={start} className="h-8 cursor-pointer rounded-lg px-1 text-primary-gold/55 underline-offset-2 hover:text-primary-gold hover:underline">
+          <button type="button" onClick={start} className="h-8 cursor-pointer rounded-lg px-1 text-primary-gold/70 underline-offset-2 hover:text-primary-gold hover:underline">
             Pôr CPF na nota
           </button>
         )}
@@ -133,7 +133,7 @@ function CpfNota({ conta, services }: { conta: Conta; services: ContasServices }
           {error}
         </p>
       ) : (
-        <p className="text-[11px] text-primary-gold/40">Apagar tudo e gravar tira o CPF da conta.</p>
+        <p className="text-[11px] text-primary-gold/60">Apagar tudo e gravar tira o CPF da conta.</p>
       )}
     </form>
   );
@@ -203,9 +203,9 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
       <ul className="flex flex-col gap-1">
         {conta.rows.map((r) => (
           <li key={r.key} className="flex justify-between gap-3">
-            <span className={`min-w-0 ${r.adjust === "cancelar" ? "text-primary-gold/40 line-through" : "text-primary-gold/85"}`}>
+            <span className={`min-w-0 ${r.adjust === "cancelar" ? "text-primary-gold/60 line-through" : "text-primary-gold/85"}`}>
               {r.qty}x {r.label}
-              {r.detail && <span className="text-primary-gold/45"> · {r.detail}</span>}
+              {r.detail && <span className="text-primary-gold/60"> · {r.detail}</span>}
               {r.adjust && (
                 <span className="text-sky-200/80">
                   {" "}
@@ -243,19 +243,19 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
             <li key={p.id} className="flex justify-between gap-3">
               <span>
                 {p.methodName}
-                {p.person && <span className="text-primary-gold/45"> · {p.person}</span>}
-                {changeCents(p) > 0 && <span className="text-primary-gold/45"> · troco {formatBRL(changeCents(p))}</span>}
+                {p.person && <span className="text-primary-gold/60"> · {p.person}</span>}
+                {changeCents(p) > 0 && <span className="text-primary-gold/60"> · troco {formatBRL(changeCents(p))}</span>}
               </span>
               <span className="tabular-nums">{formatBRL(p.amountCents)}</span>
             </li>
           ))
         ) : (
-          <li className="text-primary-gold/50">Sem pagamento (conta zerada).</li>
+          <li className="text-primary-gold/65">Sem pagamento (conta zerada).</li>
         )}
       </ul>
       {!conta.canceled && <CpfNota conta={conta} services={services} />}
       {conta.adjustments.length > 0 && (
-        <p className="text-[11px] text-primary-gold/45">Ajustes por: {[...new Set(conta.adjustments.map((a) => a.byName).filter(Boolean))].join(", ") || "—"}</p>
+        <p className="text-[11px] text-primary-gold/60">Ajustes por: {[...new Set(conta.adjustments.map((a) => a.byName).filter(Boolean))].join(", ") || "—"}</p>
       )}
       {conta.canceled && (
         <p className="rounded-lg border border-invalid-color/35 bg-invalid-color/[0.06] px-3 py-2 text-xs text-primary-gold/80">
@@ -318,7 +318,7 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
             type="button"
             disabled={busy}
             onClick={() => void toggleTeste()}
-            className="mr-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs text-primary-gold/50 transition-colors hover:text-primary-gold disabled:opacity-40"
+            className="mr-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs text-primary-gold/65 transition-colors hover:text-primary-gold disabled:opacity-40"
           >
             <LuFlaskConical size={13} /> {conta.teste ? "Não é teste" : "Marcar como teste"}
           </button>
@@ -457,7 +457,7 @@ export default function ContasTab({
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-primary-gold/25 bg-secondary-black px-3 focus-within:border-primary-gold sm:max-w-sm">
-          <LuSearch size={15} className="shrink-0 text-primary-gold/50" />
+          <LuSearch size={15} className="shrink-0 text-primary-gold/65" />
           <input
             ref={searchRef}
             value={search}
@@ -479,7 +479,7 @@ export default function ContasTab({
             inputMode="search"
             placeholder="Comanda, mesa 4 ou quem fechou"
             aria-label="Procurar conta"
-            className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/35 sm:text-sm"
+            className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/45 sm:text-sm"
           />
           {search ? (
             <button
@@ -489,12 +489,12 @@ export default function ContasTab({
                 setSearch("");
                 setEverywhere(null);
               }}
-              className="cursor-pointer text-primary-gold/50 hover:text-primary-gold"
+              className="cursor-pointer text-primary-gold/65 hover:text-primary-gold"
             >
               <LuX size={14} />
             </button>
           ) : (
-            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/40 lg:inline">{searchKey}</kbd>
+            <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/60 lg:inline">{searchKey}</kbd>
           )}
         </label>
         {number !== null && !everywhere && (
@@ -541,10 +541,10 @@ export default function ContasTab({
         <p className="rounded-xl border border-orange-300/30 px-3 py-2 text-xs text-orange-200">Não foi possível ler as contas. Confira a internet e se as regras do banco foram publicadas.</p>
       )}
       {contas !== null && !!contas.length && !everywhere && !shown.length && (
-        <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/50">Nenhuma conta neste dia com &ldquo;{search.trim()}&rdquo;.</p>
+        <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/65">Nenhuma conta neste dia com &ldquo;{search.trim()}&rdquo;.</p>
       )}
       {contas !== null && !contas.length && !everywhere && (
-        <div className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/50">{isToday ? "Nenhuma conta fechada hoje ainda. As contas aparecem aqui ao fechar pela aba Ao vivo." : "Nenhuma conta fechada neste dia."}</div>
+        <div className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/65">{isToday ? "Nenhuma conta fechada hoje ainda. As contas aparecem aqui ao fechar pela aba Ao vivo." : "Nenhuma conta fechada neste dia."}</div>
       )}
       <ul className="flex flex-col gap-2">
         {shown.map((c) => {
@@ -577,16 +577,16 @@ export default function ContasTab({
                       </span>
                     )}
                   </span>
-                  <span className="truncate text-[11px] text-primary-gold/50">
+                  <span className="truncate text-[11px] text-primary-gold/65">
                     {when(c.closedAt)} · mesa {c.tables.join(", ")} · {c.closedByName || "—"} · {c.canceled ? c.canceled.reason || "cancelada" : [...new Set(c.payments.map((p) => p.methodName))].join(", ") || "sem pagamento"}
                   </span>
                 </span>
                 <span className="flex flex-col items-end leading-tight">
-                  <span className={`text-base font-bold tabular-nums ${c.reopenedAt !== null ? "text-primary-gold/40 line-through" : c.teste ? "text-primary-gold/40" : "text-primary-gold"}`}>{formatBRL(c.totalCents)}</span>
+                  <span className={`text-base font-bold tabular-nums ${c.reopenedAt !== null ? "text-primary-gold/60 line-through" : c.teste ? "text-primary-gold/60" : "text-primary-gold"}`}>{formatBRL(c.totalCents)}</span>
                   {c.teste && <span className="text-[10px] font-semibold text-violet-200/90">fora do total</span>}
                   {c.savingsCents > 0 && <span className="text-[10px] text-emerald-300/80 tabular-nums">−{formatBRL(c.savingsCents)} em descontos</span>}
                 </span>
-                <LuChevronDown size={15} className={`shrink-0 text-primary-gold/40 transition-transform ${expanded ? "rotate-180" : ""}`} />
+                <LuChevronDown size={15} className={`shrink-0 text-primary-gold/60 transition-transform ${expanded ? "rotate-180" : ""}`} />
               </button>
               {expanded && <Detail conta={c} sectors={sectors} billSector={billSector} services={services} canReopen={canReopen} />}
             </li>
@@ -600,7 +600,7 @@ export default function ContasTab({
           <button
             type="button"
             onClick={() => setShowTests(true)}
-            className="flex h-9 cursor-pointer items-center gap-1.5 self-start rounded-lg px-2 text-xs text-primary-gold/45 transition-colors hover:text-primary-gold"
+            className="flex h-9 cursor-pointer items-center gap-1.5 self-start rounded-lg px-2 text-xs text-primary-gold/60 transition-colors hover:text-primary-gold"
           >
             <LuFlaskConical size={13} /> Comandas de teste
           </button>

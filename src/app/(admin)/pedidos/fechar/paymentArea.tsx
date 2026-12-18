@@ -51,7 +51,7 @@ type Props = {
 };
 
 const newId = () => Math.random().toString(36).slice(2, 10);
-const label = "text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55";
+const label = "text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70";
 
 const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
   { bill, methods, mode, onMode, people, onPeople, owners, onOwners, comandas, moves, onMoves, shares, payments, remaining, comandaCount, onAdd, onRemove },
@@ -138,15 +138,15 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
         </h2>
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded-xl bg-primary-black/40 px-2 py-2">
-            <span className="block text-[11px] text-primary-gold/50">Total</span>
+            <span className="block text-[11px] text-primary-gold/65">Total</span>
             <span className="text-base font-bold tabular-nums text-primary-gold">{formatBRL(bill.totalCents)}</span>
           </div>
           <div className="rounded-xl bg-primary-black/40 px-2 py-2">
-            <span className="block text-[11px] text-primary-gold/50">Pago</span>
+            <span className="block text-[11px] text-primary-gold/65">Pago</span>
             <span className="text-base font-bold tabular-nums text-primary-gold/85">{formatBRL(paid)}</span>
           </div>
           <div className={`rounded-xl px-2 py-2 ${remaining === 0 ? "bg-emerald-400/10" : "bg-orange-300/10"}`}>
-            <span className="block text-[11px] text-primary-gold/50">Falta</span>
+            <span className="block text-[11px] text-primary-gold/65">Falta</span>
             <span className={`text-base font-bold tabular-nums ${remaining === 0 ? "text-emerald-300" : "text-orange-200"}`}>{formatBRL(remaining)}</span>
           </div>
         </div>
@@ -217,7 +217,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                 >
                   <span className={`text-xs ${on ? "font-semibold text-primary-gold" : "text-primary-gold/70"}`}>{p.label}</span>
                   <span className="text-sm font-bold tabular-nums text-primary-gold">{formatBRL(p.cents)}</span>
-                  <span className={`flex items-center gap-1 text-[11px] ${done ? "text-emerald-300" : p.paidCents ? "text-orange-200" : "text-primary-gold/45"}`}>
+                  <span className={`flex items-center gap-1 text-[11px] ${done ? "text-emerald-300" : p.paidCents ? "text-orange-200" : "text-primary-gold/60"}`}>
                     {done ? (
                       <>
                         <LuCheck size={11} /> pago
@@ -268,8 +268,8 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
           </div>
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] text-primary-gold/50">
-                Valor <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[9px] text-primary-gold/40 lg:inline">{valueKey}</kbd>
+              <span className="text-[11px] text-primary-gold/65">
+                Valor <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[9px] text-primary-gold/60 lg:inline">{valueKey}</kbd>
               </span>
               <input
                 ref={amountRef}
@@ -286,7 +286,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
             </label>
             {method?.kind === "dinheiro" ? (
               <label className="flex flex-col gap-1">
-                <span className="text-[11px] text-primary-gold/50">Recebido (troco)</span>
+                <span className="text-[11px] text-primary-gold/65">Recebido (troco)</span>
                 <input
                   value={received}
                   onChange={(e) => {
@@ -301,7 +301,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
               </label>
             ) : !part ? (
               <label className="flex flex-col gap-1">
-                <span className="text-[11px] text-primary-gold/50">De quem (opcional)</span>
+                <span className="text-[11px] text-primary-gold/65">De quem (opcional)</span>
                 <input
                   value={person}
                   onChange={(e) => setPerson(e.target.value)}
@@ -339,7 +339,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">
                   <span className="text-primary-gold/90">
                     {p.methodName}
-                    {p.person && <span className="text-primary-gold/50"> · {p.person}</span>}
+                    {p.person && <span className="text-primary-gold/65"> · {p.person}</span>}
                   </span>
                   {changeCents(p) > 0 && (
                     <span className="text-[11px] text-emerald-300/85">
@@ -352,7 +352,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                   type="button"
                   onClick={() => onRemove(p.id)}
                   aria-label={`Tirar o pagamento de ${formatBRL(p.amountCents)} em ${p.methodName}`}
-                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-primary-gold/40 hover:bg-invalid-color/10 hover:text-invalid-color"
+                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-primary-gold/60 hover:bg-invalid-color/10 hover:text-invalid-color"
                 >
                   <LuTrash2 size={14} />
                 </button>

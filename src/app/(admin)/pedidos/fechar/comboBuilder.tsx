@@ -75,14 +75,14 @@ export default function ComboBuilder({ combos, choices, multi, onApply, onClose 
                 <LuPackagePlus size={18} className="shrink-0 text-emerald-300/80" aria-hidden />
                 <span className="flex min-w-0 flex-1 flex-col leading-snug">
                   <span className="text-sm font-semibold text-primary-gold">{c.name}</span>
-                  <span className="text-xs text-primary-gold/50">{auto ? c.slots.map((s) => s.label).join(" + ") : `Falta na conta: ${missing.join(", ") || "item livre"}`}</span>
+                  <span className="text-xs text-primary-gold/65">{auto ? c.slots.map((s) => s.label).join(" + ") : `Falta na conta: ${missing.join(", ") || "item livre"}`}</span>
                 </span>
                 <span className="shrink-0 text-sm font-semibold text-primary-gold tabular-nums">{formatBRL(c.priceCents)}</span>
               </button>
             </li>
           ))}
         </ul>
-        {!ranked.length && <p className="text-sm text-primary-gold/50">Nenhum combo pronto no cardápio de vendas.</p>}
+        {!ranked.length && <p className="text-sm text-primary-gold/65">Nenhum combo pronto no cardápio de vendas.</p>}
       </BottomSheet>
     );
   }
@@ -124,7 +124,7 @@ export default function ComboBuilder({ combos, choices, multi, onApply, onClose 
           const opts = comboSlotOptions(slot, choices, picks, combo.slots);
           return (
             <section key={slot.id} className="flex flex-col gap-2">
-              <h3 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">{slot.label}</h3>
+              <h3 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70">{slot.label}</h3>
               <div role="radiogroup" aria-label={slot.label} className="flex flex-col gap-1.5">
                 {opts.map((o) => {
                   const on = picks[slot.id] === o.key;
@@ -142,9 +142,9 @@ export default function ComboBuilder({ combos, choices, multi, onApply, onClose 
                       <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${on ? "border-primary-gold" : "border-primary-gold/40"}`}>
                         {on && <span className="h-2 w-2 rounded-full bg-primary-gold" />}
                       </span>
-                      {slot.entrada && <LuTicket size={14} className="text-primary-gold/50" aria-hidden />}
+                      {slot.entrada && <LuTicket size={14} className="text-primary-gold/65" aria-hidden />}
                       <span className="min-w-0 flex-1">{o.label}</span>
-                      {(multi || slot.entrada) && <span className="rounded bg-primary-gold/10 px-1 font-mono text-[10px] text-primary-gold/55">{o.number}</span>}
+                      {(multi || slot.entrada) && <span className="rounded bg-primary-gold/10 px-1 font-mono text-[10px] text-primary-gold/70">{o.number}</span>}
                       <span className="shrink-0 tabular-nums text-primary-gold/70">{formatBRL(o.cents)}</span>
                     </button>
                   );
