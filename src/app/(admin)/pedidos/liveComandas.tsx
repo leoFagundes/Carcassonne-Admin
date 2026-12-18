@@ -11,7 +11,7 @@
  * F9 (de qualquer aba de Pedidos): pergunta o número (aceita o mesmo da busca).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuChevronDown, LuClock, LuLayers, LuLayoutGrid, LuLink, LuList, LuLoaderCircle, LuPrinter, LuRadio, LuReceiptText, LuSearch, LuUnlink } from "react-icons/lu";
+import { LuChefHat, LuChevronDown, LuClock, LuLayers, LuLayoutGrid, LuLink, LuList, LuLoaderCircle, LuPrinter, LuRadio, LuReceiptText, LuSearch, LuUnlink } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { findSector } from "@/pedidos/config";
 import { planGroups } from "@/pedidos/tableContas";
@@ -23,11 +23,12 @@ import { ordersOnce, saveGroups } from "./contasMesaSave";
 import type { Comanda } from "@/pedidos/orders";
 import { dayLabel, splitByWorkday } from "@/pedidos/workday";
 import { formatBRL } from "@/rental/money";
-import type { cancelOrderLine, moveOrderLine, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
+import type { cancelOrderLine, moveOrderLine, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas, subscribeOrdersSince } from "@/services/repositories/ComandaRepository";
 import type { cancelJob, resendJob } from "@/services/repositories/PrintJobRepository";
 import BottomSheet from "../lancar/bottomSheet";
 import { ShortcutLayer } from "../lancar/layers";
 import ComandaDetail from "./comandaDetail";
+import PrepBoard from "./prepBoard";
 import type { MenuPick } from "./fechar/addToBill";
 import { useShortcut } from "./shortcuts";
 import type { AutoCombo, ClosingRules } from "@/pedidos/closingRules";
@@ -35,6 +36,7 @@ import { idleLabel, idleMinutes, isIdle } from "@/pedidos/idle";
 import { groupByTable, linkTables } from "@/pedidos/tables";
 import { isFromPreviousDay } from "@/pedidos/workday";
 import type { subscribeClosingRules } from "@/services/repositories/ContaRepository";
+import type { setPrepMarks, subscribePrepState } from "@/services/repositories/PreparoRepository";
 import CloseBill, { type CloseServices } from "./fechar/closeBill";
 import CancelComandaSheet from "./cancelComandaSheet";
 import type { ComandaOrder, OrderLine } from "@/pedidos/orders";
@@ -52,10 +54,16 @@ export type LiveServices = {
   cancelOrderLine: typeof cancelOrderLine;
   moveOrderLine: typeof moveOrderLine;
   subscribeClosingRules: typeof subscribeClosingRules;
+  /** Tela de preparo: envios do dia e o que já está pronto (igual em todos os aparelhos). */
+  subscribeOrdersSince: typeof subscribeOrdersSince;
+  subscribePrepState: typeof subscribePrepState;
+  setPrepMarks: typeof setPrepMarks;
 };
 
 type View = "lista" | "mesas";
 const VIEW_KEY = "aovivo-visao";
+/** Tela de preparo aberta neste aparelho (tablet da cozinha volta nela ao recarregar). */
+const PREP_KEY = "preparo-aberta";
 
 /** "agora", "há 12 min", "há 1 h 05". */
 export function since(ms: number | null, now: number): string {
@@ -80,7 +88,18 @@ export type LiveBilling = {
   onShow?: () => void;
 };
 
-export default function LiveComandas({ services, billing, active = true }: { services: LiveServices; billing?: LiveBilling; /** Aba aberta (os atalhos só valem nela). */ active?: boolean }) {
+export default function LiveComandas({
+  services,
+  billing,
+  sectors = [],
+  active = true,
+}: {
+  services: LiveServices;
+  billing?: LiveBilling;
+  /** Setores da impressão (filtro da tela de preparo). */
+  sectors?: string[];
+  /** Aba aberta (os atalhos só valem nela). */ active?: boolean;
+}) {
   const [comandas, setComandas] = useState<Comanda[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [q, setQ] = useState("");
@@ -109,10 +128,17 @@ export default function LiveComandas({ services, billing, active = true }: { ser
   const [rules, setRules] = useState<ClosingRules | null>(null);
   const [onlyIdle, setOnlyIdle] = useState(false);
   const [view, setViewState] = useState<View>("lista");
+  const [prepOpen, setPrepOpen] = useState(false);
   useEffect(() => {
     // Preferência deste computador (lista ou mesas)
     if (localStorage.getItem(VIEW_KEY) === "mesas") setViewState("mesas");
+    if (localStorage.getItem(PREP_KEY) === "1") setPrepOpen(true);
   }, []);
+  const setPrep = (on: boolean) => {
+    setPrepOpen(on);
+    if (on) localStorage.setItem(PREP_KEY, "1");
+    else localStorage.removeItem(PREP_KEY);
+  };
   const setView = (v: View) => {
     setViewState(v);
     localStorage.setItem(VIEW_KEY, v);
@@ -248,6 +274,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
 
   const query = useMemo(() => parseLiveQuery(q), [q]);
   const idleRule = rules?.idleAlert.enabled ? rules.idleAlert : null;
+  const prepRule = rules?.preparo.enabled ? rules.preparo : null;
   const idleCount = useMemo(() => (comandas ?? []).filter((c) => isIdle(c, idleRule, now)).length, [comandas, idleRule, now]);
   const filterIdle = onlyIdle && idleCount > 0;
   const shown = useMemo(() => liveMatches(query, comandas ?? []).filter((c) => !filterIdle || isIdle(c, idleRule, now)), [query, comandas, filterIdle, idleRule, now]);
@@ -707,7 +734,17 @@ export default function LiveComandas({ services, billing, active = true }: { ser
             {idleCount} sem pedido há {idleLabel(idleRule.minutes)}+{filterIdle ? " · ver todas" : ""}
           </button>
         )}
-        <div role="radiogroup" aria-label="Como mostrar as comandas" className="ml-auto flex h-9 rounded-lg border border-primary-gold/20 bg-primary-black/40 p-0.5">
+        {prepRule && (
+          <button
+            type="button"
+            onClick={() => setPrep(true)}
+            title="Tela de preparo: os pedidos como comandas, para o bar ou a cozinha"
+            className="ml-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/20 bg-primary-black/40 px-3 text-xs font-semibold text-primary-gold/80 transition-colors hover:border-primary-gold/50 hover:text-primary-gold"
+          >
+            <LuChefHat size={14} aria-hidden /> Preparo
+          </button>
+        )}
+        <div role="radiogroup" aria-label="Como mostrar as comandas" className={`${prepRule ? "" : "ml-auto "}flex h-9 rounded-lg border border-primary-gold/20 bg-primary-black/40 p-0.5`}>
           {([
             ["lista", "Lista", <LuList key="l" size={14} aria-hidden />],
             ["mesas", "Mesas", <LuLayoutGrid key="m" size={14} aria-hidden />],
@@ -1176,6 +1213,7 @@ export default function LiveComandas({ services, billing, active = true }: { ser
           onClose={() => setContasFor(null)}
         />
       )}
+      {prepOpen && prepRule && active && <PrepBoard sectors={sectors} rule={prepRule} services={services} onClose={() => setPrep(false)} />}
     </div>
   );
 }

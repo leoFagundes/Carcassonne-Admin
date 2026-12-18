@@ -761,6 +761,19 @@ service cloud.firestore {
         && inTestConta(get(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data);
     }
 
+    // Tela de preparo (Ao vivo → Preparo): prontos, prioridades e itens riscados,
+    // um documento por dia de trabalho, igual em todos os aparelhos. Só esses três
+    // mapas; não mexe em comanda nem em conta.
+    match /preparo/{day} {
+      allow read: if canAny(['pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
+      allow create, update: if canAny(['pedidos.aovivo', 'pedidos.fechar'])
+        && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.keys().hasOnly(['done', 'priority', 'checked'])
+        && (!('done' in request.resource.data) || request.resource.data.done is map)
+        && (!('priority' in request.resource.data) || request.resource.data.priority is map)
+        && (!('checked' in request.resource.data) || request.resource.data.checked is map);
+    }
+
     match /pedidosConfig/{docId} {
       // virada: cópia da virada do dia do Caixa (só a hora), lida por todo admin
       allow read: if canAny(['pedidos.ver', 'pedidos.imprimir', 'pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar'])

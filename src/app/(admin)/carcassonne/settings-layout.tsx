@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SettingsDirtyContext } from "./settings-ui";
+import { pickActive } from "@/utils/scrollSpy";
 
 /**
  * Molde das páginas de configuração (Geral, Reservas, Aluguel, Pedidos):
@@ -102,36 +103,76 @@ export function SettingsLayout({
   const isDirty = (id: string) => !!dirtyProp?.[id] || !!reported[id];
 
   const find = (id: string) => root.current?.querySelector<HTMLElement>(`[data-settings-anchor="${CSS.escape(id)}"]`);
+  // Item clicado no índice: fica em destaque mesmo que a página não role até ele, até a pessoa rolar
+  const pinned = useRef<string | null>(null);
   const goTo = (id: string) => {
     onNavigate?.(id);
+    pinned.current = id;
+    setActive(id);
     // Espera o item abrir (regra recolhida) antes de rolar
     requestAnimationFrame(() => find(id)?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
 
-  // Item em destaque no índice: o primeiro que aparece na parte de cima da tela
+  // Item em destaque no índice: o que está na linha de leitura (no fim da página, a linha desce: utils/scrollSpy)
   const itemKey = allItems.map((item) => item.id).join("|");
   useEffect(() => {
     const el = root.current;
     if (!el) return;
     const ids = itemKey.split("|");
-    const visible = new Set<string>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const id = (entry.target as HTMLElement).dataset.settingsAnchor ?? "";
-          if (entry.isIntersecting) visible.add(id);
-          else visible.delete(id);
-        }
-        const first = ids.find((id) => visible.has(id));
-        if (first) setActive(first);
-      },
-      { rootMargin: "-10% 0px -55% 0px" },
-    );
-    for (const id of ids) {
-      const target = el.querySelector(`[data-settings-anchor="${CSS.escape(id)}"]`);
-      if (target) observer.observe(target);
-    }
-    return () => observer.disconnect();
+    // Quem rola: a primeira caixa com rolagem acima do índice, ou a página
+    const scroller = (): HTMLElement | null => {
+      for (let p = el.parentElement; p; p = p.parentElement) {
+        const y = getComputedStyle(p).overflowY;
+        if ((y === "auto" || y === "scroll" || y === "overlay") && p.scrollHeight > p.clientHeight) return p;
+      }
+      return null;
+    };
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (pinned.current) return;
+      const box = scroller();
+      const viewTop = box ? box.getBoundingClientRect().top : 0;
+      const height = box ? box.clientHeight : window.innerHeight;
+      const maxScroll = box ? box.scrollHeight - box.clientHeight : document.documentElement.scrollHeight - window.innerHeight;
+      const remaining = maxScroll - (box ? box.scrollTop : window.scrollY);
+      const items = ids.flatMap((id) => {
+        const target = el.querySelector(`[data-settings-anchor="${CSS.escape(id)}"]`);
+        return target ? [{ id, top: target.getBoundingClientRect().top - viewTop }] : [];
+      });
+      const next = pickActive(items, height, remaining, maxScroll);
+      if (next) setActive(next);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    // Rolagem feita pela pessoa solta o item clicado no índice
+    const release = () => {
+      pinned.current = null;
+    };
+    const releaseKey = (e: KeyboardEvent) => {
+      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) release();
+    };
+    window.addEventListener("scroll", schedule, { capture: true, passive: true });
+    window.addEventListener("resize", schedule);
+    window.addEventListener("wheel", release, { passive: true });
+    window.addEventListener("touchmove", release, { passive: true });
+    window.addEventListener("pointerdown", release, { capture: true });
+    window.addEventListener("keydown", releaseKey);
+    // Regra que abre ou fecha muda as posições sem rolar
+    const resize = new ResizeObserver(schedule);
+    resize.observe(el);
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule, { capture: true });
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("wheel", release);
+      window.removeEventListener("touchmove", release);
+      window.removeEventListener("pointerdown", release, { capture: true });
+      window.removeEventListener("keydown", releaseKey);
+      resize.disconnect();
+    };
   }, [itemKey]);
 
   const unsaved = allItems.filter((item) => isDirty(item.id));

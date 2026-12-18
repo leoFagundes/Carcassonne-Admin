@@ -356,6 +356,24 @@ export function subscribeComandaOrders(comandaId: string, onData: (o: ComandaOrd
   );
 }
 
+/**
+ * Envios do Lançar desde essa hora, ao vivo (tela de preparo). Filtro e ordem
+ * no mesmo campo: não precisa de índice composto.
+ */
+/**
+ * Envios desde `startMs`, ao vivo (tela de preparo): os 400 mais novos.
+ * `fromCache`: ainda sem resposta do servidor (sem internet ou reconectando).
+ */
+export function subscribeOrdersSince(startMs: number, onData: (o: ComandaOrder[], fromCache: boolean) => void, onError: (e: Error) => void): () => void {
+  const q = query(collection(db, COMANDA_PEDIDOS), where("createdAt", ">=", Timestamp.fromMillis(startMs)), orderBy("createdAt", "desc"), limit(400));
+  return onSnapshot(
+    q,
+    { includeMetadataChanges: true },
+    (snap) => onData(snap.docs.map((d) => sanitizeComandaOrder(d.id, d.data({ serverTimestamps: "estimate" }))), snap.metadata.fromCache),
+    onError,
+  );
+}
+
 /** Impressões pelo id, ao vivo (em blocos de 30, o limite do "in"). */
 export function subscribeJobs(ids: string[], onData: (jobs: PrintJob[]) => void, onError: (e: Error) => void): () => void {
   const unique = [...new Set(ids)].filter(Boolean);

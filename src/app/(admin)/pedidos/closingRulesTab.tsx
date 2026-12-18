@@ -30,6 +30,7 @@ import {
   LuMessageSquareText,
   LuPackage,
   LuPercent,
+  LuChefHat,
   LuPlus,
   LuRadio,
   LuReceipt,
@@ -39,6 +40,7 @@ import {
   LuTicket,
   LuTrash2,
   LuVibrate,
+  LuVolume2,
   LuWallet,
   LuX,
 } from "react-icons/lu";
@@ -65,6 +67,9 @@ import { saleItemName } from "@/pedidos/catalog";
 import {
   DEFAULT_CLOSING_RULES,
   IDLE_MINUTES,
+  PREP_FONTS,
+  PREP_MINUTES,
+  PREP_SOUNDS,
   type AutoCombo,
   type AutoComboSlot,
   type ClosingRules,
@@ -73,6 +78,7 @@ import {
 import { parseBRL } from "@/rental/money";
 import { pickItemsFrom, type PickItem } from "@/pedidos/itemPicker";
 import ItemPicker from "./itemPicker";
+import { playPrepSound, unlockPrepSound } from "./prepSound";
 import type { Catalog } from "./saleCatalog";
 import {
   SettingsBlock,
@@ -166,10 +172,16 @@ function MinutesField({
   minutes,
   onChange,
   disabled,
+  min = IDLE_MINUTES.min,
+  max = IDLE_MINUTES.max,
+  label = "Minutos sem pedido para o alerta",
 }: {
   minutes: number;
   onChange: (m: number) => void;
   disabled?: boolean;
+  min?: number;
+  max?: number;
+  label?: string;
 }) {
   const [text, setText] = useState(String(minutes));
   useEffect(
@@ -178,23 +190,23 @@ function MinutesField({
   );
   const n = Number(text);
   const bad =
-    !Number.isInteger(n) || n < IDLE_MINUTES.min || n > IDLE_MINUTES.max;
+    !Number.isInteger(n) || n < min || n > max;
   return (
     <input
       value={text}
       disabled={disabled}
       inputMode="numeric"
       autoComplete="off"
-      aria-label="Minutos sem pedido para o alerta"
+      aria-label={label}
       aria-invalid={bad}
       onChange={(e) => {
-        const v = e.target.value.replace(/D/g, "").slice(0, 3);
+        const v = e.target.value.replace(/\D/g, "").slice(0, 3);
         setText(v);
         const m = Number(v);
         if (
           Number.isInteger(m) &&
-          m >= IDLE_MINUTES.min &&
-          m <= IDLE_MINUTES.max
+          m >= min &&
+          m <= max
         )
           onChange(m);
       }}
@@ -359,11 +371,12 @@ const NAV: (SettingsNavSection & {
     id: "regras-aovivo",
     title: "Ao vivo",
     description:
-      "A aba das comandas abertas: avisos de cancelamento e comanda esquecida.",
+      "A aba das comandas abertas: avisos de cancelamento, comanda esquecida e a tela de preparo.",
     icon: <LuRadio size={14} />,
     items: [
       { id: "cancelNotice", label: "Aviso de item cancelado" },
       { id: "idleAlert", label: "Comanda esquecida" },
+      { id: "preparo", label: "Tela de preparo" },
     ],
   },
 ];
@@ -383,6 +396,50 @@ function Group({
     <SettingsBlock section={NAV[index]}>
       <ul className="flex flex-col gap-1.5">{children}</ul>
     </SettingsBlock>
+  );
+}
+
+/** Escolha em botões lado a lado (tela de preparo: letra e som). */
+function PrepChoice<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  disabled,
+  extra,
+}: {
+  label: string;
+  options: { id: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  disabled: boolean;
+  extra?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm text-primary-gold/70">{label}</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="radiogroup" aria-label={label} className="flex flex-wrap rounded-lg border border-primary-gold/15 bg-primary-black/40 p-0.5">
+          {options.map((o) => {
+            const on = value === o.id;
+            return (
+              <button
+                key={o.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={disabled}
+                onClick={() => onChange(o.id)}
+                className={`h-8 cursor-pointer rounded-md px-3 text-xs font-semibold transition-colors disabled:cursor-default disabled:opacity-60 ${on ? "bg-primary-gold/15 text-primary-gold" : "text-primary-gold/60 hover:text-primary-gold/85"}`}
+              >
+                {o.label}
+              </button>
+            );
+          })}
+        </div>
+        {!disabled && extra}
+      </div>
+    </div>
   );
 }
 
@@ -1034,6 +1091,7 @@ const FIELDS: Record<RuleKey, (keyof ClosingRules)[]> = {
   tablePaper: ["tablePaper"],
   cancelNotice: ["cancelNotice"],
   idleAlert: ["idleAlert"],
+  preparo: ["preparo"],
 };
 
 /** "0.5.2" é mais velha que "0.5.3"? */
@@ -1621,6 +1679,84 @@ export default function ClosingRulesTab({
               />
               minutos sem pedido (de {IDLE_MINUTES.min} a {IDLE_MINUTES.max}).
             </div>
+          </Rule>
+          <Rule
+            k="preparo"
+            title="Tela de preparo"
+            icon={<LuChefHat size={16} />}
+            hint="Mostra os pedidos como comandas numa tela própria, para um tablet no bar ou na cozinha: cada setor vê o que tem para fazer e a cor muda com o tempo. Abre pelo botão Preparo no Ao vivo, ao lado de Lista e Mesas. Pronto, prioridade e itens riscados aparecem em todos os aparelhos, mas não fecham nem mudam a comanda."
+          >
+            <Toggle
+              on={draft.preparo.enabled}
+              onChange={(enabled) => set({ preparo: { ...draft.preparo, enabled } })}
+              label="Mostrar a tela de preparo"
+              disabled={disabled}
+            />
+            <div className="flex flex-wrap items-center gap-2 text-sm text-primary-gold/70">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-300" aria-hidden />
+              Amarelo depois de
+              <MinutesField
+                minutes={draft.preparo.warnMinutes}
+                onChange={(warnMinutes) => set({ preparo: { ...draft.preparo, warnMinutes } })}
+                min={PREP_MINUTES.min}
+                max={draft.preparo.lateMinutes - 1}
+                label="Minutos para o cartão ficar amarelo"
+                disabled={disabled || !draft.preparo.enabled}
+              />
+              min
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-sm text-primary-gold/70">
+              <span className="h-2.5 w-2.5 rounded-full bg-red-400" aria-hidden />
+              Vermelho depois de
+              <MinutesField
+                minutes={draft.preparo.lateMinutes}
+                onChange={(lateMinutes) => set({ preparo: { ...draft.preparo, lateMinutes } })}
+                min={draft.preparo.warnMinutes + 1}
+                max={PREP_MINUTES.max}
+                label="Minutos para o cartão ficar vermelho"
+                disabled={disabled || !draft.preparo.enabled}
+              />
+              min (até {PREP_MINUTES.max}). Antes disso, verde.
+            </div>
+            <Toggle
+              on={draft.preparo.totals}
+              onChange={(totals) => set({ preparo: { ...draft.preparo, totals } })}
+              label="Mostrar os totais do que falta fazer (ex.: 6x Chopp, 3x Batata frita)"
+              disabled={disabled || !draft.preparo.enabled}
+            />
+            <PrepChoice
+              label="Tamanho da letra"
+              options={PREP_FONTS}
+              value={draft.preparo.fontSize}
+              onChange={(fontSize) => set({ preparo: { ...draft.preparo, fontSize } })}
+              disabled={disabled || !draft.preparo.enabled}
+            />
+            <PrepChoice
+              label="Som quando chega pedido"
+              options={PREP_SOUNDS}
+              value={draft.preparo.sound}
+              onChange={(sound) => {
+                set({ preparo: { ...draft.preparo, sound } });
+                void unlockPrepSound().then(() => playPrepSound(sound));
+              }}
+              disabled={disabled || !draft.preparo.enabled}
+              extra={
+                draft.preparo.sound !== "nenhum" && (
+                  <button
+                    type="button"
+                    onClick={() => void unlockPrepSound().then(() => playPrepSound(draft.preparo.sound))}
+                    className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/20 px-3 text-xs font-semibold text-primary-gold/80 hover:border-primary-gold/50 hover:text-primary-gold"
+                  >
+                    <LuVolume2 size={14} aria-hidden /> Ouvir
+                  </button>
+                )
+              }
+            />
+            {draft.preparo.sound !== "nenhum" && (
+              <p className="text-xs leading-relaxed text-primary-gold/60">
+                O navegador só toca som depois de um toque na tela: ao abrir a tela de preparo, um aviso pede esse toque quando falta.
+              </p>
+            )}
           </Rule>
         </Group>
 

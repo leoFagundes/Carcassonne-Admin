@@ -63,6 +63,8 @@ export type ClosingRules = {
   favorites: boolean;
   /** Lançar (mesa): um papel por comanda (padrão) ou um papel por setor para a mesa inteira (programa 0.5.3). */
   tablePaper: TablePaper;
+  /** Ao vivo → Preparo: tela dos pedidos para o bar/cozinha (tablet). Cor amarela e vermelha pelo tempo. Padrão: desligada. */
+  preparo: { enabled: boolean; warnMinutes: number; lateMinutes: number; totals: boolean; fontSize: PrepFont; sound: PrepSound };
 };
 
 export type QuickNote = { text: string; categories: string[] };
@@ -71,6 +73,25 @@ export const MAX_QUICK_NOTES = 30;
 export const MAX_QUICK_NOTE_LEN = 30;
 const MAX_NOTE_CATEGORIES = 40;
 
+/** Tela de preparo: tamanho da letra (zoom da tela). */
+export type PrepFont = "pequena" | "normal" | "grande" | "maior";
+export const PREP_FONTS: { id: PrepFont; label: string; zoom: number }[] = [
+  { id: "pequena", label: "Pequena", zoom: 0.88 },
+  { id: "normal", label: "Normal", zoom: 1 },
+  { id: "grande", label: "Grande", zoom: 1.15 },
+  { id: "maior", label: "Maior", zoom: 1.32 },
+];
+/** Tela de preparo: som quando chega pedido novo. */
+export type PrepSound = "nenhum" | "sino" | "bipe" | "suave";
+export const PREP_SOUNDS: { id: PrepSound; label: string }[] = [
+  { id: "nenhum", label: "Sem som" },
+  { id: "sino", label: "Sino" },
+  { id: "bipe", label: "Bipe" },
+  { id: "suave", label: "Suave" },
+];
+
+/** Tela de preparo: minutos para o amarelo e o vermelho. */
+export const PREP_MINUTES = { min: 5, max: 240, warn: 30, late: 60 } as const;
 export const IDLE_MINUTES = { min: 15, max: 720, default: 120 } as const;
 
 export const DEFAULT_CLOSING_RULES: ClosingRules = {
@@ -95,11 +116,22 @@ export const DEFAULT_CLOSING_RULES: ClosingRules = {
   vibrate: true,
   favorites: true,
   tablePaper: "comanda",
+  preparo: { enabled: false, warnMinutes: PREP_MINUTES.warn, lateMinutes: PREP_MINUTES.late, totals: false, fontSize: "normal", sound: "nenhum" },
 };
 
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, max) : "");
 const int = (v: unknown, min: number, max: number) => (typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null);
+
+function sanitizePreparo(raw: unknown): ClosingRules["preparo"] {
+  const p = obj(raw);
+  const warn = int(p?.warnMinutes, PREP_MINUTES.min, PREP_MINUTES.max);
+  const late = int(p?.lateMinutes, PREP_MINUTES.min, PREP_MINUTES.max);
+  const ok = warn !== null && late !== null && late > warn;
+  const fontSize = PREP_FONTS.find((f) => f.id === p?.fontSize)?.id ?? "normal";
+  const sound = PREP_SOUNDS.find((f) => f.id === p?.sound)?.id ?? "nenhum";
+  return { enabled: p?.enabled === true, warnMinutes: ok ? warn : PREP_MINUTES.warn, lateMinutes: ok ? late : PREP_MINUTES.late, totals: p?.totals === true, fontSize, sound };
+}
 
 function sanitizeConsumoRule(raw: unknown, fallback: ConsumoRule): ConsumoRule | null {
   const c = obj(raw);
@@ -221,6 +253,7 @@ export function sanitizeClosingRules(raw: unknown): ClosingRules {
     quickNotes: sanitizeQuickNotes(r.quickNotes),
     vibrate: r.vibrate !== false,
     favorites: r.favorites !== false,
+    preparo: sanitizePreparo(r.preparo),
     tablePaper: r.tablePaper === "mesa" ? "mesa" : "comanda",
   };
 }
