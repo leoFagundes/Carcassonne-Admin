@@ -808,11 +808,8 @@ export default function LancarScreen({ services }: { services: LancarServices })
             }}
             className="mx-auto flex w-full max-w-xl flex-col gap-1.5"
           >
-            <div className="flex items-end justify-between gap-2">
-              <label htmlFor="lancar-comanda" className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70">
-                {fieldMode === "mesa" ? "Mesa" : "Comanda,mesa"}
-              </label>
-              <div className="flex items-center gap-2">
+            {/* Estrela (favoritos) e Comanda/Mesa numa linha própria: cabe no celular com letra grande */}
+            <div className="mb-1 flex items-center gap-2">
               {rules.favorites && uid && catalog && (
                 <button
                   type="button"
@@ -824,7 +821,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
                   <LuStar size={18} aria-hidden className={me.launchFavorites.length ? "fill-primary-gold/80" : ""} />
                 </button>
               )}
-              <div role="radiogroup" aria-label="Lançar para uma comanda ou para a mesa" title={`Trocar (${modeKey})`} className="flex rounded-xl border border-primary-gold/25 bg-secondary-black/70 p-0.5">
+              <div role="radiogroup" aria-label="Lançar para uma comanda ou para a mesa" title={`Trocar (${modeKey})`} className="flex min-w-0 flex-1 rounded-xl border border-primary-gold/25 bg-secondary-black/70 p-0.5">
                 {(["comanda", "mesa"] as const).map((m, i) => {
                   const on = fieldMode === m;
                   return (
@@ -846,7 +843,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
                         switchMode(next, false);
                         modeButtons.current[next === "mesa" ? 1 : 0]?.focus();
                       }}
-                      className={`h-9 min-w-[5.5rem] cursor-pointer rounded-[0.6rem] px-3 text-sm font-semibold transition-colors disabled:opacity-50 ${
+                      className={`h-9 min-w-0 flex-1 cursor-pointer truncate rounded-[0.6rem] px-3 text-sm font-semibold transition-colors disabled:opacity-50 ${
                         on ? "bg-primary-gold text-primary-black" : "text-primary-gold/65 hover:text-primary-gold"
                       }`}
                     >
@@ -855,8 +852,10 @@ export default function LancarScreen({ services }: { services: LancarServices })
                   );
                 })}
               </div>
-              </div>
             </div>
+            <label htmlFor="lancar-comanda" className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70">
+              {fieldMode === "mesa" ? "Mesa" : "Comanda,mesa"}
+            </label>
             <div className="flex gap-2">
               <input
                 id="lancar-comanda"

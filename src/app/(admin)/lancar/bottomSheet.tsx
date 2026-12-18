@@ -4,6 +4,7 @@
  * Gaveta que sobe de baixo no celular (cartão no meio da tela no computador).
  * Esc, tocar fora ou arrastar para baixo (pela alça, pelo título ou pela lista
  * já no topo) fecha; o foco entra na gaveta e volta para onde estava.
+ * Com o teclado do celular aberto, a gaveta sobe e encolhe para caber acima dele.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LayerContext, useLayerKeys, useNewLayer } from "./layers";
@@ -91,6 +92,31 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
   }, []);
   const held = drag > 0 && !leaving;
 
+  // Teclado do celular: a parte visível da tela encolhe (visualViewport), mas o
+  // "fixed" continua no tamanho da tela inteira. Ocupa só a parte visível.
+  const [visible, setVisible] = useState<{ top: number; height: number } | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => {
+      const covered = window.innerHeight - vv.height - vv.offsetTop;
+      // Menos que isso é a barra do navegador mexendo, não teclado
+      const next = covered > 80 || vv.offsetTop > 0 ? { top: vv.offsetTop, height: vv.height } : null;
+      setVisible((v) => (v?.top === next?.top && v?.height === next?.height ? v : next));
+      // O campo em foco fica à vista dentro da gaveta
+      const el = document.activeElement;
+      if (next && el instanceof HTMLElement && box.current?.contains(el)) requestAnimationFrame(() => el.scrollIntoView({ block: "nearest" }));
+    };
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
+  }, []);
+  const fit = visible ? { maxHeight: "calc(100% - 0.5rem)", ...(tall ? { height: "calc(100% - 0.5rem)" } : {}) } : {};
+
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     const el = box.current;
@@ -103,7 +129,7 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
   }, [autoFocus]);
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6" style={visible ? { top: visible.top, height: visible.height, bottom: "auto" } : undefined}>
       <div
         className="absolute inset-0 bg-black/60 backdrop-blur-[2px] animate-[fadeIn_.15s_ease-out]"
         style={{ opacity: leaving ? 0 : 1 - Math.min(drag / 500, 0.6), transition: held ? "none" : "opacity .18s ease-out" }}
@@ -119,6 +145,7 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
           tall ? "h-[88dvh] sm:h-auto sm:max-h-[85dvh]" : "max-h-[88dvh] sm:max-h-[85dvh]"
         }`}
         style={{
+          ...fit,
           animation: "sheetUp .2s ease-out",
           transform: leaving ? "translateY(100%)" : drag ? `translateY(${drag}px)` : undefined,
           transition: held ? "none" : "transform .18s ease-out",

@@ -335,7 +335,7 @@ function PedidosPage() {
   };
 
   return (
-    <section className="flex h-full w-full flex-col gap-5 overflow-y-auto px-0 py-2 sm:px-6">
+    <section className="flex h-full w-full flex-col gap-5 overflow-y-auto py-2 pl-0 pr-3 sm:px-6">
       <div className="admin-top flex flex-col gap-2">
         <div className="flex w-full items-center justify-center gap-2">
           <LuReceiptText size={32} className="shrink-0 text-primary-gold/70" />

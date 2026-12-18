@@ -32,6 +32,7 @@ import { PRINT_JOBS_COLLECTION, sanitizePrintJob, type PrintJob } from "@/pedido
 import { isFromPreviousDay, staleComandaMessage } from "@/pedidos/workday";
 import { cancelLineProblem, cancelNoticeJobs, moveLineProblem, planCancel, planMove } from "@/pedidos/lineChanges";
 import type { RoundJob, RoundPrint } from "@/pedidos/tableLaunch";
+import { createCacheGate } from "@/pedidos/cacheGate";
 
 // Comandas e pedidos lançados (Pedidos, etapa 2). As regras (firestore.rules)
 // conferem cada peça: quem lança (pedidos.lancar), quem acompanha
@@ -55,26 +56,48 @@ const me = () => {
 
 /** A comanda aberta com esse número (ou null), ao vivo. */
 export function subscribeOpenComanda(key: string, onData: (c: Comanda | null) => void, onError: (e: Error) => void): () => void {
+  // A cópia do aparelho pode dizer "não existe" para a comanda que este mesmo
+  // aparelho acabou de abrir (a transação não atualiza a cópia): com internet,
+  // decide pela resposta do servidor (cacheGate.ts)
+  const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
   let stopComanda: (() => void) | null = null;
-  const stopPointer = onSnapshot(
-    doc(db, COMANDAS_ABERTAS, key),
-    (snap) => {
+  let comandaGate: { stop: () => void } | null = null;
+  let currentId: string | null | undefined;
+  const pointerGate = createCacheGate<string | null>(
+    (comandaId) => {
+      if (comandaId === currentId) return;
+      currentId = comandaId;
       stopComanda?.();
+      comandaGate?.stop();
       stopComanda = null;
-      const comandaId = snap.exists() ? snap.data().comandaId : null;
-      if (typeof comandaId !== "string" || !comandaId) return onData(null);
+      comandaGate = null;
+      if (!comandaId) return onData(null);
+      const gate = createCacheGate<Comanda | null>(onData, { online });
+      comandaGate = gate;
       stopComanda = onSnapshot(
         doc(db, COMANDAS, comandaId),
+        { includeMetadataChanges: true },
         (c) => {
           const comanda = c.exists() ? sanitizeComanda(c.id, c.data({ serverTimestamps: "estimate" })) : null;
-          onData(comanda && comanda.status === "aberta" ? comanda : null);
+          gate.push(comanda && comanda.status === "aberta" ? comanda : null, c.metadata.fromCache);
         },
         onError,
       );
     },
+    { online },
+  );
+  const stopPointer = onSnapshot(
+    doc(db, COMANDAS_ABERTAS, key),
+    { includeMetadataChanges: true },
+    (snap) => {
+      const comandaId = snap.exists() ? snap.data().comandaId : null;
+      pointerGate.push(typeof comandaId === "string" && comandaId ? comandaId : null, snap.metadata.fromCache);
+    },
     onError,
   );
   return () => {
+    pointerGate.stop();
+    comandaGate?.stop();
     stopComanda?.();
     stopPointer();
   };

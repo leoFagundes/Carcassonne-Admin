@@ -3,10 +3,11 @@
 /**
  * Detalhes de um item do Lançar (segurar o item): foto, descrição, o que
  * acompanha, extras e tamanhos, com "Lançar" ali mesmo. Fecha tocando fora,
- * no X, em Fechar ou com Esc.
+ * no X, em Fechar ou com Esc. A foto amplia (com zoom) como no cardápio do cliente.
  */
-import { useEffect, useRef, useState } from "react";
-import { LuLeaf, LuPlus } from "react-icons/lu";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { LuLeaf, LuMaximize2, LuPlus } from "react-icons/lu";
+import ImageViewer from "@/components/showcase/imageViewer";
 import BottomSheet from "./bottomSheet";
 import { itemDetail, type DetailTarget, type InfoIndex } from "@/pedidos/itemDetail";
 import type { LaunchEntry } from "@/pedidos/orders";
@@ -28,6 +29,27 @@ export default function ItemInfoSheet({ target, info, counts, disabled, onLaunch
   const [broken, setBroken] = useState(false);
   const src = d.photo && !broken ? d.photo : d.placeholder;
   const single = d.options.length === 1 ? d.options[0] : null;
+  // Foto inteira (só foto de verdade; a ilustração padrão não amplia)
+  const canExpand = !!d.photo && !broken;
+  const photo = useRef<HTMLImageElement>(null);
+  const [viewer, setViewer] = useState(false);
+  const closeViewer = useCallback(() => setViewer(false), []);
+  const keepHero = useCallback(() => {}, []);
+
+  // Com a foto ampliada, Esc fecha só ela (o "voltar" do visualizador), não o card
+  useEffect(() => {
+    if (!viewer) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      // A foto ampliada guarda uma entrada no histórico (o "voltar" do celular fecha ela)
+      if (window.history.state?.__carcassonneLayer) window.history.back();
+      else setViewer(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [viewer]);
 
   // Abre com o dedo ainda na tela: o toque que solta o dedo não fecha; só um novo toque ou tecla
   const ready = useRef(false);
@@ -47,7 +69,7 @@ export default function ItemInfoSheet({ target, info, counts, disabled, onLaunch
     };
   }, []);
   const close = () => {
-    if (ready.current) onClose();
+    if (ready.current && !viewer) onClose();
   };
   const launch = (entry: LaunchEntry) => {
     onClose();
@@ -94,8 +116,13 @@ export default function ItemInfoSheet({ target, info, counts, disabled, onLaunch
       }
     >
       <div className="flex flex-col gap-4 px-4 py-4">
-        <div onContextMenu={(e) => e.preventDefault()} className="relative aspect-[16/10] w-full select-none overflow-hidden rounded-xl border border-primary-gold/10 bg-black/40 [-webkit-touch-callout:none]">
+        <div
+          onContextMenu={(e) => e.preventDefault()}
+          onClick={() => canExpand && setViewer(true)}
+          className={`relative aspect-[16/10] w-full select-none overflow-hidden rounded-xl border border-primary-gold/10 bg-black/40 [-webkit-touch-callout:none] ${canExpand ? "cursor-zoom-in" : ""}`}
+        >
           <img
+            ref={photo}
             key={src}
             src={src}
             alt={d.photo && !broken ? d.title : ""}
@@ -110,7 +137,23 @@ export default function ItemInfoSheet({ target, info, counts, disabled, onLaunch
               <LuLeaf size={13} aria-hidden /> Vegano
             </span>
           )}
+          {/* Ver a foto inteira (também abre tocando na própria foto) */}
+          {canExpand && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setViewer(true);
+              }}
+              aria-label="Ver a foto inteira"
+              title="Ver a foto inteira"
+              className="absolute bottom-2.5 right-2.5 flex cursor-pointer items-center justify-center rounded-full border border-primary-gold/25 bg-primary-black/65 p-2 text-primary-gold/85 backdrop-blur-sm transition-colors hover:border-primary-gold/55 hover:text-primary-gold"
+            >
+              <LuMaximize2 size={16} />
+            </button>
+          )}
         </div>
+        {viewer && canExpand && <ImageViewer src={src} alt={d.title} hero={photo} onLeaveHero={keepHero} onReturnHero={keepHero} onClosed={closeViewer} />}
 
         {d.description && <p className="whitespace-pre-line text-sm leading-relaxed text-primary-gold/90">{d.description}</p>}
         {d.notes.length > 0 && (
