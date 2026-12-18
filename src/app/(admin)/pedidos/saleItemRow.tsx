@@ -118,9 +118,11 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
   );
 
   // ── Não configurado ──
+  // Oculto no cardápio do cliente: mais apagado na lista (volta ao normal ao passar o mouse ou com o foco)
+  const faded = item.isVisible ? "" : "opacity-55 transition-opacity hover:opacity-100 focus-within:opacity-100";
   if (!sale) {
     return (
-      <li className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-primary-gold/10 bg-primary-black/20 px-3.5 py-2.5">
+      <li className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-primary-gold/10 bg-primary-black/20 px-3.5 py-2.5 ${faded}`}>
         {title}
         <span className="ml-auto max-w-full truncate text-[11px] text-primary-gold/40" title={item.value}>
           Cardápio: {item.value || "sem preço"}
@@ -145,7 +147,7 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
   // ── Fechado: resumo ──
   if (!expanded) {
     return (
-      <li className="flex items-stretch rounded-xl border border-primary-gold/10 bg-primary-black/30">
+      <li className={`flex items-stretch rounded-xl border border-primary-gold/10 bg-primary-black/30 ${faded}`}>
         {move && (
           <span className="flex shrink-0 flex-col justify-center gap-0.5 border-r border-primary-gold/10 px-1">
             {(["up", "down"] as const).map((d) => (

@@ -6,8 +6,10 @@
  * `section h-full overflow-y-auto`): a seta segue a última área grande que
  * rolou (listas pequenas por dentro não contam). Aparece depois de ~400px e
  * sobe sozinha quando há uma barra fixa embaixo (Salvar, total do caixa...),
- * para não ficar em cima dela.
+ * para não ficar em cima dela. Trocar de tela some com a seta (a área
+ * que rolou era da tela anterior) até a nova tela rolar.
  */
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LuArrowUp } from "react-icons/lu";
 
@@ -47,6 +49,8 @@ export default function AdminScroll({ children }: { children: React.ReactNode })
   const scrollerRef = useRef<HTMLElement | null>(null);
 
   const measure = useCallback(() => {
+    // A área que rolou saiu da tela (outra página): volta a olhar o div do layout
+    if (scrollerRef.current && !scrollerRef.current.isConnected) scrollerRef.current = null;
     const box = scrollerRef.current ?? boxRef.current;
     if (!box || !box.isConnected) return setShow(false);
     const on = box.scrollTop > SHOW_AFTER;
@@ -74,6 +78,14 @@ export default function AdminScroll({ children }: { children: React.ReactNode })
       window.removeEventListener("resize", onScroll);
     };
   }, [measure]);
+
+  // Outra tela: a seta era da anterior; mede de novo quando a nova aparecer
+  const pathname = usePathname();
+  useEffect(() => {
+    scrollerRef.current = null;
+    const frame = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(frame);
+  }, [pathname, measure]);
 
   const toTop = () => {
     const box = boxRef.current;

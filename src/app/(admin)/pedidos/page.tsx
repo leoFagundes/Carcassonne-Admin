@@ -42,7 +42,7 @@ import {
   subscribePendingContas,
   updatePendingConta,
 } from "@/services/repositories/ContaRepository";
-import { cancelJob, resendJob, subscribeAgents, subscribeOpenJobs } from "@/services/repositories/PrintJobRepository";
+import { cancelJob, resendJob, sendTestJob, subscribeAgents, subscribeOpenJobs } from "@/services/repositories/PrintJobRepository";
 import NightCloseModal, { type NightCloseServices } from "./nightCloseModal";
 import ClosingRulesTab from "./closingRulesTab";
 import { AlsoInNote } from "../carcassonne/settings-ui";
@@ -293,6 +293,8 @@ function PedidosPage() {
   const combos = useMemo(() => (catalog ? closingCombos(catalog, rules) : (rules?.combos.filter((c) => c.active) ?? [])), [catalog, config, rules]);
 
   const print = usePrintStatus(subscribeAgents, config.sectors);
+  // Setores → "Ver": abre o item no Cardápio de vendas, já buscado
+  const [seek, setSeek] = useState<{ term: string; key: number } | null>(null);
 
   const movimento = TABS.filter((t) => t.group === "movimento");
   const ajustes = TABS.filter((t) => t.group === "ajustes");
@@ -415,7 +417,7 @@ function PedidosPage() {
         )}
         <div id="pedidos-panel-vendas" role="tabpanel" aria-labelledby="pedidos-tab-vendas" hidden={tab !== "vendas"}>
           {catalog ? (
-            <SaleCatalog catalog={catalog} setCatalog={setCatalog} config={config} canEdit={canEditCatalog} onGoToSectors={() => go("setores")} extrasServices={EXTRAS_SERVICES} active={tab === "vendas"} />
+            <SaleCatalog catalog={catalog} setCatalog={setCatalog} config={config} canEdit={canEditCatalog} onGoToSectors={() => go("setores")} extrasServices={EXTRAS_SERVICES} active={tab === "vendas"} seek={seek} />
           ) : catalogFailed ? (
             <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/55">
               Não foi possível ler o cardápio.
@@ -447,7 +449,17 @@ function PedidosPage() {
           />
         </div>
         <div id="pedidos-panel-setores" role="tabpanel" aria-labelledby="pedidos-tab-setores" hidden={tab !== "setores"}>
-          <SectorsConfig config={configLoaded ? config : null} catalog={catalog} canEdit={canEditCatalog} />
+          <SectorsConfig
+            config={configLoaded ? config : null}
+            catalog={catalog}
+            canEdit={canEditCatalog}
+            agents={print.status ? print.agents : null}
+            sendTestJob={sendTestJob}
+            onOpenItem={(term) => {
+              setSeek({ term, key: Date.now() });
+              go("vendas");
+            }}
+          />
         </div>
         <div id="pedidos-panel-impressao" role="tabpanel" aria-labelledby="pedidos-tab-impressao" hidden={tab !== "impressao"} className="flex flex-col gap-4">
           <PrintAgentCard />

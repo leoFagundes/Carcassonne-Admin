@@ -163,6 +163,13 @@ service cloud.firestore {
             && request.resource.data.name.size() <= 30);
     }
 
+    // Favoritos do Lançar (estrela): lista de até 40 textos curtos.
+    function validLaunchFavorites() {
+      return !request.resource.data.keys().hasAny(['launchFavorites'])
+        || (request.resource.data.launchFavorites is list
+            && request.resource.data.launchFavorites.size() <= 40);
+    }
+
     // Foto do próprio admin (Minha conta): link https e origem conhecida.
     function validAdminPhoto() {
       return (!request.resource.data.keys().hasAny(['photoUrl'])
@@ -181,9 +188,9 @@ service cloud.firestore {
         && (request.resource.data.get('role', 'admin') != 'master' || isMaster())
         && (request.resource.data.get('profileId', null) == 'sem-acesso' || can('usuarios.perfis'));
       allow update: if
-        // O próprio admin completa o e-mail (AuthStateRequired) e troca o próprio
-        // nome e foto (Minha conta). sessionsRevokedAt só o servidor grava.
-        (isSelf(uid) && changes().hasOnly(['email', 'name', 'photoUrl', 'photoSource']) && validAdminName() && validAdminPhoto())
+        // O próprio admin completa o e-mail (AuthStateRequired), troca o próprio
+        // nome e foto (Minha conta) e os favoritos do Lançar. sessionsRevokedAt só o servidor grava.
+        (isSelf(uid) && changes().hasOnly(['email', 'name', 'photoUrl', 'photoSource', 'launchFavorites']) && validAdminName() && validAdminPhoto() && validLaunchFavorites())
         // Um master troca o nome de qualquer um
         || (isMaster() && changes().hasOnly(['name']) && validAdminName())
         || (isAdmin()
@@ -284,10 +291,10 @@ service cloud.firestore {
       allow read: if true;
       // Jogo novo nasce sem datas ocupadas e sem vídeo (o vídeo é ligado pelo servidor).
       allow create: if can('aluguel.jogos') && request.resource.data.bookings == []
-        && !request.resource.data.keys().hasAny(['hasVideo', 'videoId', 'videoCount', 'videoPreview']);
-      // Os vídeos do jogo (contagem e resumo) só o servidor muda; o preço do pacote ("videoPack") o admin muda
+        && !request.resource.data.keys().hasAny(['hasVideo', 'videoId', 'videoCount', 'videoPreview', 'checkingUnits']);
+      // Os vídeos do jogo (contagem e resumo) e as cópias em conferência (checkingUnits) só o servidor muda; o preço do pacote ("videoPack") o admin muda
       allow update: if can('aluguel.jogos')
-        && !changes().hasAny(['bookings', 'hasVideo', 'videoId', 'videoCount', 'videoPreview']);
+        && !changes().hasAny(['bookings', 'hasVideo', 'videoId', 'videoCount', 'videoPreview', 'checkingUnits']);
       // Só exclui jogo sem nenhuma data ocupada.
       allow delete: if can('aluguel.jogos') && resource.data.bookings.size() == 0;
     }

@@ -53,6 +53,16 @@ export function resolveTable(open: { table: number } | null, typed: number | nul
   return { ok: false, error: "Comanda nova: informe a mesa (ex.: 1001,5)." };
 }
 
+/**
+ * Comanda já aberta numa mesa e outra mesa digitada ("1002,2" com a 1002 na 1):
+ * o Lançar pergunta antes (mudar ou manter). Sem mesa digitada, mesma mesa ou
+ * comanda nova: null.
+ */
+export function tableChoice(open: { table: number } | null, typed: number | null): { from: number; to: number } | null {
+  if (!open || typed === null || typed === open.table) return null;
+  return { from: open.table, to: typed };
+}
+
 // ── Código → o que lançar ──
 
 type Addon = { id: string; label: string; priceCents: number };

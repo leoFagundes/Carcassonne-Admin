@@ -59,6 +59,8 @@ export type ClosingRules = {
   quickNotes: QuickNote[];
   /** Lançar: vibrar o celular ao pôr item e ao enviar (padrão: ligado; o iPhone ignora). */
   vibrate: boolean;
+  /** Lançar: favoritos de cada conta (estrela e categoria Favoritos). Padrão: ligado. */
+  favorites: boolean;
   /** Lançar (mesa): um papel por comanda (padrão) ou um papel por setor para a mesa inteira (programa 0.5.3). */
   tablePaper: TablePaper;
 };
@@ -91,6 +93,7 @@ export const DEFAULT_CLOSING_RULES: ClosingRules = {
   payByKind: false,
   quickNotes: ["sem gelo", "sem cebola", "para viagem", "sem açúcar"].map((text) => ({ text, categories: [] })),
   vibrate: true,
+  favorites: true,
   tablePaper: "comanda",
 };
 
@@ -217,6 +220,7 @@ export function sanitizeClosingRules(raw: unknown): ClosingRules {
     idleAlert: { enabled: obj(r.idleAlert)?.enabled === true, minutes: int(obj(r.idleAlert)?.minutes, IDLE_MINUTES.min, IDLE_MINUTES.max) ?? IDLE_MINUTES.default },
     quickNotes: sanitizeQuickNotes(r.quickNotes),
     vibrate: r.vibrate !== false,
+    favorites: r.favorites !== false,
     tablePaper: r.tablePaper === "mesa" ? "mesa" : "comanda",
   };
 }

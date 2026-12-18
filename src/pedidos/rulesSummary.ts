@@ -6,7 +6,7 @@ import { WEEKDAY_SHORT } from "@/caixa/dates";
 import type { ClosingRules } from "./closingRules";
 import { idleLabel } from "./idle";
 
-export type RuleKey = "entrada" | "service" | "consumo" | "combos" | "discounts" | "payment" | "bill" | "quickNotes" | "vibrate" | "tablePaper" | "cancelNotice" | "idleAlert";
+export type RuleKey = "entrada" | "service" | "consumo" | "combos" | "discounts" | "payment" | "bill" | "quickNotes" | "vibrate" | "favorites" | "tablePaper" | "cancelNotice" | "idleAlert";
 
 /** "R$ 25" (inteiro) ou "R$ 20,50". */
 const money = (c: number) => (c % 100 === 0 ? `R$ ${c / 100}` : `R$ ${(c / 100).toFixed(2).replace(".", ",")}`);
@@ -37,6 +37,7 @@ export function rulesSummary(r: ClosingRules): Record<RuleKey, string> {
     bill: `${r.billSector || "primeira impressora"}${r.printOnClose ? " · de novo ao fechar" : ""}`,
     quickNotes: !r.quickNotes.length ? "nenhuma" : byCat ? `${r.quickNotes.length} observações · ${byCat} por categoria` : `${r.quickNotes.length} para todos os itens`,
     vibrate: r.vibrate ? "ligada" : "desligada",
+    favorites: r.favorites ? "ligados" : "desligados",
     tablePaper: r.tablePaper === "mesa" ? "um papel por setor para a mesa" : "um papel por comanda",
     cancelNotice: r.cancelNotice ? "ligado" : "desligado",
     idleAlert: r.idleAlert.enabled ? `depois de ${idleLabel(r.idleAlert.minutes)} sem pedido` : "desligado",

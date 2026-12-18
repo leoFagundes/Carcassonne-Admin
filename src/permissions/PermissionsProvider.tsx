@@ -7,6 +7,7 @@ import AdminRepository from "@/services/repositories/AdminRepository";
 import PermissionProfileRepository from "@/services/repositories/PermissionProfileRepository";
 import type { AdminType } from "@/types";
 import type { Achievement } from "@/lenda/core";
+import { sanitizeFavorites } from "@/pedidos/favorites";
 import { accessCan, resolveAccess, NO_ACCESS, type Access, type Permission, type PermissionProfile } from "./catalog";
 
 interface PermissionsValue {
@@ -30,9 +31,11 @@ export interface Me {
   sessionsRevokedAt: number | null;
   /** Conquistas gravadas pelo servidor (ex.: a Lenda da Muralha). */
   achievements: Achievement[];
+  /** Favoritos do Lançar desta conta (chaves de @/pedidos/favorites). */
+  launchFavorites: string[];
 }
 
-const NO_ME: Me = { name: null, email: null, photoUrl: null, photoSource: null, sessionsRevokedAt: null, achievements: [] };
+const NO_ME: Me = { name: null, email: null, photoUrl: null, photoSource: null, sessionsRevokedAt: null, achievements: [], launchFavorites: [] };
 
 /** Só o que tem cara de conquista: id em texto e data em ms (0 se faltar). */
 function cleanAchievements(raw: unknown): Achievement[] {
@@ -120,6 +123,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       photoSource: admin.photoSource ?? null,
       sessionsRevokedAt: typeof admin.sessionsRevokedAt === "number" ? admin.sessionsRevokedAt : null,
       achievements: cleanAchievements(admin.achievements),
+      launchFavorites: sanitizeFavorites(admin.launchFavorites),
     };
     return { ready: true, uid, me, access, can, canAny: (ps) => ps.some(can) };
   }, [uid, admin, profile]);

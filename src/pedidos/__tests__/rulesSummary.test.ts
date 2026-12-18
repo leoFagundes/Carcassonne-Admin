@@ -32,6 +32,7 @@ describe("resumo de cada regra (a linha fechada)", () => {
     expect(s.bill).toBe("primeira impressora");
     expect(s.quickNotes).toBe("4 para todos os itens");
     expect(s.vibrate).toBe("ligada");
+    expect(s.favorites).toBe("ligados");
     expect(s.tablePaper).toBe("um papel por comanda");
     expect(s.cancelNotice).toBe("desligado");
     expect(s.idleAlert).toBe("desligado");
@@ -49,6 +50,7 @@ describe("resumo de cada regra (a linha fechada)", () => {
           { text: "c", categories: ["Lanches"] },
         ],
         vibrate: false,
+        favorites: false,
         tablePaper: "mesa",
         cancelNotice: true,
         idleAlert: { enabled: true, minutes: 90 },
@@ -59,6 +61,7 @@ describe("resumo de cada regra (a linha fechada)", () => {
     expect(s.bill).toBe("Caixa · de novo ao fechar");
     expect(s.quickNotes).toBe("3 observações · 2 por categoria");
     expect(s.vibrate).toBe("desligada");
+    expect(s.favorites).toBe("desligados");
     expect(s.tablePaper).toBe("um papel por setor para a mesa");
     expect(s.cancelNotice).toBe("ligado");
     expect(s.idleAlert).toBe("depois de 1h30 sem pedido");

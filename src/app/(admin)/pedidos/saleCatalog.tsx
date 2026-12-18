@@ -9,7 +9,7 @@
  * ("/" e Ctrl+S dá para trocar: ajuda "?").
  */
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { LuEye, LuEyeOff, LuSearch, LuSparkles, LuTextCursorInput } from "react-icons/lu";
+import { LuChevronDown, LuEye, LuEyeOff, LuSearch, LuSparkles, LuTextCursorInput } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import {
   bulkActive,
@@ -57,6 +57,7 @@ export default function SaleCatalog({
   onGoToSectors,
   extrasServices,
   active = true,
+  seek = null,
 }: {
   catalog: Catalog;
   setCatalog: Dispatch<SetStateAction<Catalog | null>>;
@@ -67,8 +68,12 @@ export default function SaleCatalog({
   extrasServices: ExtrasServices;
   /** Aba aberta (os atalhos só valem nela). */
   active?: boolean;
+  /** Vindo de Setores → "Ver": busca o item (key muda a cada pedido). */
+  seek?: { term: string; key: number } | null;
 }) {
   const { addAlert } = useAlert();
+  // Cartão do topo (filtros e ações em massa): começa fechado
+  const [topOpen, setTopOpen] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, MenuSale>>({});
   const [comboDrafts, setComboDrafts] = useState<Record<string, ComboSale>>({});
   // Faixas de código reservadas ainda não salvas (categoria → faixa)
@@ -79,6 +84,13 @@ export default function SaleCatalog({
   const [category, setCategory] = useState("");
   const [filter, setFilter] = useState<Filter>("todos");
   const searchRef = useRef<HTMLInputElement>(null);
+  // Setores → "Ver": mostra só esse item, sem filtro nem categoria escondendo
+  useEffect(() => {
+    if (!seek) return;
+    setQ(seek.term);
+    setCategory("");
+    setFilter("todos");
+  }, [seek]);
 
   const dirtyCount = Object.keys(drafts).length + Object.keys(comboDrafts).length + Object.keys(rangeDrafts).length;
   const ranges = useMemo(() => ({ ...config.codeRanges, ...rangeDrafts }), [config.codeRanges, rangeDrafts]);
@@ -361,14 +373,39 @@ export default function SaleCatalog({
   }, [dirtyCount]);
 
   const unconfiguredShown = visible.filter((r) => !r.sale).length;
+  const pct = goal ? Math.round((counts.pronto / goal) * 100) : 0;
   const FILTERS: Filter[] = ["todos", "pronto", "faltando", "nao-configurado", "fora", ...(counts["nao-salvo"] ? (["nao-salvo"] as Filter[]) : [])];
   const filterLabel = (f: Filter) => (f === "todos" ? "Todos" : f === "nao-salvo" ? "Não salvos" : STATUS_LOOK[f].label);
 
   return (
     <div className="flex flex-col gap-4">
       <section className="flex flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-4 sm:p-5">
+        {/* Começa fechado: só o título, o progresso e o que está valendo (filtro, não salvos); abre para filtros e ações */}
+        <h2>
+          <button type="button" onClick={() => setTopOpen((v) => !v)} aria-expanded={topOpen} aria-controls="vendas-topo" className="flex w-full cursor-pointer items-center gap-3 rounded-lg text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-primary-gold/60">
+            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                <span className="text-base font-semibold text-primary-gold">Cardápio de vendas</span>
+                {!topOpen && (
+                  <span className="text-xs font-normal text-primary-gold/60">
+                    <strong className="text-primary-gold">{counts.pronto}</strong> de {goal} prontos · {pct}%
+                  </span>
+                )}
+                {!topOpen && filter !== "todos" && <span className="rounded-full border border-primary-gold/40 px-2 py-px text-[11px] font-normal text-primary-gold/85">Mostrando: {filterLabel(filter)}</span>}
+                {!topOpen && dirtyCount > 0 && <span className="rounded-full bg-sky-400/15 px-2 py-px text-[11px] font-normal text-sky-200">{dirtyCount} não {dirtyCount === 1 ? "salvo" : "salvos"}</span>}
+              </span>
+              {!topOpen && (
+                <span className="block h-1 overflow-hidden rounded-full bg-primary-gold/10">
+                  <span className="block h-full rounded-full bg-emerald-400/80 transition-all" style={{ width: `${pct}%` }} />
+                </span>
+              )}
+            </span>
+            <LuChevronDown size={18} aria-hidden className={`shrink-0 text-primary-gold/60 transition-transform ${topOpen ? "rotate-180" : ""}`} />
+          </button>
+        </h2>
+        {topOpen && (
+        <div id="vendas-topo" className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <h2 className="text-base font-semibold text-primary-gold">Cardápio de vendas</h2>
           <p className="text-sm leading-relaxed text-primary-gold/55">
             Código, preço e setor de cada item para lançar os pedidos. Nada aqui muda o cardápio que o cliente vê, e item sem dados de venda continua no cardápio normalmente.
           </p>
@@ -468,6 +505,8 @@ export default function SaleCatalog({
               </>
             )}
           </div>
+        )}
+        </div>
         )}
       </section>
 

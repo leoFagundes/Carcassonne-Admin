@@ -7,15 +7,17 @@
  * por nome (sem acento) ou pelo código em todas as categorias; no computador,
  * código + Enter lança direto. "3*101" (ou "3x chopp") lança 3 de uma vez.
  * Pizza que divide tem o botão "½": escolhe a outra metade na hora.
+ * Favoritos (da conta, quando o gerente deixa): a primeira categoria da grade.
  */
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
-import { LuChevronLeft, LuChevronRight, LuPackage, LuSearch, LuX } from "react-icons/lu";
+import { LuChevronLeft, LuChevronRight, LuPackage, LuSearch, LuStar, LuX } from "react-icons/lu";
 import { EXTRA_PREFIX, matchesSearch, unavailableWord, type LaunchCombo, type LaunchGroup, type LaunchItem, type LaunchMenu } from "@/pedidos/orders";
 import { directHalf, parseHalfTerm } from "@/pedidos/halfPizza";
 import { parseQtyTerm } from "@/pedidos/quick";
 import { formatBRL } from "@/rental/money";
 
 const COMBOS = "__combos";
+const FAVS = "__favoritos";
 
 type Props = {
   menu: LaunchMenu;
@@ -36,6 +38,8 @@ type Props = {
   disabled?: boolean;
   /** Botões embaixo das categorias (item avulso, observação). */
   actions?: React.ReactNode;
+  /** Favoritos da conta (vazio ou ausente: a categoria não aparece). */
+  favorites?: { groups: LaunchGroup[]; combos: LaunchCombo[] };
 };
 
 function Count({ n }: { n: number | undefined }) {
@@ -176,8 +180,9 @@ function ComboRow({ combo, count, onAdd, disabled }: { combo: LaunchCombo; count
 const tileClass =
   "relative flex min-h-[4.5rem] cursor-pointer flex-col items-start justify-center gap-0.5 rounded-2xl border border-primary-gold/15 bg-secondary-black/75 px-4 py-3 text-left backdrop-blur-sm transition-colors active:scale-[0.98] active:bg-primary-gold/10 hover:border-primary-gold/45";
 
-const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ menu, counts, onAddItem, onAddCombo, onSubmitSearch, halfPreview, onSubmitHalf, onAddHalf, onEscape, disabled, actions }, searchRef) {
-  const tabs = useMemo(() => [...menu.categories.map((c) => c.name), ...(menu.combos.length ? [COMBOS] : [])], [menu]);
+const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ menu, counts, onAddItem, onAddCombo, onSubmitSearch, halfPreview, onSubmitHalf, onAddHalf, onEscape, disabled, actions, favorites }, searchRef) {
+  const favCount = favorites ? favorites.groups.length + favorites.combos.length : 0;
+  const tabs = useMemo(() => [...(favCount ? [FAVS] : []), ...menu.categories.map((c) => c.name), ...(menu.combos.length ? [COMBOS] : [])], [menu, favCount]);
   // Categoria aberta (null = a grade de categorias)
   const [chosen, setChosen] = useState<string | null>(null);
   const [rawTerm, setTerm] = useState("");
@@ -212,12 +217,13 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
     const m = new Map<string, number>();
     for (const c of menu.categories) m.set(c.name, c.groups.reduce((n, g) => n + g.options.reduce((k, o) => k + (counts.get(o.code) ?? 0), 0), 0));
     m.set(COMBOS, menu.combos.reduce((n, c) => n + (counts.get(c.code) ?? 0), 0));
+    if (favorites) m.set(FAVS, favorites.groups.reduce((n, g) => n + (counts.get(g.options[0].code) ?? 0), 0) + favorites.combos.reduce((n, c) => n + (counts.get(c.code) ?? 0), 0));
     return m;
-  }, [menu, counts]);
+  }, [menu, counts, favorites]);
 
   const category = menu.categories.find((c) => c.name === active);
-  const label = (t: string) => (t === COMBOS ? "Combos" : t);
-  const size = (t: string) => (t === COMBOS ? menu.combos.length : (menu.categories.find((c) => c.name === t)?.groups.length ?? 0));
+  const label = (t: string) => (t === COMBOS ? "Combos" : t === FAVS ? "Favoritos" : t);
+  const size = (t: string) => (t === COMBOS ? menu.combos.length : t === FAVS ? favCount : (menu.categories.find((c) => c.name === t)?.groups.length ?? 0));
 
   return (
     <div ref={top} className="flex scroll-mt-2 flex-col gap-3">
@@ -333,6 +339,15 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
             ))}
           </ul>
         )
+      ) : active === FAVS && favorites ? (
+        <ul className="flex flex-col gap-2">
+          {favorites.groups.map((g) => (
+            <ItemRow key={g.itemId} group={g} counts={counts} onAdd={onAddItem} onHalf={onAddHalf} disabled={disabled} />
+          ))}
+          {favorites.combos.map((c) => (
+            <ComboRow key={c.code} combo={c} count={counts.get(c.code)} onAdd={() => onAddCombo(c)} disabled={disabled} />
+          ))}
+        </ul>
       ) : active === COMBOS ? (
         <ul className="flex flex-col gap-2">
           {menu.combos.map((c) => (
@@ -354,6 +369,7 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
                 <button key={t} type="button" onClick={() => setChosen(t)} className={tileClass}>
                   <span className="flex w-full items-center gap-1.5">
                     {t === COMBOS && <LuPackage size={15} className="shrink-0 text-primary-gold/50" />}
+                    {t === FAVS && <LuStar size={15} aria-hidden className="shrink-0 fill-primary-gold text-primary-gold" />}
                     <span className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-primary-gold/95">{label(t)}</span>
                     <LuChevronRight size={15} className="shrink-0 text-primary-gold/30" />
                   </span>

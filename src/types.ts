@@ -22,6 +22,8 @@ export interface AdminType {
   sessionsRevokedAt?: number;
   /** Conquistas (lista em achievements/catalog). Só o servidor grava. */
   achievements?: import("@/lenda/core").Achievement[];
+  /** Favoritos do Lançar (chaves de @/pedidos/favorites). A própria conta grava. */
+  launchFavorites?: string[];
   createdAt?: Timestamp;
   /**
    * Perfil de permissão (Usuários → Perfis de permissão). Sem perfil = acesso

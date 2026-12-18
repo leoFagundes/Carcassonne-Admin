@@ -187,6 +187,11 @@ class AdminRepository {
     }
   }
 
+  /** Favoritos do Lançar da própria conta (lista vazia apaga). Lança o erro para quem chama avisar. */
+  static async setLaunchFavorites(uid: string, keys: string[]): Promise<void> {
+    await updateDoc(doc(db, this.adminsCollection, uid), { launchFavorites: keys.length ? keys : deleteField() });
+  }
+
   /** O próprio documento de admin, ao vivo (perfil trocado vale na hora). */
   static subscribeToAdmin(uid: string, onData: (admin: (AdminType & { id: string }) | null) => void, onError: (e: unknown) => void): () => void {
     return onSnapshot(

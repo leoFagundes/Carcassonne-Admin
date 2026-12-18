@@ -33,6 +33,7 @@ import {
   unprintedItems,
   type Comanda,
   type LaunchCombo,
+  type LaunchGroup,
   type LaunchEntry,
   type LaunchItem,
   type LaunchMenu,
@@ -81,6 +82,8 @@ type Props = {
   /** Sair da mesa (Trocar, ou tudo enviado). */
   onExit: () => void;
   onNeedName: () => void;
+  /** Favoritos da conta (categoria no cardápio). */
+  favorites?: { groups: LaunchGroup[]; combos: LaunchCombo[] };
 };
 
 const wantsDetails = (e: LaunchItem) => e.sides.length > 0 || e.addons.length > 0;
@@ -88,7 +91,7 @@ const wantsDetails = (e: LaunchItem) => e.sides.length > 0 || e.addons.length > 
 /** Detalhes abertos: a linha numa comanda; ao fechar, vai igual para `copyTo`. */
 type Editing = { number: number; key: string; justAdded: boolean; half?: boolean; copyTo: number[] };
 
-export default function MesaScreen({ tables, index, menu, config, rules, services, uid, waiterName, initial, printWarningFor, onSent, onExit, onNeedName }: Props) {
+export default function MesaScreen({ tables, index, menu, config, rules, services, uid, waiterName, initial, printWarningFor, onSent, onExit, onNeedName, favorites }: Props) {
   const { addAlert } = useAlert();
   const [groups, setGroups] = useState<MesaGroup[]>(initial ?? []);
   const [selected, setSelected] = useState<number[]>([]);
@@ -721,6 +724,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
           onSubmitHalf={addHalfPizza}
           onEscape={() => addInput.current?.focus()}
           disabled={sending}
+          favorites={favorites}
           actions={
             <>
               <button

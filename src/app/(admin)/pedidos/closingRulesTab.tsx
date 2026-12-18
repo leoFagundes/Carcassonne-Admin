@@ -34,6 +34,7 @@ import {
   LuRadio,
   LuReceipt,
   LuSmartphone,
+  LuStar,
   LuTag,
   LuTicket,
   LuTrash2,
@@ -322,11 +323,14 @@ function Rule({
 }
 
 /** Blocos de regras e as regras de cada um (o índice ao lado e a faixa de atalhos). */
-const NAV: (SettingsNavSection & { items: { id: RuleKey; label: string }[] })[] = [
+const NAV: (SettingsNavSection & {
+  items: { id: RuleKey; label: string }[];
+})[] = [
   {
     id: "regras-conta",
     title: "Conta",
-    description: "O que o fechamento da conta aplica sozinho: entrada, serviço, descontos, combos e a impressão.",
+    description:
+      "O que o fechamento da conta aplica sozinho: entrada, serviço, descontos, combos e a impressão.",
     icon: <LuReceipt size={14} />,
     items: [
       { id: "entrada", label: "Entrada" },
@@ -341,18 +345,21 @@ const NAV: (SettingsNavSection & { items: { id: RuleKey; label: string }[] })[] 
   {
     id: "regras-lancar",
     title: "Lançar",
-    description: "A tela do garçom: observações rápidas, vibração e o papel da mesa.",
+    description:
+      "A tela do garçom: observações rápidas, vibração, favoritos e o papel da mesa.",
     icon: <LuSmartphone size={14} />,
     items: [
       { id: "quickNotes", label: "Observações rápidas" },
       { id: "vibrate", label: "Vibração" },
+      { id: "favorites", label: "Favoritos" },
       { id: "tablePaper", label: "Papel da mesa" },
     ],
   },
   {
     id: "regras-aovivo",
     title: "Ao vivo",
-    description: "A aba das comandas abertas: avisos de cancelamento e comanda esquecida.",
+    description:
+      "A aba das comandas abertas: avisos de cancelamento e comanda esquecida.",
     icon: <LuRadio size={14} />,
     items: [
       { id: "cancelNotice", label: "Aviso de item cancelado" },
@@ -361,9 +368,17 @@ const NAV: (SettingsNavSection & { items: { id: RuleKey; label: string }[] })[] 
   },
 ];
 
-const RULE_KEYS = new Set<string>(NAV.flatMap((section) => section.items.map((item) => item.id)));
+const RULE_KEYS = new Set<string>(
+  NAV.flatMap((section) => section.items.map((item) => item.id)),
+);
 
-function Group({ index, children }: { index: number; children: React.ReactNode }) {
+function Group({
+  index,
+  children,
+}: {
+  index: number;
+  children: React.ReactNode;
+}) {
   return (
     <SettingsBlock section={NAV[index]}>
       <ul className="flex flex-col gap-1.5">{children}</ul>
@@ -1015,6 +1030,7 @@ const FIELDS: Record<RuleKey, (keyof ClosingRules)[]> = {
   bill: ["billSector", "printOnClose"],
   quickNotes: ["quickNotes"],
   vibrate: ["vibrate"],
+  favorites: ["favorites"],
   tablePaper: ["tablePaper"],
   cancelNotice: ["cancelNotice"],
   idleAlert: ["idleAlert"],
@@ -1535,6 +1551,19 @@ export default function ClosingRulesTab({
               on={draft.vibrate}
               onChange={(vibrate) => set({ vibrate })}
               label="Vibrar no Lançar"
+              disabled={disabled}
+            />
+          </Rule>
+          <Rule
+            k="favorites"
+            title="Favoritos"
+            icon={<LuStar size={16} />}
+            hint="Cada conta marca os itens que mais lança (ícone de estrela no Lançar) e eles aparecem primeiro, na categoria Favoritos. Desligado, a estrela e a categoria somem para todos; os favoritos de cada conta continuam guardados."
+          >
+            <Toggle
+              on={draft.favorites}
+              onChange={(favorites) => set({ favorites })}
+              label="Favoritos no Lançar"
               disabled={disabled}
             />
           </Rule>

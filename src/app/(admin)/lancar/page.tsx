@@ -5,9 +5,10 @@ import { subscribeClosingRules, subscribePendingForComanda } from "@/services/re
 import { subscribeAgents } from "@/services/repositories/PrintJobRepository";
 import { loadSaleCatalog, subscribeExtras, subscribePedidosConfig, subscribeSoldOutItems } from "@/services/repositories/SaleCatalogRepository";
 import { subscribeSideDishes } from "@/services/repositories/SideDishRepository";
+import AdminRepository from "@/services/repositories/AdminRepository";
 import LancarScreen, { type LancarServices } from "./lancarScreen";
 
-const SERVICES: LancarServices = { loadSaleCatalog, subscribePedidosConfig, subscribeExtras, subscribeOpenComanda, launchOrder, newOrderId, subscribeComandaOrders, subscribeClosingRules, findClosedSince, subscribeAgents, subscribeSideDishes, subscribePendingForComanda, subscribeOpenComandas, newPrintJobId, createRoundJobs, subscribeSoldOutItems };
+const SERVICES: LancarServices = { loadSaleCatalog, subscribePedidosConfig, subscribeExtras, subscribeOpenComanda, launchOrder, newOrderId, subscribeComandaOrders, subscribeClosingRules, findClosedSince, subscribeAgents, subscribeSideDishes, subscribePendingForComanda, subscribeOpenComandas, newPrintJobId, createRoundJobs, subscribeSoldOutItems, setLaunchFavorites: (uid, keys) => AdminRepository.setLaunchFavorites(uid, keys) };
 
 /** Lançar pedidos (garçons). A tela fica em lancarScreen.tsx. */
 export default function LancarPage() {

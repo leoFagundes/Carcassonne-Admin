@@ -16,7 +16,8 @@
  */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LuChevronUp, LuMessageSquareText, LuPencil, LuPlus, LuReceiptText, LuSearch, LuSend, LuSmartphone, LuTrash2 } from "react-icons/lu";
+import { LuChevronUp, LuMessageSquareText, LuPencil, LuPlus, LuReceiptText, LuSearch, LuSend, LuSmartphone, LuStar, LuTrash2 } from "react-icons/lu";
+import { favoriteEntries, toggleFavorite } from "@/pedidos/favorites";
 import AdminNameEditor from "@/components/adminNameEditor";
 import { useAlert } from "@/contexts/alertProvider";
 import { DEFAULT_PEDIDOS_CONFIG, type PedidosConfig } from "@/pedidos/config";
@@ -32,6 +33,7 @@ import {
   orderTotalCents,
   parseComandaInput,
   resolveTable,
+  tableChoice,
   slotNeedsPick,
   type Comanda,
   type LaunchCombo,
@@ -71,6 +73,8 @@ import LineEditor from "./lineEditor";
 import MenuBrowser from "./menuBrowser";
 import SentStatus, { type SentOrder } from "./sentStatus";
 import SendQueuePanel from "./sendQueuePanel";
+import TableMoveAsk from "./tableMoveAsk";
+import FavoritesSheet from "./favoritesSheet";
 import { emitFlushed, onFlushed, setQueue, useOnline, useSendQueue } from "./sendQueueStore";
 
 type Target = { number: number; table: number | null };
@@ -91,6 +95,8 @@ export type LancarServices = LookupServices & MesaServices & {
   launchOrder: typeof launchOrder;
   /** Id do pedido escolhido antes de enviar (sem internet, a fila reenvia com o mesmo). */
   newOrderId: typeof newOrderId;
+  /** Favoritos do Lançar da conta logada. */
+  setLaunchFavorites: typeof AdminRepository.setLaunchFavorites;
 };
 
 /** Item que pede detalhes na hora de lançar (acompanhamento para escolher ou extras). */
@@ -118,6 +124,24 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const vib = rules.vibrate;
   const print = usePrintStatus(services.subscribeAgents, config.sectors);
   const menu = useMemo(() => (catalog ? buildLaunchMenu(catalog, index, catalog.categories, config.itemOrder) : { categories: [], combos: [] }), [catalog, index, config.itemOrder]);
+
+  // ── Favoritos da conta (estrela no canto; o gerente liga em Regras → Lançar) ──
+  const [showFavs, setShowFavs] = useState(false);
+  // Enquanto a gaveta está aberta, a lista mostra cada toque na hora (o banco confirma depois)
+  const [favDraft, setFavDraft] = useState<string[] | null>(null);
+  const favKeys = favDraft ?? me.launchFavorites;
+  const favMenu = useMemo(() => (rules.favorites ? favoriteEntries(menu, me.launchFavorites) : undefined), [rules.favorites, menu, me.launchFavorites]);
+  function toggleFav(key: string) {
+    if (!uid) return;
+    const next = toggleFavorite(favKeys, key);
+    if (next === favKeys) return;
+    setFavDraft(next);
+    services.setLaunchFavorites(uid, next).catch((e) => {
+      console.error("Erro ao salvar os favoritos:", e);
+      setFavDraft(null);
+      addAlert("Não deu para salvar os favoritos. Confira a internet e tente de novo.");
+    });
+  }
 
   const loadCatalog = useCallback(() => {
     setCatalogFailed(false);
@@ -190,6 +214,9 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const [pending, setPending] = useState<Target | null>(null);
   // Número a que `open` se refere (evita decidir com a leitura da comanda anterior)
   const [loadedFor, setLoadedFor] = useState<number | null>(null);
+  // Comanda aberta em outra mesa ("1002,2" com a 1002 na 1): mudar ou manter, antes do cardápio
+  const [moveAsk, setMoveAsk] = useState<{ number: number; from: number; to: number } | null>(null);
+  const moveButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const watched = (pending ?? target)?.number ?? null;
 
   useEffect(() => {
@@ -247,6 +274,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
     setComandaText("");
     setComandaError("");
     setPending(null);
+    setMoveAsk(null);
     if (focusField) later(() => comandaInput.current?.focus());
   }
 
@@ -316,11 +344,40 @@ export default function LancarScreen({ services }: { services: LancarServices })
     };
     if (open && isFromPreviousDay(open, Date.now())) return stay(String(pending.number), staleComandaMessage(open));
     if (!resolveTable(open, pending.table).ok) return stay(`${pending.number},`, `A comanda ${pending.number} é nova: digite a mesa depois da vírgula (ex.: ${pending.number},5).`);
-    setTarget(pending);
+    if (moveAsk?.number === pending.number) return;
+    const choice = tableChoice(open, pending.table);
+    if (choice) {
+      setMoveAsk({ number: pending.number, ...choice });
+      return;
+    }
+    acceptTarget(pending);
+  }, [pending, loadedFor, open, moveAsk]);
+
+  function acceptTarget(t: Target) {
+    setTarget(t);
     setPending(null);
+    setMoveAsk(null);
     setEditingTarget(false);
     later(() => searchInput.current?.focus({ preventScroll: true }));
-  }, [pending, loadedFor, open]);
+  }
+
+  /** Um toque: leva a comanda para a mesa digitada ou deixa onde está. */
+  function chooseTable(keep: boolean) {
+    if (!moveAsk) return;
+    const { number, to } = moveAsk;
+    setComandaText(keep ? String(number) : `${number},${to}`);
+    acceptTarget({ number, table: keep ? null : to });
+  }
+
+  function cancelMoveAsk() {
+    setMoveAsk(null);
+    setPending(null);
+    later(() => {
+      const el = comandaInput.current;
+      el?.focus();
+      el?.setSelectionRange(el.value.length, el.value.length);
+    });
+  }
 
   function consult() {
     const parsed = parseComandaInput(comandaText);
@@ -362,6 +419,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
   function resetAll() {
     setTarget(null);
     setPending(null);
+    setMoveAsk(null);
     setOpen(undefined);
     setLines([]);
     setEditing(null);
@@ -727,6 +785,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
             printWarningFor={(sectors) => sectorWarning(print.status, sectors)}
             onSent={setSent}
             onNeedName={() => setAskName(true)}
+            favorites={favMenu}
             onExit={() => {
               clearMesaDraft(window.localStorage, uid);
               setMesa(null);
@@ -749,6 +808,18 @@ export default function LancarScreen({ services }: { services: LancarServices })
               <label htmlFor="lancar-comanda" className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/55">
                 {fieldMode === "mesa" ? "Mesa" : "Comanda,mesa"}
               </label>
+              <div className="flex items-center gap-2">
+              {rules.favorites && uid && catalog && (
+                <button
+                  type="button"
+                  onClick={() => setShowFavs(true)}
+                  aria-label="Meus favoritos"
+                  title="Meus favoritos: os itens que aparecem primeiro no cardápio"
+                  className="flex h-[2.625rem] w-[2.625rem] shrink-0 cursor-pointer items-center justify-center rounded-xl border border-primary-gold/25 bg-secondary-black/70 text-primary-gold/70 transition-colors hover:border-primary-gold/60 hover:text-primary-gold"
+                >
+                  <LuStar size={18} aria-hidden className={me.launchFavorites.length ? "fill-primary-gold/80" : ""} />
+                </button>
+              )}
               <div role="radiogroup" aria-label="Lançar para uma comanda ou para a mesa" title={`Trocar (${modeKey})`} className="flex rounded-xl border border-primary-gold/25 bg-secondary-black/70 p-0.5">
                 {(["comanda", "mesa"] as const).map((m, i) => {
                   const on = fieldMode === m;
@@ -780,6 +851,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
                   );
                 })}
               </div>
+              </div>
             </div>
             <div className="flex gap-2">
               <input
@@ -790,6 +862,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
                   setComandaText(e.target.value);
                   setComandaError("");
                   setPending(null);
+                  setMoveAsk(null);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && e.shiftKey && fieldMode === "comanda") {
@@ -800,6 +873,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
                   if (e.key === "Escape" && target) {
                     e.preventDefault();
                     setPending(null);
+                    setMoveAsk(null);
                     setComandaError("");
                     setComandaText(target.table === null ? String(target.number) : `${target.number},${target.table}`);
                     setEditingTarget(false);
@@ -815,10 +889,10 @@ export default function LancarScreen({ services }: { services: LancarServices })
               />
               <button
                 type="submit"
-                disabled={sending || !!pending}
+                disabled={sending || (!!pending && !moveAsk)}
                 className="h-14 shrink-0 cursor-pointer rounded-xl bg-primary-gold px-5 text-base font-bold text-primary-black transition hover:brightness-105 disabled:opacity-50"
               >
-                {pending ? "…" : "OK"}
+                {pending && !moveAsk ? "…" : "OK"}
               </button>
               {fieldMode === "comanda" && (<button
                 type="button"
@@ -833,6 +907,8 @@ export default function LancarScreen({ services }: { services: LancarServices })
             </div>
             {comandaError ? (
               <span role="alert" className="text-xs text-orange-300">{comandaError}</span>
+            ) : moveAsk ? (
+              <TableMoveAsk ask={moveAsk} buttons={moveButtons} onChoose={chooseTable} onCancel={cancelMoveAsk} />
             ) : pending ? (
               <span className="text-xs text-primary-gold/55">Conferindo a comanda {pending.number}…</span>
             ) : (
@@ -918,6 +994,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
               onEscape={editTarget}
               disabled={sending}
               actions={freeButtons}
+              favorites={favMenu}
             />
             <aside className="hidden lg:block">
               <div className="sticky top-2 flex max-h-[calc(100dvh-1rem)] flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/40 p-3">
@@ -1059,6 +1136,17 @@ export default function LancarScreen({ services }: { services: LancarServices })
         </BottomSheet>
       )}
 
+      {showFavs && (
+        <FavoritesSheet
+          menu={menu}
+          keys={favKeys}
+          onToggle={toggleFav}
+          onClose={() => {
+            setShowFavs(false);
+            setFavDraft(null);
+          }}
+        />
+      )}
       {lookup !== null && <ComandaLookup number={lookup} services={services} catalog={catalog} onLaunch={launchFromLookup} onRepeat={(o) => repeat(lookup, o)} onClose={() => setLookup(null)} />}
 
       {askName && uid && (
