@@ -3,6 +3,7 @@ import type { BoardgameType, ComboType, DescriptionTypeProps, InfoType, MenuItem
 import { revivePayload } from "@/utils/publicPayload";
 import { createChangeNotifier, type PublicArea } from "@/utils/publicChange";
 import { adminApi } from "@/services/rentalApi";
+import type { PublicLink } from "@/utils/linktree";
 
 type WithId<T> = T & { id: string };
 
@@ -51,6 +52,12 @@ export async function fetchPublicMenu(): Promise<PublicMenu | null> {
 export async function fetchPublicAcervo(): Promise<PublicAcervo | null> {
   const data = await fetchPublic("/api/public/acervo");
   return arrays(data, ["games"]) ? (data as PublicAcervo) : null;
+}
+
+/** Links do /linktree lidos pelo servidor; null = usar a leitura direta do banco. */
+export async function fetchPublicLinks(): Promise<PublicLink[] | null> {
+  const data = await fetchPublic("/api/public/linktree");
+  return arrays(data, ["links"]) ? (data as { links: PublicLink[] }).links : null;
 }
 
 /**

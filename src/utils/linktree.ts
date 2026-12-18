@@ -102,3 +102,35 @@ export function isBotAgent(userAgent: string | null): boolean {
   if (!userAgent) return true;
   return /bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|embedly|whatsapp|telegram/i.test(userAgent);
 }
+
+/** O que a página /linktree precisa de cada link (sem contagem de cliques). */
+export interface PublicLink {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  url: string;
+  order?: number;
+  isVisible: boolean;
+  isFeatured: boolean;
+}
+
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+/**
+ * Links lidos no servidor, prontos para a página: só os campos que ela usa,
+ * sem os ocultos e sem os que não têm endereço, já na ordem do linktree.
+ */
+export function publicLinks(docs: (Record<string, unknown> & { id: string })[]): PublicLink[] {
+  const list = docs.map((d) => ({
+    id: d.id,
+    name: str(d.name),
+    description: str(d.description),
+    icon: str(d.icon),
+    url: str(d.url),
+    order: typeof d.order === "number" && Number.isFinite(d.order) ? d.order : undefined,
+    isVisible: d.isVisible !== false,
+    isFeatured: d.isFeatured === true,
+  }));
+  return linktreeOrder(list.filter((l) => l.url.trim() !== ""));
+}

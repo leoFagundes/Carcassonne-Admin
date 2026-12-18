@@ -99,3 +99,32 @@ describe("envio de acessos e cliques do linktree", () => {
     expect(isBotAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0 Safari/537.36")).toBe(false);
   });
 });
+
+describe("links públicos do linktree (prontos no servidor)", () => {
+  it("só os campos que a página mostra, sem contagem de cliques", async () => {
+    const { publicLinks } = await import("../linktree");
+    const out = publicLinks([
+      { id: "a", name: "Instagram", description: "Fotos", icon: "instagram", url: "https://x", order: 1, clicks: 9, clicksByDay: { "2026-01-01": 9 } },
+    ]);
+    expect(out).toEqual([
+      { id: "a", name: "Instagram", description: "Fotos", icon: "instagram", url: "https://x", order: 1, isVisible: true, isFeatured: false },
+    ]);
+  });
+
+  it("tira os ocultos e os sem endereço; destacados primeiro", async () => {
+    const { publicLinks } = await import("../linktree");
+    const out = publicLinks([
+      { id: "a", name: "A", url: "https://a", order: 0 },
+      { id: "b", name: "B", url: "https://b", order: 1, isFeatured: true },
+      { id: "c", name: "C", url: "https://c", order: 2, isVisible: false },
+      { id: "d", name: "D", url: "", order: 3 },
+    ]);
+    expect(ids(out)).toEqual(["b", "a"]);
+  });
+
+  it("campos faltando ou de tipo errado viram valores seguros", async () => {
+    const { publicLinks } = await import("../linktree");
+    const [link] = publicLinks([{ id: "a", name: 5, description: null, icon: undefined, url: "https://a", order: "x" }]);
+    expect(link).toEqual({ id: "a", name: "", description: "", icon: "", url: "https://a", isVisible: true, isFeatured: false });
+  });
+});

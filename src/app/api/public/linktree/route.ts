@@ -1,8 +1,16 @@
+import { withApi } from "@/services/server/apiHelpers";
 import { getAdminDb } from "@/services/server/firebaseAdmin";
+import { getPublicLinks } from "@/services/server/publicLinks";
 import { recordLinktreeEvent } from "@/services/server/linktreeService";
 import { isBotAgent, parseLinktreeEvent } from "@/utils/linktree";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Links visíveis do /linktree (sem login). A página já vem com eles do
+ * servidor; isto é a reserva caso essa primeira leitura tenha falhado.
+ */
+export const GET = withApi(async () => ({ links: await getPublicLinks() }));
 
 /**
  * Acessos à página /linktree e cliques nos links (sem login).
