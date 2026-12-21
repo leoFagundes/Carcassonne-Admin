@@ -66,6 +66,8 @@ export type ClosingRules = {
   tablePaper: TablePaper;
   /** Ao vivo → Preparo: tela dos pedidos para o bar/cozinha (tablet). Cor amarela e vermelha pelo tempo. Padrão: desligada. */
   preparo: { enabled: boolean; warnMinutes: number; lateMinutes: number; totals: boolean; fontSize: PrepFont; sound: PrepSound };
+  /** Ao vivo: som quando chega pedido novo numa comanda (padrão: sem som). Cada computador pode silenciar o seu. */
+  liveSound: PrepSound;
   /** Impressão: por quantas horas o pedido sem impressora ainda sai sozinho (null = sem limite). Programa 0.6.0. Padrão: 6. */
   printQueueHours: number | null;
 };
@@ -84,14 +86,23 @@ export const PREP_FONTS: { id: PrepFont; label: string; zoom: number }[] = [
   { id: "grande", label: "Grande", zoom: 1.15 },
   { id: "maior", label: "Maior", zoom: 1.32 },
 ];
-/** Tela de preparo: som quando chega pedido novo. */
-export type PrepSound = "nenhum" | "sino" | "bipe" | "suave";
+/** Som quando chega pedido novo (tela de preparo e Ao vivo). */
+export type PrepSound = "nenhum" | "sino" | "bipe" | "suave" | "campainha" | "carrilhao" | "marimba" | "gota" | "moeda" | "alerta";
 export const PREP_SOUNDS: { id: PrepSound; label: string }[] = [
   { id: "nenhum", label: "Sem som" },
   { id: "sino", label: "Sino" },
   { id: "bipe", label: "Bipe" },
   { id: "suave", label: "Suave" },
+  { id: "campainha", label: "Campainha de balcão" },
+  { id: "carrilhao", label: "Carrilhão" },
+  { id: "marimba", label: "Marimba" },
+  { id: "gota", label: "Gota" },
+  { id: "moeda", label: "Moeda" },
+  { id: "alerta", label: "Alerta forte" },
 ];
+const soundOf = (v: unknown): PrepSound => PREP_SOUNDS.find((f) => f.id === v)?.id ?? "nenhum";
+/** Nome do som para mostrar ("Carrilhão"). */
+export const soundLabel = (id: PrepSound) => PREP_SOUNDS.find((s) => s.id === id)?.label ?? id;
 
 /** Tela de preparo: minutos para o amarelo e o vermelho. */
 export const PREP_MINUTES = { min: 5, max: 240, warn: 30, late: 60 } as const;
@@ -120,6 +131,7 @@ export const DEFAULT_CLOSING_RULES: ClosingRules = {
   favorites: true,
   tablePaper: "comanda",
   preparo: { enabled: false, warnMinutes: PREP_MINUTES.warn, lateMinutes: PREP_MINUTES.late, totals: false, fontSize: "normal", sound: "nenhum" },
+  liveSound: "nenhum",
   printQueueHours: DEFAULT_PRINT_QUEUE_HOURS,
 };
 
@@ -133,7 +145,7 @@ function sanitizePreparo(raw: unknown): ClosingRules["preparo"] {
   const late = int(p?.lateMinutes, PREP_MINUTES.min, PREP_MINUTES.max);
   const ok = warn !== null && late !== null && late > warn;
   const fontSize = PREP_FONTS.find((f) => f.id === p?.fontSize)?.id ?? "normal";
-  const sound = PREP_SOUNDS.find((f) => f.id === p?.sound)?.id ?? "nenhum";
+  const sound = soundOf(p?.sound);
   return { enabled: p?.enabled === true, warnMinutes: ok ? warn : PREP_MINUTES.warn, lateMinutes: ok ? late : PREP_MINUTES.late, totals: p?.totals === true, fontSize, sound };
 }
 
@@ -258,6 +270,7 @@ export function sanitizeClosingRules(raw: unknown): ClosingRules {
     vibrate: r.vibrate !== false,
     favorites: r.favorites !== false,
     preparo: sanitizePreparo(r.preparo),
+    liveSound: soundOf(r.liveSound),
     tablePaper: r.tablePaper === "mesa" ? "mesa" : "comanda",
     printQueueHours: printQueueHoursOf(r),
   };

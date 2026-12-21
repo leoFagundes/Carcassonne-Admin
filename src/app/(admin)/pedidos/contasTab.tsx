@@ -21,6 +21,7 @@ import { billPrintRows, changeCents, dayTotalCents, filterContas, reopenProblem,
 import { formatBRL } from "@/rental/money";
 import type { findContasByNumber, printConta, reopenConta, setContaCpf, setContaTeste, subscribeContasOfDay } from "@/services/repositories/ContaRepository";
 import TestContasPanel, { type TestContasServices } from "./testContasPanel";
+import LoadingSkeleton from "./loadingSkeleton";
 import { testCleanupPlan } from "@/pedidos/testContas";
 import { useShortcut, useShortcutLabel } from "./shortcuts";
 
@@ -540,6 +541,7 @@ export default function ContasTab({
       {failed && (
         <p className="rounded-xl border border-orange-300/30 px-3 py-2 text-xs text-orange-200">Não foi possível ler as contas. Confira a internet e se as regras do banco foram publicadas.</p>
       )}
+      {contas === null && !failed && <LoadingSkeleton label="Carregando as contas…" />}
       {contas !== null && !!contas.length && !everywhere && !shown.length && (
         <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/65">Nenhuma conta neste dia com &ldquo;{search.trim()}&rdquo;.</p>
       )}

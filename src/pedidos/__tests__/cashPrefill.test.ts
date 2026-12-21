@@ -71,7 +71,8 @@ describe("Levar para o Caixa com pagamento só pelo tipo", () => {
   });
   it("lido de volta igual; formato antigo (sem toSplit) também serve", () => {
     expect(parsePrefill(JSON.stringify(p), "2026-12-09")).toEqual(p);
-    const { toSplit: _drop, ...old } = p;
+    const old: Partial<typeof p> = { ...p };
+    delete old.toSplit;
     expect(parsePrefill(JSON.stringify(old), "2026-12-09")?.toSplit).toEqual([]);
     expect(parsePrefill(JSON.stringify({ ...p, toSplit: [{ kind: "debito", cents: -1 }] }), "2026-12-09")).toBeNull();
   });

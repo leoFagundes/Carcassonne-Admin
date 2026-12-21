@@ -131,7 +131,7 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-6" style={visible ? { top: visible.top, height: visible.height, bottom: "auto" } : undefined}>
       <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-[2px] animate-[fadeIn_.15s_ease-out]"
+        className="absolute inset-0 bg-black/60 backdrop-blur-[2px] animate-[sheetFade_.15s_ease-out]"
         style={{ opacity: leaving ? 0 : 1 - Math.min(drag / 500, 0.6), transition: held ? "none" : "opacity .18s ease-out" }}
         onClick={() => close.current()}
         aria-hidden
@@ -151,7 +151,6 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
           transition: held ? "none" : "transform .18s ease-out",
         }}
       >
-        <style>{`@keyframes sheetUp{from{transform:translateY(24px);opacity:.4}to{transform:none;opacity:1}}@keyframes fadeIn{from{opacity:0}to{opacity:1}}`}</style>
         <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-primary-gold/20 sm:hidden" aria-hidden />
         <div className="flex shrink-0 items-start gap-3 border-b border-primary-gold/10 px-4 pb-3 pt-2.5 sm:pt-4">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">

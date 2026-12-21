@@ -11,7 +11,7 @@
  * estava aberta. Esc sai.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuArrowDownUp, LuArrowRight, LuBan, LuCheck, LuChefHat, LuFlag, LuHistory, LuMaximize, LuMinimize, LuTriangleAlert, LuUndo2, LuVolume2, LuX } from "react-icons/lu";
+import { LuArrowDownUp, LuArrowRight, LuBan, LuCheck, LuChefHat, LuFlag, LuHistory, LuMaximize, LuMinimize, LuTriangleAlert, LuUndo2, LuVolume2, LuVolumeX, LuX } from "react-icons/lu";
 import BottomSheet from "../lancar/bottomSheet";
 import { LayerContext, useLayerKeys, useNewLayer } from "../lancar/layers";
 import { useAlert } from "@/contexts/alertProvider";
@@ -36,7 +36,8 @@ import {
 import { workdayDate } from "@/pedidos/workday";
 import type { subscribeOpenComandas, subscribeOrdersSince } from "@/services/repositories/ComandaRepository";
 import type { setPrepMarks, subscribePrepState } from "@/services/repositories/PreparoRepository";
-import { playPrepSound, unlockPrepSound, watchPrepSound } from "./prepSound";
+import LoadingSkeleton from "./loadingSkeleton";
+import { playPrepSound, readMutedHere, unlockPrepSound, watchPrepSound, writeMutedHere } from "./prepSound";
 
 const SECTOR_KEY = "preparo-setor";
 const ORDER_KEY = "preparo-ordem";
@@ -95,6 +96,17 @@ export default function PrepBoard({ sectors, rule, services, onClose }: Props) {
   const [full, setFull] = useState(false);
   const [canFull, setCanFull] = useState(false);
   const [soundBlocked, setSoundBlocked] = useState(false);
+  /** Silenciado só neste aparelho (a regra continua valendo nos outros). */
+  const [mutedHere, setMutedHere] = useState(false);
+  useEffect(() => setMutedHere(readMutedHere("preparo")), []);
+  const mutedRef = useRef(false);
+  mutedRef.current = mutedHere;
+  const toggleMute = () => {
+    const next = !mutedHere;
+    setMutedHere(next);
+    writeMutedHere("preparo", next);
+    if (!next) void unlockPrepSound().then(() => playPrepSound(rule.sound));
+  };
 
   // Preferências deste aparelho (os prontos agora são de todos: limpa os antigos guardados aqui)
   useEffect(() => {
@@ -275,7 +287,7 @@ export default function PrepBoard({ sectors, rule, services, onClose }: Props) {
     seen.current = { sector: activeSector, ids: new Set([...(prev?.sector === activeSector ? prev.ids : []), ...ids]) };
     if (!prev || prev.sector !== activeSector) return;
     const t = Date.now();
-    if (events.some((e) => !prev.ids.has(e.id) && t - e.at < SOUND_MAX_AGE_MS)) playPrepSound(rule.sound);
+    if (events.some((e) => !prev.ids.has(e.id) && t - e.at < SOUND_MAX_AGE_MS) && !mutedRef.current) playPrepSound(rule.sound);
   }, [cards, shared, orders, activeSector, rule.sound]);
 
   const markDone = (card: PrepCard) => {
@@ -315,7 +327,6 @@ export default function PrepBoard({ sectors, rule, services, onClose }: Props) {
   return (
     <LayerContext.Provider value={layer}>
       <div ref={box} role="dialog" aria-modal="true" aria-label="Tela de preparo" tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col bg-primary-black text-primary-gold outline-none">
-        <style>{`@keyframes prepIn{from{transform:translateY(-6px);opacity:0}to{transform:none;opacity:1}}`}</style>
         {/* Barra de cima */}
         <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-primary-gold/10 bg-secondary-black/70 px-3 py-2.5 sm:px-5">
           <div className="flex w-full items-center gap-3 sm:w-auto">
@@ -355,7 +366,21 @@ export default function PrepBoard({ sectors, rule, services, onClose }: Props) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-            {soundBlocked && (
+            {rule.sound !== "nenhum" && !(soundBlocked && !mutedHere) && (
+              <button
+                type="button"
+                aria-pressed={mutedHere}
+                onClick={toggleMute}
+                title={mutedHere ? "Sem som neste aparelho. Toque para voltar a tocar quando chega pedido." : "Toca quando chega pedido. Toque para silenciar só neste aparelho."}
+                className={`flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors ${
+                  mutedHere ? "border-orange-300/40 text-orange-200 hover:border-orange-300/70" : "border-primary-gold/20 text-primary-gold/80 hover:border-primary-gold/50 hover:text-primary-gold"
+                }`}
+              >
+                {mutedHere ? <LuVolumeX size={15} aria-hidden /> : <LuVolume2 size={15} aria-hidden />}
+                {mutedHere ? "Mudo aqui" : "Som"}
+              </button>
+            )}
+            {soundBlocked && !mutedHere && (
               <button
                 type="button"
                 onClick={() => void unlockPrepSound()}
@@ -422,7 +447,7 @@ export default function PrepBoard({ sectors, rule, services, onClose }: Props) {
               {failed ? (
                 <p className="mx-auto mt-16 max-w-md text-center text-sm text-red-200/80">Não deu para ler os pedidos. Confira a internet; a tela tenta de novo sozinha.</p>
               ) : orders === null || shared === null ? (
-                <p className="mt-16 text-center text-sm text-primary-gold/50">Carregando os pedidos…</p>
+                <LoadingSkeleton kind="cartoes" count={6} label="Carregando os pedidos…" />
               ) : cards.length === 0 ? (
                 <div className="mx-auto mt-24 flex max-w-sm flex-col items-center gap-3 text-center">
                   <span className="flex h-14 w-14 items-center justify-center rounded-full border border-emerald-400/20 text-emerald-300/80">

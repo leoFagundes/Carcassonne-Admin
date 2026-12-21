@@ -7,6 +7,7 @@
  * ajuste (quem tem "Dar desconto e cortesia"). Combo dá para desfazer um a um;
  * o desconto por consumo mostra a regra, quanto falta e pode ser tirado.
  */
+import { useEffect, useRef, useState } from "react";
 import {
   LuPackage,
   LuPackagePlus,
@@ -26,8 +27,30 @@ import {
   templateScope,
   type DiscountTemplate,
 } from "@/pedidos/discountTemplates";
+import { billChange, type BillChange } from "@/pedidos/billChange";
 import { formatBRL } from "@/rental/money";
 import { useShortcutLabel } from "../shortcuts";
+
+/**
+ * O total mudou (combo, desconto, serviço, pedido que chegou…): guarda a
+ * diferença e o motivo por 5 s. Abrir a conta não conta como mudança.
+ */
+function useBillChange(bill: BillResult): (BillChange & { id: number }) | null {
+  const prev = useRef<BillResult | null>(null);
+  const [change, setChange] = useState<(BillChange & { id: number }) | null>(null);
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = bill;
+    const c = before && billChange(before, bill);
+    if (c) setChange({ ...c, id: Date.now() });
+  }, [bill]);
+  useEffect(() => {
+    if (!change) return;
+    const t = setTimeout(() => setChange(null), 5000);
+    return () => clearTimeout(t);
+  }, [change]);
+  return change;
+}
 
 const pct = (bps: number) => `${String(bps / 100).replace(".", ",")}%`;
 
@@ -88,9 +111,12 @@ function Row({
   onAdjust,
   onUndoCombo,
   onRemoveAdded,
+  flash = false,
 }: {
   row: BillRow;
   number: number | null;
+  /** O total acabou de mudar por causa desta linha. */
+  flash?: boolean;
   canAdjust: boolean;
   onAdjust: (row: BillRow) => void;
   onUndoCombo: (row: BillRow) => void;
@@ -170,7 +196,7 @@ function Row({
       </span>
     </>
   );
-  const cls = `flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left ${
+  const cls = `${flash ? "bill-row-flash " : ""}flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-left ${
     row.type === "combo"
       ? "border-emerald-400/20 bg-emerald-400/[0.04]"
       : row.adjustment
@@ -283,6 +309,9 @@ export default function BillLines({
         .filter(Boolean)
         .join(" · ");
   const discountKey = useShortcutLabel("fechar.desconto");
+  const change = useBillChange(bill);
+  const why = change ? [...change.reasons.slice(0, 2), ...(change.reasons.length > 2 ? [`e mais ${change.reasons.length - 2}`] : [])].join(" · ") : "";
+  const delta = change ? `${change.deltaCents < 0 ? "−" : "+"}${formatBRL(Math.abs(change.deltaCents))}` : "";
   return (
     <div className="flex flex-col gap-3">
       {bill.rows.length ? (
@@ -296,6 +325,7 @@ export default function BillLines({
               onAdjust={onAdjust}
               onUndoCombo={onUndoCombo}
               onRemoveAdded={onRemoveAdded}
+              flash={!!change?.rowKeys.includes(r.key)}
             />
           ))}
         </ul>
@@ -366,11 +396,19 @@ export default function BillLines({
           </span>
           <span className="tabular-nums">{formatBRL(bill.serviceCents)}</span>
         </div>
-        <div className="mt-1 flex items-baseline justify-between border-t border-primary-gold/10 pt-2">
+        <div className="mt-1 flex items-baseline justify-between gap-2 border-t border-primary-gold/10 pt-2">
           <span className="text-base font-semibold text-primary-gold">
             Total
           </span>
-          <span className="text-2xl font-bold text-primary-gold tabular-nums">
+          {/* O que acabou de mudar o total (some sozinho); na mesma linha, para nada pular */}
+          {change && (
+            <span key={`d${change.id}`} role="status" title={change.reasons.join(" · ")} className="bill-delta flex min-w-0 flex-1 items-baseline justify-end gap-1.5 text-xs">
+              <span className="sr-only">Total mudou: </span>
+              <span className={`shrink-0 rounded px-1.5 py-0.5 font-semibold tabular-nums ${change.deltaCents < 0 ? "bg-emerald-400/15 text-emerald-200" : "bg-amber-300/15 text-amber-100"}`}>{delta}</span>
+              {why && <span className="truncate text-primary-gold/75">{why}</span>}
+            </span>
+          )}
+          <span key={`t${change?.id ?? 0}`} className={`${change ? "bill-total-flash " : ""}inline-block shrink-0 text-2xl font-bold text-primary-gold tabular-nums`}>
             {formatBRL(bill.totalCents)}
           </span>
         </div>

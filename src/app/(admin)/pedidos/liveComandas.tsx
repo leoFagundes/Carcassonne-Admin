@@ -11,7 +11,9 @@
  * F9 (de qualquer aba de Pedidos): pergunta o número (aceita o mesmo da busca).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuChefHat, LuChevronDown, LuClock, LuLayers, LuLayoutGrid, LuLink, LuList, LuLoaderCircle, LuPrinter, LuRadio, LuReceiptText, LuSearch, LuUnlink } from "react-icons/lu";
+import { LuChefHat, LuChevronDown, LuClock, LuLayers, LuLayoutGrid, LuLink, LuList, LuLoaderCircle, LuPrinter, LuRadio, LuReceiptText, LuSearch, LuUnlink, LuVolume2, LuVolumeX } from "react-icons/lu";
+import { FRESH_SHOW_MS, freshComandas } from "@/pedidos/liveFresh";
+import { playPrepSound, readMutedHere, unlockPrepSound, watchPrepSound, writeMutedHere } from "./prepSound";
 import { useAlert } from "@/contexts/alertProvider";
 import { findSector } from "@/pedidos/config";
 import { planGroups } from "@/pedidos/tableContas";
@@ -29,6 +31,7 @@ import BottomSheet from "../lancar/bottomSheet";
 import { ShortcutLayer } from "../lancar/layers";
 import ComandaDetail from "./comandaDetail";
 import PrepBoard from "./prepBoard";
+import LoadingSkeleton from "./loadingSkeleton";
 import type { MenuPick } from "./fechar/addToBill";
 import { useShortcut } from "./shortcuts";
 import type { AutoCombo, ClosingRules } from "@/pedidos/closingRules";
@@ -168,6 +171,58 @@ export default function LiveComandas({
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
   }, []);
+
+  // ── Pedido novo: destaque por alguns segundos e o som da regra ──
+  const liveSound = rules?.liveSound ?? "nenhum";
+  const [mutedHere, setMutedHere] = useState(false);
+  const [soundBlocked, setSoundBlocked] = useState(false);
+  /** Comandas que acabaram de receber pedido → até quando ficam destacadas. */
+  const [fresh, setFresh] = useState<Record<string, number>>({});
+  const [freshSay, setFreshSay] = useState("");
+  const seenOrders = useRef<ReturnType<typeof freshComandas>["seen"] | null>(null);
+  const soundRef = useRef({ liveSound, mutedHere, prepOpen });
+  soundRef.current = { liveSound, mutedHere, prepOpen };
+  useEffect(() => setMutedHere(readMutedHere("aovivo")), []);
+  // O navegador só toca depois de um toque/tecla na página
+  useEffect(() => {
+    if (liveSound === "nenhum") return setSoundBlocked(false);
+    const stop = watchPrepSound(setSoundBlocked);
+    const tap = () => void unlockPrepSound();
+    tap();
+    window.addEventListener("pointerdown", tap);
+    window.addEventListener("keydown", tap);
+    return () => {
+      stop();
+      window.removeEventListener("pointerdown", tap);
+      window.removeEventListener("keydown", tap);
+    };
+  }, [liveSound]);
+  useEffect(() => {
+    if (!comandas) return;
+    const t = Date.now();
+    const r = freshComandas(seenOrders.current, comandas, t);
+    seenOrders.current = r.seen;
+    if (!r.fresh.length) return;
+    setFresh((f) => ({ ...f, ...Object.fromEntries(r.fresh.map((id) => [id, t + FRESH_SHOW_MS])) }));
+    const names = comandas.filter((c) => r.fresh.includes(c.id)).map((c) => `comanda ${c.number}, mesa ${c.table}`);
+    setFreshSay(`Pedido novo: ${names.join("; ")}.`);
+    const snd = soundRef.current;
+    // A tela de preparo aberta toca o som dela
+    if (snd.liveSound !== "nenhum" && !snd.mutedHere && !snd.prepOpen) playPrepSound(snd.liveSound);
+  }, [comandas]);
+  useEffect(() => {
+    const until = Object.values(fresh);
+    if (!until.length) return;
+    const wait = Math.max(0, Math.min(...until) - Date.now()) + 50;
+    const t = setTimeout(() => setFresh((f) => Object.fromEntries(Object.entries(f).filter(([, u]) => u > Date.now()))), wait);
+    return () => clearTimeout(t);
+  }, [fresh]);
+  const toggleMute = () => {
+    const next = !mutedHere;
+    setMutedHere(next);
+    writeMutedHere("aovivo", next);
+    if (!next) void unlockPrepSound().then(() => playPrepSound(liveSound));
+  };
   // Atalho ("/") vai para a busca
   useShortcut("aovivo.busca", () => search.current?.focus(), active && !closingFor);
   // F9: qual comanda fechar (de qualquer aba)
@@ -529,13 +584,14 @@ export default function LiveComandas({
     const draft = pend?.printedAt === null;
     const changed = !!pend && pendingChanges(pend, [c]).length > 0;
     const idle = isIdle(c, idleRule, now);
+    const isFresh = c.id in fresh;
     return (
       <DragDrop key={c.id} item={{ kind: "comanda", id: c.id }} target={{ kind: "comanda", id: c.id }} dragDisabled={!!pend?.payments.length}>
       {(d) => (
       <li
         ref={d.drop.ref}
         id={`comanda-${c.id}`}
-        className={`relative overflow-hidden rounded-xl border ${d.isDragging ? "opacity-40" : ""} ${dropClass(d.drop)} ${expanded ? "border-primary-gold/35 bg-secondary-black/60" : idle ? "border-orange-300/30 bg-secondary-black/40" : "border-primary-gold/12 bg-secondary-black/40"}`}
+        className={`relative overflow-hidden rounded-xl border ${isFresh ? "live-fresh " : ""}${d.isDragging ? "opacity-40" : ""} ${dropClass(d.drop)} ${expanded ? "border-primary-gold/35 bg-secondary-black/60" : idle ? "border-orange-300/30 bg-secondary-black/40" : "border-primary-gold/12 bg-secondary-black/40"}`}
       >
         <button
           ref={d.ref}
@@ -564,8 +620,13 @@ export default function LiveComandas({
               Aberta {since(c.openedAt, now)} · {c.itemCount} {c.itemCount === 1 ? "item" : "itens"} · {c.orderCount} {c.orderCount === 1 ? "envio" : "envios"}
             </span>
             {/* No grupo, o cabeçalho já diz da conta; aqui só o que é desta comanda */}
-            {((pend && (!inGroup || changed)) || idle) && (
+            {((pend && (!inGroup || changed)) || idle || isFresh) && (
               <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                {isFresh && (
+                  <span className="live-fresh-chip flex items-center gap-1 rounded bg-emerald-400/15 px-1.5 py-0.5 font-semibold text-emerald-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" aria-hidden /> Chegou pedido
+                  </span>
+                )}
                 {idle && (
                   <span className="flex items-center gap-1 rounded bg-orange-400/15 px-1.5 py-0.5 font-semibold text-orange-200">
                     <LuClock size={11} aria-hidden /> sem pedido há {idleLabel(idleMinutes(c, now))}
@@ -710,6 +771,7 @@ export default function LiveComandas({
 
   return (
     <div className="flex flex-col gap-3">
+      <p className="sr-only" aria-live="polite">{active ? freshSay : ""}</p>
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex items-center gap-2 text-sm text-primary-gold/80">
           <LuRadio size={15} className="text-emerald-300" />
@@ -734,17 +796,40 @@ export default function LiveComandas({
             {idleCount} sem pedido há {idleLabel(idleRule.minutes)}+{filterIdle ? " · ver todas" : ""}
           </button>
         )}
+        {liveSound !== "nenhum" &&
+          (soundBlocked && !mutedHere ? (
+            <button
+              type="button"
+              onClick={() => void unlockPrepSound()}
+              className="ml-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-amber-300/40 bg-amber-300/10 px-3 text-xs font-semibold text-amber-100 hover:bg-amber-300/15"
+            >
+              <LuVolume2 size={14} aria-hidden /> Toque para ligar o som
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-pressed={mutedHere}
+              onClick={toggleMute}
+              title={mutedHere ? "Sem som neste computador. Toque para voltar a tocar quando chega pedido." : "Toca quando chega pedido. Toque para silenciar só neste computador."}
+              className={`ml-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                mutedHere ? "border-orange-300/40 text-orange-200 hover:border-orange-300/70" : "border-primary-gold/20 bg-primary-black/40 text-primary-gold/80 hover:border-primary-gold/50 hover:text-primary-gold"
+              }`}
+            >
+              {mutedHere ? <LuVolumeX size={14} aria-hidden /> : <LuVolume2 size={14} aria-hidden />}
+              {mutedHere ? "Mudo aqui" : "Som"}
+            </button>
+          ))}
         {prepRule && (
           <button
             type="button"
             onClick={() => setPrep(true)}
             title="Tela de preparo: os pedidos como comandas, para o bar ou a cozinha"
-            className="ml-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/20 bg-primary-black/40 px-3 text-xs font-semibold text-primary-gold/80 transition-colors hover:border-primary-gold/50 hover:text-primary-gold"
+            className={`${liveSound !== "nenhum" ? "" : "ml-auto "}flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/20 bg-primary-black/40 px-3 text-xs font-semibold text-primary-gold/80 transition-colors hover:border-primary-gold/50 hover:text-primary-gold`}
           >
             <LuChefHat size={14} aria-hidden /> Preparo
           </button>
         )}
-        <div role="radiogroup" aria-label="Como mostrar as comandas" className={`${prepRule ? "" : "ml-auto "}flex h-9 rounded-lg border border-primary-gold/20 bg-primary-black/40 p-0.5`}>
+        <div role="radiogroup" aria-label="Como mostrar as comandas" className={`${prepRule || liveSound !== "nenhum" ? "" : "ml-auto "}flex h-9 rounded-lg border border-primary-gold/20 bg-primary-black/40 p-0.5`}>
           {([
             ["lista", "Lista", <LuList key="l" size={14} aria-hidden />],
             ["mesas", "Mesas", <LuLayoutGrid key="m" size={14} aria-hidden />],
@@ -816,6 +901,8 @@ export default function LiveComandas({
         </p>
       )}
 
+      {comandas === null && !failed && <LoadingSkeleton kind={view === "mesas" ? "cartoes" : "linhas"} count={view === "mesas" ? 3 : 4} label="Carregando as comandas…" />}
+
       {comandas !== null && !shown.length && (
         <div className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/65">
           {filterIdle ? "Nenhuma comanda parada com essa busca." : q ? `Nenhuma comanda aberta com ${q}.` : "Nenhuma comanda aberta. As comandas aparecem aqui assim que um garçom lança o primeiro pedido."}
@@ -827,6 +914,7 @@ export default function LiveComandas({
         <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3" aria-label="Mesas com comanda aberta">
           {tables.map((t) => {
             const idleHere = t.comandas.filter((c) => isIdle(c, idleRule, now));
+            const freshHere = t.comandas.some((c) => c.id in fresh);
             const old = t.comandas.some((c) => isFromPreviousDay(c, now));
             const canJoin = !!billing;
             const parts = groupByMesa(t.comandas, pendings);
@@ -839,7 +927,7 @@ export default function LiveComandas({
               {(dm) => (
               <li
                 ref={dm.drop.ref}
-                className={`relative flex flex-col ${joined ? "sm:col-span-2" : ""} gap-2.5 rounded-2xl border p-3 ${dm.isDragging ? "opacity-40" : ""} ${dropClass(dm.drop)} ${old ? "border-orange-300/40 bg-orange-300/[0.04]" : idleHere.length ? "border-orange-300/30 bg-secondary-black/50" : joined ? "border-primary-gold/50 bg-primary-gold/[0.05] ring-4 ring-primary-gold/[0.07]" : "border-primary-gold/15 bg-secondary-black/50"}`}
+                className={`relative flex flex-col ${joined ? "sm:col-span-2" : ""} ${freshHere ? "live-fresh " : ""}gap-2.5 rounded-2xl border p-3 ${dm.isDragging ? "opacity-40" : ""} ${dropClass(dm.drop)} ${old ? "border-orange-300/40 bg-orange-300/[0.04]" : idleHere.length ? "border-orange-300/30 bg-secondary-black/50" : joined ? "border-primary-gold/50 bg-primary-gold/[0.05] ring-4 ring-primary-gold/[0.07]" : "border-primary-gold/15 bg-secondary-black/50"}`}
               >
                 {/* Segurar o topo do cartão arrasta a mesa inteira */}
                 <div ref={dm.ref} {...dm.handlers} title={dragOn ? `Segure e arraste para juntar ${joined ? "estas mesas" : "esta mesa"} com outra` : undefined} className={`${dm.dragClass} ${dragOn ? "cursor-grab active:cursor-grabbing" : ""} flex items-center justify-between gap-2`}>
@@ -892,7 +980,7 @@ export default function LiveComandas({
                           aria-keyshortcuts={dragOn ? "M" : undefined}
                           title={`Ver a comanda ${c.number} na lista${dragOn ? " · M: mover para outra conta" : ""}`}
                           className={`${d.dragClass} flex h-10 cursor-pointer items-center gap-2 border px-2.5 text-left transition-colors hover:border-primary-gold/60 ${canSep ? "rounded-l-lg" : "rounded-lg"} ${
-                            idle ? "border-orange-300/45" : pend ? (pend.printedAt === null ? "border-sky-300/40" : "border-amber-300/45") : "border-primary-gold/20"
+                            c.id in fresh ? "border-emerald-300/70 bg-emerald-400/10" : idle ? "border-orange-300/45" : pend ? (pend.printedAt === null ? "border-sky-300/40" : "border-amber-300/45") : "border-primary-gold/20"
                           }`}
                         >
                           <span className="font-mono text-sm font-bold text-primary-gold tabular-nums">{c.number}</span>

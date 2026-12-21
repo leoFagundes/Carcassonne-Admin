@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CLOSING_RULES, consumoRuleFor, entradaPriceFor, sanitizeClosingRules, workdayOf } from "../closingRules";
+import { DEFAULT_CLOSING_RULES, PREP_SOUNDS, consumoRuleFor, entradaPriceFor, sanitizeClosingRules, workdayOf } from "../closingRules";
 
 describe("regras de fechamento", () => {
   it("padrão: entrada R$ 25, quarta R$ 20; serviço 10% sem a entrada", () => {
@@ -136,5 +136,20 @@ describe("fila de impressão: quanto tempo o pedido espera (regra)", () => {
     expect(sanitizeClosingRules({ printQueueHours: 24 }).printQueueHours).toBe(24);
     expect(sanitizeClosingRules({ printQueueHours: null }).printQueueHours).toBeNull();
     expect(sanitizeClosingRules({ printQueueHours: 7 }).printQueueHours).toBe(6);
+  });
+});
+
+describe("sons (Preparo e Ao vivo)", () => {
+  it("lista: sem som + 9 sons, ids únicos", () => {
+    expect(PREP_SOUNDS[0].id).toBe("nenhum");
+    expect(PREP_SOUNDS.length).toBe(10);
+    expect(new Set(PREP_SOUNDS.map((s) => s.id)).size).toBe(10);
+    expect(PREP_SOUNDS.map((s) => s.id)).toEqual(expect.arrayContaining(["campainha", "carrilhao", "marimba", "gota", "moeda", "alerta"]));
+  });
+  it("som do Ao vivo: desligado por padrão; lido do banco só se existir", () => {
+    expect(DEFAULT_CLOSING_RULES.liveSound).toBe("nenhum");
+    expect(sanitizeClosingRules({ liveSound: "carrilhao" }).liveSound).toBe("carrilhao");
+    expect(sanitizeClosingRules({ liveSound: "trombone" }).liveSound).toBe("nenhum");
+    expect(sanitizeClosingRules({ preparo: { enabled: true, sound: "gota" } }).preparo.sound).toBe("gota");
   });
 });

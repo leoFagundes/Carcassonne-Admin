@@ -36,6 +36,12 @@ describe("resumo de cada regra (a linha fechada)", () => {
     expect(s.tablePaper).toBe("um papel por comanda");
     expect(s.cancelNotice).toBe("desligado");
     expect(s.idleAlert).toBe("desligado");
+    expect(s.liveSound).toBe("sem som");
+  });
+  it("sons pelo nome (não pela chave)", () => {
+    expect(rulesSummary(r({ liveSound: "carrilhao" })).liveSound).toBe("Carrilhão");
+    const p = { ...DEFAULT_CLOSING_RULES.preparo, enabled: true, sound: "carrilhao" as const };
+    expect(rulesSummary(r({ preparo: p })).preparo).toContain("som: Carrilhão");
   });
   it("listas e chaves mudadas", () => {
     const s = rulesSummary(

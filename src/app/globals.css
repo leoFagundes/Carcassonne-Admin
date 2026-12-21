@@ -1308,3 +1308,71 @@ html[data-site-theme]:not([data-site-theme="default"]) .settings-jump button:not
 .admin-scroll :focus:not(a, button, input, select, textarea, summary, iframe, video, audio, [tabindex], [contenteditable]) {
   outline: none;
 }
+
+/* ── Pedidos e Lançar: animações (antes declaradas dentro de cada componente) ── */
+@keyframes sheetUp {
+  from { transform: translateY(24px); opacity: 0.4; }
+  to { transform: none; opacity: 1; }
+}
+/* Fundo da gaveta (nome próprio: "fadeIn" acima é outro, que cresce do zero) */
+@keyframes sheetFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+/* Tela de preparo: cartão que chegou */
+@keyframes prepIn {
+  from { transform: translateY(-6px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+/* Ao vivo: comanda que acabou de receber pedido (alguns segundos) */
+@keyframes liveFresh {
+  0% { box-shadow: 0 0 0 0 rgb(52 211 153 / 0.55); }
+  70% { box-shadow: 0 0 0 7px rgb(52 211 153 / 0); }
+  100% { box-shadow: 0 0 0 0 rgb(52 211 153 / 0); }
+}
+.live-fresh {
+  border-color: rgb(110 231 183 / 0.6) !important;
+  animation: liveFresh 1.8s ease-out 3;
+}
+@keyframes liveFreshChip {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: none; }
+}
+.live-fresh-chip {
+  animation: liveFreshChip 0.3s ease-out;
+}
+/* Fechar conta: o total mudou (diferença e motivo por 5 s; a linha que causou pisca uma vez) */
+@keyframes billDelta {
+  0% { opacity: 0; transform: translateY(2px); }
+  6% { opacity: 1; transform: none; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.bill-delta {
+  animation: billDelta 5s ease-out forwards;
+}
+@keyframes billRowFlash {
+  from { background-color: rgb(230 197 107 / 0.16); border-color: rgb(230 197 107 / 0.55); }
+}
+.bill-row-flash {
+  animation: billRowFlash 1.6s ease-out;
+}
+@keyframes billTotalFlash {
+  0% { transform: scale(1.07); }
+  100% { transform: none; }
+}
+.bill-total-flash {
+  transform-origin: right center;
+  animation: billTotalFlash 0.5s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-fresh,
+  .live-fresh-chip,
+  .bill-row-flash,
+  .bill-total-flash {
+    animation: none;
+  }
+  .bill-delta {
+    animation: none;
+  }
+}

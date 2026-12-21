@@ -24,6 +24,7 @@ import {
 import {
   LuBadgePercent,
   LuBan,
+  LuBell,
   LuChevronDown,
   LuClock,
   LuHourglass,
@@ -42,12 +43,15 @@ import {
   LuTrash2,
   LuVibrate,
   LuVolume2,
+  LuVolumeX,
   LuWallet,
   LuX,
 } from "react-icons/lu";
 import {
   MAX_QUICK_NOTE_LEN,
   MAX_QUICK_NOTES,
+  soundLabel,
+  type PrepSound,
   type QuickNote,
   type TablePaper,
 } from "@/pedidos/closingRules";
@@ -375,11 +379,12 @@ const NAV: (SettingsNavSection & {
     id: "regras-aovivo",
     title: "Ao vivo",
     description:
-      "A aba das comandas abertas: avisos de cancelamento, comanda esquecida e a tela de preparo.",
+      "A aba das comandas abertas: avisos de cancelamento, comanda esquecida, som de pedido novo e a tela de preparo.",
     icon: <LuRadio size={14} />,
     items: [
       { id: "cancelNotice", label: "Aviso de item cancelado" },
       { id: "idleAlert", label: "Comanda esquecida" },
+      { id: "liveSound", label: "Som do Ao vivo" },
       { id: "preparo", label: "Tela de preparo" },
     ],
   },
@@ -443,6 +448,46 @@ function PrepChoice<T extends string>({
         </div>
         {!disabled && extra}
       </div>
+    </div>
+  );
+}
+
+/** Som de pedido novo: grade com os sons; escolher já toca (e "Ouvir" repete). */
+function SoundChoice({ label, value, onChange, disabled }: { label: string; value: PrepSound; onChange: (v: PrepSound) => void; disabled: boolean }) {
+  const play = (v: PrepSound) => void unlockPrepSound().then(() => playPrepSound(v));
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm text-primary-gold/70">{label}</span>
+      <div role="radiogroup" aria-label={label} className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+        {PREP_SOUNDS.map((o) => {
+          const on = value === o.id;
+          return (
+            <button
+              key={o.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              disabled={disabled}
+              onClick={() => (onChange(o.id), play(o.id))}
+              className={`flex h-9 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-left text-xs font-semibold transition-colors disabled:cursor-default disabled:opacity-60 ${
+                on ? "border-primary-gold/50 bg-primary-gold/15 text-primary-gold" : "border-primary-gold/12 text-primary-gold/60 hover:border-primary-gold/30 hover:text-primary-gold/85"
+              }`}
+            >
+              {o.id === "nenhum" ? <LuVolumeX size={13} className="shrink-0" aria-hidden /> : <LuVolume2 size={13} className="shrink-0" aria-hidden />}
+              <span className="truncate">{o.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {!disabled && value !== "nenhum" && (
+        <button
+          type="button"
+          onClick={() => play(value)}
+          className="flex h-9 cursor-pointer items-center gap-1.5 self-start rounded-lg border border-primary-gold/20 px-3 text-xs font-semibold text-primary-gold/80 hover:border-primary-gold/50 hover:text-primary-gold"
+        >
+          <LuVolume2 size={14} aria-hidden /> Ouvir {soundLabel(value)}
+        </button>
+      )}
     </div>
   );
 }
@@ -1095,6 +1140,7 @@ const FIELDS: Record<RuleKey, (keyof ClosingRules)[]> = {
   tablePaper: ["tablePaper"],
   cancelNotice: ["cancelNotice"],
   idleAlert: ["idleAlert"],
+  liveSound: ["liveSound"],
   preparo: ["preparo"],
   printQueue: ["printQueueHours"],
 };
@@ -1704,6 +1750,17 @@ export default function ClosingRulesTab({
             </div>
           </Rule>
           <Rule
+            k="liveSound"
+            title="Som do Ao vivo"
+            icon={<LuBell size={16} />}
+            hint="Toca quando chega pedido novo numa comanda, com o Ao vivo aberto (em Lista ou Mesas; a tela de preparo tem o som dela). A comanda que recebeu o pedido também fica destacada por alguns segundos, com ou sem som."
+          >
+            <SoundChoice label="Som quando chega pedido" value={draft.liveSound} onChange={(liveSound) => set({ liveSound })} disabled={disabled} />
+            <p className="text-xs leading-relaxed text-primary-gold/60">
+              Vale para todos os computadores. Quem não quiser som num computador silencia só o dele, no botão de som do Ao vivo. O navegador só toca depois de um toque na tela: um aviso pede esse toque quando falta.
+            </p>
+          </Rule>
+          <Rule
             k="preparo"
             title="Tela de preparo"
             icon={<LuChefHat size={16} />}
@@ -1754,30 +1811,15 @@ export default function ClosingRulesTab({
               onChange={(fontSize) => set({ preparo: { ...draft.preparo, fontSize } })}
               disabled={disabled || !draft.preparo.enabled}
             />
-            <PrepChoice
+            <SoundChoice
               label="Som quando chega pedido"
-              options={PREP_SOUNDS}
               value={draft.preparo.sound}
-              onChange={(sound) => {
-                set({ preparo: { ...draft.preparo, sound } });
-                void unlockPrepSound().then(() => playPrepSound(sound));
-              }}
+              onChange={(sound) => set({ preparo: { ...draft.preparo, sound } })}
               disabled={disabled || !draft.preparo.enabled}
-              extra={
-                draft.preparo.sound !== "nenhum" && (
-                  <button
-                    type="button"
-                    onClick={() => void unlockPrepSound().then(() => playPrepSound(draft.preparo.sound))}
-                    className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/20 px-3 text-xs font-semibold text-primary-gold/80 hover:border-primary-gold/50 hover:text-primary-gold"
-                  >
-                    <LuVolume2 size={14} aria-hidden /> Ouvir
-                  </button>
-                )
-              }
             />
             {draft.preparo.sound !== "nenhum" && (
               <p className="text-xs leading-relaxed text-primary-gold/60">
-                O navegador só toca som depois de um toque na tela: ao abrir a tela de preparo, um aviso pede esse toque quando falta.
+                O navegador só toca som depois de um toque na tela: ao abrir a tela de preparo, um aviso pede esse toque quando falta. Cada aparelho pode silenciar o seu, no botão de som da própria tela.
               </p>
             )}
           </Rule>

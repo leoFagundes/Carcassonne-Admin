@@ -265,7 +265,7 @@ describe("regra da tela de preparo", () => {
     const on = { ...DEFAULT_CLOSING_RULES.preparo, enabled: true, warnMinutes: 20, lateMinutes: 90 };
     expect(rulesSummary(DEFAULT_CLOSING_RULES).preparo).toBe("desligada");
     expect(rulesSummary({ ...DEFAULT_CLOSING_RULES, preparo: on }).preparo).toBe("amarelo em 20 min · vermelho em 1h30");
-    expect(rulesSummary({ ...DEFAULT_CLOSING_RULES, preparo: { ...on, totals: true, sound: "bipe" } }).preparo).toBe("amarelo em 20 min · vermelho em 1h30 · totais · som: bipe");
+    expect(rulesSummary({ ...DEFAULT_CLOSING_RULES, preparo: { ...on, totals: true, sound: "bipe" } }).preparo).toBe("amarelo em 20 min · vermelho em 1h30 · totais · som: Bipe");
   });
 });
 
