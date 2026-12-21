@@ -2,6 +2,10 @@
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import GeneralConfigsRepository from "@/services/repositories/GeneralConfigsRepository ";
+import { fetchPublicConfigs } from "@/services/publicData";
+
+/** Sem resposta do banco nesse tempo, busca pelo servidor (o banco ao vivo continua valendo quando chegar). */
+const SERVER_FALLBACK_MS = 2500;
 import type { GeneralConfigsType, PubInfo } from "@/types";
 import { mergePubInfo } from "@/utils/generalSettings";
 import { siteLogo, type SiteLogo } from "@/utils/siteLogo";
@@ -15,7 +19,25 @@ const SiteConfigContext = createContext<GeneralConfigsType | null>(null);
 
 export function SiteConfigProvider({ children }: { children: ReactNode }) {
   const [configs, setConfigs] = useState<GeneralConfigsType | null>(null);
-  useEffect(() => GeneralConfigsRepository.subscribe(setConfigs), []);
+  useEffect(() => {
+    let live = false;
+    const unsubscribe = GeneralConfigsRepository.subscribe((next) => {
+      live = true;
+      setConfigs(next);
+    });
+    // Alguns celulares (iPhone, navegador do Instagram/WhatsApp) nunca recebem
+    // a resposta do banco: aí as configurações vêm pelo servidor.
+    const timer = setTimeout(() => {
+      if (live) return;
+      fetchPublicConfigs().then((fromServer) => {
+        if (fromServer) setConfigs((prev) => prev ?? fromServer);
+      });
+    }, SERVER_FALLBACK_MS);
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, []);
   return <SiteConfigContext.Provider value={configs}>{children}</SiteConfigContext.Provider>;
 }
 

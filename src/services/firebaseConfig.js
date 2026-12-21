@@ -8,7 +8,8 @@ import {
   indexedDBLocalPersistence,
 } from "firebase/auth";
 
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
+import { initializeFirestore, memoryLocalCache, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
+import { isInAppBrowser } from "@/utils/inAppBrowser";
 import { getStorage } from "firebase/storage";
 
 const firebaseConfig = {
@@ -40,9 +41,19 @@ const auth =
 // Cache compartilhado entre abas: no modo de uma aba só, abrir o site em outra
 // aba tomava o cache da aba antiga, que passava a dar erro ("refresh the browser
 // tab") e a página parecia recarregar sozinha.
-const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
-});
+//
+// Navegador dentro de app (Instagram, Facebook, TikTok...): cache só na
+// memória e conexão simples (long polling). Nesses navegadores, o cache
+// gravado no aparelho e a conexão em tempo real podem travar sem dar erro, e
+// a página fica carregando para sempre. Safari, Chrome e os aparelhos do pub
+// seguem com o cache no aparelho.
+const inApp = typeof navigator !== "undefined" && isInAppBrowser(navigator.userAgent);
+const db = initializeFirestore(
+  app,
+  inApp
+    ? { localCache: memoryLocalCache(), experimentalForceLongPolling: true }
+    : { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) },
+);
 const storage = getStorage(app);
 
 export { db, auth, storage };

@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import NumberPicker from "./numberPicker";
 import AddToCalendar from "./addToCalendar";
 import Button from "@/components/button";
 import Calendar from "react-calendar";
-import ReserveRepository from "@/services/repositories/ReserveRepository";
 import { reserveApi } from "@/services/reserveApi";
 import { rememberReserve } from "@/reserves/deviceReserves";
 import { reserveDateKey } from "@/reserves/publicReserve";
@@ -29,7 +28,8 @@ import Input from "@/components/input";
 import { useAlert } from "@/contexts/alertProvider";
 import CelebrationConfetti from "./celebrationConfetti";
 import ReserveTicket from "./reserveTicket";
-import GeneralConfigsRepository from "@/services/repositories/GeneralConfigsRepository ";
+import { loadGeneralConfigs } from "@/services/publicData";
+import { whatsappUrl } from "@/utils/generalSettings";
 import LoaderFullscreen from "@/components/loaderFullscreen";
 import Loader from "@/components/loader";
 import ThemeLogoAccessory from "@/components/siteTheme/ThemeLogoAccessory";
@@ -72,6 +72,9 @@ export default function Reserve() {
   const [componentLoading, setcomponentLoading] = useState(false);
   const [localGeneralConfigs, setLocalGeneralConfigs] =
     useState<GeneralConfigsType>(patternGeneralConfigs);
+  // Sem as configurações, o calendário não sabe quais dias abrir: a página
+  // espera por elas e, se não vierem, mostra um aviso com "Tentar de novo".
+  const [configStatus, setConfigStatus] = useState<"carregando" | "pronto" | "falhou">("carregando");
   const [reserve, setReserve] = useState<ReserveType>({
     name: "",
     code: "",
@@ -147,21 +150,22 @@ export default function Reserve() {
     fetchReserves();
   }, []);
 
-  useEffect(() => {
-    const fetchGeneralConfigs = async () => {
-      try {
-        const generalConfigs = await GeneralConfigsRepository.get();
-        if (!generalConfigs || !generalConfigs._id) {
-          addAlert("ID Inválido.");
-          return;
-        }
-        setLocalGeneralConfigs(generalConfigs);
-      } catch (error) {
-        addAlert(`Erro ao buscar configurações: ${error}`);
-      }
-    };
-    fetchGeneralConfigs();
+  // Pelo servidor primeiro: em alguns celulares (iPhone, navegador do
+  // Instagram) a leitura direta do banco trava sem nunca responder.
+  const fetchGeneralConfigs = useCallback(async () => {
+    setConfigStatus("carregando");
+    const generalConfigs = await loadGeneralConfigs();
+    if (generalConfigs) {
+      setLocalGeneralConfigs(generalConfigs);
+      setConfigStatus("pronto");
+    } else {
+      setConfigStatus("falhou");
+    }
   }, []);
+
+  useEffect(() => {
+    fetchGeneralConfigs();
+  }, [fetchGeneralConfigs]);
 
   /** Pessoas com reserva confirmada no dia (a conta é feita no servidor). */
   function getTotalPeopleOnDate(date: Date): number {
@@ -273,27 +277,6 @@ export default function Reserve() {
 
     setcomponentLoading(true);
 
-    const freshConfigs = await GeneralConfigsRepository.get();
-    if (!freshConfigs) {
-      addAlert("Erro ao validar horário limite. Tente novamente.");
-      setcomponentLoading(false);
-      return;
-    }
-
-    const now = new Date();
-    const limitDate = new Date();
-    limitDate.setHours(freshConfigs.hoursToCloseReserve, 0, 0, 0);
-    const isTodayBooking =
-      Number(reserve.bookingDate.day) === now.getDate() &&
-      Number(reserve.bookingDate.month) === now.getMonth() + 1 &&
-      Number(reserve.bookingDate.year) === now.getFullYear();
-
-    if (isTodayBooking && now > limitDate) {
-      addAlert("O horário limite para reservar hoje já passou.");
-      setcomponentLoading(false);
-      return;
-    }
-
     // O código é gerado quando a página abre; se aquilo falhou (rede) ou
     // ainda não terminou, tenta de novo aqui. Nunca salvar reserva sem
     // código — sem ele o cliente não tem como cancelar depois.
@@ -312,16 +295,23 @@ export default function Reserve() {
         return;
       }
     }
-    const reserveToSave = { ...reserve, code };
+    let reserveToSave = { ...reserve, code };
 
     try {
-      const createdReserve = await ReserveRepository.create(reserveToSave);
-      if (!createdReserve || !createdReserve._id)
-        throw new Error("Falha ao salvar reserva");
+      // O servidor grava (e confere o horário limite de hoje, no horário de Brasília)
+      const created = await reserveApi.create(reserveToSave);
+      if (!created.ok) {
+        addAlert(created.message);
+        return;
+      }
+      if (created.data.code !== code) {
+        reserveToSave = { ...reserveToSave, code: created.data.code };
+        setReserve((prev) => ({ ...prev, code: created.data.code }));
+      }
 
       // Guarda neste navegador (só o id e o dia) para mostrar "Sua reserva" no site
       const savedDate = reserveDateKey(reserveToSave.bookingDate);
-      if (savedDate) rememberReserve({ id: createdReserve._id, date: savedDate });
+      if (savedDate) rememberReserve({ id: created.data.id, date: savedDate });
 
       const res = await fetch("/api/send-email", {
         method: "POST",
@@ -411,7 +401,7 @@ export default function Reserve() {
       `}</style>
 
       <div className="relative flex flex-col items-center px-4 py-8 gap-6 min-h-screen text-primary-gold">
-        {pageLoading && (
+        {(pageLoading || configStatus === "carregando") && (
           <LoaderFullscreen
             messages={["Carregando Reservas", "Preparando o Ambiente"]}
           />
@@ -485,7 +475,30 @@ export default function Reserve() {
           </div>
         )}
 
-        {page === 1 && (
+        {configStatus === "falhou" && page <= 2 && (
+          <div
+            role="alert"
+            className="relative z-10 flex flex-col items-center gap-4 w-full max-w-[420px] bg-secondary-black/60 border border-primary-gold/20 rounded-xl p-6 text-center"
+          >
+            <p className="text-lg font-semibold">Não foi possível carregar o calendário de reservas</p>
+            <p className="text-sm text-primary-gold/60">
+              A conexão com o site falhou. Tentar de novo costuma resolver; se continuar, a reserva também pode ser feita pelo WhatsApp.
+            </p>
+            <div className="flex flex-col gap-2 w-full max-w-[260px]">
+              <Button onClick={fetchGeneralConfigs}>Tentar de novo</Button>
+              <a
+                href={whatsappUrl(pub.whatsapp)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center rounded-xl border border-primary-gold/30 px-4 py-2.5 text-sm text-primary-gold hover:bg-primary-gold/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-gold"
+              >
+                Reservar pelo WhatsApp
+              </a>
+            </div>
+          </div>
+        )}
+
+        {page === 1 && configStatus === "pronto" && (
           <div className="relative z-10 flex flex-col items-center gap-5 w-full max-w-[420px] bg-secondary-black/60 border border-primary-gold/20 rounded-xl p-6">
             <p className="text-lg sm:text-xl font-semibold text-center">
               Quantidade de pessoas
@@ -559,7 +572,7 @@ export default function Reserve() {
         )}
 
         {/* Page 2 — data e horário */}
-        {page === 2 && (
+        {page === 2 && configStatus === "pronto" && (
           <div className="relative z-10 flex flex-col items-center gap-5 w-full max-w-[420px]">
             <div className="w-full bg-secondary-black/60 border border-primary-gold/20 rounded-xl p-4 sm:p-5 flex flex-col items-center gap-4">
               <p className="text-lg sm:text-xl font-semibold text-center">

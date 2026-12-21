@@ -2,7 +2,7 @@
 
 import PageHelp from "../pageHelp";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar } from "@heroui/react";
 import { today, getLocalTimeZone, CalendarDate } from "@internationalized/date";
@@ -69,7 +69,11 @@ import PrintModal from "./printModal";
 import CancelReserveDialog from "./cancelReserveDialog";
 import { adminApi } from "@/services/rentalApi";
 import ReserveMonthCalendar from "./reserveMonthCalendar";
-import { dayKey } from "@/utils/reserveMonth";
+import { dayKey, nextBusyDay, summarizeByDay } from "@/utils/reserveMonth";
+
+const WEEKDAY_SHORT = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const dayLabel = (year: number, month: number, day: number) =>
+  `${WEEKDAY_SHORT[new Date(year, month - 1, day).getDay()]}, ${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}`;
 import { FiX } from "react-icons/fi";
 import { useSiteTheme } from "@/components/siteTheme/siteThemeContext";
 import { usePermissions } from "@/permissions/PermissionsProvider";
@@ -474,6 +478,12 @@ export default function Rerserve() {
       },
     });
   }
+
+  // Dia vazio: atalho para o próximo dia com reservas
+  const nextDayWithReserves = useMemo(
+    () => nextBusyDay(summarizeByDay(allReserves, []), dayKey(date.year, date.month, date.day)),
+    [allReserves, date],
+  );
 
   const groupedReservesByTime = reserves.reduce(
     (groups, reserve) => {
@@ -1226,16 +1236,36 @@ export default function Rerserve() {
             })}
           </section>
         ) : reserves.length === 0 ? (
-          <section className="flex flex-col items-center justify-center text-primary-gold p-6 w-full rounded-xl border border-primary-gold/15 bg-secondary-black/40">
-            <img
-              className="w-[160px] opacity-70"
-              src="images/mascote-triste.png"
-              alt="mascote-triste"
-            />
-            <span className="text-lg sm:text-xl text-center text-primary-gold/60 mt-2">
-              Sem reservas para o dia{" "}
-              {date.day < 10 ? `0${date.day}` : date.day}
+          <section
+            role="status"
+            className="flex flex-col items-center justify-center gap-3 px-6 py-10 w-full rounded-xl border border-primary-gold/15 bg-secondary-black/40 text-center"
+          >
+            <span className="flex h-16 w-16 items-center justify-center rounded-full border border-primary-gold/25 bg-primary-gold/[0.04] text-primary-gold/60">
+              <LuCalendarX size={28} strokeWidth={1.5} aria-hidden="true" />
             </span>
+            <p className="text-base sm:text-lg text-primary-gold/75">
+              Nenhuma reserva para {dayLabel(date.year, date.month, date.day)}
+            </p>
+            {nextDayWithReserves ? (
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-primary-gold/55">
+                <span>
+                  Próxima: {dayLabel(nextDayWithReserves.year, nextDayWithReserves.month, nextDayWithReserves.day)} ·{" "}
+                  {nextDayWithReserves.active} reserva{nextDayWithReserves.active !== 1 ? "s" : ""} ·{" "}
+                  {nextDayWithReserves.people} pessoa{nextDayWithReserves.people !== 1 ? "s" : ""}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDate(new CalendarDate(nextDayWithReserves.year, nextDayWithReserves.month, nextDayWithReserves.day))
+                  }
+                  className="text-xs px-3 py-1.5 rounded-lg border border-primary-gold/30 text-primary-gold/80 hover:border-primary-gold/60 hover:text-primary-gold transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-gold"
+                >
+                  Ver dia
+                </button>
+              </div>
+            ) : (
+              <p className="text-sm text-primary-gold/45">Nenhuma reserva marcada nos dias seguintes.</p>
+            )}
           </section>
         ) : (
           <section className="flex flex-col text-primary-gold w-full gap-4">

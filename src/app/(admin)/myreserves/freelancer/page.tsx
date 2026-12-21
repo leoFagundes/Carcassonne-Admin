@@ -283,13 +283,14 @@ export default function FreelancerAdminPage() {
       {/* List */}
       <div className="flex flex-col gap-3 max-w-[720px] w-full mx-auto px-4 pb-6">
         {filteredFreelancers.length === 0 ? (
-          <section className="flex flex-col items-center justify-center text-primary-gold p-6 w-full rounded-xl border border-primary-gold/15 bg-secondary-black/40">
-            <img
-              className="w-[140px] opacity-70"
-              src="/images/mascote-triste.png"
-              alt="mascote-triste"
-            />
-            <span className="text-base sm:text-lg text-center text-primary-gold/60 mt-2">
+          <section
+            role="status"
+            className="flex flex-col items-center justify-center gap-3 px-6 py-10 text-primary-gold w-full rounded-xl border border-primary-gold/15 bg-secondary-black/40"
+          >
+            <span className="flex h-16 w-16 items-center justify-center rounded-full border border-primary-gold/25 bg-primary-gold/[0.04] text-primary-gold/60">
+              <LuUsers size={28} strokeWidth={1.5} aria-hidden="true" />
+            </span>
+            <span className="text-base sm:text-lg text-center text-primary-gold/75">
               {freelancers.length === 0
                 ? "Nenhum freelancer cadastrado ainda"
                 : "Nenhum freelancer encontrado"}

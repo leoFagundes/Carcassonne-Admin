@@ -40,6 +40,7 @@ import { QuickIcon } from "@/rental/quickIcons";
 import { useIsRentalAdmin, visibleToViewer } from "./useIsRentalAdmin";
 import { maxPeriodsFor, periodPricing } from "@/rental/extension";
 import { gameHasVideos, packPrice } from "@/rental/videoPack";
+import EmptyMeeple from "@/components/emptyMeeple";
 
 function Star() {
   return (
@@ -407,12 +408,12 @@ export default function RentalShowcase() {
         <div className="relative z-10 flex flex-col items-center w-full">
           {hidden ? (
             <div className="flex flex-col items-center gap-3 py-16 text-center">
-              <img src="/images/mascote-triste.png" alt="" className="w-28 h-28 object-contain opacity-90" />
+              <EmptyMeeple kind="caixa" className="w-36 text-primary-gold/60" />
               <span className="text-base font-semibold text-primary-gold/90">
                 Aluguel de jogos em breve
               </span>
               <span className="text-xs text-primary-gold/55 max-w-xs">
-                Estamos preparando tudo para você levar um jogo para casa. Volte em breve!
+                Em breve, jogos do acervo para levar para casa.
               </span>
               <Link
                 href="/clientCollection"
@@ -541,11 +542,7 @@ export default function RentalShowcase() {
                 <CollectionSkeleton view={view} />
               ) : results.length === 0 ? (
                 <div className="flex flex-col items-center gap-3 py-12 text-center">
-                  <img
-                    src="/images/mascote-triste.png"
-                    alt=""
-                    className="w-28 h-28 object-contain opacity-90"
-                  />
+                  <EmptyMeeple kind="tombado" className="w-36 text-primary-gold/60" />
                   <span className="text-base font-semibold text-primary-gold/90">
                     {active.length ? "Nenhum jogo com esses filtros" : "Nenhum jogo por aqui ainda"}
                   </span>

@@ -99,3 +99,18 @@ describe("occupancyLevel", () => {
 it("dayKey", () => {
   expect(dayKey(2026, 1, 5)).toBe("2026-01-05");
 });
+
+describe("nextBusyDay", () => {
+  it("primeiro dia depois do informado com reserva ativa", async () => {
+    const { nextBusyDay } = await import("./reserveMonth");
+    const s = summarizeByDay([r(20, "confirmed", 2), r(23, "canceled", 4), r(26, "confirmed", 3), r(26, "confirmed", 1), r(28, "confirmed", 5)], []);
+    expect(nextBusyDay(s, "2026-12-21")).toEqual({ key: "2026-12-26", year: 2026, month: 12, day: 26, weekday: 6, active: 2, people: 4 });
+  });
+
+  it("vira o ano e devolve null quando não há mais nada", async () => {
+    const { nextBusyDay } = await import("./reserveMonth");
+    const s = summarizeByDay([{ bookingDate: { year: "2027", month: "1", day: "2" }, status: "confirmed", adults: 2 }], []);
+    expect(nextBusyDay(s, "2026-12-31")?.key).toBe("2027-01-02");
+    expect(nextBusyDay(s, "2027-01-02")).toBeNull();
+  });
+});

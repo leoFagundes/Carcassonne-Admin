@@ -4,6 +4,9 @@ import { revivePayload } from "@/utils/publicPayload";
 import { createChangeNotifier, type PublicArea } from "@/utils/publicChange";
 import { adminApi } from "@/services/rentalApi";
 import type { PublicLink } from "@/utils/linktree";
+import type { GeneralConfigsType } from "@/types";
+import GeneralConfigsRepository from "@/services/repositories/GeneralConfigsRepository ";
+import { orNullAfter } from "@/utils/orNullAfter";
 
 type WithId<T> = T & { id: string };
 
@@ -58,6 +61,24 @@ export async function fetchPublicAcervo(): Promise<PublicAcervo | null> {
 export async function fetchPublicLinks(): Promise<PublicLink[] | null> {
   const data = await fetchPublic("/api/public/linktree");
   return arrays(data, ["links"]) ? (data as { links: PublicLink[] }).links : null;
+}
+
+/** Configurações gerais lidas pelo servidor; null se não vierem. */
+export async function fetchPublicConfigs(): Promise<GeneralConfigsType | null> {
+  const data = (await fetchPublic("/api/public/config")) as { configs?: unknown } | null;
+  const configs = data?.configs as GeneralConfigsType | null | undefined;
+  return configs && typeof configs === "object" && configs._id ? configs : null;
+}
+
+/**
+ * Configurações gerais para o site: pelo servidor primeiro; se não vier, direto
+ * do banco (com limite de tempo). null = nenhum dos dois respondeu.
+ */
+export async function loadGeneralConfigs(): Promise<GeneralConfigsType | null> {
+  const fromServer = await fetchPublicConfigs();
+  if (fromServer) return fromServer;
+  const direct = await orNullAfter(GeneralConfigsRepository.get(), TIMEOUT_MS);
+  return direct && direct._id ? direct : null;
 }
 
 /**

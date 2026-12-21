@@ -32,6 +32,7 @@ import { useClientGameSpots } from "@/components/floorplan/usePublicMap";
 import FiltersSheet from "./filtersSheet";
 import MyListSheet from "./myListSheet";
 import CollectionSkeleton from "./collectionSkeleton";
+import EmptyMeeple from "@/components/emptyMeeple";
 import {
   CollectionView,
   EMPTY_FILTERS,
@@ -526,11 +527,7 @@ export default function CollectionShowcase({ forSale }: { forSale: boolean }) {
             <CollectionSkeleton view={view} />
           ) : results.length === 0 ? (
             <div className="flex flex-col items-center gap-3 py-12 text-center">
-              <img
-                src="/images/mascote-triste.png"
-                alt=""
-                className="w-28 h-28 object-contain opacity-90"
-              />
+              <EmptyMeeple kind="tombado" className="w-36 text-primary-gold/60" />
               <span className="text-base font-semibold text-primary-gold/90">
                 {games.length ? "Nenhum jogo com esses filtros" : "Nenhum jogo por aqui ainda"}
               </span>

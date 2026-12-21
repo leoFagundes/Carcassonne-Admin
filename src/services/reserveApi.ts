@@ -23,6 +23,7 @@ async function call<T>(path: string, body?: unknown): Promise<ReserveApiResult<T
 
 export const reserveApi = {
   occupancy: () => call<{ days: Record<string, number> }>("/api/reserves/occupancy"),
+  create: (reserve: unknown) => call<{ id: string; code: string }>("/api/reserves/create", reserve),
   newCode: () => call<{ code: string }>("/api/reserves/code", {}),
   lookup: (code: string) => call<{ reserve: PublicReserve | null }>("/api/reserves/lookup", { code }),
   cancel: (code: string, reason: string) => call<{ reserve: PublicReserve }>("/api/reserves/cancel", { code, reason }),

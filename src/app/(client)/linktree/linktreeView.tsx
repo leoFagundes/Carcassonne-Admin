@@ -12,28 +12,13 @@ import { LinkType } from "@/types";
 import { getLucideIcon } from "@/utils/utilFunctions";
 import { linktreeDay, linktreeOrder, type PublicLink } from "@/utils/linktree";
 import { fetchPublicLinks } from "@/services/publicData";
+import { orNullAfter } from "@/utils/orNullAfter";
 import { sendLinktreeEvent } from "@/utils/linktreeTrack";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 /** Cada tentativa de buscar os links desiste depois disso (nunca fica girando para sempre). */
 const LOAD_TIMEOUT_MS = 8_000;
 
-/** A promessa, ou null se passar do tempo (a leitura do banco pode travar em alguns celulares). */
-function orNullAfter<T>(p: Promise<T>, ms: number): Promise<T | null> {
-  return new Promise((resolve) => {
-    const t = setTimeout(() => resolve(null), ms);
-    p.then(
-      (v) => {
-        clearTimeout(t);
-        resolve(v);
-      },
-      () => {
-        clearTimeout(t);
-        resolve(null);
-      },
-    );
-  });
-}
 
 // const LINKS: LinkItem[] = [
 //   {

@@ -104,6 +104,19 @@ export function upcomingDays(stats: Record<string, DayStats>, todayKey: string, 
   });
 }
 
+/** Próximo dia (depois de afterKey) com reserva ativa; null se não houver. */
+export function nextBusyDay(
+  stats: Record<string, DayStats>,
+  afterKey: string,
+): { key: string; year: number; month: number; day: number; weekday: number; active: number; people: number } | null {
+  const key = Object.keys(stats)
+    .filter((k) => k > afterKey && stats[k].active > 0)
+    .sort()[0];
+  if (!key) return null;
+  const [year, month, day] = key.split("-").map(Number);
+  return { key, year, month, day, weekday: new Date(year, month - 1, day).getDay(), active: stats[key].active, people: stats[key].people };
+}
+
 type DayConfigs = {
   disabledDays?: number[];
   blockedDates?: { date: string; reason?: string; scope?: "all" | "reserves" }[];

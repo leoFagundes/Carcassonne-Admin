@@ -16,6 +16,7 @@ import {
   type ContactReserve,
   type PublicReserve,
 } from "@/reserves/publicReserve";
+import { pastTodayLimit, sameReserveRequest, sanitizeNewReserve } from "@/reserves/newReserve";
 
 /**
  * Tudo o que o site (sem login) faz com reservas passa por aqui: o navegador
@@ -49,6 +50,38 @@ export async function newReserveCode(): Promise<string> {
     if (snap.empty) return code;
   }
   throw new ApiError(503, "code_unavailable", "Não foi possível gerar o código agora. Tente de novo.");
+}
+
+/**
+ * Reserva nova feita pelo site. O servidor grava (antes o navegador gravava
+ * direto no banco, e em alguns iPhones e no navegador do Instagram a conexão
+ * com o banco trava sem dar erro). Mandar o mesmo pedido de novo, com o mesmo
+ * código, devolve a reserva já gravada em vez de criar outra.
+ */
+export async function createReserve(body: unknown): Promise<{ id: string; code: string }> {
+  const parsed = sanitizeNewReserve(body);
+  if (!parsed.ok) throw new ApiError(400, "invalid_body", parsed.message);
+  const reserve = parsed.reserve;
+
+  const configSnap = await getAdminDb().collection("general-configs").limit(1).get();
+  const hoursToClose = configSnap.docs[0]?.data()?.hoursToCloseReserve;
+  if (pastTodayLimit(reserve.bookingDate, typeof hoursToClose === "number" ? hoursToClose : undefined)) {
+    throw new ApiError(409, "too_late", "O horário limite para reservar hoje já passou.");
+  }
+
+  let code = reserve.code;
+  if (code) {
+    const same = await reserves().where("code", "==", code).limit(1).get();
+    if (!same.empty) {
+      const existing = same.docs[0];
+      if (sameReserveRequest(existing.data(), reserve)) return { id: existing.id, code };
+      code = "";
+    }
+  }
+  if (!code) code = await newReserveCode();
+
+  const ref = await reserves().add({ ...reserve, code, createdAt: FieldValue.serverTimestamp() });
+  return { id: ref.id, code };
 }
 
 /** Códigos novos são minúsculos; os antigos maiúsculos (alguns com "#"). */
