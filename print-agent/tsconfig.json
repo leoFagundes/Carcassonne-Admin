@@ -11,5 +11,5 @@
     "isolatedModules": true,
     "skipLibCheck": true
   },
-  "include": ["src", "../src/pedidos/printJobs.ts", "../src/pedidos/config.ts"]
+  "include": ["src", "../src/pedidos/printJobs.ts", "../src/pedidos/config.ts", "../src/pedidos/agentPrinters.ts"]
 }

@@ -8,6 +8,7 @@ import { businessDate } from "@/caixa/dates";
 import { weekdayOf } from "@/rental/dates";
 import { MAX_DISCOUNT_TEMPLATES, sanitizeDiscountTemplate, type DiscountTemplate } from "./discountTemplates";
 import { workdayTurnHour } from "./turnHour";
+import { DEFAULT_PRINT_QUEUE_HOURS, printQueueHoursOf } from "./printJobs";
 
 export const CLOSING_RULES_DOC = "fechamento";
 export const MAX_AUTO_COMBOS = 20;
@@ -65,6 +66,8 @@ export type ClosingRules = {
   tablePaper: TablePaper;
   /** Ao vivo → Preparo: tela dos pedidos para o bar/cozinha (tablet). Cor amarela e vermelha pelo tempo. Padrão: desligada. */
   preparo: { enabled: boolean; warnMinutes: number; lateMinutes: number; totals: boolean; fontSize: PrepFont; sound: PrepSound };
+  /** Impressão: por quantas horas o pedido sem impressora ainda sai sozinho (null = sem limite). Programa 0.6.0. Padrão: 6. */
+  printQueueHours: number | null;
 };
 
 export type QuickNote = { text: string; categories: string[] };
@@ -117,6 +120,7 @@ export const DEFAULT_CLOSING_RULES: ClosingRules = {
   favorites: true,
   tablePaper: "comanda",
   preparo: { enabled: false, warnMinutes: PREP_MINUTES.warn, lateMinutes: PREP_MINUTES.late, totals: false, fontSize: "normal", sound: "nenhum" },
+  printQueueHours: DEFAULT_PRINT_QUEUE_HOURS,
 };
 
 const obj = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -255,6 +259,7 @@ export function sanitizeClosingRules(raw: unknown): ClosingRules {
     favorites: r.favorites !== false,
     preparo: sanitizePreparo(r.preparo),
     tablePaper: r.tablePaper === "mesa" ? "mesa" : "comanda",
+    printQueueHours: printQueueHoursOf(r),
   };
 }
 

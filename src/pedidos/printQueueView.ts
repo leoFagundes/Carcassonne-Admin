@@ -6,7 +6,10 @@ import { businessDate } from "@/caixa/dates";
 import { addDays } from "@/rental/dates";
 import { workdayStartMs } from "./closingRules";
 import { workdayTurnHour } from "./turnHour";
-import { canCancelJob, isJobExpired, type PrintJob } from "./printJobs";
+import { canCancelJob, isJobExpired, JOB_MAX_AGE_MS, type PrintJob } from "./printJobs";
+
+/** Prazo da fila (Regras → Fila de impressão); null = sem limite. */
+type MaxAge = number | null;
 
 export type QueuePeriod = "hoje" | "ontem" | "7dias";
 /** Situação na tela: "antigo" = não saiu e já passou de 6 h (o programa não imprime mais). */
@@ -21,9 +24,9 @@ export function periodRange(period: QueuePeriod, now: number): { startMs: number
   return { startMs: workdayStartMs(today), endMs: null };
 }
 
-export function jobState(job: PrintJob, now: number): JobState {
+export function jobState(job: PrintJob, now: number, maxAgeMs: MaxAge = JOB_MAX_AGE_MS): JobState {
   if (job.status === "impresso" || job.status === "cancelado") return job.status;
-  if (isJobExpired(job, now)) return "antigo";
+  if (isJobExpired(job, now, maxAgeMs)) return "antigo";
   return job.status === "pendente" ? "aguardando" : job.status;
 }
 
@@ -36,26 +39,26 @@ export function jobType(job: PrintJob): JobType {
 const byOldest = (a: PrintJob, b: PrintJob) => (a.createdAt ?? Infinity) - (b.createdAt ?? Infinity);
 
 /** Aguardando, imprimindo ou com erro, ainda no prazo: o mais velho primeiro. */
-export function needsAttention(jobs: PrintJob[], now: number): PrintJob[] {
-  return jobs.filter((j) => ["aguardando", "imprimindo", "erro"].includes(jobState(j, now))).sort(byOldest);
+export function needsAttention(jobs: PrintJob[], now: number, maxAgeMs: MaxAge = JOB_MAX_AGE_MS): PrintJob[] {
+  return jobs.filter((j) => ["aguardando", "imprimindo", "erro"].includes(jobState(j, now, maxAgeMs))).sort(byOldest);
 }
 
 /** Antigos que ficaram parados na fila e ainda dá para tirar (cancelar). */
-export function staleOpenJobs(jobs: PrintJob[], now: number): PrintJob[] {
-  return jobs.filter((j) => jobState(j, now) === "antigo" && canCancelJob(j));
+export function staleOpenJobs(jobs: PrintJob[], now: number, maxAgeMs: MaxAge = JOB_MAX_AGE_MS): PrintJob[] {
+  return jobs.filter((j) => jobState(j, now, maxAgeMs) === "antigo" && canCancelJob(j));
 }
 
-export function countByState(jobs: PrintJob[], now: number): Record<JobState | "todos", number> {
+export function countByState(jobs: PrintJob[], now: number, maxAgeMs: MaxAge = JOB_MAX_AGE_MS): Record<JobState | "todos", number> {
   const out = { todos: jobs.length, aguardando: 0, imprimindo: 0, erro: 0, antigo: 0, impresso: 0, cancelado: 0 };
-  for (const j of jobs) out[jobState(j, now)]++;
+  for (const j of jobs) out[jobState(j, now, maxAgeMs)]++;
   return out;
 }
 
-export function filterJobs(jobs: PrintJob[], f: JobFilter, now: number): PrintJob[] {
+export function filterJobs(jobs: PrintJob[], f: JobFilter, now: number, maxAgeMs: MaxAge = JOB_MAX_AGE_MS): PrintJob[] {
   const search = f.search.trim();
   return jobs.filter(
     (j) =>
-      (!f.state || jobState(j, now) === f.state) &&
+      (!f.state || jobState(j, now, maxAgeMs) === f.state) &&
       (!f.sector || j.sector === f.sector) &&
       (!f.type || jobType(j) === f.type) &&
       (!search || (j.comanda ?? "").includes(search) || (j.table ?? "") === search),

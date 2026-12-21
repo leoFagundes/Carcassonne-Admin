@@ -59,6 +59,11 @@ await Promise.all([
 ]);
 
 for (const file of ["index.html", "style.css"]) fs.copyFileSync(path.join(here, "src/renderer", file), path.join(out, file));
+// Logo e fontes do site (as mesmas do painel), dentro do programa: funciona sem internet
+fs.copyFileSync(path.join(here, "..", "public/images/logo-gold-2.png"), path.join(out, "logo.png"));
+fs.mkdirSync(path.join(out, "fonts"));
+for (const font of ["cormorant-garamond-latin-600-normal", "cormorant-garamond-latin-700-normal", "saira-latin-400-normal", "saira-latin-500-normal", "saira-latin-600-normal"])
+  fs.copyFileSync(path.join(here, "..", "src/app/fonts", `${font}.woff2`), path.join(out, "fonts", `${font}.woff2`));
 // Ícone: print-agent/icon.ico (gerado pelo make-icon.mjs: comanda com o meeple)
 writeIcons(path.join(here, "icon.ico"), out);
 

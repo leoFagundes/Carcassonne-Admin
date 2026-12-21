@@ -5,7 +5,7 @@
  * - Rede: teste de conexão; só cai depois de 2 falhas seguidas.
  * Funções puras: o processo principal coleta, a tela mostra e avisa.
  */
-import { isJobExpired, printerForSector, type PrintJob } from "../../../src/pedidos/printJobs";
+import { isJobExpired, JOB_MAX_AGE_MS, printerForSector, type PrintJob } from "../../../src/pedidos/printJobs";
 
 export type LiveHealth = { ok: boolean; error?: string };
 
@@ -97,13 +97,15 @@ export function printersDownWithJobs<P extends { id: string; name: string; secto
   health: Record<string, LiveHealth | undefined>,
   jobs: PrintJob[],
   now: number,
+  /** Regra "Fila de impressão" do site (null = sem limite). */
+  maxAgeMs: number | null = JOB_MAX_AGE_MS,
 ): { id: string; name: string; count: number; error?: string }[] {
   const out: { id: string; name: string; count: number; error?: string }[] = [];
   for (const p of printers) {
     const h = health[p.id];
     if (!h || h.ok) continue;
     const count = jobs.filter(
-      (j) => (j.status === "pendente" || j.status === "erro") && !isJobExpired(j, now) && printerForSector(printers, j.sector)?.id === p.id,
+      (j) => (j.status === "pendente" || j.status === "erro") && !isJobExpired(j, now, maxAgeMs) && printerForSector(printers, j.sector)?.id === p.id,
     ).length;
     if (count) out.push({ id: p.id, name: p.name, count, ...(h.error ? { error: h.error } : {}) });
   }

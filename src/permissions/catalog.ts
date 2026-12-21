@@ -98,7 +98,7 @@ export const PERMISSION_SECTIONS = [
       {
         key: "pedidos.cardapio",
         label: "Editar o cardápio de vendas",
-        description: "Códigos, preços de venda, setores de impressão, combos (e se cada um junta sozinho na conta) e as regras do fechamento (entrada, serviço, desconto por consumo). Não muda o cardápio que o cliente vê.",
+        description: "Códigos, preços de venda, setores de impressão, combos (e se cada um junta sozinho na conta), as regras do fechamento (entrada, serviço, desconto por consumo) e as impressoras dos computadores do pub. Não muda o cardápio que o cliente vê.",
         requires: "pedidos.ver",
       },
       {

@@ -38,6 +38,8 @@ export interface Scene3DProps {
   shelfHighlight?: ReadonlySet<string>;
   /** Nome sobre os armários de jogos (padrão: sim). */
   shelfLabels?: boolean;
+  /** Número sobre as mesas (padrão: sim; o mapa do cliente tira). */
+  tableLabels3d?: boolean;
   /** Alfinete dourado sobre um armário, com um texto (ex.: o jogo procurado). */
   shelfPins?: ReadonlyMap<string, string>;
   /** Botões no alto à esquerda (andares, de cima, paredes, nomes). */
@@ -308,6 +310,7 @@ export default function Scene3D({
   shelfGames,
   shelfHighlight,
   shelfLabels = true,
+  tableLabels3d = true,
   shelfPins,
   toolbar,
   extraControls,
@@ -399,9 +402,10 @@ export default function Scene3D({
     for (const el of visible) {
       const y0 = offsetOf(el.level);
       const dim = level === "all" && el.level !== top;
-      if (el.kind === "table")
-        out.push({ key: `t-${el.id}`, pos: [el.x, y0 + 1.25, el.y], text: tableLabels?.get(el.id) ?? el.label ?? "", tableId: el.id, state: tableStates?.get(el.id), dim });
-      else if (el.kind === "gameshelf" && shelfPins?.has(el.id))
+      if (el.kind === "table") {
+        if (tableLabels3d)
+          out.push({ key: `t-${el.id}`, pos: [el.x, y0 + 1.25, el.y], text: tableLabels?.get(el.id) ?? el.label ?? "", tableId: el.id, state: tableStates?.get(el.id), dim });
+      } else if (el.kind === "gameshelf" && shelfPins?.has(el.id))
         out.push({ key: `p-${el.id}`, pos: [el.x, y0 + shelfModel(el).height + 0.55, el.y], text: shelfPins.get(el.id)!, pin: true });
       else if (el.kind === "gameshelf" && shelfLabels)
         out.push({ key: `g-${el.id}`, pos: [el.x, y0 + shelfModel(el).height + 0.45, el.y], text: el.label ?? "Armário", dim });
@@ -409,7 +413,7 @@ export default function Scene3D({
         out.push({ key: `r-${el.id}`, pos: [el.x + (el.lx ?? 0), y0 + 2.6, el.y + (el.ly ?? 0)], text: el.label });
     }
     return out;
-  }, [visible, showLabels, shelfLabels, shelfPins, tableLabels, tableStates, offsetOf, shown, level, focusShelf]);
+  }, [visible, showLabels, shelfLabels, tableLabels3d, shelfPins, tableLabels, tableStates, offsetOf, shown, level, focusShelf]);
   const nodes = useRef(new Map<string, HTMLElement>());
 
   const fitKey = `${level}|${visible.length > 0}`;

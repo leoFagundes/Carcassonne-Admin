@@ -706,6 +706,7 @@ export default function ContaBlock({
       {bill && payMethods ? (
         <PaymentArea
           ref={amountRef}
+          shortcutsOn={free}
           bill={bill}
           methods={payMethods}
           mode={mode}

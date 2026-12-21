@@ -14,6 +14,7 @@ import { LuDownload, LuLayers, LuMoon, LuListOrdered, LuPrinter, LuRadio, LuRece
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import type { ClosingRules } from "@/pedidos/closingRules";
+import { DEFAULT_PRINT_QUEUE_HOURS, queueMaxAgeMs } from "@/pedidos/printJobs";
 import { closingCombos } from "@/pedidos/manualCombo";
 import { buildLaunchIndex } from "@/pedidos/orders";
 import { DEFAULT_PEDIDOS_CONFIG, type PedidosConfig } from "@/pedidos/config";
@@ -56,7 +57,8 @@ import PrintQueue from "./printQueue";
 import SaleCatalog, { type Catalog } from "./saleCatalog";
 import SectorsConfig from "./sectorsConfig";
 import PrintStatusPill, { usePrintStatus } from "./printStatusPill";
-import ShortcutsHelp from "./shortcuts";
+import ShortcutsHelp, { useBindings, useShortcut } from "./shortcuts";
+import { comboLabel } from "@/pedidos/shortcuts";
 import SoldOutPanel, { type SoldOutServices } from "./soldOutPanel";
 import { setSideDishAvailable, subscribeSideDishes } from "@/services/repositories/SideDishRepository";
 
@@ -297,6 +299,20 @@ function PedidosPage() {
   // Setores → "Ver": abre o item no Cardápio de vendas, já buscado
   const [seek, setSeek] = useState<{ term: string; key: number } | null>(null);
 
+  // Alt+1 a Alt+6: vai direto para a aba (a que a pessoa não vê fica de fora)
+  const bindings = useBindings();
+  const has = (t: Tab) => TABS.some((x) => x.id === t);
+  const jump = (t: Tab) => {
+    go(t);
+    document.getElementById(`pedidos-tab-${t}`)?.focus();
+  };
+  useShortcut("abas.aovivo", () => jump("aovivo"), has("aovivo"));
+  useShortcut("abas.contas", () => jump("contas"), has("contas"));
+  useShortcut("abas.vendas", () => jump("vendas"), has("vendas"));
+  useShortcut("abas.regras", () => jump("regras"), has("regras"));
+  useShortcut("abas.setores", () => jump("setores"), has("setores"));
+  useShortcut("abas.impressao", () => jump("impressao"), has("impressao"));
+
   const movimento = TABS.filter((t) => t.group === "movimento");
   const ajustes = TABS.filter((t) => t.group === "ajustes");
   const tabButton = (t: (typeof TABS)[number], big: boolean) => (
@@ -308,6 +324,7 @@ function PedidosPage() {
       aria-selected={tab === t.id}
       aria-controls={`pedidos-panel-${t.id}`}
       tabIndex={tab === t.id ? 0 : -1}
+      title={`${t.label} (${comboLabel(bindings[`abas.${t.id}`])})`}
       onClick={() => go(t.id)}
       className={`flex min-w-0 flex-auto cursor-pointer items-center justify-center whitespace-nowrap rounded-lg font-semibold transition-colors ${
         big ? "min-h-11 gap-2 px-3 text-sm" : "min-h-12 flex-col gap-0.5 px-1 py-1.5 text-xs sm:min-h-10 sm:flex-row sm:gap-1.5 sm:px-3 sm:text-sm"
@@ -344,7 +361,7 @@ function PedidosPage() {
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <PrintStatusPill status={print.status} agents={print.agents} />
-          <ShortcutsHelp areas={["aovivo", "fechar", "contas", "vendas"]} />
+          <ShortcutsHelp areas={["abas", "aovivo", "fechar", "contas", "vendas"]} />
           {canBill && (
             <button
               type="button"
@@ -359,6 +376,7 @@ function PedidosPage() {
           <NightCloseModal
             services={NIGHT_SERVICES}
             canCash={can("caixa.lancar")}
+            queueMaxAgeMs={queueMaxAgeMs(rules?.printQueueHours ?? DEFAULT_PRINT_QUEUE_HOURS)}
             onClose={() => setNightOpen(false)}
             onGoLive={() => {
               setNightOpen(false);
@@ -465,7 +483,7 @@ function PedidosPage() {
         </div>
         <div id="pedidos-panel-impressao" role="tabpanel" aria-labelledby="pedidos-tab-impressao" hidden={tab !== "impressao"} className="flex flex-col gap-4">
           <PrintAgentCard />
-          <PrintQueue sectors={config.sectors} active={tab === "impressao"} />
+          <PrintQueue sectors={config.sectors} active={tab === "impressao"} maxAgeMs={queueMaxAgeMs(rules?.printQueueHours ?? DEFAULT_PRINT_QUEUE_HOURS)} />
         </div>
       </div>
     </section>

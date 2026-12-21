@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, Timestamp, updateDoc, where, type QueryConstraint } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type QueryConstraint } from "firebase/firestore";
 import { auth, db } from "@/services/firebaseConfig";
 import {
   PRINT_AGENTS_COLLECTION,
@@ -9,6 +9,7 @@ import {
   type PrintAgentInfo,
   type PrintJob,
 } from "@/pedidos/printJobs";
+import { PRINT_AGENT_COMMANDS_COLLECTION, sanitizePrinterCommand, toRemote, type PrinterCommand, type RemotePrinter } from "@/pedidos/agentPrinters";
 
 // Fila de impressão das comandas e os computadores com o programa de impressão.
 // As regras (firestore.rules) conferem pedidos.ver / pedidos.imprimir.
@@ -106,4 +107,41 @@ export function subscribeAgents(onData: (agents: PrintAgentInfo[]) => void, onEr
     (snap) => onData(snap.docs.map((d) => sanitizePrintAgent(d.id, d.data({ serverTimestamps: "estimate" })))),
     onError,
   );
+}
+
+/** Pedidos de mudança de impressoras ainda não aplicados (por computador), ao vivo. */
+export function subscribeAgentCommands(onData: (commands: Record<string, PrinterCommand>) => void, onError: (e: Error) => void) {
+  return onSnapshot(
+    collection(db, PRINT_AGENT_COMMANDS_COLLECTION),
+    (snap) => {
+      const out: Record<string, PrinterCommand> = {};
+      for (const d of snap.docs) {
+        const cmd = sanitizePrinterCommand(d.data({ serverTimestamps: "estimate" }));
+        if (cmd) out[d.id] = cmd;
+      }
+      onData(out);
+    },
+    onError,
+  );
+}
+
+/** Manda para o computador a lista de impressoras desejada (o programa aplica sozinho). */
+export async function sendPrinterCommand(agentId: string, change: { baseKey: string; printers: RemotePrinter[]; paused: boolean; by: string }): Promise<void> {
+  await setDoc(doc(db, PRINT_AGENT_COMMANDS_COLLECTION, agentId), {
+    baseKey: change.baseKey,
+    printers: change.printers.map(toRemote),
+    paused: change.paused,
+    by: change.by.slice(0, 60),
+    sentAt: serverTimestamp(),
+  });
+}
+
+/** Desiste do pedido de mudança que o computador ainda não aplicou. */
+export async function cancelPrinterCommand(agentId: string): Promise<void> {
+  await deleteDoc(doc(db, PRINT_AGENT_COMMANDS_COLLECTION, agentId));
+}
+
+/** Tira da lista um computador desligado (se o programa abrir de novo, ele volta sozinho). */
+export async function forgetAgent(agentId: string): Promise<void> {
+  await deleteDoc(doc(db, PRINT_AGENTS_COLLECTION, agentId));
 }

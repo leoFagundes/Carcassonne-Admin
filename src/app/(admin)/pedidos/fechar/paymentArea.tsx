@@ -10,14 +10,14 @@
  *   4. Forma (botões; setas trocam), valor e, no dinheiro, o recebido (troco).
  * Teclado: o atalho (Alt+V, dá para trocar) vai para o valor; Enter registra.
  */
-import { forwardRef, useEffect, useMemo, useState } from "react";
+import { forwardRef, useEffect, useMemo, useState, useRef } from "react";
 import { LuCheck, LuTrash2 } from "react-icons/lu";
 import { amountToInput, parseAmountExpr } from "@/caixa/amounts";
 import type { CashMethod } from "@/caixa/types";
 import type { BillResult } from "@/pedidos/bill";
 import { changeCents, MAX_PAYMENTS, nextOpenPart, partStatus, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
 import { formatBRL } from "@/rental/money";
-import { useShortcutLabel } from "../shortcuts";
+import { useShortcut, useShortcutLabel } from "../shortcuts";
 import type { ComandaMoves } from "@/pedidos/comandaSplit";
 import ComandaMovesEditor from "./comandaMoves";
 import { ItemOwners, People, radioKeys as arrowKeys } from "./splitParts";
@@ -48,16 +48,22 @@ type Props = {
   comandaCount: number;
   onAdd: (p: Payment) => void;
   onRemove: (id: string) => void;
+  /** Os atalhos desta conta valem agora (conta escolhida, sem janela por cima). */
+  shortcutsOn?: boolean;
 };
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 const label = "text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70";
 
 const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
-  { bill, methods, mode, onMode, people, onPeople, owners, onOwners, comandas, moves, onMoves, shares, payments, remaining, comandaCount, onAdd, onRemove },
+  { bill, methods, mode, onMode, people, onPeople, owners, onOwners, comandas, moves, onMoves, shares, payments, remaining, comandaCount, onAdd, onRemove, shortcutsOn = false },
   amountRef,
 ) {
   const valueKey = useShortcutLabel("fechar.valor");
+  const methodKey = useShortcutLabel("fechar.pagamento");
+  // Alt+G: vai para a forma de pagamento escolhida; as setas trocam
+  const methodsRef = useRef<HTMLDivElement>(null);
+  useShortcut("fechar.pagamento", () => methodsRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus(), shortcutsOn && remaining > 0);
   const divided = mode !== "livre";
   const parts = useMemo(() => partStatus(shares, payments), [shares, payments]);
 
@@ -247,8 +253,13 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
           className="flex flex-col gap-2.5 rounded-xl border border-primary-gold/20 bg-primary-black/30 p-3"
           aria-label={part ? `Pagamento de ${part.label}` : "Novo pagamento"}
         >
-          <span className="text-sm font-semibold text-primary-gold">{part ? `Pagamento de ${part.label}` : "Novo pagamento"}</span>
-          <div role="radiogroup" aria-label="Forma de pagamento" onKeyDown={(e) => method && arrowKeys(e, methods.map((m) => m.id), method.id, setMethodId)} className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          <span className="flex items-center justify-between gap-2 text-sm font-semibold text-primary-gold">
+            {part ? `Pagamento de ${part.label}` : "Novo pagamento"}
+            <span className="hidden text-[11px] font-normal text-primary-gold/60 lg:inline">
+              Forma <kbd className="rounded border border-primary-gold/20 px-1 text-[9px] text-primary-gold/60">{methodKey}</kbd> e setas
+            </span>
+          </span>
+          <div ref={methodsRef} role="radiogroup" aria-label="Forma de pagamento" onKeyDown={(e) => method && arrowKeys(e, methods.map((m) => m.id), method.id, setMethodId)} className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
             {methods.map((m) => {
               const on = m.id === method?.id;
               return (

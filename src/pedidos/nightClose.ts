@@ -22,6 +22,8 @@ export type NightInput = {
   contas: Conta[];
   /** Contas marcadas como passadas no Resumo do dia (este computador). */
   done: Set<string>;
+  /** Regras → Fila de impressão (null = sem limite). Padrão: 6 h. */
+  maxAgeMs?: number | null;
 };
 
 export type NightReport = {
@@ -37,13 +39,13 @@ export type NightReport = {
   allOk: boolean;
 };
 
-export function nightReport({ today, now, open, pending, jobs, contas, done }: NightInput): NightReport {
+export function nightReport({ today, now, open, pending, jobs, contas, done, maxAgeMs }: NightInput): NightReport {
   const printedIds = new Set(pending.flatMap((p) => p.comandaIds));
   const list = open
     .map((c) => ({ id: c.id, number: c.number, table: c.table, totalCents: c.totalCents, printed: printedIds.has(c.id), oldDay: c.openedAt !== null && workdayDate(c.openedAt) < today }))
     .sort((a, b) => a.number - b.number);
 
-  const states = jobs.map((j) => jobState(j, now));
+  const states = jobs.map((j) => jobState(j, now, maxAgeMs));
   const impressao = {
     waiting: states.filter((s) => s === "aguardando" || s === "imprimindo").length,
     errors: states.filter((s) => s === "erro").length,

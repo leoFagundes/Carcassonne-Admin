@@ -1,17 +1,33 @@
 /**
  * Tela do programa: entrar com a conta do pub, ver as comandas que
  * chegam, cadastrar as impressoras (e os setores de cada uma) e pausar.
- * Tudo funciona pelo teclado (Tab, Enter, Esc, Ctrl+P pausa).
+ * Tudo funciona pelo teclado (Tab, Enter, Esc, Ctrl+P pausa, Ctrl+F busca nas
+ * últimas impressões e Enter imprime de novo a primeira achada).
  * Versão 0.4.0: situação ao vivo das impressoras, aviso com som, últimas 20
  * impressões, registro em arquivo, aviso de versão nova e "Fechar o programa".
  * Versão 0.5.0: como sai o papel em cada impressora (letra, espaços, o que
  * aparece), com prévia e teste; "Imprimir teste" sai como curiosidade.
+ * Versão 0.6.1: visual novo (barra de título escura, faixa de situação com a
+ * impressora animada, ícones, fontes e logo do site, papel com picote).
  */
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
 import { doc, onSnapshot, type Unsubscribe } from "firebase/firestore";
 import { getDownloadURL, getMetadata, ref } from "firebase/storage";
 import { DEFAULT_PEDIDOS_CONFIG, PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC, sanitizePedidosConfig } from "../../../src/pedidos/config";
-import { DEFAULT_TICKET_STYLE, isJobExpired, MAX_FEED, MAX_ITEM_GAP, PRINT_AGENT_FILE, printerForSector, ticketLayout, type PrintJob, type TicketLine, type TicketStyle } from "../../../src/pedidos/printJobs";
+import {
+  DEFAULT_TICKET_STYLE,
+  isJobExpired,
+  MAX_FEED,
+  MAX_ITEM_GAP,
+  PRINT_AGENT_FILE,
+  printerForSector,
+  printQueueHoursOf,
+  queueMaxAgeMs,
+  ticketLayout,
+  type PrintJob,
+  type TicketLine,
+  type TicketStyle,
+} from "../../../src/pedidos/printJobs";
 import { filterRecent, recentCode, type RecentPrint } from "../shared/history";
 import { ipcErrorMessage, type AgentApi, type AgentInfo, type WindowsPrinter } from "../shared/ipc";
 import {
@@ -26,6 +42,7 @@ import {
 } from "../shared/settings";
 import { isNewerVersion } from "../shared/status";
 import { h, mount } from "./dom";
+import { heroPrinter, icon, type IconName } from "./icons";
 import { auth, db, storage } from "./firebase";
 import { Runner } from "./runner";
 import { jobLines, sampleJob } from "../shared/testPrints";
@@ -49,6 +66,9 @@ let autoStart = false;
 /** Setores cadastrados no site (Pedidos → Setores), ao vivo. */
 let siteSectors: string[] = [...DEFAULT_PEDIDOS_CONFIG.sectors];
 let stopSectors: Unsubscribe | null = null;
+let stopQueueRule: Unsubscribe | null = null;
+/** Documento das regras da conta no site (Pedidos → Regras), onde fica a "Fila de impressão". */
+const CLOSING_RULES_DOC = "fechamento";
 const openJobs = new Set<string>();
 const busy = new Set<string>();
 /** Últimas 20 impressões deste computador (guardadas pelo processo principal). */
@@ -60,10 +80,17 @@ let recentQuery = "";
 let update: { version: string; url: string } | null = null;
 const UPDATE_CHECK_MS = 6 * 3_600_000;
 
+/** Mudança de impressoras mandada pelo site (mostra no cartão por 15 min). */
+let remoteNote: { by: string; at: number } | null = null;
+const REMOTE_NOTE_MS = 15 * 60_000;
+/** Comandas já vistas: a que chega depois entra com destaque. */
+const seenJobs = new Set<string>();
+let jobsPrimed = false;
+
 const el = {
-  top: h("header", { class: "top" }),
+  titlebar: h("header", { class: "titlebar" }),
+  hero: h("section", { class: "hero", "aria-label": "Situação deste computador" }),
   update: h("div", { class: "banner-slot" }),
-  banner: h("div", { class: "banner-slot" }),
   jobs: h("section", { class: "card jobs", "aria-label": "Comandas" }),
   printers: h("section", { class: "card printers", "aria-label": "Impressoras" }),
   recent: h("section", { class: "card recent", "aria-label": "Últimas impressões" }),
@@ -110,7 +137,7 @@ function alarm() {
 
 let toastTimer: number | undefined;
 function toast(message: string, tone: "ok" | "bad" = "ok") {
-  el.toast.textContent = message;
+  mount(el.toast, icon(tone === "ok" ? "checkCircle" : "alertCircle", 18), h("span", {}, message));
   el.toast.className = `toast show ${tone}`;
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (el.toast.className = "toast"), 5000);
@@ -160,34 +187,120 @@ async function logout() {
   await signOut(auth);
 }
 
-// ── Topo e avisos ──
+// ── Barra de título e situação ──
+
+/** Barra de cima (arrasta a janela; os botões do Windows ficam à direita). */
+function titlebar(account: boolean) {
+  return h(
+    "div",
+    { class: "titlebar-inner" },
+    h("img", { src: "logo.png", alt: "", class: "titlebar-logo" }),
+    h("strong", { class: "titlebar-name" }, "Carcassonne", h("span", {}, " · Impressão")),
+    h("span", { class: "titlebar-meta" }, `${info.computer} · versão ${info.version}`),
+    h("div", { class: "spacer" }),
+    account &&
+      h(
+        "div",
+        { class: "account" },
+        h("span", { class: "account-mail", title: "Conta conectada" }, user?.email ?? ""),
+        h("button", { class: "tb-btn", onClick: () => void logout(), title: "Sair desta conta" }, icon("logOut", 14), "Sair"),
+        h(
+          "button",
+          { class: "tb-btn danger", onClick: () => api.quit(), title: "Fecha de vez (pergunta antes). Fechado, nada é impresso. O X só esconde perto do relógio." },
+          icon("power", 14),
+          "Fechar o programa",
+        ),
+      ),
+  );
+}
 
 function renderTop() {
   const st = status();
   api.setTrayState({ paused: settings.paused, status: st.text, alert: st.tone === "bad" });
-  if (!changed("top", [st, settings.paused, user?.email])) return;
+  if (changed("titlebar", [user?.email])) mount(el.titlebar, titlebar(true));
+  renderHero();
+}
+
+type HeroLook = { tone: Tone; icon: "printer" | IconName; title: string; detail: string[] };
+
+/** O que a faixa de situação diz agora (a frase mais importante primeiro). */
+function heroLook(): HeroLook {
+  const s = runner?.state;
+  if (!s) return { tone: "warn", icon: "loader", title: "Conectando…", detail: [] };
+  if (s.listenError) {
+    const noPerm = s.listenError.startsWith("Esta conta");
+    return { tone: "bad", icon: noPerm ? "lock" : "wifiOff", title: noPerm ? "Conta sem permissão" : "Sem conexão", detail: [s.listenError] };
+  }
+  if (!s.connected) return { tone: "bad", icon: "wifiOff", title: "Sem conexão", detail: ["As comandas ficam guardadas no site e saem quando a internet voltar."] };
+  if (settings.paused) return { tone: "warn", icon: "pause", title: "Impressão pausada", detail: ["As comandas ficam aguardando até retomar."] };
+  if (!settings.printers.length) return { tone: "warn", icon: "printer", title: "Nenhuma impressora", detail: ["Cadastre a impressora ao lado para as comandas começarem a sair."] };
+  const down = downPrinters();
+  if (down.length)
+    return {
+      tone: "bad",
+      icon: "alert",
+      title: down.length === 1 ? `${down[0].printer.name} sem imprimir` : `${down.length} impressoras sem imprimir`,
+      detail: [
+        ...down.map((d) => `${d.printer.name}: ${d.error}`),
+        `As comandas ${down.length > 1 ? "delas" : "dela"} ficam aguardando e saem sozinhas quando voltar. Confira cabo, energia, papel e tampa.`,
+      ],
+    };
+  if (s.printing) {
+    const job = s.jobs.find((j) => j.id === s.printing);
+    const next = s.jobs.filter((j) => j.id !== s.printing && j.status === "pendente" && !isJobExpired(j, Date.now(), runner?.queueMaxAgeMs)).length;
+    return { tone: "busy", icon: "printer", title: "Imprimindo…", detail: [job ? jobTitle(job) : "", next ? `Depois dela: mais ${next} na fila.` : ""].filter(Boolean) };
+  }
+  const orphan = unattendedSectors();
+  if (orphan.length)
+    return {
+      tone: "warn",
+      icon: "alert",
+      title: orphan.length > 1 ? "Setores sem impressora" : `${orphan[0]} sem impressora`,
+      detail: [`Comandas de ${orphan.join(", ")} aguardando: nenhuma impressora deste computador atende. Marque o setor numa impressora (Editar).`],
+    };
+  return { tone: "ok", icon: "printer", title: "Pronto para imprimir", detail: ["As comandas do site saem aqui assim que chegam."] };
+}
+
+/** Números da faixa: impressoras, impressos nas últimas horas, regra da fila. */
+function heroStats(): string[] {
+  const jobs = runner?.state.jobs ?? [];
+  const printed = jobs.filter((j) => j.status === "impresso");
+  const last = printed.reduce((m, j) => Math.max(m, j.printedAt ?? 0), 0);
+  const waiting = jobs.filter((j) => (j.status === "pendente" || j.status === "erro") && !isJobExpired(j, Date.now(), runner?.queueMaxAgeMs)).length;
+  const maxAge = runner?.queueMaxAgeMs;
+  return [
+    `${settings.printers.length} ${settings.printers.length === 1 ? "impressora" : "impressoras"}`,
+    `${printed.length} ${printed.length === 1 ? "papel" : "papéis"} nas últimas 6 h${last ? ` · último às ${hhmm(last)}` : ""}`,
+    waiting ? `${waiting} aguardando` : "",
+    maxAge === null ? "Fila sem limite de tempo" : `Fila: até ${Math.round((maxAge ?? 0) / 3_600_000)} h`,
+  ].filter(Boolean);
+}
+
+function renderHero() {
+  const look = heroLook();
+  const stats = runner ? heroStats() : [];
+  if (!changed("hero", [look, stats, settings.paused])) return;
+  const art = look.icon === "printer" ? heroPrinter() : icon(look.icon, 30, look.icon === "loader" ? "spin" : "");
   mount(
-    el.top,
+    el.hero,
     h(
       "div",
-      { class: "brand" },
-      h("img", { src: "icon.png", alt: "" }),
-      h("div", {}, h("strong", {}, "Carcassonne · Impressão"), h("small", {}, `${info.computer} · versão ${info.version}`)),
-    ),
-    h("div", { class: `pill ${st.tone}` }, h("span", { class: "dot" }), st.text),
-    h("div", { class: "spacer" }),
-    h(
-      "button",
-      { class: settings.paused ? "btn primary" : "btn", onClick: () => void togglePause(), title: "Atalho: Ctrl+P" },
-      settings.paused ? "Retomar a impressão" : "Pausar",
-      h("kbd", {}, "Ctrl+P"),
-    ),
-    h(
-      "div",
-      { class: "account" },
-      h("span", {}, user?.email ?? ""),
-      h("button", { class: "link", onClick: () => void logout() }, "Sair"),
-      h("button", { class: "link danger", onClick: () => api.quit(), title: "Fecha de vez (pergunta antes). Fechado, nada é impresso." }, "Fechar o programa"),
+      { class: `hero-card ${look.tone}${look.tone === "busy" ? " printing" : ""}`, role: look.tone === "bad" ? "alert" : "status" },
+      h("div", { class: "hero-art" }, art),
+      h(
+        "div",
+        { class: "hero-text" },
+        h("h1", {}, look.title),
+        look.detail.map((d, i) => h("p", { class: i === 0 ? "hero-detail" : "hero-detail sub" }, d)),
+        stats.length > 0 && h("ul", { class: "hero-stats", "aria-label": "Resumo" }, stats.map((t) => h("li", {}, t))),
+      ),
+      h(
+        "button",
+        { class: settings.paused ? "btn primary hero-btn" : "btn hero-btn", onClick: () => void togglePause(), title: "Atalho: Ctrl+P" },
+        icon(settings.paused ? "play" : "pause", 16),
+        settings.paused ? "Retomar a impressão" : "Pausar",
+        h("kbd", {}, "Ctrl+P"),
+      ),
     ),
   );
 }
@@ -200,8 +313,9 @@ function renderUpdate() {
       h(
         "div",
         { class: "banner ok", role: "status" },
-        h("span", {}, `Versão nova disponível: ${update.version} (esta é a ${info.version}). Depois de baixar, feche este programa (Fechar o programa) e abra o arquivo novo.`),
-        h("button", { class: "btn small", onClick: () => update && api.openExternal(update.url) }, "Baixar a versão nova"),
+        icon("sparkles", 18),
+        h("span", {}, h("strong", {}, `Versão nova: ${update.version}`), ` (esta é a ${info.version}). Depois de baixar, feche este programa (Fechar o programa, no alto) e abra o arquivo novo.`),
+        h("button", { class: "btn small", onClick: () => update && api.openExternal(update.url) }, icon("download", 14), "Baixar a versão nova"),
       ),
   );
 }
@@ -227,42 +341,23 @@ function unattendedSectors(): string[] {
   const now = Date.now();
   const sectors = new Set<string>();
   for (const job of runner?.state.jobs ?? []) {
-    if ((job.status === "pendente" || job.status === "erro") && !isJobExpired(job, now) && !printerForSector(settings.printers, job.sector)) sectors.add(job.sector);
+    if ((job.status === "pendente" || job.status === "erro") && !isJobExpired(job, now, runner?.queueMaxAgeMs) && !printerForSector(settings.printers, job.sector)) sectors.add(job.sector);
   }
   return [...sectors];
 }
 
-function renderBanner() {
-  const s = runner?.state;
-  const orphan = settings.printers.length ? unattendedSectors() : [];
-  const down = downPrinters();
-  const msg: [Tone, string] | null = s?.listenError
-    ? ["bad", s.listenError]
-    : settings.paused
-      ? ["warn", "Impressão pausada: as comandas ficam aguardando até retomar."]
-      : down.length
-        ? [
-            "bad",
-            `${down.map((d) => `${d.printer.name}: ${d.error}`).join(" · ")} As comandas ${down.length > 1 ? "delas" : "dela"} ficam aguardando e saem sozinhas quando voltar. Confira cabo, energia, papel e tampa.`,
-          ]
-      : !settings.printers.length
-        ? ["warn", "Cadastre a impressora ao lado para as comandas começarem a sair."]
-        : orphan.length
-          ? ["warn", `Comandas de ${orphan.join(", ")} aguardando: nenhuma impressora deste computador atende ${orphan.length > 1 ? "esses setores" : "esse setor"}. Marque o setor numa impressora (Editar).`]
-          : null;
-  if (!changed("banner", msg)) return;
-  mount(el.banner, msg && h("div", { class: `banner ${msg[0]}`, role: "alert" }, msg[1]));
-}
-
 // ── Comandas ──
 
-const JOB_STATUS: Record<PrintJob["status"], [Tone, string]> = {
-  pendente: ["warn", "Aguardando"],
-  imprimindo: ["busy", "Imprimindo"],
-  impresso: ["ok", "Impresso"],
-  erro: ["bad", "Erro"],
-  cancelado: ["muted", "Cancelado"],
+const JOB_STATUS: Record<PrintJob["status"], [Tone, string, IconName]> = {
+  pendente: ["warn", "Aguardando", "clock"],
+  imprimindo: ["busy", "Imprimindo", "loader"],
+  impresso: ["ok", "Impresso", "check"],
+  erro: ["bad", "Erro", "alertCircle"],
+  cancelado: ["muted", "Cancelado", "ban"],
 };
+
+/** "Comanda 1015 · Cozinha" / "Teste · Bar". */
+const jobTitle = (job: PrintJob) => (job.kind === "teste" ? `Teste · ${job.sector}` : (job.comanda ? `Comanda ${job.comanda} · ${job.sector}` : job.sector));
 
 async function reprint(job: PrintJob) {
   if (!runner || busy.has(job.id)) return;
@@ -281,40 +376,48 @@ async function reprint(job: PrintJob) {
   }
 }
 
-function jobRow(job: PrintJob, now: number) {
-  const expired = job.status !== "impresso" && job.status !== "cancelado" && isJobExpired(job, now);
-  const [tone, label] = expired ? (["muted", "Não impresso: pedido antigo"] as [Tone, string]) : JOB_STATUS[job.status];
-  const title = `${job.sector}${job.kind === "teste" ? " · teste" : job.comanda ? ` · comanda ${job.comanda}` : ""}${job.resentFrom ? " · reenvio" : ""}`;
+function jobRow(job: PrintJob, now: number, fresh: boolean) {
+  const expired = job.status !== "impresso" && job.status !== "cancelado" && isJobExpired(job, now, runner?.queueMaxAgeMs);
+  const [tone, label, ic] = expired ? (["muted", "Não saiu", "clock"] as [Tone, string, IconName]) : JOB_STATUS[job.status];
   const meta = [job.table && `Mesa ${job.table}`, job.waiter && `Garçom: ${job.waiter}`, job.kind === "teste" && job.createdByName && `Enviado por ${job.createdByName}`]
     .filter(Boolean)
     .join(" · ");
   const open = openJobs.has(job.id);
   const printer = printerForSector(settings.printers, job.sector);
   const cols = printer ? colsFor(printer.width) : 32;
+  const maxAge = runner?.queueMaxAgeMs;
+  const note =
+    job.status === "impresso" && job.printer
+      ? h("small", { class: "job-note" }, `Saiu em ${job.printer}${job.printedAt ? ` às ${hhmm(job.printedAt)}` : ""}`)
+      : job.status === "cancelado"
+        ? h("small", { class: "job-note" }, `Cancelado no site${job.canceledByName ? ` por ${job.canceledByName}` : ""}${job.canceledAt ? ` às ${hhmm(job.canceledAt)}` : ""}. Não sai sozinha.`)
+        : expired
+          ? h("small", { class: "job-note" }, `Passou do tempo da fila${maxAge ? ` (${Math.round(maxAge / 3_600_000)} h)` : ""}. Se ainda precisar, imprima à mão.`)
+          : job.status === "erro"
+            ? h("small", { class: "job-note bad" }, `${job.error || "Falhou"} · ${job.attempts} ${job.attempts === 1 ? "tentativa" : "tentativas"}; tenta de novo sozinho.`)
+            : null;
   return h(
     "li",
-    { class: "job" },
+    { class: `job ${tone}${fresh ? " fresh" : ""}` },
+    h("span", { class: `state ${tone}` }, icon(ic, 14, ic === "loader" ? "spin" : ""), label),
     h(
       "div",
-      { class: "job-main" },
-      h("span", { class: `chip ${tone}` }, label),
-      h("div", { class: "job-text" }, h("strong", {}, title), meta && h("small", {}, meta)),
-      h("span", { class: "time" }, job.createdAt ? hhmm(job.createdAt) : "agora"),
+      { class: "job-text" },
+      h("strong", {}, jobTitle(job), job.resentFrom && h("span", { class: "tag" }, "reenvio")),
+      meta && h("small", {}, meta),
+      note,
     ),
-    job.status === "impresso" && job.printer && h("small", { class: "job-note" }, `Saiu em ${job.printer}${job.printedAt ? ` às ${hhmm(job.printedAt)}` : ""}`),
-    job.status === "cancelado" &&
-      h("small", { class: "job-note" }, `Cancelado no site${job.canceledByName ? ` por ${job.canceledByName}` : ""}${job.canceledAt ? ` às ${hhmm(job.canceledAt)}` : ""}. Não sai sozinha.`),
-    job.status === "erro" &&
-      !expired &&
-      h("small", { class: "job-note bad" }, `${job.error || "Falhou"} · ${job.attempts} ${job.attempts === 1 ? "tentativa" : "tentativas"}; tenta de novo sozinho.`),
+    h("span", { class: "time", title: job.createdAt ? `Chegou às ${hhmm(job.createdAt)}` : "" }, job.createdAt ? hhmm(job.createdAt) : "agora"),
     h(
       "div",
       { class: "job-actions" },
       h(
         "button",
         {
-          class: "link",
+          class: "icon-btn",
           "aria-expanded": String(open),
+          "aria-label": open ? "Esconder o papel" : "Ver o papel",
+          title: open ? "Esconder o papel" : "Ver o papel",
           onClick: () => {
             if (open) openJobs.delete(job.id);
             else openJobs.add(job.id);
@@ -322,15 +425,16 @@ function jobRow(job: PrintJob, now: number) {
             renderJobs();
           },
         },
-        open ? "Esconder a comanda" : "Ver a comanda",
+        icon(open ? "eyeOff" : "eye", 16),
       ),
       h(
         "button",
         { class: "btn small", disabled: busy.has(job.id) || !printer, title: printer ? `Imprime em ${printer.name}` : "Nenhuma impressora atende este setor", onClick: () => void reprint(job) },
-        busy.has(job.id) ? "Imprimindo…" : job.status === "impresso" ? "Imprimir de novo" : "Imprimir agora",
+        icon(busy.has(job.id) ? "loader" : job.status === "impresso" ? "rotate" : "printer", 14, busy.has(job.id) ? "spin" : ""),
+        busy.has(job.id) ? "Imprimindo…" : job.status === "impresso" ? "De novo" : "Imprimir",
       ),
     ),
-    open && ticketPreview(jobLines(job, printer, now), cols),
+    open && h("div", { class: "job-paper" }, ticketPreview(jobLines(job, printer, now), cols)),
   );
 }
 
@@ -338,17 +442,38 @@ function renderJobs() {
   const s = runner?.state;
   const now = Date.now();
   const jobs = s?.jobs ?? [];
-  if (!changed("jobs", [jobs, s?.printing, [...openJobs], [...busy], settings.printers, Math.floor(now / 60_000)])) return;
+  const maxAge = runner?.queueMaxAgeMs;
+  if (!changed("jobs", [jobs, s?.printing, [...openJobs], [...busy], settings.printers, maxAge, Math.floor(now / 60_000)])) return;
+  // A primeira lista (ao abrir) não pisca; depois, só o que chegou agora
+  const fresh = new Set(jobsPrimed ? jobs.filter((j) => !seenJobs.has(j.id)).map((j) => j.id) : []);
+  jobs.forEach((j) => seenJobs.add(j.id));
+  if (s?.connected) jobsPrimed = true;
+  const counts = { wait: 0, done: 0 };
+  for (const j of jobs) {
+    if (j.status === "impresso") counts.done++;
+    else if ((j.status === "pendente" || j.status === "erro") && !isJobExpired(j, now, maxAge)) counts.wait++;
+  }
   mount(
     el.jobs,
-    h("div", { class: "card-head" }, h("h2", {}, "Comandas"), h("small", {}, "Últimas 6 horas")),
+    h(
+      "div",
+      { class: "card-head" },
+      h("h2", {}, icon("file", 18), "Comandas"),
+      h("small", { title: "Regra do site: Pedidos → Regras → Fila de impressão" }, `Últimas 6 horas · ${counts.done} impressas${counts.wait ? ` · ${counts.wait} aguardando` : ""}`),
+    ),
     jobs.length
       ? h(
           "ul",
           { class: "job-list" },
-          jobs.map((j) => jobRow(j, now)),
+          jobs.map((j) => jobRow(j, now, fresh.has(j.id))),
         )
-      : h("p", { class: "empty" }, "Nenhuma comanda nas últimas horas. As que chegarem do site aparecem aqui e saem na impressora na hora."),
+      : h(
+          "div",
+          { class: "empty big" },
+          heroPrinter(),
+          h("strong", {}, "Nenhuma comanda nas últimas horas"),
+          h("span", {}, "As que chegarem do site aparecem aqui e saem na impressora na hora."),
+        ),
   );
 }
 
@@ -396,50 +521,82 @@ async function removePrinter(p: PrinterConfig) {
 
 function printerRow(p: PrinterConfig) {
   const health = runner?.printerHealth(p) ?? null;
+  const tone: Tone = health ? (health.ok ? "ok" : "bad") : "muted";
   return h(
     "li",
-    { class: "printer" },
-    h("div", { class: "printer-head" }, h("strong", {}, p.name), h("span", { class: `dot ${health ? (health.ok ? "ok" : "bad") : "muted"}` })),
-    h("small", {}, `${printerTarget(p)} · ${p.width} mm`),
+    { class: `printer ${tone}` },
+    h(
+      "div",
+      { class: "printer-head" },
+      h("span", { class: `printer-badge ${tone}` }, icon("printer", 18)),
+      h(
+        "div",
+        { class: "printer-title" },
+        h("strong", {}, p.name),
+        h("small", {}, icon(p.kind === "rede" ? "network" : "usb", 12), `${printerTarget(p).replace(/^(Rede|Windows): /, "")} · ${p.width} mm${p.cut ? "" : " · sem corte"}`),
+      ),
+      h(
+        "div",
+        { class: "printer-tools" },
+        h("button", { class: "icon-btn", "aria-label": `Editar ${p.name}`, title: "Editar", onClick: () => openForm(p) }, icon("pencil", 15)),
+        h("button", { class: "icon-btn danger", "aria-label": `Remover ${p.name}`, title: "Remover", onClick: () => void removePrinter(p) }, icon("trash", 15)),
+      ),
+    ),
     h(
       "div",
       { class: "chips" },
       p.sectors.map((s) =>
         s === ALL_SECTORS || siteSectors.some((x) => x.toLowerCase() === s.toLowerCase())
-          ? h("span", { class: "chip muted" }, sectorLabel(s))
+          ? h("span", { class: "chip" }, sectorLabel(s))
           : h("span", { class: "chip warn", title: "Este setor não está cadastrado no site (Pedidos → Setores): nenhuma comanda vai para ele." }, `${s} (fora do site)`),
       ),
     ),
-    health &&
-      h(
-        "small",
-        { class: health.ok ? "ok-text" : "job-note bad" },
-        health.ok ? (health.at ? `Funcionando (último envio às ${hhmm(health.at)})` : "Ligada e pronta") : (health.error ?? "Falhou"),
-      ),
     h(
       "div",
-      { class: "job-actions" },
-      h("button", { class: "btn small", disabled: busy.has(p.id), onClick: () => void testPrinter(p) }, busy.has(p.id) ? "Imprimindo…" : "Imprimir teste"),
-      h("button", { class: "link", onClick: () => openForm(p) }, "Editar"),
-      h("button", { class: "link danger", onClick: () => void removePrinter(p) }, "Remover"),
+      { class: "printer-foot" },
+      h(
+        "span",
+        { class: `printer-state ${tone}` },
+        h("span", { class: "dot" }),
+        health ? (health.ok ? (health.at ? `Funcionando · último envio às ${hhmm(health.at)}` : "Ligada e pronta") : (health.error ?? "Falhou")) : "Esperando o primeiro sinal",
+      ),
+      h(
+        "button",
+        { class: "btn small", disabled: busy.has(p.id), onClick: () => void testPrinter(p) },
+        icon(busy.has(p.id) ? "loader" : "printer", 14, busy.has(p.id) ? "spin" : ""),
+        busy.has(p.id) ? "Imprimindo…" : "Imprimir teste",
+      ),
     ),
   );
 }
 
 function renderPrinters() {
   if (editing) return;
-  if (!changed("printers", [settings.printers, runner?.state.health, runner?.state.live, [...busy], siteSectors])) return;
+  const note = remoteNote && Date.now() - remoteNote.at < REMOTE_NOTE_MS ? remoteNote : null;
+  if (!changed("printers", [settings.printers, runner?.state.health, runner?.state.live, [...busy], siteSectors, note])) return;
   mount(
     el.printers,
-    h("div", { class: "card-head" }, h("h2", {}, "Impressoras"), h("small", {}, `${settings.printers.length} de ${MAX_PRINTERS}`)),
+    h("div", { class: "card-head" }, h("h2", {}, icon("printer", 18), "Impressoras"), h("small", {}, `${settings.printers.length} de ${MAX_PRINTERS}`)),
+    note &&
+      h(
+        "p",
+        { class: "remote-note", role: "status" },
+        icon("globe", 14),
+        `Alteradas pelo site${note.by ? ` por ${note.by}` : ""} às ${hhmm(note.at)}`,
+      ),
     settings.printers.length
       ? h(
           "ul",
           { class: "printer-list" },
           settings.printers.map(printerRow),
         )
-      : h("p", { class: "empty" }, "Nenhuma impressora ainda. Cadastre cada impressora térmica e marque os setores que ela imprime (Bar, Cozinha…)."),
-    settings.printers.length < MAX_PRINTERS && h("button", { class: "btn primary wide", onClick: () => openForm(null) }, "+ Adicionar impressora"),
+      : h(
+          "div",
+          { class: "empty" },
+          h("strong", {}, "Nenhuma impressora ainda"),
+          h("span", {}, "Cadastre cada impressora térmica e marque os setores que ela imprime (Bar, Cozinha…). Também dá para cadastrar pelo site: Pedidos → Impressão."),
+        ),
+    settings.printers.length < MAX_PRINTERS && h("button", { class: "btn primary wide", onClick: () => openForm(null) }, icon("plus", 16), "Adicionar impressora"),
   );
 }
 
@@ -639,7 +796,7 @@ function renderForm() {
     styleCheck("showCode", "Código no fim (#), para achar o papel nas últimas impressões"),
     h("small", { class: "hint" }, "Na conta do cliente valem só as linhas em branco do fim e o código. Prévia com uma comanda de exemplo:"),
     preview,
-    h("button", { type: "button", class: "btn small", onClick: (e: Event) => void testStyle(e.currentTarget as HTMLButtonElement) }, "Imprimir teste com estes ajustes"),
+    h("button", { type: "button", class: "btn small", onClick: (e: Event) => void testStyle(e.currentTarget as HTMLButtonElement) }, icon("printer", 14), "Imprimir teste com estes ajustes"),
   );
   updatePreview();
 
@@ -667,7 +824,7 @@ function renderForm() {
         }
       },
     },
-    h("div", { class: "card-head" }, h("h2", {}, isNew ? "Nova impressora" : `Editar ${p.name}`), h("small", {}, "Esc cancela")),
+    h("div", { class: "card-head" }, h("h2", {}, icon(isNew ? "plus" : "pencil", 18), isNew ? "Nova impressora" : `Editar ${p.name}`), h("small", {}, h("kbd", {}, "Esc"), " cancela")),
     h(
       "label",
       { class: "field" },
@@ -691,7 +848,7 @@ function renderForm() {
               // Configurada antes e sumiu do Windows: continua aparecendo
               p.windowsName && windowsPrinters && !windowsPrinters.some((w) => w.name === p.windowsName) && h("option", { value: p.windowsName, selected: true }, `${p.windowsName} (não encontrada)`),
             ),
-            h("button", { type: "button", class: "btn small", onClick: () => void loadWindowsPrinters() }, "Atualizar"),
+            h("button", { type: "button", class: "btn small", onClick: () => void loadWindowsPrinters() }, icon("rotate", 14), "Atualizar"),
           ),
           h("small", { class: "hint" }, "Não aparece? Ligue o cabo e instale o driver do fabricante; depois toque em Atualizar."),
         )
@@ -742,7 +899,7 @@ function renderForm() {
     h("label", { class: "check" }, h("input", { type: "checkbox", id: "pf-cut", checked: p.cut, onChange: (e: Event) => (p.cut = (e.target as HTMLInputElement).checked) }), "Cortar o papel no fim (impressora com guilhotina)"),
     paperSection,
     errorEl,
-    h("div", { class: "form-actions" }, h("button", { type: "submit", class: "btn primary" }, "Salvar"), h("button", { type: "button", class: "btn", onClick: closeForm }, "Cancelar")),
+    h("div", { class: "form-actions" }, h("button", { type: "submit", class: "btn primary" }, icon("check", 16), "Salvar"), h("button", { type: "button", class: "btn", onClick: closeForm }, "Cancelar")),
   );
   mount(el.printers, form);
   if (!document.activeElement || document.activeElement === document.body) (form.querySelector("#pf-name") as HTMLInputElement | null)?.focus();
@@ -771,35 +928,39 @@ function recentRow(r: RecentPrint) {
   const printer = settings.printers.find((p) => p.id === r.printerId);
   return h(
     "li",
-    { class: "job" },
-        h(
-      "div",
-      { class: "job-main" },
-      h("div", { class: "job-text" }, h("strong", {}, r.docName, " ", h("span", { class: "paper-code" }, `#${recentCode(r)}`)), h("small", {}, `${r.printerName} · ${dayTime(r.at)}`)),
-    ),
+    { class: "recent-item" },
+    h("div", { class: "job-text" }, h("strong", {}, r.docName), h("small", {}, h("span", { class: "paper-code" }, `#${recentCode(r)}`), ` · ${r.printerName} · ${dayTime(r.at)}`)),
     h(
       "div",
       { class: "job-actions" },
       h(
         "button",
         {
-          class: "link",
+          class: "icon-btn",
           "aria-expanded": String(open),
+          "aria-label": open ? "Esconder o papel" : "Ver o papel",
+          title: open ? "Esconder o papel" : "Ver o papel",
           onClick: () => {
             if (open) openRecent.delete(r.id);
             else openRecent.add(r.id);
             renderRecent();
           },
         },
-        open ? "Esconder" : "Ver",
+        icon(open ? "eyeOff" : "eye", 16),
       ),
       h(
         "button",
-        { class: "btn small", disabled: busy.has(key) || !printer, title: printer ? `Imprime em ${printer.name}` : "Essa impressora não está mais cadastrada", onClick: () => void reprintRecent(r) },
-        busy.has(key) ? "Imprimindo…" : "Imprimir de novo",
+        {
+          class: "icon-btn",
+          disabled: busy.has(key) || !printer,
+          "aria-label": `Imprimir de novo: ${r.docName}`,
+          title: printer ? `Imprimir de novo em ${printer.name}` : "Essa impressora não está mais cadastrada",
+          onClick: () => void reprintRecent(r),
+        },
+        icon(busy.has(key) ? "loader" : "rotate", 16, busy.has(key) ? "spin" : ""),
       ),
     ),
-    open && ticketPreview(r.lines, printer ? colsFor(printer.width) : 48),
+    open && h("div", { class: "job-paper" }, ticketPreview(r.lines, printer ? colsFor(printer.width) : 48)),
   );
 }
 
@@ -807,13 +968,21 @@ function recentRow(r: RecentPrint) {
 const recentSearch = h("input", {
   type: "search",
   id: "recent-search",
-  placeholder: "Buscar: código do papel (#rfKCtD) ou comanda",
-  "aria-label": "Buscar nas últimas impressões pelo código do papel ou pelo número da comanda",
+  placeholder: "Código do papel ou comanda  (Ctrl+F)",
+  "aria-label": "Buscar nas últimas impressões pelo código do papel ou pelo número da comanda. Enter imprime de novo a primeira achada.",
   onInput: (e: Event) => {
     recentQuery = (e.target as HTMLInputElement).value;
     renderRecent();
   },
   onKeydown: (e: KeyboardEvent) => {
+    // Enter: a outra via sai na hora (a primeira achada)
+    if (e.key === "Enter" && recentQuery.trim()) {
+      e.preventDefault();
+      const first = filterRecent(recentList, recentQuery)[0];
+      if (first) void reprintRecent(first);
+      else toast(`Nada com "${recentQuery.trim()}" nas últimas 20 impressões.`, "bad");
+      return;
+    }
     if (e.key === "Escape" && recentQuery) {
       e.preventDefault();
       recentSearch.value = "";
@@ -823,19 +992,21 @@ const recentSearch = h("input", {
   },
 });
 const recentListSlot = h("div", { class: "recent-scroll" });
+const recentHint = h("small", { class: "hint search-hint", hidden: true }, h("kbd", {}, "Enter"), " imprime de novo a primeira da lista");
 
 function renderRecent() {
   if (!changed("recent", [recentList.map((r) => [r.id, r.at]), [...openRecent], [...busy].filter((k) => k.startsWith("r:")), settings.printers.map((p) => p.id), recentQuery])) return;
   if (!el.recent.contains(recentListSlot))
-    mount(el.recent, h("div", { class: "card-head" }, h("h2", {}, "Últimas impressões"), h("small", {}, "deste computador")), recentSearch, recentListSlot);
-  recentSearch.hidden = recentList.length === 0;
+    mount(el.recent, h("div", { class: "card-head" }, h("h2", {}, icon("history", 18), "Últimas impressões"), h("small", {}, "deste computador")), h("div", { class: "search" }, icon("search", 15), recentSearch), recentHint, recentListSlot);
+  (recentSearch.parentElement as HTMLElement).hidden = recentList.length === 0;
   const shown = filterRecent(recentList, recentQuery);
+  recentHint.hidden = !recentQuery.trim() || !shown.length;
   mount(
     recentListSlot,
     !recentList.length
       ? h("p", { class: "empty" }, "As últimas 20 impressões aparecem aqui, para imprimir de novo (papel rasgou, cliente pediu outra via) sem abrir o site.")
       : shown.length
-        ? h("ul", { class: "job-list" }, shown.map(recentRow))
+        ? h("ul", { class: "recent-list" }, shown.map(recentRow))
         : h("p", { class: "empty" }, `Nada com "${recentQuery.trim()}" nas últimas 20 impressões.`),
   );
 }
@@ -845,7 +1016,7 @@ function renderRecent() {
 function renderOptions() {
   mount(
     el.options,
-    h("div", { class: "card-head" }, h("h2", {}, "Este computador")),
+    h("div", { class: "card-head" }, h("h2", {}, icon("monitor", 18), "Este computador")),
     h(
       "label",
       { class: "check" },
@@ -866,6 +1037,7 @@ function renderOptions() {
     h(
       "button",
       { class: "btn small", onClick: () => void api.openLogs() },
+      icon("folder", 14),
       "Abrir os registros",
     ),
     h("small", { class: "hint" }, "Registro do que foi impresso, das falhas e de quando cada impressora caiu ou voltou, um arquivo por dia (14 dias)."),
@@ -884,6 +1056,13 @@ function watchSectors() {
     },
     (error) => console.warn("Setores do site indisponíveis:", error.message),
   );
+  // Regra "Fila de impressão" (por quanto tempo um pedido que não saiu ainda sai sozinho)
+  stopQueueRule?.();
+  stopQueueRule = onSnapshot(
+    doc(db, PEDIDOS_CONFIG_COLLECTION, CLOSING_RULES_DOC),
+    (snap) => runner?.setQueueMaxAge(queueMaxAgeMs(printQueueHoursOf(snap.exists() ? snap.data() : {}))),
+    (error) => console.warn("Regra da fila indisponível (fica 6 h):", error.message),
+  );
 }
 
 // ── Telas ──
@@ -892,7 +1071,6 @@ function renderLive() {
   if (!runner) return;
   renderTop();
   renderUpdate();
-  renderBanner();
   renderJobs();
   renderPrinters();
   renderRecent();
@@ -902,8 +1080,17 @@ async function startMain() {
   runner?.stop();
   lastDrawn.clear();
   editing = null;
-  mount(root, el.top, el.update, el.banner, h("main", { class: "grid" }, el.jobs, h("aside", { class: "side" }, el.printers, el.recent, el.options)), el.toast);
+  mount(root, el.titlebar, h("div", { class: "app-body" }, el.hero, el.update, h("main", { class: "grid" }, el.jobs, h("aside", { class: "side" }, el.printers, el.recent, el.options))), el.toast);
   runner = new Runner(db, api, info, () => settings, renderLive, alarm);
+  // Mudança de impressoras mandada pelo site (Pedidos → Impressão)
+  runner.busyReason = () => (editing ? "Alguém está mexendo nas impressoras no computador agora. Mande de novo daqui a pouco." : null);
+  runner.onRemoteChange = async (next, by) => {
+    remoteNote = { by, at: Date.now() };
+    await saveSettings({ ...settings, printers: next.printers, paused: next.paused });
+    lastDrawn.delete("printers");
+    renderPrinters();
+    toast(`Impressoras alteradas pelo site${by ? ` por ${by}` : ""}.`);
+  };
   runner.start();
   api.log(`Entrou como ${user?.email ?? "?"}.`);
   void api.getLiveHealth().then((live) => runner?.setLive(live));
@@ -937,13 +1124,18 @@ function showLogin() {
   runner = null;
   stopSectors?.();
   stopSectors = null;
+  stopQueueRule?.();
+  stopQueueRule = null;
   api.setTrayState({ paused: false, status: "Sem login", alert: true });
   const errorEl = h("p", { class: "form-error", role: "alert" });
   const email = h("input", { type: "email", id: "login-email", autocomplete: "username", required: true, autofocus: true });
   const password = h("input", { type: "password", id: "login-password", autocomplete: "current-password", required: true });
   const submit = h("button", { type: "submit", class: "btn primary wide" }, "Entrar");
+  lastDrawn.delete("titlebar");
+  mount(el.titlebar, titlebar(false));
   mount(
     root,
+    el.titlebar,
     h(
       "main",
       { class: "login" },
@@ -967,11 +1159,11 @@ function showLogin() {
             }
           },
         },
-        h("img", { src: "icon.png", alt: "", class: "login-icon" }),
-        h("h1", {}, "Carcassonne · Impressão"),
+        h("img", { src: "logo.png", alt: "", class: "login-logo" }),
+        h("h1", {}, "Impressão das comandas"),
         h("p", { class: "muted" }, "Entre com a mesma conta do pub usada no painel do site. O programa fica conectado e abre sozinho com o Windows."),
-        h("label", { class: "field" }, "E-mail", email),
-        h("label", { class: "field" }, "Senha", password),
+        h("label", { class: "field" }, "E-mail", h("span", { class: "input-icon" }, icon("mail", 16), email)),
+        h("label", { class: "field" }, "Senha", h("span", { class: "input-icon" }, icon("lock", 16), password)),
         errorEl,
         submit,
         h("small", { class: "hint center" }, `${info.computer} · versão ${info.version}`),
@@ -999,9 +1191,21 @@ async function boot() {
       e.preventDefault();
       void togglePause();
     }
+    // Ctrl+F: busca nas últimas impressões (cliente pediu outra via)
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && runner && recentList.length) {
+      e.preventDefault();
+      recentSearch.scrollIntoView({ block: "center", behavior: "smooth" });
+      recentSearch.focus();
+      recentSearch.select();
+    }
   });
-  // Atualiza os "pedido antigo" e horários de vez em quando
-  window.setInterval(() => renderJobs(), 60_000);
+  // Atualiza os "não saiu", horários e avisos de vez em quando
+  window.setInterval(() => {
+    if (!runner) return;
+    renderJobs();
+    renderPrinters();
+    renderHero();
+  }, 60_000);
   onAuthStateChanged(auth, (u) => {
     const was = user?.uid;
     user = u;

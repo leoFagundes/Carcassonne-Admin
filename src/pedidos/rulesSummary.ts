@@ -6,7 +6,7 @@ import { WEEKDAY_SHORT } from "@/caixa/dates";
 import type { ClosingRules } from "./closingRules";
 import { idleLabel } from "./idle";
 
-export type RuleKey = "entrada" | "service" | "consumo" | "combos" | "discounts" | "payment" | "bill" | "quickNotes" | "vibrate" | "favorites" | "tablePaper" | "cancelNotice" | "idleAlert" | "preparo";
+export type RuleKey = "entrada" | "service" | "consumo" | "combos" | "discounts" | "payment" | "bill" | "quickNotes" | "vibrate" | "favorites" | "tablePaper" | "cancelNotice" | "idleAlert" | "preparo" | "printQueue";
 
 /** "R$ 25" (inteiro) ou "R$ 20,50". */
 const money = (c: number) => (c % 100 === 0 ? `R$ ${c / 100}` : `R$ ${(c / 100).toFixed(2).replace(".", ",")}`);
@@ -44,5 +44,6 @@ export function rulesSummary(r: ClosingRules): Record<RuleKey, string> {
     preparo: r.preparo.enabled
       ? [`amarelo em ${idleLabel(r.preparo.warnMinutes)}`, `vermelho em ${idleLabel(r.preparo.lateMinutes)}`, r.preparo.totals ? "totais" : "", r.preparo.sound !== "nenhum" ? `som: ${r.preparo.sound}` : ""].filter(Boolean).join(" · ")
       : "desligada",
+    printQueue: r.printQueueHours === null ? "sem limite" : `sai sozinho por até ${r.printQueueHours} h`,
   };
 }

@@ -68,6 +68,7 @@ export default function NightCloseModal({
   onGoLive,
   onGoQueue,
   canCash = false,
+  queueMaxAgeMs,
 }: {
   services: NightCloseServices;
   onClose: () => void;
@@ -75,6 +76,8 @@ export default function NightCloseModal({
   onGoQueue: () => void;
   /** Pode lançar no Caixa (Fechar o dia): mostra "Levar para o Caixa". */
   canCash?: boolean;
+  /** Regras → Fila de impressão (null = sem limite). */
+  queueMaxAgeMs?: number | null;
 }) {
   const router = useRouter();
   const turnHour = useWorkdayTurnHour();
@@ -114,7 +117,7 @@ export default function NightCloseModal({
   }, []);
 
   const ready = open !== null && pending !== null && jobs !== null && contas !== null;
-  const r = useMemo(() => nightReport({ today, now, open: open ?? [], pending: pending ?? [], jobs: jobs ?? [], contas: contas ?? [], done }), [today, now, open, pending, jobs, contas, done]);
+  const r = useMemo(() => nightReport({ today, now, open: open ?? [], pending: pending ?? [], jobs: jobs ?? [], contas: contas ?? [], done, maxAgeMs: queueMaxAgeMs }), [today, now, open, pending, jobs, contas, done, queueMaxAgeMs]);
   const pendingCount = [!r.comandas.ok, !r.impressao.ok, !r.notas.ok].filter(Boolean).length;
   const dayName = dayLabel(today);
   const toCash = () => {

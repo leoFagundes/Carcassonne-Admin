@@ -129,3 +129,12 @@ describe("combo das regras lido do banco: referência dos itens", () => {
     expect(r.combos[0].slots[1]).not.toHaveProperty("refs");
   });
 });
+
+describe("fila de impressão: quanto tempo o pedido espera (regra)", () => {
+  it("padrão 6 h; guarda 1, 3, 12, 24 ou sem limite", () => {
+    expect(DEFAULT_CLOSING_RULES.printQueueHours).toBe(6);
+    expect(sanitizeClosingRules({ printQueueHours: 24 }).printQueueHours).toBe(24);
+    expect(sanitizeClosingRules({ printQueueHours: null }).printQueueHours).toBeNull();
+    expect(sanitizeClosingRules({ printQueueHours: 7 }).printQueueHours).toBe(6);
+  });
+});

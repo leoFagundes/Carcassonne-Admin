@@ -85,3 +85,16 @@ describe("fila de impressão: atenção, contagem e filtros", () => {
     expect(filterJobs(jobs, { state: "impresso", sector: "Cozinha", type: "pedido", search: "" }, NOW)).toHaveLength(1);
   });
 });
+
+describe("prazo da fila vindo das Regras", () => {
+  const old = () => job({ status: "pendente", createdAt: NOW - 8 * H });
+  it("sem limite: pedido de 8 h continua aguardando; com 12 h também; com 1 h é antigo", () => {
+    expect(jobState(old(), NOW, null)).toBe("aguardando");
+    expect(jobState(old(), NOW, 12 * H)).toBe("aguardando");
+    expect(jobState(old(), NOW, 1 * H)).toBe("antigo");
+    expect(needsAttention([old()], NOW, null)).toHaveLength(1);
+    expect(staleOpenJobs([old()], NOW, null)).toHaveLength(0);
+    expect(countByState([old()], NOW, null).aguardando).toBe(1);
+    expect(filterJobs([old()], { state: "antigo", sector: "", type: "", search: "" }, NOW, 1 * H)).toHaveLength(1);
+  });
+});

@@ -6,10 +6,14 @@
  * Versão 0.4.0: recebe a situação ao vivo de cada impressora (processo
  * principal). Impressora fora: os pedidos dela ficam aguardando (não somem na
  * fila do Windows) e o computador avisa com notificação e som.
+ * Versão 0.6.0: segue a regra "Fila de impressão" do site (por quanto tempo um
+ * pedido que não saiu ainda sai sozinho) e aceita mudanças de impressora
+ * mandadas pelo site (Pedidos → Impressão).
  */
 import {
   collection,
   deleteField,
+  type DocumentReference,
   doc,
   limit,
   onSnapshot,
@@ -25,6 +29,7 @@ import {
 } from "firebase/firestore";
 import {
   HEARTBEAT_MS,
+  isJobExpired,
   JOB_MAX_AGE_MS,
   jobsToPrint,
   PRINT_AGENTS_COLLECTION,
@@ -36,13 +41,26 @@ import {
   type PrintJob,
   type TicketLine,
 } from "../../../src/pedidos/printJobs";
+import {
+  applyPrinterCommand,
+  configKey,
+  PRINT_AGENT_COMMANDS_COLLECTION,
+  sanitizePrinterCommand,
+  toRemote,
+  type CommandResult,
+  type PrinterCommand,
+} from "../../../src/pedidos/agentPrinters";
 import { ipcErrorMessage, type AgentApi, type AgentInfo } from "../shared/ipc";
-import { ALL_SECTORS, colsFor, type AgentSettings, type PrinterConfig } from "../shared/settings";
+import { ALL_SECTORS, colsFor, fromRemote, type AgentSettings, type PrinterConfig } from "../shared/settings";
 import { printersDownWithJobs, type LiveHealth } from "../shared/status";
 import { curiosityLayout, jobLines, pickCuriosity, sampleJob } from "../shared/testPrints";
 
 /** Repete o aviso de impressora fora (com pedido esperando) a cada 3 min. */
 const ALERT_REPEAT_MS = 3 * 60_000;
+/** Confere as impressoras instaladas no Windows (o site mostra ao adicionar). */
+const WINDOWS_LIST_MS = 5 * 60_000;
+/** Pedidos que não saíram, de qualquer hora (a regra da fila decide se ainda saem). */
+const OPEN_JOBS_MAX = 200;
 
 export type PrinterHealth = { ok: boolean; error?: string; at: number };
 
@@ -66,6 +84,21 @@ export class Runner {
   readonly state: RunnerState = { jobs: [], connected: false, listenError: null, printing: null, health: {}, live: {} };
   private lastAlert: Record<string, number> = {};
   private jobs = new Map<string, PrintJob>();
+  /** Últimas 6 h (lista na tela) e os que não saíram, de qualquer hora. */
+  private recent = new Map<string, PrintJob>();
+  private open = new Map<string, PrintJob>();
+  private unsubOpen: (() => void) | null = null;
+  private unsubCommands: (() => void) | null = null;
+  /** Regra "Fila de impressão" do site; null = sem limite. */
+  private maxAgeMs: number | null = JOB_MAX_AGE_MS;
+  private windowsPrinters: string[] = [];
+  private lastCommand: CommandResult | null = null;
+  private applying = false;
+  private queuedCommand: { ref: DocumentReference; cmd: PrinterCommand | null } | null = null;
+  /** Guarda as impressoras mandadas pelo site (salva, avisa na tela). */
+  onRemoteChange: ((next: { printers: PrinterConfig[]; paused: boolean }, by: string) => Promise<void>) | null = null;
+  /** Motivo para não aplicar agora (alguém editando no computador); null = pode. */
+  busyReason: () => string | null = () => null;
   private lastTry: Record<string, number> = {};
   private holdUntil: Record<string, number> = {};
   private notified = new Set<string>();
@@ -115,7 +148,7 @@ export class Runner {
       const h = this.printerHealth(p);
       if (h) health[p.id] = h;
     }
-    const down = printersDownWithJobs(settings.printers, health, [...this.jobs.values()], now);
+    const down = printersDownWithJobs(settings.printers, health, [...this.jobs.values()], now, this.maxAgeMs);
     const ids = new Set(down.map((d) => d.id));
     for (const id of Object.keys(this.lastAlert)) if (!ids.has(id)) delete this.lastAlert[id];
     for (const d of down) {
@@ -128,10 +161,27 @@ export class Runner {
     }
   }
 
+  /** Por quanto tempo um pedido que não saiu ainda sai sozinho (regra do site). */
+  get queueMaxAgeMs() {
+    return this.maxAgeMs;
+  }
+
+  setQueueMaxAge(ms: number | null) {
+    if (ms === this.maxAgeMs) return;
+    this.maxAgeMs = ms;
+    this.api.log(ms === null ? "Fila de impressão: sem limite de tempo." : `Fila de impressão: até ${Math.round(ms / 3_600_000)} h.`);
+    this.merge();
+    this.emit();
+    void this.pump();
+  }
+
   start() {
     this.subscribe();
+    this.subscribeCommands();
+    void this.refreshWindowsPrinters();
+    this.timers.push(window.setInterval(() => void this.refreshWindowsPrinters(), WINDOWS_LIST_MS));
     this.timers.push(window.setInterval(() => void this.pump(), 5000));
-    // Anda a janela de "últimas 6 h" de vez em quando
+    // Anda a janela de "últimas 6 h" de vez em quando (e o que venceu pela regra sai da lista)
     this.timers.push(window.setInterval(() => this.subscribe(), 30 * 60_000));
     this.timers.push(window.setInterval(() => this.heartbeat(), HEARTBEAT_MS));
     this.heartbeat();
@@ -141,6 +191,10 @@ export class Runner {
     this.stopped = true;
     this.unsub?.();
     this.unsub = null;
+    this.unsubOpen?.();
+    this.unsubOpen = null;
+    this.unsubCommands?.();
+    this.unsubCommands = null;
     this.timers.forEach((t) => window.clearInterval(t));
     if (this.retryTimer) window.clearTimeout(this.retryTimer);
   }
@@ -157,16 +211,38 @@ export class Runner {
     this.checkAlerts();
   }
 
+  /** Junta as duas escutas; o que não saiu e já passou da regra fica de fora. */
+  private merge() {
+    const now = Date.now();
+    const merged = new Map<string, PrintJob>();
+    for (const [id, j] of this.open) if (!isJobExpired(j, now, this.maxAgeMs)) merged.set(id, j);
+    for (const [id, j] of this.recent) merged.set(id, j);
+    this.jobs = merged;
+  }
+
   private subscribe() {
     if (this.stopped) return;
     this.unsub?.();
+    this.unsubOpen?.();
+    // Os que não saíram, de qualquer hora: a regra da fila pode ir além das 6 h
+    this.unsubOpen = onSnapshot(
+      query(collection(this.db, PRINT_JOBS_COLLECTION), where("status", "in", ["pendente", "erro", "imprimindo"]), limit(OPEN_JOBS_MAX)),
+      (snap) => {
+        this.open = new Map(snap.docs.map((d) => [d.id, sanitizePrintJob(d.id, d.data({ serverTimestamps: "estimate" }))]));
+        this.merge();
+        this.emit();
+        void this.pump();
+      },
+      (error) => console.warn("Erro ao ouvir os pedidos que não saíram:", error),
+    );
     const since = Timestamp.fromMillis(Date.now() - JOB_MAX_AGE_MS);
     const q = query(collection(this.db, PRINT_JOBS_COLLECTION), where("createdAt", ">=", since), orderBy("createdAt", "desc"), limit(300));
     this.unsub = onSnapshot(
       q,
       { includeMetadataChanges: true },
       (snap) => {
-        this.jobs = new Map(snap.docs.map((d) => [d.id, sanitizePrintJob(d.id, d.data({ serverTimestamps: "estimate" }))]));
+        this.recent = new Map(snap.docs.map((d) => [d.id, sanitizePrintJob(d.id, d.data({ serverTimestamps: "estimate" }))]));
+        this.merge();
         this.state.connected = !snap.metadata.fromCache;
         this.state.listenError = null;
         this.emit();
@@ -200,7 +276,7 @@ export class Runner {
         // computadores (bar e cozinha), cada um fica com os seus setores
         // Impressora fora (desligada, sem papel, travada): o pedido espera aqui
         // em vez de ir parar na fila do Windows e ser dado como impresso
-        const next = jobsToPrint([...this.jobs.values()], now, this.lastTry).find((j) => {
+        const next = jobsToPrint([...this.jobs.values()], now, this.lastTry, this.maxAgeMs).find((j) => {
           const printer = printerForSector(printers, j.sector);
           return (this.holdUntil[j.id] ?? 0) <= now && printer !== null && !this.isDown(printer);
         });
@@ -225,7 +301,7 @@ export class Runner {
           const snap = await tx.get(ref);
           if (!snap.exists()) return null;
           const fresh = sanitizePrintJob(snap.id, snap.data());
-          if (!shouldPrintNow(fresh, Date.now(), this.lastTry[job.id])) return null;
+          if (!shouldPrintNow(fresh, Date.now(), this.lastTry[job.id], this.maxAgeMs)) return null;
           tx.update(ref, { status: "imprimindo", agent: agentId, claimedAt: serverTimestamp(), attempts: fresh.attempts + 1 });
           return { ...fresh, status: "imprimindo" as const, attempts: fresh.attempts + 1, agent: agentId };
         },
@@ -301,9 +377,92 @@ export class Runner {
         const h = this.printerHealth(p);
         return { name: p.name, sectors: p.sectors, ok: h ? h.ok : true, ...(h && !h.ok && h.error ? { error: h.error } : {}) };
       }),
+      // Para o site gerenciar as impressoras (0.6.0)
+      manage: {
+        key: configKey(s.printers, s.paused),
+        printers: s.printers.map(toRemote),
+        windowsPrinters: this.windowsPrinters,
+        lastCommand: this.lastCommand,
+      },
       lastSeen: serverTimestamp(),
       offline,
     });
+  }
+
+  private async refreshWindowsPrinters() {
+    try {
+      const names = (await this.api.listPrinters()).map((w) => w.name).slice(0, 40);
+      if (names.join("\n") === this.windowsPrinters.join("\n")) return;
+      this.windowsPrinters = names;
+      this.heartbeat();
+    } catch (error) {
+      console.warn("Não listou as impressoras do Windows", error);
+    }
+  }
+
+  // ── Mudanças mandadas pelo site ──
+
+  private subscribeCommands() {
+    this.unsubCommands?.();
+    const ref = doc(this.db, PRINT_AGENT_COMMANDS_COLLECTION, this.getSettings().agentId);
+    this.unsubCommands = onSnapshot(
+      ref,
+      (snap) => {
+        if (snap.exists()) void this.handleCommand(ref, sanitizePrinterCommand(snap.data()));
+      },
+      (error) => {
+        // Regras antigas no banco: só não recebe mudanças do site
+        console.warn("Sem receber as mudanças do site:", error);
+        this.api.log(`Sem receber as mudanças de impressora do site: ${error.code || error.message}`);
+      },
+    );
+  }
+
+  /** Apaga o pedido só se ainda for o mesmo (o site pode ter mandado outro no meio). */
+  private async dropCommand(ref: DocumentReference, sentAt: number | null) {
+    try {
+      await runTransaction(this.db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (snap.exists() && sanitizePrinterCommand(snap.data())?.sentAt === sentAt) tx.delete(ref);
+      });
+    } catch (error) {
+      // Sem internet: na volta o pedido chega de novo e cai aqui outra vez
+      console.warn("Não apagou o pedido do site", error);
+    }
+  }
+
+  private async handleCommand(ref: DocumentReference, cmd: PrinterCommand | null) {
+    if (this.stopped) return;
+    if (this.applying) {
+      this.queuedCommand = { ref, cmd };
+      return;
+    }
+    if (!cmd) return void this.dropCommand(ref, null);
+    // Hora do servidor ainda não chegou: o próximo aviso traz
+    if (cmd.sentAt === null) return;
+    if (this.lastCommand?.sentAt === cmd.sentAt) return void this.dropCommand(ref, cmd.sentAt);
+
+    this.applying = true;
+    let result: CommandResult;
+    try {
+      const busy = this.busyReason();
+      const r = busy ? ({ ok: false, message: busy } as const) : applyPrinterCommand(this.getSettings(), cmd, fromRemote);
+      if (r.ok && !this.onRemoteChange) throw new Error("Programa ainda abrindo.");
+      if (r.ok) await this.onRemoteChange!({ printers: r.printers, paused: r.paused }, cmd.by);
+      result = { sentAt: cmd.sentAt, ok: r.ok, message: r.ok ? "" : r.message };
+      this.api.log(r.ok ? `Impressoras alteradas pelo site${cmd.by ? ` por ${cmd.by}` : ""}.` : `Mudança do site não aplicada: ${r.message}`);
+    } catch (error) {
+      result = { sentAt: cmd.sentAt, ok: false, message: `Não salvou no computador: ${ipcErrorMessage(error)}`.slice(0, 200) };
+      this.api.log(`Mudança do site não aplicada: ${result.message}`);
+    } finally {
+      this.applying = false;
+    }
+    this.lastCommand = result;
+    this.heartbeat();
+    await this.dropCommand(ref, cmd.sentAt);
+    const next = this.queuedCommand;
+    this.queuedCommand = null;
+    if (next) void this.handleCommand(next.ref, next.cmd);
   }
 
   /** Imprime de novo à mão (não mexe no andamento do pedido no site). */

@@ -162,14 +162,32 @@ export function retryDelayMs(attempts: number): number {
  */
 export const JOB_MAX_AGE_MS = 6 * 3_600_000;
 
-export const isJobExpired = (job: PrintJob, now: number) => job.createdAt !== null && now - job.createdAt > JOB_MAX_AGE_MS;
+/**
+ * Regras → "Pedido esperando impressora": por quanto tempo ele ainda sai
+ * sozinho (horas; null = sem limite). Fica em pedidosConfig/fechamento
+ * (printQueueHours), lido pelo site e pelo programa (desde a 0.6.0).
+ */
+export const PRINT_QUEUE_HOURS: readonly (number | null)[] = [1, 3, 6, 12, 24, null];
+export const DEFAULT_PRINT_QUEUE_HOURS = 6;
+
+export function printQueueHoursOf(rules: unknown): number | null {
+  const v = rules && typeof rules === "object" ? (rules as Record<string, unknown>).printQueueHours : undefined;
+  if (v === null) return null;
+  return typeof v === "number" && PRINT_QUEUE_HOURS.includes(v) ? v : DEFAULT_PRINT_QUEUE_HOURS;
+}
+
+export const queueMaxAgeMs = (hours: number | null): number | null => (hours === null ? null : hours * 3_600_000);
+
+/** Pedido mais velho que o prazo (maxAgeMs; null = sem limite) não sai sozinho. */
+export const isJobExpired = (job: PrintJob, now: number, maxAgeMs: number | null = JOB_MAX_AGE_MS) =>
+  maxAgeMs !== null && job.createdAt !== null && now - job.createdAt > maxAgeMs;
 
 /**
  * O programa deve tentar imprimir este pedido agora?
  * `lastTry`: quando ESTE programa tentou pela última vez (ms), para o "erro".
  */
-export function shouldPrintNow(job: PrintJob, now: number, lastTry?: number): boolean {
-  if (job.status === "impresso" || job.status === "cancelado" || isJobExpired(job, now)) return false;
+export function shouldPrintNow(job: PrintJob, now: number, lastTry?: number, maxAgeMs: number | null = JOB_MAX_AGE_MS): boolean {
+  if (job.status === "impresso" || job.status === "cancelado" || isJobExpired(job, now, maxAgeMs)) return false;
   if (job.status === "pendente") return true;
   if (job.status === "imprimindo") return !job.claimedAt || now - job.claimedAt > STALE_CLAIM_MS;
   if (job.status === "erro") return lastTry === undefined || now - lastTry >= retryDelayMs(job.attempts);
@@ -177,9 +195,9 @@ export function shouldPrintNow(job: PrintJob, now: number, lastTry?: number): bo
 }
 
 /** Os pedidos que o programa deve imprimir agora, do mais antigo para o mais novo. */
-export function jobsToPrint(jobs: PrintJob[], now: number, lastTry: Record<string, number> = {}): PrintJob[] {
+export function jobsToPrint(jobs: PrintJob[], now: number, lastTry: Record<string, number> = {}, maxAgeMs: number | null = JOB_MAX_AGE_MS): PrintJob[] {
   return jobs
-    .filter((job) => shouldPrintNow(job, now, lastTry[job.id]))
+    .filter((job) => shouldPrintNow(job, now, lastTry[job.id], maxAgeMs))
     .sort((a, b) => (a.createdAt ?? now) - (b.createdAt ?? now) || a.id.localeCompare(b.id));
 }
 
@@ -407,6 +425,8 @@ export const HEARTBEAT_MS = 30_000;
 /** Sem sinal por mais que isso: considerado desligado (folga para o programa antigo, de 60 s). */
 export const AGENT_OFFLINE_MS = 95_000;
 
+import { sanitizeAgentManage, type AgentManage } from "./agentPrinters";
+
 export type PrintAgentPrinter = { name: string; sectors: string[]; ok: boolean; error?: string };
 
 export type PrintAgentInfo = {
@@ -419,6 +439,8 @@ export type PrintAgentInfo = {
   offline: boolean;
   paused: boolean;
   printers: PrintAgentPrinter[];
+  /** Impressoras para gerenciar pelo site (programa 0.6.0+); null = programa antigo. */
+  manage?: AgentManage | null;
 };
 
 export function sanitizePrintAgent(id: string, raw: unknown): PrintAgentInfo {
@@ -443,6 +465,7 @@ export function sanitizePrintAgent(id: string, raw: unknown): PrintAgentInfo {
     offline: r.offline === true,
     paused: r.paused === true,
     printers,
+    manage: sanitizeAgentManage(r),
   };
 }
 

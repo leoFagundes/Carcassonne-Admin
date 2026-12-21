@@ -106,6 +106,12 @@ describe("impressora fora com pedido esperando", () => {
     expect(printersDownWithJobs(printers, health, jobs, now)).toEqual([]);
   });
 
+  it("segue a regra da fila do site: sem limite conta o antigo; 1 h já não conta", () => {
+    const old = [job({ id: "2", createdAt: now - 7 * 3_600_000 })];
+    expect(printersDownWithJobs(printers, health, old, now, null)).toHaveLength(1);
+    expect(printersDownWithJobs(printers, health, [job({ id: "3", createdAt: now - 2 * 3_600_000 })], now, 3_600_000)).toEqual([]);
+  });
+
   it("impressora ok não entra mesmo com fila", () => {
     expect(printersDownWithJobs(printers, { a: { ok: true }, b: { ok: true } }, [job({})], now)).toEqual([]);
   });

@@ -410,6 +410,7 @@ function MapExplorer({ data }: { data: PublicMapData }) {
                 shelfGames={boxes}
                 shelfHighlight={foundShelves}
                 shelfLabels={clientGames}
+                tableLabels3d={false}
                 shelfPins={place && game ? new Map([[place.shelfId, game.name]]) : undefined}
               />
             ) : (

@@ -26,6 +26,7 @@ import {
   LuBan,
   LuChevronDown,
   LuClock,
+  LuHourglass,
   LuLayoutGrid,
   LuMessageSquareText,
   LuPackage,
@@ -63,6 +64,8 @@ import {
   parsePercent,
 } from "@/caixa/amounts";
 import { WEEKDAY_LONG, WEEKDAY_SHORT } from "@/caixa/dates";
+import { PRINT_QUEUE_HOURS } from "@/pedidos/printJobs";
+import { olderVersion } from "@/pedidos/agentPrinters";
 import { saleItemName } from "@/pedidos/catalog";
 import {
   DEFAULT_CLOSING_RULES,
@@ -358,13 +361,14 @@ const NAV: (SettingsNavSection & {
     id: "regras-lancar",
     title: "Lançar",
     description:
-      "A tela do garçom: observações rápidas, vibração, favoritos e o papel da mesa.",
+      "A tela do garçom: observações rápidas, vibração, favoritos, o papel da mesa e a fila de impressão.",
     icon: <LuSmartphone size={14} />,
     items: [
       { id: "quickNotes", label: "Observações rápidas" },
       { id: "vibrate", label: "Vibração" },
       { id: "favorites", label: "Favoritos" },
       { id: "tablePaper", label: "Papel da mesa" },
+      { id: "printQueue", label: "Fila de impressão" },
     ],
   },
   {
@@ -1092,15 +1096,7 @@ const FIELDS: Record<RuleKey, (keyof ClosingRules)[]> = {
   cancelNotice: ["cancelNotice"],
   idleAlert: ["idleAlert"],
   preparo: ["preparo"],
-};
-
-/** "0.5.2" é mais velha que "0.5.3"? */
-const olderThan = (v: string, min: string) => {
-  const a = v.split(".").map((x) => parseInt(x, 10) || 0);
-  const b = min.split(".").map((x) => parseInt(x, 10) || 0);
-  for (let i = 0; i < 3; i++)
-    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0);
-  return false;
+  printQueue: ["printQueueHours"],
 };
 
 export default function ClosingRulesTab({
@@ -1181,7 +1177,10 @@ export default function ClosingRulesTab({
     setOpen((o) => (o.has(id as RuleKey) ? o : new Set([...o, id as RuleKey])));
   };
   const oldAgents = agents
-    .filter((a) => a.version && olderThan(a.version, "0.5.3"))
+    .filter((a) => a.version && olderVersion(a.version, "0.5.3"))
+    .map((a) => a.computer || "um computador");
+  const queueOldAgents = agents
+    .filter((a) => a.version && olderVersion(a.version, "0.6.0"))
     .map((a) => a.computer || "um computador");
   const save = async () => {
     const p = problem(draft);
@@ -1637,6 +1636,30 @@ export default function ClosingRulesTab({
               disabled={disabled}
               oldAgents={oldAgents}
             />
+          </Rule>
+          <Rule
+            k="printQueue"
+            title="Fila de impressão"
+            icon={<LuHourglass size={16} />}
+            hint="Pedido que não saiu porque nenhuma impressora estava ligada fica esperando na fila. Passado esse tempo, ele não sai mais sozinho (aparece como pedido antigo em Impressão e dá para reenviar à mão). Serve para o computador não imprimir a noite anterior inteira quando é ligado no dia seguinte."
+          >
+            <PrepChoice
+              label="O pedido sai sozinho por até"
+              options={PRINT_QUEUE_HOURS.map((h) => ({ id: h === null ? "sem" : String(h), label: h === null ? "Sem limite" : `${h} h` }))}
+              value={draft.printQueueHours === null ? "sem" : String(draft.printQueueHours)}
+              onChange={(v) => set({ printQueueHours: v === "sem" ? null : Number(v) })}
+              disabled={disabled}
+            />
+            {draft.printQueueHours === null && (
+              <p className="rounded-lg border border-orange-400/30 bg-orange-400/[0.06] px-3 py-2 text-xs leading-relaxed text-orange-200/90">
+                Sem limite: ao ligar o computador, tudo o que ficou esperando sai, mesmo de dias anteriores.
+              </p>
+            )}
+            {queueOldAgents.length > 0 && (
+              <p className="text-xs leading-relaxed text-primary-gold/60">
+                Programa de impressão desatualizado em {queueOldAgents.join(", ")}: até atualizar para a versão 0.6.0, ele continua usando 6 h.
+              </p>
+            )}
           </Rule>
         </Group>
 

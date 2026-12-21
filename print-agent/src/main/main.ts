@@ -65,6 +65,9 @@ function createWindow(show: boolean) {
     title: "Carcassonne · Impressão",
     backgroundColor: "#121111",
     autoHideMenuBar: true,
+    // Barra de título escura, da cor do programa (os botões do Windows continuam)
+    titleBarStyle: "hidden",
+    titleBarOverlay: { color: "#161514", symbolColor: "#e6c56b", height: 40 },
     icon: icon("icon.png"),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),

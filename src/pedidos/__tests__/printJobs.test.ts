@@ -183,3 +183,34 @@ describe("papel da mesa (um por setor para a mesa inteira, v0.5.3)", () => {
     expect(sanitizePrintJob("j", { round: "x" }).round).toBeUndefined();
   });
 });
+
+describe("quanto tempo o pedido espera na fila (Regras)", () => {
+  const t0 = Date.UTC(2026, 11, 6, 22, 0);
+  const H = 3_600_000;
+
+  it("lê a regra: opções da lista, sem limite (null) e padrão 6 h", async () => {
+    const { printQueueHoursOf, PRINT_QUEUE_HOURS } = await import("../printJobs");
+    expect(PRINT_QUEUE_HOURS).toEqual([1, 3, 6, 12, 24, null]);
+    expect(printQueueHoursOf({ printQueueHours: 12 })).toBe(12);
+    expect(printQueueHoursOf({ printQueueHours: null })).toBeNull();
+    expect(printQueueHoursOf({ printQueueHours: 5 })).toBe(6);
+    expect(printQueueHoursOf({})).toBe(6);
+    expect(printQueueHoursOf(undefined)).toBe(6);
+  });
+
+  it("prazo em ms (null = sem limite)", async () => {
+    const { queueMaxAgeMs } = await import("../printJobs");
+    expect(queueMaxAgeMs(1)).toBe(H);
+    expect(queueMaxAgeMs(null)).toBeNull();
+  });
+
+  it("o prazo da regra decide se o pedido ainda sai", async () => {
+    const { isJobExpired } = await import("../printJobs");
+    expect(isJobExpired(job({ createdAt: t0 }), t0 + 2 * H, H)).toBe(true);
+    expect(isJobExpired(job({ createdAt: t0 }), t0 + 2 * H, 3 * H)).toBe(false);
+    expect(isJobExpired(job({ createdAt: t0 }), t0 + 500 * H, null)).toBe(false);
+    expect(shouldPrintNow(job({ createdAt: t0 }), t0 + 500 * H, undefined, null)).toBe(true);
+    expect(jobsToPrint([job({ id: "x", createdAt: t0 })], t0 + 2 * H, {}, H)).toEqual([]);
+    expect(jobsToPrint([job({ id: "x", createdAt: t0 })], t0 + 2 * H, {}, null).map((j) => j.id)).toEqual(["x"]);
+  });
+});

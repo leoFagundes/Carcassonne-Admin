@@ -6,15 +6,35 @@
  * de trabalho, com filtros. A comanda de teste sai daqui.
  */
 import { useEffect, useMemo, useState } from "react";
-import { LuBan, LuCircleAlert, LuCircleCheck, LuClock, LuHistory, LuLoader, LuMonitor, LuPause, LuPrinter, LuRotateCw, LuSearch, LuSend } from "react-icons/lu";
+import { LuBan, LuCircleAlert, LuCircleCheck, LuClock, LuHistory, LuLoader, LuMonitor, LuPause, LuPrinter, LuRotateCw, LuSearch, LuSend, LuSettings2, LuTrash2 } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
-import { canCancelJob, isAgentOnline, isJobExpired, ticketLayout, ticketText, type PrintAgentInfo, type PrintJob, type PrintJobStatus } from "@/pedidos/printJobs";
+import { canCancelJob, isAgentOnline, isJobExpired, JOB_MAX_AGE_MS, ticketLayout, ticketText, type PrintAgentInfo, type PrintJob, type PrintJobStatus } from "@/pedidos/printJobs";
 import { countByState, filterJobs, jobType, needsAttention, periodRange, staleOpenJobs, type JobFilter, type JobState, type JobType, type QueuePeriod } from "@/pedidos/printQueueView";
 import * as PrintJobRepository from "@/services/repositories/PrintJobRepository";
+import { MANAGE_MIN_VERSION, olderVersion, type PrinterCommand, type RemotePrinter } from "@/pedidos/agentPrinters";
+import AgentPrintersEditor from "./agentPrintersEditor";
 
 /** O que a fila usa do banco (trocável para testar a tela sem banco). */
-export type PrintQueueServices = Pick<typeof PrintJobRepository, "cancelJob" | "cancelJobs" | "resendJob" | "sendTestJob" | "subscribeAgents" | "subscribeJobsBetween" | "subscribeOpenJobs">;
+export type PrintQueueServices = Pick<
+  typeof PrintJobRepository,
+  | "cancelJob"
+  | "cancelJobs"
+  | "resendJob"
+  | "sendTestJob"
+  | "subscribeAgents"
+  | "subscribeJobsBetween"
+  | "subscribeOpenJobs"
+  | "subscribeAgentCommands"
+  | "sendPrinterCommand"
+  | "cancelPrinterCommand"
+  | "forgetAgent"
+>;
+
+/** Computador desligado há mais que isso pode sair da lista (o banco confere 5 min). */
+const FORGET_AFTER_MS = 6 * 60_000;
+/** Resposta do programa ao pedido do site aparece por este tempo. */
+const RESULT_SHOWN_MS = 30 * 60_000;
 
 /** "agora", "há 3 min", "há 2 h", "06/12 21:30". */
 function ago(value: number | null, now: number): string {
@@ -44,7 +64,138 @@ const STATUS: Record<PrintJobStatus, { label: string; className: string; icon: t
   cancelado: { label: "Cancelado", className: "border-primary-gold/15 text-primary-gold/60", icon: LuBan },
 };
 
-function AgentsCard({ agents, now }: { agents: PrintAgentInfo[] | null; now: number }) {
+function AgentManagePanel({
+  agent,
+  now,
+  online,
+  command,
+  sectors,
+  services,
+}: {
+  agent: PrintAgentInfo;
+  now: number;
+  online: boolean;
+  command: PrinterCommand | undefined;
+  sectors: string[];
+  services: PrintQueueServices;
+}) {
+  const { addAlert } = useAlert();
+  const { me } = usePermissions();
+  const [editing, setEditing] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [confirmForget, setConfirmForget] = useState(false);
+  const manage = agent.manage ?? null;
+  const last = manage?.lastCommand ?? null;
+  const showLast = !command && last !== null && now - last.sentAt < RESULT_SHOWN_MS;
+  const canForget = !online && agent.lastSeen !== null && now - agent.lastSeen > FORGET_AFTER_MS;
+
+  useEffect(() => {
+    if (!confirmForget) return;
+    const t = setTimeout(() => setConfirmForget(false), 4000);
+    return () => clearTimeout(t);
+  }, [confirmForget]);
+
+  const send = async (change: { baseKey: string; printers: RemotePrinter[]; paused: boolean }) => {
+    setSending(true);
+    try {
+      await services.sendPrinterCommand(agent.id, { ...change, by: me.name || me.email || "Admin" });
+      setEditing(false);
+      addAlert(online ? "Mudança mandada. O computador aplica em alguns segundos." : "Mudança mandada. O computador aplica quando o programa abrir.");
+    } catch (error) {
+      console.error("Erro ao mandar a mudança de impressoras:", error);
+      addAlert("Não foi possível mandar a mudança. As regras do banco já foram publicadas?");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const giveUp = async () => {
+    try {
+      await services.cancelPrinterCommand(agent.id);
+      addAlert("Mudança desfeita antes de chegar ao computador.");
+    } catch (error) {
+      console.error("Erro ao desistir da mudança:", error);
+      addAlert("Não deu para desistir: o computador pode já ter aplicado.");
+    }
+  };
+
+  const forget = async () => {
+    if (!confirmForget) return setConfirmForget(true);
+    setConfirmForget(false);
+    try {
+      await services.forgetAgent(agent.id);
+      addAlert(`${agent.computer} saiu da lista.`);
+    } catch (error) {
+      console.error("Erro ao tirar o computador da lista:", error);
+      addAlert("Não deu para tirar da lista. As regras do banco já foram publicadas?");
+    }
+  };
+
+  const small = "flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors";
+
+  return (
+    <div className="flex flex-col gap-2">
+      {command && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-sky-400/25 bg-sky-400/[0.06] px-3 py-2 text-xs text-sky-200/90">
+          <LuClock size={13} className="shrink-0" />
+          <span className="min-w-0 flex-1">
+            Mudança nas impressoras mandada{command.by ? ` por ${command.by}` : ""} {ago(command.sentAt, now)}: esperando o computador aplicar
+            {online ? "." : " (ele está desligado; aplica quando o programa abrir)."}
+          </span>
+          <button type="button" onClick={giveUp} className={`${small} border-sky-300/30 text-sky-100/90 hover:border-sky-200/60`}>
+            Desistir
+          </button>
+        </div>
+      )}
+      {showLast && last && (
+        <p role="status" className={`rounded-lg border px-3 py-2 text-xs ${last.ok ? "border-emerald-400/25 text-emerald-200/90" : "border-orange-400/30 text-orange-200/90"}`}>
+          {last.ok ? `Mudança nas impressoras aplicada no computador (${ago(last.sentAt, now)}).` : `O computador não aplicou a última mudança: ${last.message}`}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {manage ? (
+          !editing && (
+            <button type="button" onClick={() => setEditing(true)} disabled={!!command} className={`${small} border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/55 disabled:cursor-default disabled:opacity-40`}>
+              <LuSettings2 size={13} /> Gerenciar impressoras
+            </button>
+          )
+        ) : (
+          online &&
+          agent.version &&
+          olderVersion(agent.version, MANAGE_MIN_VERSION) && (
+            <span className="text-[11px] text-primary-gold/55">
+              Para gerenciar as impressoras por aqui, atualize o programa deste computador para a versão {MANAGE_MIN_VERSION}.
+            </span>
+          )
+        )}
+        {canForget && (
+          <button type="button" onClick={forget} className={`${small} ${confirmForget ? "border-invalid-color/60 text-invalid-color" : "border-primary-gold/15 text-primary-gold/60 hover:text-primary-gold"}`}>
+            <LuTrash2 size={13} /> {confirmForget ? "Confirmar: tirar da lista" : "Tirar da lista"}
+          </button>
+        )}
+      </div>
+      {editing && manage && (
+        <AgentPrintersEditor manage={manage} paused={agent.paused} sectors={sectors} sending={sending} onSend={send} onClose={() => setEditing(false)} />
+      )}
+    </div>
+  );
+}
+
+function AgentsCard({
+  agents,
+  now,
+  commands,
+  canManage,
+  sectors,
+  services,
+}: {
+  agents: PrintAgentInfo[] | null;
+  now: number;
+  commands: Record<string, PrinterCommand>;
+  canManage: boolean;
+  sectors: string[];
+  services: PrintQueueServices;
+}) {
   return (
     <section className="flex flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-4 sm:p-5">
       <h2 className="flex items-center gap-2 text-base font-semibold text-primary-gold">
@@ -87,6 +238,9 @@ function AgentsCard({ agents, now }: { agents: PrintAgentInfo[] | null; now: num
                 ) : (
                   <span className="text-[11px] text-orange-300/80">Nenhuma impressora configurada no programa.</span>
                 )}
+                {canManage && (
+                  <AgentManagePanel agent={agent} now={now} online={online} command={commands[agent.id]} sectors={sectors} services={services} />
+                )}
               </li>
             );
           })}
@@ -101,12 +255,12 @@ const TYPE_LABEL: Record<JobType, string> = { pedido: " · comanda", conta: " ·
 const actionClass =
   "flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:cursor-default disabled:opacity-40";
 
-function JobRow({ job, now, services }: { job: PrintJob; now: number; services: PrintQueueServices }) {
+function JobRow({ job, now, services, maxAgeMs }: { job: PrintJob; now: number; services: PrintQueueServices; maxAgeMs: number | null }) {
   const { addAlert } = useAlert();
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [working, setWorking] = useState(false);
-  const expired = job.status !== "impresso" && job.status !== "cancelado" && isJobExpired(job, now);
+  const expired = job.status !== "impresso" && job.status !== "cancelado" && isJobExpired(job, now, maxAgeMs);
   const s = expired ? { label: "Não impresso: pedido antigo", className: "border-primary-gold/15 text-primary-gold/60", icon: LuClock } : STATUS[job.status];
   const Icon = s.icon;
   // Aguardando/erro: cancelar (o programa tenta de novo sozinho). Já saiu, cancelado ou antigo: reenviar.
@@ -244,11 +398,23 @@ function ConfirmButton({ label, confirmLabel, onConfirm, disabled, className }: 
   );
 }
 
-export default function PrintQueue({ sectors, active = true, services = PrintJobRepository }: { sectors: string[]; active?: boolean; services?: PrintQueueServices }) {
+export default function PrintQueue({
+  sectors,
+  active = true,
+  services = PrintJobRepository,
+  maxAgeMs = JOB_MAX_AGE_MS,
+}: {
+  sectors: string[];
+  active?: boolean;
+  services?: PrintQueueServices;
+  /** Regras → Fila de impressão (null = sem limite). */
+  maxAgeMs?: number | null;
+}) {
   const { addAlert } = useAlert();
   const { can } = usePermissions();
   const now = useNow();
   const [agents, setAgents] = useState<PrintAgentInfo[] | null>(null);
+  const [commands, setCommands] = useState<Record<string, PrinterCommand>>({});
   const [open, setOpen] = useState<PrintJob[] | null>(null);
   const [history, setHistory] = useState<PrintJob[] | null>(null);
   const [period, setPeriod] = useState<QueuePeriod>("hoje");
@@ -277,6 +443,14 @@ export default function PrintQueue({ sectors, active = true, services = PrintJob
     // fail só mostra o aviso; não precisa reassinar
   }, [active, services]);
 
+  // Mudanças de impressora mandadas pelo site e ainda não aplicadas pelo computador
+  const canManage = can("pedidos.cardapio");
+  useEffect(() => {
+    if (!active || !canManage) return;
+    // Sem aviso na tela: antes das regras novas publicadas, isso só falha em silêncio
+    return services.subscribeAgentCommands(setCommands, (e) => (setCommands({}), console.error("Erro ao ler as mudanças de impressora:", e)));
+  }, [active, canManage, services]);
+
   // Histórico do período (o dia de trabalho vira às 6h; recalcula quando o relógio passa da virada)
   const range = periodRange(period, now);
   useEffect(() => {
@@ -287,11 +461,11 @@ export default function PrintQueue({ sectors, active = true, services = PrintJob
 
   useEffect(() => setShown(PAGE), [period, filter]);
 
-  const attention = useMemo(() => needsAttention(open ?? [], now), [open, now]);
-  const stale = useMemo(() => staleOpenJobs(open ?? [], now), [open, now]);
+  const attention = useMemo(() => needsAttention(open ?? [], now, maxAgeMs), [open, now, maxAgeMs]);
+  const stale = useMemo(() => staleOpenJobs(open ?? [], now, maxAgeMs), [open, now, maxAgeMs]);
   const cancellable = attention.filter(canCancelJob);
-  const counts = useMemo(() => countByState(history ?? [], now), [history, now]);
-  const filtered = useMemo(() => filterJobs(history ?? [], filter, now), [history, filter, now]);
+  const counts = useMemo(() => countByState(history ?? [], now, maxAgeMs), [history, now, maxAgeMs]);
+  const filtered = useMemo(() => filterJobs(history ?? [], filter, now, maxAgeMs), [history, filter, now, maxAgeMs]);
   const historySectors = useMemo(() => [...new Set([...sectors, ...(history ?? []).map((j) => j.sector)])], [sectors, history]);
 
   const send = async () => {
@@ -319,7 +493,7 @@ export default function PrintQueue({ sectors, active = true, services = PrintJob
 
   return (
     <>
-      <AgentsCard agents={agents} now={now} />
+      <AgentsCard agents={agents} now={now} commands={commands} canManage={canManage} sectors={sectors} services={services} />
 
       <section className="flex flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-4 sm:p-5">
         <h2 className="flex items-center gap-2 text-base font-semibold text-primary-gold">
@@ -336,7 +510,7 @@ export default function PrintQueue({ sectors, active = true, services = PrintJob
           <>
             <ul className="flex flex-col gap-1.5" aria-label="Na fila agora">
               {attention.map((job) => (
-                <JobRow key={job.id} job={job} now={now} services={services} />
+                <JobRow key={job.id} job={job} now={now} services={services} maxAgeMs={maxAgeMs} />
               ))}
             </ul>
             {cancellable.length > 1 && (
@@ -472,7 +646,7 @@ export default function PrintQueue({ sectors, active = true, services = PrintJob
         ) : (
           <ul className="flex flex-col gap-1.5" aria-label="Histórico de impressão">
             {filtered.slice(0, shown).map((job) => (
-              <JobRow key={job.id} job={job} now={now} services={services} />
+              <JobRow key={job.id} job={job} now={now} services={services} maxAgeMs={maxAgeMs} />
             ))}
           </ul>
         )}

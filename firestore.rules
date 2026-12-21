@@ -498,11 +498,30 @@ service cloud.firestore {
     // impressoras atendem cada setor. Só o próprio programa grava. Quem lança,
     // acompanha ou fecha também lê (selo "Impressão" no topo de Pedidos e Lançar).
     match /printAgents/{agentId} {
-      allow read: if canAny(['pedidos.ver', 'pedidos.imprimir', 'pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
+      allow read: if canAny(['pedidos.ver', 'pedidos.imprimir', 'pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar', 'pedidos.cardapio']);
       allow create, update: if can('pedidos.imprimir')
         && agentId.matches('^[A-Za-z0-9_-]{8,64}$')
         && request.resource.data.lastSeen == request.time;
-      allow delete: if false;
+      // Tirar da lista um computador desligado há mais de 5 min (se o programa
+      // abrir de novo, ele volta sozinho no próximo sinal de vida).
+      allow delete: if can('pedidos.cardapio')
+        && resource.data.lastSeen < request.time - duration.value(5, 'm');
+    }
+    // Mudança de impressoras mandada pelo site (Pedidos → Impressão), um
+    // documento por computador: a lista inteira desejada e a chave da
+    // configuração que o site viu. O programa (0.6.0+) aplica se a chave
+    // bater, responde no sinal de vida e apaga o pedido.
+    match /printAgentCommands/{agentId} {
+      allow read: if canAny(['pedidos.ver', 'pedidos.imprimir', 'pedidos.cardapio']);
+      allow create, update: if can('pedidos.cardapio')
+        && agentId.matches('^[A-Za-z0-9_-]{8,64}$')
+        && request.resource.data.keys().hasOnly(['baseKey', 'printers', 'paused', 'by', 'sentAt'])
+        && request.resource.data.baseKey is string && request.resource.data.baseKey.size() <= 40
+        && request.resource.data.printers is list && request.resource.data.printers.size() <= 10
+        && request.resource.data.paused is bool
+        && request.resource.data.by is string && request.resource.data.by.size() <= 60
+        && request.resource.data.sentAt == request.time;
+      allow delete: if canAny(['pedidos.imprimir', 'pedidos.cardapio']);
     }
     // Setores de impressão e o setor de cada categoria do cardápio (Pedidos →
     // Setores). O programa de impressão também lê, para mostrar os setores.
@@ -783,6 +802,19 @@ service cloud.firestore {
       // geral: setores; fechamento: regras da conta (entrada, serviço, consumo, combos);
       // extras: itens internos (fora do cardápio: embalagem, dose extra)
       allow write: if can('pedidos.cardapio') && docId in ['geral', 'fechamento', 'extras'];
+      // atalhos: atalhos de teclado do Pedidos e do Lançar, iguais em todos os
+      // computadores (só os trocados; o resto é o padrão)
+      allow create, update: if docId == 'atalhos' && can('pedidos.cardapio')
+        && request.resource.data.keys().hasOnly(['bindings', 'by', 'updatedAt'])
+        && request.resource.data.bindings is map && request.resource.data.bindings.size() <= 60
+        && request.resource.data.by is string && request.resource.data.by.size() <= 60
+        && request.resource.data.updatedAt == request.time;
+      // atalhosSalvos: configurações de atalhos salvas com nome (até 20), para
+      // voltar a elas depois. Mesma permissão de trocar os atalhos.
+      allow create, update: if docId == 'atalhosSalvos' && can('pedidos.cardapio')
+        && request.resource.data.keys().hasOnly(['presets', 'updatedAt'])
+        && request.resource.data.presets is map && request.resource.data.presets.size() <= 20
+        && request.resource.data.updatedAt == request.time;
       // emFalta: "acabou hoje" (Ao vivo → Em falta), o dia de trabalho e os ids dos itens.
       // Quem edita o cardápio ou o cardápio de vendas (o mesmo do painel).
       allow write: if docId == 'emFalta'
@@ -884,12 +916,12 @@ service cloud.firestore {
       // - 'rentalVideos': onde estão os vídeos do aluguel; só o admin lê (regra própria lá em cima)
       // - videoShareLinks: o id é o segredo do link
       // - Caixa: cash-config, cash-days, cash-months (financeiro)
-      // - Pedidos: printJobs (fila de impressão), printAgents (computadores do pub), pedidosConfig (setores e regras), comandas, comandasAbertas, comandaPedidos, contas, contasPendentes e divisoesMesa
+      // - Pedidos: printJobs (fila de impressão), printAgents (computadores do pub), printAgentCommands (mudanças de impressoras pelo site), pedidosConfig (setores e regras), comandas, comandasAbertas, comandaPedidos, contas, contasPendentes e divisoesMesa
       // - adminPresence: quando cada admin mexeu no admin (só Usuários lê)
       // - Lenda da Muralha: lendaProgress (só o próprio admin lê, regra própria); lendaMuralha é pública, mas só o servidor grava
       // - linktreeStats: acessos à página de links (só admin lê, regra própria)
       allow read: if !(collection in ['admins', 'adminRequests', 'reserves', 'permissionProfiles', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle', 'rentalVideos', 'videoShareLinks', 'videoPurchases',
-                                       'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes',
+                                       'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'printAgentCommands', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes',
                                        'divisoesMesa', 'adminPresence', 'lendaProgress', 'linktreeStats']);
       // Escrita bloqueada aqui para TODAS as coleções que têm regra própria acima
       // (senão esta regra, mais solta, somaria e liberaria o que lá é proibido).
@@ -899,7 +931,7 @@ service cloud.firestore {
                             'quiz-participants', 'bolao-participants', 'voting-votes', 'voting-entries',
                             'rentalGames', 'rental-config', 'rentals', 'rentalOrders', 'rentalCustomers', 'rentalCpfIndex', 'authEmailThrottle',
                             'rentalVideos', 'videoShareLinks', 'videoPurchases',
-                            'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes',
+                            'cash-config', 'cash-days', 'cash-months', 'printJobs', 'printAgents', 'printAgentCommands', 'pedidosConfig', 'comandas', 'comandasAbertas', 'comandaPedidos', 'contas', 'contasPendentes',
                             'divisoesMesa', 'adminPresence', 'lendaProgress', 'lendaMuralha', 'links', 'linktreeStats'])
         && canWriteCollection(collection);
     }
