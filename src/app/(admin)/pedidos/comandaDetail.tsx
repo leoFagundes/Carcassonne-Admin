@@ -12,6 +12,7 @@ import { addonLabels, lineTotalCents, liveLines, liveQty, orderTotalCents, unpri
 import { canCancelJob, type PrintJob, type PrintJobStatus } from "@/pedidos/printJobs";
 import { formatBRL } from "@/rental/money";
 import LineTagChip from "../lancar/lineTag";
+import CustomerNameField from "./customerNameField";
 import type { LineActionMode } from "./lineActionSheet";
 import type { LiveServices } from "./liveComandas";
 
@@ -91,12 +92,14 @@ type Props = {
   lineActions?: { cancel: boolean; move: boolean };
   /** Mover a comanda para outra conta (o mesmo que arrastar). */
   onMove?: () => void;
+  /** Nome do cliente (Regras → Nome do cliente ligado): pôr, trocar ou tirar. */
+  onSaveName?: (name: string) => Promise<unknown>;
 };
 
 const actionBtn =
   "flex h-9 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-primary-gold/60 sm:h-7 sm:w-7 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold focus-visible:text-primary-gold focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary-gold/60";
 
-export default function ComandaDetail({ comanda, services, onCloseBill, onCancel, onLineAction, lineActions, onMove }: Props) {
+export default function ComandaDetail({ comanda, services, onCloseBill, onCancel, onLineAction, lineActions, onMove, onSaveName }: Props) {
   const [orders, setOrders] = useState<ComandaOrder[] | null>(null);
   const [jobs, setJobs] = useState<PrintJob[]>([]);
   const [failed, setFailed] = useState(false);
@@ -125,6 +128,7 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
 
   return (
     <div className="flex flex-col gap-3 border-t border-primary-gold/10 px-3.5 pb-3.5 pt-3">
+      {onSaveName && <CustomerNameField name={comanda.customerName} onSave={onSaveName} />}
       {failed ? (
         <p className="text-xs text-orange-300/90">Não deu para carregar os pedidos desta comanda.</p>
       ) : !orders ? (

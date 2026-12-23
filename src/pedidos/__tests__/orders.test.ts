@@ -15,6 +15,7 @@ import {
   orderTotalCents,
   parseComandaInput,
   resolveTable,
+  cleanCustomerName,
   sanitizeComanda,
   sanitizeComandaOrder,
   slotNeedsPick,
@@ -431,5 +432,18 @@ describe("acabou hoje no índice", () => {
   it("o item sabe a categoria (observações rápidas)", () => {
     const e = index.get(101);
     expect(e?.kind === "item" && e.category).toBe("Bebidas");
+  });
+});
+
+describe("nome do cliente na comanda (opcional)", () => {
+  it("limpa espaços e corta em 40 letras", () => {
+    expect(cleanCustomerName("  João   da  Silva ")).toBe("João da Silva");
+    expect(cleanCustomerName("x".repeat(60))).toHaveLength(40);
+    expect(cleanCustomerName(42)).toBe("");
+    expect(cleanCustomerName(undefined)).toBe("");
+  });
+  it("comanda sem nome lê vazio; com nome, limpo", () => {
+    expect(sanitizeComanda("a", { number: 1, table: 2 }).customerName).toBe("");
+    expect(sanitizeComanda("a", { number: 1, table: 2, customerName: "  Ana  " }).customerName).toBe("Ana");
   });
 });

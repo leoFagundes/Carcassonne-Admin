@@ -78,8 +78,12 @@ function polyPoints(el: PlanElement): string | null {
   return el.points.map((p) => `${p.x * U},${p.y * U}`).join(" ");
 }
 
+/** Cor própria de uma mesa (ex.: a situação no mapa do Ao vivo), no lugar do estado do dia. */
+export type TableTint = { fill: string; ink: string };
+
 /** Cor da mesa no modo dia. */
-export function tableFill(state: TableState | undefined, el: PlanElement): { fill: string; ink: string } {
+export function tableFill(state: TableState | undefined, el: PlanElement, tint?: TableTint): { fill: string; ink: string } {
+  if (tint) return tint;
   if (state) return { fill: STATE_META[state].color, ink: STATE_META[state].ink };
   return variantOf(el) === "black" ? { fill: "#26262a", ink: "#e6c56b" } : { fill: WOOD, ink: "#1d140c" };
 }
@@ -91,6 +95,7 @@ export function Shape2D({
   dim,
   paper,
   colors,
+  tint,
 }: {
   el: PlanElement;
   /** Estado da mesa no modo dia. */
@@ -101,6 +106,8 @@ export function Shape2D({
   paper?: boolean;
   /** Armário de jogos: cores das etiquetas das prateleiras. */
   colors?: string[];
+  /** Mesa com cor própria (vale mais que o estado). */
+  tint?: TableTint;
 }) {
   const S = paper ? STRUCT.paper : STRUCT.dark;
   const poly = polyPoints(el);
@@ -245,13 +252,13 @@ export function Shape2D({
       );
     }
     case "table": {
-      const { fill } = tableFill(state, el);
-      const stroke = state ? "rgba(0,0,0,0.35)" : "#5e3f22";
+      const { fill } = tableFill(state, el, tint);
+      const stroke = state || tint ? "rgba(0,0,0,0.35)" : "#5e3f22";
       if (el.shape === "round")
         return (
           <g>
             <ellipse rx={w / 2} ry={d / 2} fill={fill} stroke={stroke} strokeWidth={2} />
-            {v === "high" && !state && <ellipse rx={w * 0.16} ry={d * 0.16} fill="none" stroke="#5e3f22" strokeWidth={1.5} strokeOpacity={0.6} />}
+            {v === "high" && !state && !tint && <ellipse rx={w * 0.16} ry={d * 0.16} fill="none" stroke="#5e3f22" strokeWidth={1.5} strokeOpacity={0.6} />}
           </g>
         );
       return (
@@ -262,7 +269,7 @@ export function Shape2D({
           height={d}
           rx={5}
           fill={fill}
-          stroke={state ? "rgba(0,0,0,0.35)" : "#5e3f22"}
+          stroke={stroke}
           strokeWidth={2}
         />
       );

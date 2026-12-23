@@ -6,7 +6,7 @@ import { WEEKDAY_SHORT } from "@/caixa/dates";
 import { soundLabel, type ClosingRules } from "./closingRules";
 import { idleLabel } from "./idle";
 
-export type RuleKey = "entrada" | "service" | "consumo" | "combos" | "discounts" | "payment" | "bill" | "quickNotes" | "vibrate" | "favorites" | "tablePaper" | "cancelNotice" | "idleAlert" | "preparo" | "liveSound" | "printQueue";
+export type RuleKey = "entrada" | "service" | "consumo" | "combos" | "discounts" | "payment" | "bill" | "quickNotes" | "vibrate" | "favorites" | "tablePaper" | "cancelNotice" | "idleAlert" | "preparo" | "liveSound" | "liveMap" | "customerName" | "printQueue";
 
 /** "R$ 25" (inteiro) ou "R$ 20,50". */
 const money = (c: number) => (c % 100 === 0 ? `R$ ${c / 100}` : `R$ ${(c / 100).toFixed(2).replace(".", ",")}`);
@@ -45,6 +45,8 @@ export function rulesSummary(r: ClosingRules): Record<RuleKey, string> {
       ? [`amarelo em ${idleLabel(r.preparo.warnMinutes)}`, `vermelho em ${idleLabel(r.preparo.lateMinutes)}`, r.preparo.totals ? "totais" : "", r.preparo.sound !== "nenhum" ? `som: ${soundLabel(r.preparo.sound)}` : ""].filter(Boolean).join(" · ")
       : "desligada",
     liveSound: r.liveSound === "nenhum" ? "sem som" : soundLabel(r.liveSound),
+    liveMap: r.liveMap ? "ligado" : "desligado",
+    customerName: r.customerName ? "ligado" : "desligado",
     printQueue: r.printQueueHours === null ? "sem limite" : `sai sozinho por até ${r.printQueueHours} h`,
   };
 }

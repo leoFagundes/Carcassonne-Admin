@@ -1376,3 +1376,17 @@ html[data-site-theme]:not([data-site-theme="default"]) .settings-jump button:not
     animation: none;
   }
 }
+
+/* Mapa do Ao vivo: mesa que acabou de receber pedido */
+@keyframes fpRing {
+  0%, 100% { stroke-opacity: 1; }
+  50% { stroke-opacity: 0.25; }
+}
+.fp-ring {
+  animation: fpRing 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fp-ring {
+    animation: none;
+  }
+}

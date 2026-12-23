@@ -538,6 +538,11 @@ service cloud.firestore {
       return v is int && v >= 1 && v <= 999;
     }
 
+    // Nome do cliente na comanda (opcional): texto de até 40 letras, ou sem o campo
+    function validCustomerName(data) {
+      return !('customerName' in data) || (data.customerName is string && data.customerName.size() <= 40);
+    }
+
     match /comandas/{comandaId} {
       allow read: if canAny(['pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
       // Abrir (o primeiro pedido): em nome de quem lança, com a hora do servidor
@@ -554,7 +559,8 @@ service cloud.firestore {
         && request.resource.data.lastOrderAt == request.time
         && request.resource.data.totalCents is int && request.resource.data.totalCents >= 0
         && request.resource.data.itemCount is int && request.resource.data.itemCount >= 0
-        && request.resource.data.orderCount == 1;
+        && request.resource.data.orderCount == 1
+        && validCustomerName(request.resource.data);
       // Abrir sem pedido (quem fecha conta): a pessoa não pediu nada, só paga a entrada
       allow create: if can('pedidos.fechar')
         && request.resource.data.treino == false
@@ -569,7 +575,8 @@ service cloud.firestore {
         && request.resource.data.lastOrderAt == request.time
         && request.resource.data.totalCents == 0
         && request.resource.data.itemCount == 0
-        && request.resource.data.orderCount == 0;
+        && request.resource.data.orderCount == 0
+        && validCustomerName(request.resource.data);
       // Lançar mais: só soma (total e contadores nunca diminuem) e troca a mesa
       allow update: if can('pedidos.lancar')
         && resource.data.status == 'aberta'
@@ -579,6 +586,12 @@ service cloud.firestore {
         && request.resource.data.totalCents is int && request.resource.data.totalCents >= resource.data.totalCents
         && request.resource.data.itemCount is int && request.resource.data.itemCount >= resource.data.itemCount
         && request.resource.data.orderCount == resource.data.orderCount + 1;
+      // Nome do cliente (opcional): quem lança, acompanha ou fecha pode pôr, trocar ou tirar
+      allow update: if canAny(['pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar'])
+        && resource.data.status == 'aberta'
+        && changes().hasOnly(['customerName'])
+        && request.resource.data.customerName is string
+        && validCustomerName(request.resource.data);
       // Cancelar item (gerente) ou transferir item (quem fecha conta): só os
       // totais mudam; o que vale está nos envios. Transferir para cá soma um envio.
       allow update: if canAny(['pedidos.desconto', 'pedidos.fechar'])

@@ -4,7 +4,7 @@
  * com o id do pedido, então mandar de novo um que já tinha chegado não duplica
  * (o banco confere o id antes de gravar).
  */
-import { MAX_COMANDA, MAX_ORDER_LINES, MAX_TABLE, sanitizeComandaOrder, type OrderLine } from "./orders";
+import { cleanCustomerName, MAX_COMANDA, MAX_ORDER_LINES, MAX_TABLE, sanitizeComandaOrder, type OrderLine } from "./orders";
 import { sanitizeRoundPrint, type RoundPrint } from "./tableLaunch";
 
 export const SEND_QUEUE_KEY = "carcassonne.lancar.fila";
@@ -30,6 +30,8 @@ export type QueuedOrder = {
   error: string | null;
   /** Pedido de uma mesa com o papel por setor (Lançar → m42). */
   round?: RoundPrint;
+  /** Nome do cliente digitado no Lançar (vai junto quando a comanda é aberta neste envio). */
+  customerName?: string;
 };
 
 const NETWORK_CODES = new Set(["unavailable", "deadline-exceeded", "network-request-failed"]);
@@ -92,6 +94,8 @@ export function parseQueue(raw: unknown): QueuedOrder[] {
     });
     const round = sanitizeRoundPrint(x.round);
     if (round) out[out.length - 1].round = round;
+    const customerName = cleanCustomerName(x.customerName);
+    if (customerName) out[out.length - 1].customerName = customerName;
   }
   return out;
 }

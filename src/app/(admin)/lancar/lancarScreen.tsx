@@ -47,7 +47,7 @@ import {
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import { formatBRL } from "@/rental/money";
 import AdminRepository from "@/services/repositories/AdminRepository";
-import { TREINO, type launchOrder, type newOrderId, type subscribeOpenComanda } from "@/services/repositories/ComandaRepository";
+import { TREINO, type launchOrder, type newOrderId, type setComandaName, type subscribeOpenComanda } from "@/services/repositories/ComandaRepository";
 import { dequeue, enqueue, isNetworkError, SEND_TIMEOUT_MS, sendErrorMessage, withTimeout, type QueuedOrder } from "@/pedidos/sendQueue";
 import type { loadSaleCatalog, subscribeExtras, subscribePedidosConfig, subscribeSoldOutItems } from "@/services/repositories/SaleCatalogRepository";
 import type { InternalItem } from "@/pedidos/extras";
@@ -56,6 +56,7 @@ import { repeatOrder } from "@/pedidos/quick";
 import { clearDraft, clearMesaDraft, readDraft, readMesaDraft, writeDraft } from "@/pedidos/launchDraft";
 import { DEFAULT_CLOSING_RULES, quickNotesFor, type ClosingRules } from "@/pedidos/closingRules";
 import { activeSoldOut, type SoldOutDoc } from "@/pedidos/soldOutItems";
+import CustomerNameField from "../pedidos/customerNameField";
 import { parseMesaInput, parseTablesInput, type MesaGroup } from "@/pedidos/tableLaunch";
 import { buzz } from "@/pedidos/vibrate";
 import MesaScreen, { type MesaServices } from "./mesaScreen";
@@ -94,6 +95,8 @@ export type LancarServices = LookupServices & MesaServices & {
   subscribeExtras: typeof subscribeExtras;
   subscribeOpenComanda: typeof subscribeOpenComanda;
   launchOrder: typeof launchOrder;
+  /** Nome do cliente numa comanda já aberta (Regras → Nome do cliente). */
+  setComandaName: typeof setComandaName;
   /** Id do pedido escolhido antes de enviar (sem internet, a fila reenvia com o mesmo). */
   newOrderId: typeof newOrderId;
   /** Favoritos do Lançar da conta logada. */
@@ -104,7 +107,7 @@ export type LancarServices = LookupServices & MesaServices & {
 const wantsDetails = (e: LaunchItem) => e.sides.length > 0 || e.addons.length > 0;
 
 export default function LancarScreen({ services }: { services: LancarServices }) {
-  const { loadSaleCatalog, subscribePedidosConfig, subscribeOpenComanda, launchOrder, newOrderId } = services;
+  const { loadSaleCatalog, subscribePedidosConfig, subscribeOpenComanda, launchOrder, newOrderId, setComandaName } = services;
   const { addAlert } = useAlert();
   const { uid, me, can } = usePermissions();
 
@@ -220,6 +223,8 @@ export default function LancarScreen({ services }: { services: LancarServices })
   // Comanda aberta em outra mesa ("1002,2" com a 1002 na 1): mudar ou manter, antes do cardápio
   const [moveAsk, setMoveAsk] = useState<{ number: number; from: number; to: number } | null>(null);
   const moveButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  // Nome do cliente digitado para uma comanda nova (vai junto no primeiro envio)
+  const [newName, setNewName] = useState<{ number: number; name: string } | null>(null);
   const watched = (pending ?? target)?.number ?? null;
 
   useEffect(() => {
@@ -420,6 +425,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
   }
 
   function resetAll() {
+    setNewName(null);
     setTarget(null);
     setPending(null);
     setMoveAsk(null);
@@ -573,7 +579,8 @@ export default function LancarScreen({ services }: { services: LancarServices })
     }
     setSending(true);
     setSendErr("");
-    const input = { number: target.number, table: target.table, lines, waiterName: me.name, sectorOrder: config.sectors, orderId: newOrderId() };
+    const customerName = open === null && newName?.number === target.number ? newName.name : "";
+    const input = { number: target.number, table: target.table, lines, waiterName: me.name, sectorOrder: config.sectors, orderId: newOrderId(), ...(customerName ? { customerName } : {}) };
     const queued: QueuedOrder = { ...input, id: input.orderId, uid, totalCents: total, queuedAt: Date.now(), error: null };
     const launching = launchOrder(input);
     try {
@@ -631,21 +638,24 @@ export default function LancarScreen({ services }: { services: LancarServices })
     }
     if (!draft || lines.length || target) return;
     setLines(draft.lines);
+    if (draft.customerName) setNewName({ number: draft.number, name: draft.customerName });
     goTo({ number: draft.number, table: draft.table });
     addAlert(`Comanda ${draft.number} recuperada: os itens não enviados voltaram.`);
   }, [uid]); // só ao abrir
   useEffect(() => {
     if (!uid || !draftReady.current) return;
     const at = target ?? pending;
-    if (lines.length && at) writeDraft(window.localStorage, uid, { number: at.number, table: at.table, lines, savedAt: Date.now() });
+    const customerName = at && newName?.number === at.number ? newName.name : "";
+    if (lines.length && at) writeDraft(window.localStorage, uid, { number: at.number, table: at.table, lines, savedAt: Date.now(), ...(customerName ? { customerName } : {}) });
     else if (!lines.length) clearDraft(window.localStorage, uid);
-  }, [uid, lines, target, pending]);
+  }, [uid, lines, target, pending, newName]);
 
   /** Envio recusado da fila de volta na tela, para corrigir e mandar de novo. */
   function returnQueued(q: QueuedOrder) {
     if (lines.length || target) return;
     setQueue((l) => dequeue(l, q.id));
     setLines(q.lines);
+    if (q.customerName) setNewName({ number: q.number, name: q.customerName });
     goTo({ number: q.number, table: q.table });
   }
 
@@ -951,6 +961,22 @@ export default function LancarScreen({ services }: { services: LancarServices })
                   <span className="font-mono text-lg font-bold text-primary-gold">{target.number}</span>
                 </span>
                 <span className="text-xs leading-snug [overflow-wrap:anywhere]">{tableNote}</span>
+                {open !== undefined && !(open && isFromPreviousDay(open, Date.now())) && (rules.customerName ? (
+                  <span className="mt-1.5 flex">
+                    {open ? (
+                      <CustomerNameField key={open.id} name={open.customerName} onSave={(name) => setComandaName(open.id, name)} />
+                    ) : (
+                      <CustomerNameField
+                        key={`nova-${target.number}`}
+                        name={newName?.number === target.number ? newName.name : ""}
+                        onSave={(name) => setNewName(name ? { number: target.number, name } : null)}
+                        note="vai junto no envio"
+                      />
+                    )}
+                  </span>
+                ) : open?.customerName ? (
+                  <span className="mt-1 text-xs font-semibold text-primary-gold/85">{open.customerName}</span>
+                ) : null)}
               </span>
               {open && open.orderCount > 0 && (
                 <button

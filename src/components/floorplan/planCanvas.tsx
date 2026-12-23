@@ -7,7 +7,7 @@ import { boundsOf, formatMeters, handleLocal, HANDLES, toWorld, type Handle, typ
 import type { LevelBackground, PlanElement, TableState } from "@/floorplan/types";
 import { STATE_META } from "@/floorplan/day";
 import { groupOutline, outlinePath } from "@/floorplan/groupOutline";
-import { PlanDefs, Shape2D, tableFill, U } from "./shapes2d";
+import { PlanDefs, Shape2D, tableFill, U, type TableTint } from "./shapes2d";
 
 /** Alças: tamanho, giro, ponto do polígono (v0…) e "criar ponto" no meio da aresta (m0…). */
 export type HandleId = Handle | "rot" | `v${number}` | `m${number}`;
@@ -83,6 +83,10 @@ export interface PlanCanvasProps {
   focus?: { id: string; key: string } | null;
   /** Alfinetes sobre elementos, com um nome curto (ex.: o jogo procurado). */
   markers?: { id: string; label?: string }[];
+  /** Modo dia: mesa com cor própria (vale mais que o estado), ex.: a situação no mapa do Ao vivo. */
+  tableTints?: ReadonlyMap<string, TableTint>;
+  /** Modo dia: mesas com um contorno verde piscando (ex.: chegou pedido). */
+  tableRings?: ReadonlySet<string>;
 }
 
 interface View {
@@ -138,6 +142,8 @@ export default function PlanCanvas(props: PlanCanvasProps) {
     markers,
     legend,
     bottomOverlay,
+    tableTints,
+    tableRings,
   } = props;
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -427,6 +433,7 @@ export default function PlanCanvas(props: PlanCanvasProps) {
             {levelEls.map((el) => {
               const interactive = !backgroundDraggable && !pointMode && isInteractive(el);
               const state = mode === "day" && el.kind === "table" ? tableStates?.get(el.id) : undefined;
+              const tint = mode === "day" && el.kind === "table" ? tableTints?.get(el.id) : undefined;
               const dim = mode === "day" && el.kind !== "table" && el.kind !== "room" && el.kind !== "gameshelf" && !KINDS[el.kind].structural;
               return (
                 <g
@@ -437,7 +444,7 @@ export default function PlanCanvas(props: PlanCanvasProps) {
                   pointerEvents={interactive ? "visiblePainted" : "none"}
                   opacity={background && el.kind === "room" ? 0.4 : undefined}
                 >
-                  <Shape2D el={el} state={state} dim={dim} colors={el.kind === "gameshelf" ? shelfColors?.get(el.id) : undefined} />
+                  <Shape2D el={el} state={state} tint={tint} dim={dim} colors={el.kind === "gameshelf" ? shelfColors?.get(el.id) : undefined} />
                 </g>
               );
             })}
@@ -464,6 +471,23 @@ export default function PlanCanvas(props: PlanCanvasProps) {
                 />
               );
             })}
+
+            {/* Contorno que pisca (ex.: mesa que acabou de receber pedido) */}
+            {mode === "day" &&
+              levelEls
+                .filter((el) => el.kind === "table" && tableRings?.has(el.id))
+                .map((el) => {
+                  const pad = px(6);
+                  return (
+                    <g key={`ring-${el.id}`} transform={`translate(${el.x * U} ${el.y * U}) rotate(${el.rot})`} pointerEvents="none">
+                      {el.shape === "round" ? (
+                        <ellipse className="fp-ring" rx={(el.w * U) / 2 + pad} ry={(el.d * U) / 2 + pad} fill="none" stroke="#6ee7b7" strokeWidth={px(3)} />
+                      ) : (
+                        <rect className="fp-ring" x={(-el.w * U) / 2 - pad} y={(-el.d * U) / 2 - pad} width={el.w * U + pad * 2} height={el.d * U + pad * 2} rx={px(6)} fill="none" stroke="#6ee7b7" strokeWidth={px(3)} />
+                      )}
+                    </g>
+                  );
+                })}
 
             {/* Seleção */}
             {levelEls
@@ -525,7 +549,7 @@ export default function PlanCanvas(props: PlanCanvasProps) {
                 }
                 if (el.kind === "table") {
                   const state = mode === "day" ? tableStates?.get(el.id) : undefined;
-                  const { ink } = tableFill(state, el);
+                  const { ink } = tableFill(state, el, tableTints?.get(el.id));
                   const fs = Math.max(14, Math.min(40, Math.min(el.w, el.d) * U * 0.42));
                   const badge = tableBadges?.get(el.id) ?? 0;
                   const big = Math.min(el.w, el.d) >= 0.7;
@@ -550,7 +574,7 @@ export default function PlanCanvas(props: PlanCanvasProps) {
                       )}
                       {tableNotes?.get(el.id) && (
                         <g transform={`translate(${el.x * U} ${boundsOf([el])!.maxY * U + px(9)})`}>
-                          <rect x={-px(22)} y={-px(8)} width={px(44)} height={px(16)} rx={px(8)} fill="#14110e" stroke="#e6c56b" strokeOpacity={0.6} strokeWidth={px(1)} />
+                          <rect x={-Math.max(px(22), px(tableNotes.get(el.id)!.length * 3.1 + 6))} y={-px(8)} width={Math.max(px(44), px(tableNotes.get(el.id)!.length * 6.2 + 12))} height={px(16)} rx={px(8)} fill="#14110e" stroke="#e6c56b" strokeOpacity={0.6} strokeWidth={px(1)} />
                           <text textAnchor="middle" dominantBaseline="central" fontSize={px(10)} fontWeight={800} fill="#e6c56b">
                             {tableNotes.get(el.id)}
                           </text>

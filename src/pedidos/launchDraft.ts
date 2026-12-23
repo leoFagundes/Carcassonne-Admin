@@ -3,10 +3,10 @@
  * (por usuário), para a comanda voltar se a tela recarregar sem querer.
  * Enviar ou limpar a comanda apaga; outra comanda por cima substitui.
  */
-import { MAX_COMANDA, MAX_ORDER_LINES, MAX_TABLE, sanitizeComandaOrder, type OrderLine } from "./orders";
+import { cleanCustomerName, MAX_COMANDA, MAX_ORDER_LINES, MAX_TABLE, sanitizeComandaOrder, type OrderLine } from "./orders";
 import { MAX_JOINED_TABLES, MAX_MESA_COMANDAS, type MesaGroup } from "./tableLaunch";
 
-export type LaunchDraft = { number: number; table: number | null; lines: OrderLine[]; savedAt: number };
+export type LaunchDraft = { number: number; table: number | null; lines: OrderLine[]; savedAt: number; customerName?: string };
 
 /** Rascunho mais velho que isso não volta (outro turno). */
 export const DRAFT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
@@ -26,7 +26,8 @@ export function parseDraft(raw: unknown, now: number): LaunchDraft | null {
   if (number === null || savedAt === null || !items.length || now - savedAt > DRAFT_MAX_AGE_MS) return null;
   const lines = sanitizeComandaOrder("rascunho", { items }).items;
   if (!lines.length) return null;
-  return { number, table: int(x.table, 1, MAX_TABLE), lines, savedAt };
+  const customerName = cleanCustomerName(x.customerName);
+  return { number, table: int(x.table, 1, MAX_TABLE), lines, savedAt, ...(customerName ? { customerName } : {}) };
 }
 
 export function readDraft(store: Store, uid: string, now: number): LaunchDraft | null {

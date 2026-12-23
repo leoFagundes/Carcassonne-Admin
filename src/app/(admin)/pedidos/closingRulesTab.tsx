@@ -25,6 +25,8 @@ import {
   LuBadgePercent,
   LuBan,
   LuBell,
+  LuMap,
+  LuUserRound,
   LuChevronDown,
   LuClock,
   LuHourglass,
@@ -365,12 +367,13 @@ const NAV: (SettingsNavSection & {
     id: "regras-lancar",
     title: "Lançar",
     description:
-      "A tela do garçom: observações rápidas, vibração, favoritos, o papel da mesa e a fila de impressão.",
+      "A tela do garçom: observações rápidas, vibração, favoritos, nome do cliente, o papel da mesa e a fila de impressão.",
     icon: <LuSmartphone size={14} />,
     items: [
       { id: "quickNotes", label: "Observações rápidas" },
       { id: "vibrate", label: "Vibração" },
       { id: "favorites", label: "Favoritos" },
+      { id: "customerName", label: "Nome do cliente" },
       { id: "tablePaper", label: "Papel da mesa" },
       { id: "printQueue", label: "Fila de impressão" },
     ],
@@ -379,12 +382,13 @@ const NAV: (SettingsNavSection & {
     id: "regras-aovivo",
     title: "Ao vivo",
     description:
-      "A aba das comandas abertas: avisos de cancelamento, comanda esquecida, som de pedido novo e a tela de preparo.",
+      "A aba das comandas abertas: avisos de cancelamento, comanda esquecida, som de pedido novo, o mapa das mesas e a tela de preparo.",
     icon: <LuRadio size={14} />,
     items: [
       { id: "cancelNotice", label: "Aviso de item cancelado" },
       { id: "idleAlert", label: "Comanda esquecida" },
       { id: "liveSound", label: "Som do Ao vivo" },
+      { id: "liveMap", label: "Mapa das mesas" },
       { id: "preparo", label: "Tela de preparo" },
     ],
   },
@@ -1141,6 +1145,8 @@ const FIELDS: Record<RuleKey, (keyof ClosingRules)[]> = {
   cancelNotice: ["cancelNotice"],
   idleAlert: ["idleAlert"],
   liveSound: ["liveSound"],
+  liveMap: ["liveMap"],
+  customerName: ["customerName"],
   preparo: ["preparo"],
   printQueue: ["printQueueHours"],
 };
@@ -1671,6 +1677,22 @@ export default function ClosingRulesTab({
             />
           </Rule>
           <Rule
+            k="customerName"
+            title="Nome do cliente"
+            icon={<LuUserRound size={16} />}
+            hint="Um campo opcional para pôr o nome de quem está com a comanda (ex.: 1001 · João). Ajuda a achar a comanda certa numa mesa grande. Nunca é obrigatório: lançar e fechar funcionam igual sem nome."
+          >
+            <Toggle
+              on={draft.customerName}
+              onChange={(customerName) => set({ customerName })}
+              label="Nome do cliente na comanda"
+              disabled={disabled}
+            />
+            <p className="text-xs leading-relaxed text-primary-gold/60">
+              Ligado, aparece o botão <strong className="text-primary-gold/75">Nome do cliente (opcional)</strong> no Lançar (embaixo do número da comanda) e dentro da comanda no Ao vivo. O nome aparece na Lista e no Mapa do Ao vivo. Desligar só esconde o botão: os nomes já postos continuam aparecendo.
+            </p>
+          </Rule>
+          <Rule
             k="tablePaper"
             title="Papel da mesa"
             icon={<LuLayoutGrid size={16} />}
@@ -1758,6 +1780,22 @@ export default function ClosingRulesTab({
             <SoundChoice label="Som quando chega pedido" value={draft.liveSound} onChange={(liveSound) => set({ liveSound })} disabled={disabled} />
             <p className="text-xs leading-relaxed text-primary-gold/60">
               Vale para todos os computadores. Quem não quiser som num computador silencia só o dele, no botão de som do Ao vivo. O navegador só toca depois de um toque na tela: um aviso pede esse toque quando falta.
+            </p>
+          </Rule>
+          <Rule
+            k="liveMap"
+            title="Mapa das mesas"
+            icon={<LuMap size={16} />}
+            hint="Põe o botão Mapa no Ao vivo, ao lado de Lista e Mesas: a planta do pub (a mesma da aba Mapa, com a arrumação do dia) com a cor de cada mesa pela situação, quantas comandas tem e o total. Tocar numa mesa mostra as comandas dela e o que tem em cada uma."
+          >
+            <Toggle
+              on={draft.liveMap}
+              onChange={(liveMap) => set({ liveMap })}
+              label="Mostrar o Mapa no Ao vivo"
+              disabled={disabled}
+            />
+            <p className="text-xs leading-relaxed text-primary-gold/60">
+              A mesa da planta é achada pelo nome dela no Mapa (12 ou Mesa 12 = mesa 12 da comanda). Comanda numa mesa que não está na planta aparece em <strong className="text-primary-gold/75">Fora do mapa</strong>. Desligar só tira o botão: nada muda nas comandas nem no Mapa.
             </p>
           </Rule>
           <Rule

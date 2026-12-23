@@ -106,3 +106,13 @@ describe("sendErrorMessage", () => {
     expect(sendErrorMessage(new Error("x"))).toMatch(/não enviado/i);
   });
 });
+
+describe("parseQueue: nome do cliente", () => {
+  it("guarda o nome que vai junto no envio (comanda nova)", () => {
+    expect(parseQueue(JSON.parse(JSON.stringify([q({ customerName: "  João " })])))[0].customerName).toBe("João");
+  });
+  it("sem nome, não cria o campo", () => {
+    expect(parseQueue([q()])[0]).not.toHaveProperty("customerName");
+    expect(parseQueue([q({ customerName: "   " })])[0]).not.toHaveProperty("customerName");
+  });
+});

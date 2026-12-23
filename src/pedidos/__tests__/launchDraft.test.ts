@@ -52,3 +52,12 @@ describe("rascunho da tela de lançar", () => {
     expect(readDraft(s, "u1", 2000)).toBeNull();
   });
 });
+
+describe("rascunho: nome do cliente", () => {
+  it("volta com o nome digitado", () => {
+    expect(parseDraft({ ...draft, customerName: " Ana " }, 2000)?.customerName).toBe("Ana");
+  });
+  it("sem nome, fica sem", () => {
+    expect(parseDraft(draft, 2000)?.customerName).toBeUndefined();
+  });
+});

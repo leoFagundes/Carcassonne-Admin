@@ -75,3 +75,12 @@ describe("resumo de cada regra (a linha fechada)", () => {
     expect(rulesSummary(r({ combos: [{ id: "c", name: "X", priceCents: 100, active: true, slots: [] }] })).combos).toBe("1 combo antigo daqui + os do cadastro");
   });
 });
+
+describe("resumo: mapa das mesas e nome do cliente", () => {
+  it("ligado ou desligado", () => {
+    expect(rulesSummary(r()).liveMap).toBe("desligado");
+    expect(rulesSummary(r({ liveMap: true })).liveMap).toBe("ligado");
+    expect(rulesSummary(r()).customerName).toBe("desligado");
+    expect(rulesSummary(r({ customerName: true })).customerName).toBe("ligado");
+  });
+});

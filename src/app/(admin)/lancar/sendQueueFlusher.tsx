@@ -37,7 +37,7 @@ export default function SendQueueFlusher() {
       for (const item of readyToSend(getQueue(), uid)) {
         try {
           const result = await withTimeout(
-            launchOrder({ number: item.number, table: item.table, lines: item.lines, waiterName: item.waiterName, sectorOrder: item.sectorOrder, orderId: item.id, ...(item.round ? { round: item.round } : {}) }),
+            launchOrder({ number: item.number, table: item.table, lines: item.lines, waiterName: item.waiterName, sectorOrder: item.sectorOrder, orderId: item.id, ...(item.round ? { round: item.round } : {}), ...(item.customerName ? { customerName: item.customerName } : {}) }),
             SEND_TIMEOUT_MS,
           );
           setQueue((l) => dequeue(l, item.id));

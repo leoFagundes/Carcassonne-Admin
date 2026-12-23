@@ -377,7 +377,15 @@ export type Comanda = {
   closedAt: number | null;
   closedByName: string;
   contaId: string | null;
+  /** Nome do cliente (opcional, Regras → Nome do cliente); "" = sem nome. */
+  customerName: string;
 };
+
+/** Nome do cliente na comanda: no máximo 40 letras. */
+export const MAX_CUSTOMER_NAME = 40;
+
+/** Nome digitado, limpo (espaços a mais tirados, cortado em 40). Não é texto: "". */
+export const cleanCustomerName = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").slice(0, MAX_CUSTOMER_NAME).trim() : "");
 
 export type ComandaOrder = {
   id: string;
@@ -433,6 +441,7 @@ export function sanitizeComanda(id: string, raw: unknown): Comanda {
     closedAt: ms(r.closedAt),
     closedByName: str(r.closedByName, 60),
     contaId: str(r.contaId, 40) || null,
+    customerName: cleanCustomerName(r.customerName),
   };
 }
 

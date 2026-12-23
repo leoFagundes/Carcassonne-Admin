@@ -68,6 +68,10 @@ export type ClosingRules = {
   preparo: { enabled: boolean; warnMinutes: number; lateMinutes: number; totals: boolean; fontSize: PrepFont; sound: PrepSound };
   /** Ao vivo: som quando chega pedido novo numa comanda (padrão: sem som). Cada computador pode silenciar o seu. */
   liveSound: PrepSound;
+  /** Ao vivo: botão Mapa (a planta do pub com a situação de cada mesa). Padrão: desligado. */
+  liveMap: boolean;
+  /** Lançar e Ao vivo: nome do cliente na comanda, opcional (ex.: 1001 · João). Padrão: desligado. */
+  customerName: boolean;
   /** Impressão: por quantas horas o pedido sem impressora ainda sai sozinho (null = sem limite). Programa 0.6.0. Padrão: 6. */
   printQueueHours: number | null;
 };
@@ -132,6 +136,8 @@ export const DEFAULT_CLOSING_RULES: ClosingRules = {
   tablePaper: "comanda",
   preparo: { enabled: false, warnMinutes: PREP_MINUTES.warn, lateMinutes: PREP_MINUTES.late, totals: false, fontSize: "normal", sound: "nenhum" },
   liveSound: "nenhum",
+  liveMap: false,
+  customerName: false,
   printQueueHours: DEFAULT_PRINT_QUEUE_HOURS,
 };
 
@@ -271,6 +277,8 @@ export function sanitizeClosingRules(raw: unknown): ClosingRules {
     favorites: r.favorites !== false,
     preparo: sanitizePreparo(r.preparo),
     liveSound: soundOf(r.liveSound),
+    liveMap: r.liveMap === true,
+    customerName: r.customerName === true,
     tablePaper: r.tablePaper === "mesa" ? "mesa" : "comanda",
     printQueueHours: printQueueHoursOf(r),
   };

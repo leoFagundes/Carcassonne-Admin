@@ -11,11 +11,13 @@ import {
   runTransaction,
   serverTimestamp,
   Timestamp,
+  updateDoc,
   where,
   writeBatch,
 } from "firebase/firestore";
 import { auth, db } from "@/services/firebaseConfig";
 import {
+  cleanCustomerName,
   comandaKey,
   itemCount,
   MAX_ORDER_LINES,
@@ -148,6 +150,12 @@ export async function openEmptyComanda(input: { number: number; table: number })
   });
 }
 
+/** Põe, troca ou tira ("") o nome do cliente de uma comanda aberta. */
+export async function setComandaName(comandaId: string, name: string): Promise<void> {
+  me();
+  await updateDoc(doc(db, COMANDAS, comandaId), { customerName: cleanCustomerName(name) });
+}
+
 /** Id novo para um pedido (escolhido antes de enviar: a fila do aparelho reenvia com o mesmo). */
 export function newOrderId(): string {
   return doc(collection(db, COMANDA_PEDIDOS)).id;
@@ -168,6 +176,8 @@ export async function launchOrder(input: {
   orderId?: string;
   /** Mesa com papel por setor: os ids dos papéis da mesa e, no último pedido, os papéis. */
   round?: RoundPrint;
+  /** Nome do cliente (opcional): só vale quando este envio abre a comanda. */
+  customerName?: string;
 }): Promise<{ comandaId: string; orderId: string; printJobIds: string[]; table: number }> {
   const user = me();
   if (!input.lines.length) throw new Error("Nenhum item para enviar.");
@@ -177,6 +187,7 @@ export async function launchOrder(input: {
   const count = itemCount(input.lines);
   const groups = splitBySector(input.lines, input.sectorOrder);
   const byName = user.displayName || user.email || "Admin";
+  const customerName = cleanCustomerName(input.customerName);
 
   return runTransaction(db, async (tx) => {
     const orderRef = input.orderId ? doc(db, COMANDA_PEDIDOS, input.orderId) : doc(collection(db, COMANDA_PEDIDOS));
@@ -233,6 +244,7 @@ export async function launchOrder(input: {
         totalCents: total,
         itemCount: count,
         orderCount: 1,
+        ...(customerName ? { customerName } : {}),
       });
       // Ponteiro novo, ou trocando o de uma comanda que já fechou
       tx.set(pointerRef, { comandaId: comandaRef.id });

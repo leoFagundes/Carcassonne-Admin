@@ -22,7 +22,7 @@ import { formatBytes } from "@/rental/videos";
 import { loadSaleCatalog, saveExtras, saveSoldOutItems, subscribeExtras, subscribePedidosConfig, subscribeSoldOutItems } from "@/services/repositories/SaleCatalogRepository";
 import { UploadProgress } from "../aluguel-admin/videoLibrary";
 import { agentFileProblem, loadAgentFile, uploadAgentFile, type AgentFile } from "./printAgent";
-import { cancelOrderLine, moveOrderLine, openEmptyComanda, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas, subscribeOrdersSince } from "@/services/repositories/ComandaRepository";
+import { cancelOrderLine, moveOrderLine, openEmptyComanda, setComandaName, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas, subscribeOrdersSince } from "@/services/repositories/ComandaRepository";
 import {
   closeConta,
   deletePendingConta,
@@ -65,7 +65,7 @@ import { setSideDishAvailable, subscribeSideDishes } from "@/services/repositori
 const SOLD_OUT_SERVICES: SoldOutServices = { subscribeSideDishes, setSideDishAvailable, subscribeSoldOutItems, saveSoldOutItems };
 const EXTRAS_SERVICES = { subscribeExtras, saveExtras };
 
-const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, resendJob, cancelJob, cancelOrderLine, moveOrderLine, subscribeClosingRules, subscribeOrdersSince, subscribePrepState, setPrepMarks };
+const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, resendJob, cancelJob, cancelOrderLine, moveOrderLine, setComandaName, subscribeClosingRules, subscribeOrdersSince, subscribePrepState, setPrepMarks };
 const CLOSE_SERVICES: CloseServices = {
   subscribeComandaOrders,
   subscribeClosingRules,

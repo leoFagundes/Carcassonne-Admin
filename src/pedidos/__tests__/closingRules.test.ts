@@ -153,3 +153,17 @@ describe("sons (Preparo e Ao vivo)", () => {
     expect(sanitizeClosingRules({ preparo: { enabled: true, sound: "gota" } }).preparo.sound).toBe("gota");
   });
 });
+
+describe("mapa das mesas e nome do cliente", () => {
+  it("os dois vêm desligados", () => {
+    expect(DEFAULT_CLOSING_RULES.liveMap).toBe(false);
+    expect(DEFAULT_CLOSING_RULES.customerName).toBe(false);
+    expect(sanitizeClosingRules({}).liveMap).toBe(false);
+    expect(sanitizeClosingRules({}).customerName).toBe(false);
+  });
+
+  it("só liga com true", () => {
+    expect(sanitizeClosingRules({ liveMap: true, customerName: true })).toMatchObject({ liveMap: true, customerName: true });
+    expect(sanitizeClosingRules({ liveMap: "sim", customerName: 1 })).toMatchObject({ liveMap: false, customerName: false });
+  });
+});
