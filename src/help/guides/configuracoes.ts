@@ -238,8 +238,30 @@ export const configuracoesGuides: Guide[] = [
     points: [
       "O painel mostra se está **No ar agora**, **Agendado** ou **Encerrado**, com a prévia.",
       "O cliente pode fechar a faixa; um texto novo aparece de novo.",
+      "A faixa fica presa no alto da tela, acima das decorações do tema e dos cabeçalhos do Cardápio, da Coleção e do Aluguel, que descem para ela caber. A cor mostra o estilo: dourado para Informação, laranja para Atenção e verde para Festa, com qualquer tema.",
     ],
     keywords: ["aviso", "faixa", "banner", "comunicado", "fechado hoje"],
+    link: CONF_GERAL,
+  },
+  {
+    id: "botoes-flutuantes",
+    area: "configuracoes",
+    section: "Geral",
+    title: "Escolher como aparecem os botões flutuantes do site",
+    summary: "Separados (um embaixo do outro) ou agrupados num botão de opções que abre os outros.",
+    steps: [
+      "Em Configurações → **Ajustes → Geral → Botões flutuantes**.",
+      "Escolha **Separados** ou **Agrupados num botão**. No modo agrupado, marque em cada botão se fica **Dentro** ou **Fora** do botão de opções.",
+      "A prévia mostra como fica; no modo agrupado, toque no botão de opções (quatro quadradinhos) da prévia para ver a animação.",
+      "Toque em **Salvar**.",
+    ],
+    points: [
+      "Valem para o Cardápio e a Coleção de jogos: voltar ao topo, recomendação de música, eventos, avaliação no Google e regulamento.",
+      "**Separados**: cada botão à vista. No celular, o conteúdo deixa uma faixa livre à direita para os botões não cobrirem os textos.",
+      "**Agrupados**: um botão de opções (quatro quadradinhos) que, tocado, mostra todos os botões com o nome de cada um ao lado. Os marcados como **Fora** também ficam sempre à vista; os de **Dentro** só aparecem ao abrir. O padrão é voltar ao topo (que aparece ao rolar) e a busca do Cardápio fora. O conteúdo usa a tela toda.",
+      "Com menos de dois botões dentro, não há botão de opções: todos ficam separados.",
+    ],
+    keywords: ["botões flutuantes", "botão flutuante", "agrupar", "dentro", "fora", "busca", "mais opções", "voltar ao topo", "canto da tela"],
     link: CONF_GERAL,
   },
   {

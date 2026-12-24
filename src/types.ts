@@ -136,6 +136,10 @@ export interface GeneralConfigsType {
   showOpenNow?: boolean;
   /** Faixa de aviso no topo das páginas do site. */
   siteNotice?: SiteNotice;
+  /** Botões flutuantes do cardápio e do acervo: separados (padrão) ou agrupados num botão. */
+  floatingButtons?: "separados" | "agrupados";
+  /** Agrupados: botões que ficam fora do botão de opções (top, search, music, events, review, info). Sem valor: top e search. */
+  floatingButtonsOutside?: string[];
   /** Áreas do site desligadas (true = desligada; o cliente vê uma mensagem). */
   disabledAreas?: Partial<Record<SiteArea, boolean>>;
   /** Mensagem mostrada nas áreas desligadas (vazia = texto padrão). */

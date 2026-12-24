@@ -101,6 +101,8 @@ export type LancarServices = LookupServices & MesaServices & {
   newOrderId: typeof newOrderId;
   /** O pedido já está no banco? (rascunho de um envio que não respondeu antes de a tela fechar) */
   orderExists?: typeof orderExists;
+  /** Versão do programa de impressão publicada (aviso de atualizar no selo). */
+  latestAgentVersion?: () => Promise<string | null>;
   /** Favoritos do Lançar da conta logada. */
   setLaunchFavorites: typeof AdminRepository.setLaunchFavorites;
 };
@@ -128,7 +130,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
   // Regras do Pedidos (observações rápidas, vibração, papel da mesa)
   const [rules, setRules] = useState<ClosingRules>(DEFAULT_CLOSING_RULES);
   const vib = rules.vibrate;
-  const print = usePrintStatus(services.subscribeAgents, config.sectors);
+  const print = usePrintStatus(services.subscribeAgents, config.sectors, services.latestAgentVersion);
   const menu = useMemo(() => (catalog ? buildLaunchMenu(catalog, index, catalog.categories, config.itemOrder) : { categories: [], combos: [] }), [catalog, index, config.itemOrder]);
   // Foto e descrição dos itens (segurar um item no cardápio abre o card)
   const info = useMemo(() => (catalog ? buildInfoIndex(catalog) : undefined), [catalog]);
@@ -813,7 +815,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
           <h1 className="text-2xl font-semibold text-primary-gold sm:text-3xl">Lançar pedidos</h1>
         </div>
         <div className="flex items-center justify-center gap-2">
-          <PrintStatusPill status={print.status} agents={print.agents} />
+          <PrintStatusPill status={print.status} agents={print.agents} latest={print.latest} />
           <ShortcutsHelp areas={["lancar"]} />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />

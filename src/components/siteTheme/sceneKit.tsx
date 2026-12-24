@@ -25,8 +25,12 @@ export type LayerRef = RefObject<HTMLDivElement | null>;
 // decorações maiores (lua, abóboras, coelho) nunca cobrem textos nem botões.
 // A da frente só tem coisas pequenas e de passagem (morcegos, borboletas),
 // abaixo dos botões flutuantes (z-40) e dos modais (z-50).
+// No site, as camadas começam abaixo do aviso do site (--notice-h), se houver.
 const LAYER_CLASS: Record<SceneVariant, Record<"back" | "front", string>> = {
-  site: { back: "fixed inset-0 z-[-1]", front: "fixed inset-0 z-30" },
+  site: {
+    back: "fixed inset-x-0 bottom-0 top-[var(--notice-h,0px)] z-[-1] transition-[top] duration-500",
+    front: "fixed inset-x-0 bottom-0 top-[var(--notice-h,0px)] z-30 transition-[top] duration-500",
+  },
   preview: { back: "absolute inset-0 z-0", front: "absolute inset-0 z-20" },
 };
 

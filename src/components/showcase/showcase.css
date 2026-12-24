@@ -10,7 +10,11 @@
 
 .cm-header {
   padding-top: 1rem;
-  transition: padding-top 0.35s var(--cm-ease);
+  /* Desce a altura do aviso do site, preso no alto da tela */
+  top: var(--notice-h, 0px);
+  transition:
+    padding-top 0.35s var(--cm-ease),
+    top 0.5s ease;
 }
 
 .cm-header[data-compact="true"] {

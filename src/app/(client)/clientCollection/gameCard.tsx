@@ -99,8 +99,11 @@ export default function GameCard({
   inList,
   onOpen,
   onToggleList,
+  ribbon = true,
 }: {
   game: BoardgameType;
+  /** Fita "Destaque" no card; no grupo "Destaques da casa" vira só uma estrela (o título já diz). */
+  ribbon?: boolean;
   view: CollectionView;
   index: number;
   /** Palavras buscadas (destacadas no nome). */
@@ -198,6 +201,14 @@ export default function GameCard({
             className="absolute top-2 right-2"
           />
         )}
+        {game.featured && !ribbon && (
+          <span
+            aria-label="Destaque"
+            className="absolute top-2 left-2 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-primary-gold ring-1 ring-primary-gold/45 backdrop-blur-[2px]"
+          >
+            <FaStar size={10} aria-hidden="true" />
+          </span>
+        )}
       </div>
       <div className="flex flex-col gap-1.5 p-2.5 sm:p-3 flex-1">
         <span className="block text-[13px] sm:text-sm font-semibold leading-snug line-clamp-2 text-primary-gold">
@@ -214,7 +225,7 @@ export default function GameCard({
         <DifficultyMeter difficulty={game.difficulty} />
       </div>
       {sheen}
-      {game.featured && (
+      {game.featured && ribbon && (
         <span className="cm-ribbon">
           <FaStar size={9} aria-hidden="true" />
           Destaque

@@ -947,6 +947,106 @@ html[data-site-theme]:not([data-site-theme="default"]):not([data-site-theme-styl
   bottom: calc(0.75rem + clamp(52px, 14vmin, 120px));
 }
 
+/* Botões flutuantes separados: no celular, o conteúdo deixa livre a faixa
+   da direita, para os botões não cobrirem textos (ScrollUp marca o <html>). */
+@media (max-width: 639px) {
+  html[data-fab="separados"] .fab-safe {
+    padding-right: 4rem;
+  }
+}
+
+/* Botões flutuantes agrupados (fabGroup.tsx): o "+" e o leque que abre */
+.fab-trigger {
+  color: var(--color-primary-gold);
+  background: rgb(10 10 10 / 0.85);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgb(230 197 107 / 0.45);
+  box-shadow: 0 0 14px rgb(230 197 107 / 0.18);
+  transition:
+    background-color 0.3s,
+    color 0.3s,
+    border-color 0.3s,
+    box-shadow 0.3s;
+  animation: fab-breathe 4.5s ease-in-out infinite;
+}
+
+.fab-trigger:hover {
+  border-color: rgb(230 197 107 / 0.75);
+}
+
+.fab-trigger.is-open {
+  color: #1c1406;
+  background: linear-gradient(160deg, #f8e6a8, #e6c56b 55%, #c9a04a);
+  border-color: rgb(255 240 200 / 0.7);
+  box-shadow:
+    0 0 0 4px rgb(230 197 107 / 0.16),
+    0 8px 26px -6px rgb(230 197 107 / 0.55);
+  animation: none;
+}
+
+@keyframes fab-breathe {
+  0%,
+  70%,
+  100% {
+    box-shadow: 0 0 14px rgb(230 197 107 / 0.18);
+  }
+  85% {
+    box-shadow:
+      0 0 0 3px rgb(230 197 107 / 0.12),
+      0 0 22px rgb(230 197 107 / 0.35);
+  }
+}
+
+.fab-burst {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid rgb(230 197 107 / 0.85);
+  pointer-events: none;
+}
+
+.fab-item {
+  color: var(--color-primary-gold);
+  background: rgb(10 10 10 / 0.92);
+  border: 1px solid rgb(230 197 107 / 0.3);
+  box-shadow: 0 8px 22px -10px rgb(0 0 0 / 0.9);
+  transition:
+    border-color 0.2s,
+    background-color 0.2s,
+    transform 0.2s;
+}
+
+.fab-item:hover,
+.fab-item:focus-visible {
+  border-color: rgb(230 197 107 / 0.7);
+  background: rgb(30 26 18 / 0.95);
+  outline: none;
+}
+
+.fab-item:active {
+  transform: scale(0.94);
+}
+
+.fab-label {
+  white-space: nowrap;
+  border-radius: 9999px;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: rgb(243 226 178);
+  background: rgb(20 19 17 / 0.95);
+  border: 1px solid rgb(230 197 107 / 0.22);
+  box-shadow: 0 8px 20px -10px rgb(0 0 0 / 0.9);
+  pointer-events: none;
+}
+
+.fab-backdrop {
+  background:
+    radial-gradient(circle at calc(100% - 2.25rem) calc(100% - 2.5rem), rgb(230 197 107 / 0.16), transparent 55%),
+    rgb(0 0 0 / 0.55);
+  backdrop-filter: blur(3px);
+}
+
 /* Dica da busca do cardápio (primeira visita): anel pulsando e um balão */
 .fab-pulse {
   position: relative;
@@ -1030,6 +1130,10 @@ html[data-site-theme]:not([data-site-theme="default"]):not([data-site-theme-styl
 @media (prefers-reduced-motion: reduce) {
   .floating-bottom {
     transition: none;
+  }
+
+  .fab-trigger {
+    animation: none;
   }
 
   .fab-pulse::after,
@@ -1192,14 +1296,15 @@ html[data-site-theme]:not([data-site-theme="default"]):not([data-site-theme-styl
 
 /* Tema do site: as páginas começam abaixo da decoração do topo do tema
    (--st-top-space, medida pela cena). Nas páginas com cabeçalho fixo, o
-   respiro é o da faixa pendurada sob ele (--st-band-space). Sem tema, 0. */
+   respiro é o da faixa pendurada sob ele (--st-band-space). Sem tema, 0.
+   O aviso do site, preso no alto, soma a altura dele (--notice-h). */
 .st-top-pad {
-  padding-top: var(--st-top-space, 0px);
+  padding-top: calc(var(--st-top-space, 0px) + var(--notice-h, 0px));
   transition: padding-top 0.5s ease;
 }
 
 html[data-st-fixed-header] .st-top-pad {
-  padding-top: var(--st-band-space, 0px);
+  padding-top: calc(var(--st-band-space, 0px) + var(--notice-h, 0px));
 }
 
 /* Faixas que rolam de lado (atalhos, datas): sem a barra de rolagem */

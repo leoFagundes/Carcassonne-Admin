@@ -416,7 +416,8 @@ export default function ClientMenuPage() {
         }
       `}</style>
 
-      <div className="relative flex flex-col items-center w-full min-h-screen text-primary-gold px-4 sm:px-8 pb-10">
+      {/* fab-safe: com os botões flutuantes separados, o celular deixa a faixa da direita livre */}
+      <div className="fab-safe relative flex flex-col items-center w-full min-h-screen text-primary-gold px-4 sm:px-8 pb-10">
         {/* Background effects */}
         <div className="hex-bg-menu fixed inset-0 pointer-events-none z-0" />
         <div

@@ -36,6 +36,22 @@ export async function loadAgentFile(): Promise<AgentFile | null> {
   }
 }
 
+let latest: Promise<string | null> | null = null;
+
+/**
+ * Versão publicada agora (para o aviso de programa desatualizado no selo de
+ * Impressão). Lê uma vez por sessão; erro conta como "sem versão" e tenta de novo depois.
+ */
+export function latestAgentVersion(): Promise<string | null> {
+  latest ??= loadAgentFile()
+    .then((f) => f?.version ?? null)
+    .catch(() => {
+      latest = null;
+      return null;
+    });
+  return latest;
+}
+
 /** Problema do arquivo escolhido para enviar (null: pode enviar). */
 export function agentFileProblem(file: File): string | null {
   if (!/\.exe$/i.test(file.name)) return "Escolha o arquivo .exe do programa.";
@@ -58,7 +74,10 @@ export function uploadAgentFile(file: File, onProgress: (percent: number) => voi
       "state_changed",
       (snap) => onProgress(Math.round((snap.bytesTransferred / snap.totalBytes) * 100)),
       reject,
-      () => resolve(),
+      () => {
+        latest = null;
+        resolve();
+      },
     );
   });
 }

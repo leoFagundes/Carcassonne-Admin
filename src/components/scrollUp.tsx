@@ -9,6 +9,8 @@ import EventRepository from "@/services/repositories/EventRepository";
 import { EventItemType } from "@/types";
 import { getLucideIcon } from "@/utils/utilFunctions";
 import { LuTrophy } from "react-icons/lu";
+import FabGroup, { type FabItem } from "./fabGroup";
+import { fabLayout, fabOpenOrder, normalizeFabMode, normalizeFabOutside, type FabKey, type FabMode } from "@/utils/floatingButtons";
 
 function FloatingButton({
   onClick,
@@ -70,6 +72,11 @@ export default function ScrollUp({
   const [isMusicRecommendationEnable, setIsMusicRecommendationEnable] = useState(false);
   const [activeEvents, setActiveEvents] = useState<(EventItemType & { id: string })[]>([]);
   const [searchHint, setSearchHint] = useState<"off" | "on" | "leaving">("off");
+  // Separados (padrão) ou agrupados num botão (Configurações → Geral → Botões flutuantes)
+  const [mode, setMode] = useState<FabMode>("separados");
+  // Agrupados: quais ficam fora do botão de opções
+  const [outside, setOutside] = useState<FabKey[]>(() => normalizeFabOutside(undefined));
+  const [groupOpen, setGroupOpen] = useState(false);
   const hasSearch = !!onSearch;
 
   const router = useRouter();
@@ -116,7 +123,11 @@ export default function ScrollUp({
           GeneralConfigsRepository.get(),
           EventRepository.getAll(),
         ]);
-        if (configs) setIsMusicRecommendationEnable(configs.isMusicRecommendationEnable);
+        if (configs) {
+          setIsMusicRecommendationEnable(configs.isMusicRecommendationEnable);
+          setMode(normalizeFabMode(configs.floatingButtons));
+          setOutside(normalizeFabOutside(configs.floatingButtonsOutside));
+        }
         setActiveEvents(events.filter((e) => e.isActive));
       } catch (error) {
         console.error("Não foi possível carregar as configurações gerais.", error);
@@ -125,62 +136,104 @@ export default function ScrollUp({
     fetchData();
   }, []);
 
+  // Marca o <html>: separados, o conteúdo do celular deixa a faixa da direita livre (.fab-safe)
+  useEffect(() => {
+    if (onlyScrollTop) return;
+    const root = document.documentElement;
+    root.dataset.fab = mode;
+    return () => {
+      delete root.dataset.fab;
+    };
+  }, [mode, onlyScrollTop]);
+
+  const goTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
+  const search = () => {
+    setSearchHint("off");
+    onSearch?.();
+  };
+
+  // Cada botão da página (eventos: um por evento ativo)
+  const buttons: Record<FabKey, FabItem[]> = {
+    top: [{ key: "top", label: "Voltar ao topo", icon: <FaArrowUp size={16} />, onClick: goTop }],
+    search: onSearch ? [{ key: "search", label: "Procurar no cardápio", icon: <FaSearch size={16} />, onClick: search }] : [],
+    music: isMusicRecommendationEnable
+      ? [{ key: "music", label: "Recomende uma música", icon: <FaMusic size={16} />, onClick: () => router.push("/clientMusicRecommendation") }]
+      : [],
+    events: activeEvents.map((event) => {
+      const Icon = getLucideIcon(event.icon);
+      return {
+        key: `event-${event.id}`,
+        label: event.name,
+        icon: Icon ? <Icon size={16} /> : <LuTrophy size={16} />,
+        onClick: () => router.push(`/clientEventos/${event.id}`),
+      };
+    }),
+    review: [
+      {
+        key: "review",
+        label: "Avalie-nos no Google",
+        icon: <FaStar size={16} />,
+        onClick: () => window.open("https://search.google.com/local/writereview?placeid=ChIJ534KOao7WpMRZ6NS_UuEtY4", "_blank"),
+      },
+    ],
+    info: [{ key: "info", label: "Contato e regulamentos", icon: <FaInfoCircle size={16} />, onClick: () => router.push("/rulesAndRegulations") }],
+  };
+  const available = (Object.keys(buttons) as FabKey[]).filter((key) => buttons[key].length > 0);
+  // Agrupados: o que fica acima do botão de opções, dentro dele e abaixo (a busca)
+  const layout = mode === "agrupados" && !onlyScrollTop ? fabLayout(available, outside) : null;
+  const grouped = !!layout && layout.inside.length > 0;
+  const showSearch = !!onSearch && (!grouped || layout.below.includes("search"));
+
   return (
     // floating-bottom (globals.css): sobe um pouco quando há um tema ativo
-    <div className="flex flex-col items-center gap-3 fixed right-3 z-10 floating-bottom">
-      <FloatingButton
-        onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        tooltip="Voltar ao topo"
-        isHidden={!isVisible}
-        large={large}
-      >
-        <FaArrowUp size={large ? 18 : 16} />
-      </FloatingButton>
-
-      {!onlyScrollTop && isMusicRecommendationEnable && (
-        <FloatingButton
-          onClick={() => router.push("/clientMusicRecommendation")}
-          tooltip="Recomende uma música"
-        >
-          <FaMusic size={16} />
-        </FloatingButton>
-      )}
-
-      {!onlyScrollTop && activeEvents.map((event) => {
-        const Icon = getLucideIcon(event.icon);
-        return (
-          <FloatingButton
-            key={event.id}
-            onClick={() => router.push(`/clientEventos/${event.id}`)}
-            tooltip={event.name}
-          >
-            {Icon ? <Icon size={16} /> : <LuTrophy size={16} />}
-          </FloatingButton>
-        );
-      })}
-
-      {!onlyScrollTop && (
+    <div className={`flex flex-col items-center gap-3 fixed right-3 floating-bottom ${groupOpen ? "z-[56]" : "z-10"}`}>
+      {grouped ? (
+        <>
+          {/* Os de fora somem com o leque aberto: os botões sobem por cima desse lugar */}
+          {layout.above
+            .flatMap((key) => buttons[key])
+            .map((item) => (
+              <FloatingButton
+                key={item.key}
+                onClick={item.onClick}
+                tooltip={item.label}
+                isHidden={(item.key === "top" && !isVisible) || groupOpen}
+              >
+                {item.icon}
+              </FloatingButton>
+            ))}
+          <FabGroup
+            // Aberto, o leque mostra todos (os de fora somem do lugar enquanto isso)
+            items={fabOpenOrder(available)
+              .flatMap((key) => buttons[key])
+              .filter((item) => item.key !== "top" || isVisible)}
+            onOpenChange={setGroupOpen}
+          />
+        </>
+      ) : (
         <>
           <FloatingButton
-            onClick={() => window.open("https://search.google.com/local/writereview?placeid=ChIJ534KOao7WpMRZ6NS_UuEtY4", "_blank")}
-            tooltip="Avalie-nos no Google"
+            onClick={goTop}
+            tooltip="Voltar ao topo"
+            isHidden={!isVisible}
+            large={large}
           >
-            <FaStar size={16} />
+            <FaArrowUp size={large ? 18 : 16} />
           </FloatingButton>
 
-          <FloatingButton
-            onClick={() => router.push("/rulesAndRegulations")}
-            tooltip="Contato e regulamentos"
-          >
-            <FaInfoCircle size={16} />
-          </FloatingButton>
+          {!onlyScrollTop &&
+            [...buttons.music, ...buttons.events, ...buttons.review, ...buttons.info].map((item) => (
+              <FloatingButton key={item.key} onClick={item.onClick} tooltip={item.label}>
+                {item.icon}
+              </FloatingButton>
+            ))}
         </>
       )}
 
       {/* Busca (só no cardápio): por último, mais perto do polegar */}
-      {onSearch && (
+      {showSearch && (
         <div className="relative">
-          {searchHint !== "off" && (
+          {searchHint !== "off" && !groupOpen && (
             <span
               aria-hidden="true"
               className={`fab-hint ${searchHint === "leaving" ? "fab-hint-leaving" : ""}`}
@@ -189,11 +242,9 @@ export default function ScrollUp({
             </span>
           )}
           <FloatingButton
-            onClick={() => {
-              setSearchHint("off");
-              onSearch();
-            }}
+            onClick={search}
             tooltip="Procurar no cardápio"
+            isHidden={grouped && groupOpen}
             accent
             pulse={searchHint === "on"}
           >

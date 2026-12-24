@@ -36,8 +36,13 @@ export function setBandSpace(id: string, px: number | null) {
   flush();
 }
 
-/** Espaço da faixa sob o cabeçalho fixo agora (para descontar ao rolar até uma seção). */
+/**
+ * O que cobre o alto da tela além do cabeçalho fixo: a faixa do tema pendurada
+ * sob ele e o aviso do site (para descontar ao rolar até uma seção).
+ */
 export function readBandSpace(): number {
   if (typeof window === "undefined") return 0;
-  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--st-band-space")) || 0;
+  const style = getComputedStyle(document.documentElement);
+  const read = (name: string) => parseFloat(style.getPropertyValue(name)) || 0;
+  return read("--st-band-space") + read("--notice-h");
 }

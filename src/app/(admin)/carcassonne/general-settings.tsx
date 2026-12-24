@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { LuChevronDown, LuChevronsUpDown, LuChevronUp, LuClock, LuConstruction, LuGlobe, LuMapPin, LuUserCog, LuEye, LuEyeOff, LuFolder, LuFolderOpen, LuImagePlus, LuLock, LuPlus, LuRotateCcw, LuTrash2 } from "react-icons/lu";
+import { LuChevronDown, LuChevronsUpDown, LuChevronUp, LuClock, LuConstruction, LuGlobe, LuMapPin, LuUserCog, LuEye, LuEyeOff, LuFolder, LuFolderOpen, LuImagePlus, LuLock, LuPlus, LuRotateCcw, LuTrash2, LuTrophy } from "react-icons/lu";
 import {
   ADMIN_PAGES,
   LOCKED_PAGE,
@@ -22,6 +22,9 @@ import { ConfirmDialog } from "../mapa/ui";
 import Checkbox from "@/components/checkbox";
 import ConstructionGate from "@/components/constructionGate";
 import { NoticeBarView } from "@/components/siteNoticeBar";
+import FabGroup from "@/components/fabGroup";
+import { FAB_BUTTONS, FAB_MODES, fabLayout, fabOpenOrder, normalizeFabMode, normalizeFabOutside, type FabKey, type FabMode } from "@/utils/floatingButtons";
+import { FaArrowUp, FaInfoCircle, FaMusic, FaSearch, FaStar } from "react-icons/fa";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePubInfo } from "@/contexts/siteConfigProvider";
 import { uploadImageToFirebase } from "@/services/repositories/FirebaseImageUtils";
@@ -175,6 +178,24 @@ const INFO = {
         mudar.
       </p>
       <p>Exemplos: &quot;Hoje fechado para evento privado&quot;, &quot;Feriado: abrimos às 18h&quot;, &quot;Noite de Halloween no sábado — reserve já!&quot;.</p>
+    </>
+  ),
+  fab: (
+    <>
+      <p>
+        <strong>O que é:</strong> como aparecem os botões do canto de baixo do Cardápio e da Coleção de jogos
+        (voltar ao topo, música, eventos, avaliação no Google e regulamento).
+      </p>
+      <p>
+        <strong>Separados:</strong> cada botão sempre à vista, um embaixo do outro. No celular, o conteúdo deixa uma
+        faixa livre à direita para os botões não cobrirem os textos.
+      </p>
+      <p>
+        <strong>Agrupados num botão:</strong> um botão de opções (quatro quadradinhos) que, tocado, mostra todos os botões
+        com o nome de cada um ao lado. Os marcados como <strong>Fora</strong> também ficam sempre à vista (padrão: voltar ao
+        topo e a busca do Cardápio); os de <strong>Dentro</strong> só aparecem ao abrir. O conteúdo usa a tela toda.
+      </p>
+      <p>Toque no botão de opções da prévia para ver a animação.</p>
     </>
   ),
   areas: (
@@ -559,6 +580,159 @@ function AreasSettings() {
           onChange={(e) => s.set({ disabledAreaMessage: e.target.value })}
         />
       </Field>
+    </SettingsPanel>
+  );
+}
+
+// ---------- Botões flutuantes ----------
+
+const FAB_FIELDS = ["floatingButtons", "floatingButtonsOutside"] as const satisfies readonly (keyof GeneralConfigsType)[];
+
+const PREVIEW_ICONS: Record<FabKey, ReactNode> = {
+  top: <FaArrowUp size={16} />,
+  search: <FaSearch size={16} />,
+  music: <FaMusic size={16} />,
+  events: <LuTrophy size={16} />,
+  review: <FaStar size={16} />,
+  info: <FaInfoCircle size={16} />,
+};
+const ALL_FAB_KEYS = FAB_BUTTONS.map((b) => b.key);
+const fabLabel = (key: FabKey) => FAB_BUTTONS.find((b) => b.key === key)!.label;
+
+/** Botão parado da prévia (o de verdade abre páginas). */
+function PreviewButton({ fabKey, accent = false, hidden = false }: { fabKey: FabKey; accent?: boolean; hidden?: boolean }) {
+  return (
+    <span
+      title={fabLabel(fabKey)}
+      className={`relative flex h-9 w-9 items-center justify-center rounded-lg border bg-dark-black/90 text-primary-gold transition-opacity duration-200 [&_svg]:size-3.5 ${
+        accent ? "border-primary-gold/45" : "border-primary-gold/25"
+      } ${hidden ? "opacity-0" : ""}`}
+    >
+      {PREVIEW_ICONS[fabKey]}
+    </span>
+  );
+}
+
+/** Celular de mentira com o canto dos botões, no modo e na divisão escolhidos. */
+function FabPreview({ mode, outside }: { mode: FabMode; outside: FabKey[] }) {
+  const layout = mode === "agrupados" ? fabLayout(ALL_FAB_KEYS, outside) : null;
+  const grouped = !!layout && layout.inside.length > 0;
+  const separated = !grouped;
+  // Aberto, o leque mostra todos e os de fora somem do lugar
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative mx-auto flex h-[380px] w-[220px] flex-col justify-end overflow-hidden rounded-[1.6rem] border-[3px] border-primary-gold/20 bg-primary-black p-3 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.9)]">
+      <div aria-hidden="true" className={`absolute inset-x-3 top-4 flex flex-col gap-2.5 transition-[right] duration-300 ${separated ? "right-[3.4rem]" : "right-3"}`}>
+        <span className="mx-auto mb-1 h-2.5 w-24 rounded bg-primary-gold/20" />
+        {[0, 1, 2, 3].map((n) => (
+          <span key={n} className="flex flex-col gap-1.5 rounded-lg border border-primary-gold/10 bg-secondary-black/70 p-2">
+            <span className="h-2 w-2/3 rounded bg-primary-gold/25" />
+            <span className="h-1.5 w-full rounded bg-primary-gold/10" />
+            <span className="h-1.5 w-4/5 rounded bg-primary-gold/10" />
+          </span>
+        ))}
+      </div>
+      {/* Sem position aqui: o fundo escuro do botão de opções cobre o celular todo */}
+      <div className="ml-auto flex flex-col items-center gap-2">
+        {grouped ? (
+          <>
+            {layout.above.map((key) => (
+              <PreviewButton key={key} fabKey={key} hidden={open} />
+            ))}
+            <FabGroup
+              contained
+              onOpenChange={setOpen}
+              items={fabOpenOrder(ALL_FAB_KEYS).map((key) => ({ key, label: fabLabel(key), icon: PREVIEW_ICONS[key], onClick: () => {} }))}
+            />
+            {layout.below.map((key) => (
+              <PreviewButton key={key} fabKey={key} accent hidden={open} />
+            ))}
+          </>
+        ) : (
+          ALL_FAB_KEYS.map((key) => <PreviewButton key={key} fabKey={key} accent={key === "search"} />)
+        )}
+      </div>
+    </div>
+  );
+}
+
+function FloatingButtonsSettings() {
+  const s = useGeneralConfigSection(FAB_FIELDS);
+  const mode = normalizeFabMode(s.configs.floatingButtons);
+  const outside = normalizeFabOutside(s.configs.floatingButtonsOutside);
+  const setPlace = (key: FabKey, out: boolean) =>
+    s.set({ floatingButtonsOutside: out ? [...outside.filter((k) => k !== key), key] : outside.filter((k) => k !== key) });
+  const insideCount = ALL_FAB_KEYS.filter((k) => !outside.includes(k)).length;
+
+  if (!s.loaded) return <Loading />;
+
+  return (
+    <SettingsPanel id="botoes" title="Botões flutuantes" info={INFO.fab} dirty={s.dirty} saving={s.saving} saved={s.saved} onSave={s.save}>
+      <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[1fr_auto]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <Field
+            label="Como aparecem"
+            hint={
+              mode === "separados"
+                ? "Cada botão à vista. No celular, o conteúdo deixa a faixa da direita livre."
+                : "Um botão de opções abre todos os botões, com o nome de cada um. Os de fora também ficam sempre à vista."
+            }
+          >
+            <Pills value={mode} options={FAB_MODES} onChange={(floatingButtons) => s.set({ floatingButtons })} />
+          </Field>
+          {mode === "agrupados" && (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-primary-gold/55">
+                Dentro ou fora do botão de opções
+              </span>
+              {FAB_BUTTONS.map((b) => {
+                const out = outside.includes(b.key);
+                return (
+                  <div key={b.key} className="flex items-center justify-between gap-3 rounded-lg bg-primary-black/30 px-3 py-2">
+                    <span className="flex min-w-0 items-center gap-2.5 text-sm text-primary-gold/85">
+                      <span className="shrink-0 text-primary-gold/70 [&_svg]:size-3.5">{PREVIEW_ICONS[b.key]}</span>
+                      <span className="min-w-0">
+                        {b.label}
+                        {b.hint && <span className="block text-[11px] text-primary-gold/40">{b.hint}</span>}
+                      </span>
+                    </span>
+                    <div role="radiogroup" aria-label={b.label} className="flex shrink-0 rounded-full border border-primary-gold/15 p-0.5">
+                      {[
+                        { value: false, label: "Dentro" },
+                        { value: true, label: "Fora" },
+                      ].map((o) => (
+                        <button
+                          key={o.label}
+                          type="button"
+                          role="radio"
+                          aria-checked={out === o.value}
+                          onClick={() => setPlace(b.key, o.value)}
+                          className={`h-7 cursor-pointer rounded-full px-3 text-xs transition-colors ${
+                            out === o.value ? "bg-primary-gold/15 font-semibold text-primary-gold" : "text-primary-gold/55 hover:text-primary-gold"
+                          }`}
+                        >
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+              {insideCount < 2 && (
+                <span className="text-[11px] text-orange-300/85">
+                  Com menos de dois botões dentro, não há botão de opções: todos ficam separados.
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-primary-gold/55">
+            Prévia{mode === "agrupados" && insideCount >= 2 ? " — toque no botão de opções" : ""}
+          </span>
+          <FabPreview mode={mode} outside={outside} />
+        </div>
+      </div>
     </SettingsPanel>
   );
 }
@@ -1071,11 +1245,12 @@ const SECTIONS: SectionEntry[] = [
   {
     id: "bloco-site",
     title: "Site",
-    description: "O que o cliente vê além dos dados do pub: aviso, áreas, logo e o link compartilhado.",
+    description: "O que o cliente vê além dos dados do pub: aviso, áreas, botões flutuantes, logo e o link compartilhado.",
     icon: <LuGlobe size={14} />,
     panels: [
       { id: "aviso", label: "Aviso no site", render: () => <SiteNoticeSettings /> },
       { id: "areas", label: "Áreas do site", render: () => <AreasSettings /> },
+      { id: "botoes", label: "Botões flutuantes", render: () => <FloatingButtonsSettings /> },
       { id: "logo", label: "Logo", render: () => <LogoSettings /> },
       { id: "compartilhar", label: "Prévia ao compartilhar", render: () => <ShareSettings /> },
     ],

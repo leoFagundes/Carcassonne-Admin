@@ -27,6 +27,8 @@ import { useShowcaseHeader } from "@/components/showcase/useShowcaseHeader";
 import { prefersReducedMotion } from "@/components/showcase/motion";
 import { searchWords } from "@/components/showcase/search";
 import GameCard from "./gameCard";
+import { FaStar } from "react-icons/fa";
+import { featuredGroups } from "@/utils/featuredGroups";
 import GameDetail from "./gameDetail";
 import { useClientGameSpots } from "@/components/floorplan/usePublicMap";
 import FiltersSheet from "./filtersSheet";
@@ -74,6 +76,22 @@ function Star() {
  * sorteio) ou os jogos à venda. Busca no cabeçalho, filtros numa gaveta,
  * grade ou lista, e o detalhe de cada jogo com a capa saindo do card.
  */
+/** Título de um grupo da vitrine (Destaques da casa / Mais jogos), com a quantidade e um traço dourado. */
+function GroupHeading({ title, count, featured = false, className = "" }: { title: string; count: number; featured?: boolean; className?: string }) {
+  return (
+    <div className={`mb-4 flex w-full items-center gap-2.5 ${className}`}>
+      {featured && (
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-gold/15 text-primary-gold ring-1 ring-primary-gold/45 shadow-[0_0_14px_rgba(230,197,107,0.25)]">
+          <FaStar size={12} aria-hidden="true" />
+        </span>
+      )}
+      <h2 className="font-cinzel text-base tracking-[0.12em] text-primary-gold sm:text-lg">{title}</h2>
+      <span className="text-xs text-primary-gold/50">{count}</span>
+      <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-primary-gold/35 to-transparent" />
+    </div>
+  );
+}
+
 export default function CollectionShowcase({ forSale }: { forSale: boolean }) {
   const [games, setGames] = useState<BoardgameType[]>([]);
   // Jogos da outra vitrine (à venda, para quem está no acervo, e vice-versa)
@@ -321,7 +339,8 @@ export default function CollectionShowcase({ forSale }: { forSale: boolean }) {
         }
       `}</style>
 
-      <div className="relative flex flex-col items-center w-full min-h-screen text-primary-gold px-4 sm:px-8 pb-28">
+      {/* fab-safe: com os botões flutuantes separados, o celular deixa a faixa da direita livre */}
+      <div className="fab-safe relative flex flex-col items-center w-full min-h-screen text-primary-gold px-4 sm:px-8 pb-28">
         {/* Background effects */}
         <div className="hex-bg-coll fixed inset-0 pointer-events-none z-0" />
         <div
@@ -547,29 +566,50 @@ export default function CollectionShowcase({ forSale }: { forSale: boolean }) {
               )}
             </div>
           ) : (
-            // A key refaz a entrada dos cards ao trocar entre grade e lista
-            <div
-              key={view}
-              className={
+            (() => {
+              const listClass =
                 view === "grid"
                   ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-3 gap-y-5 sm:gap-x-4 sm:gap-y-6 w-full max-w-6xl"
-                  : "flex flex-col gap-2 w-full max-w-2xl"
+                  : "flex flex-col gap-2 w-full max-w-2xl";
+              const cards = (list: BoardgameType[], offset: number, ribbon: boolean) =>
+                list.map((game, i) => (
+                  <GameCard
+                    key={gameAnchor(game)}
+                    game={game}
+                    view={view}
+                    index={offset + i}
+                    words={words}
+                    forSale={forSale}
+                    inList={!forSale && isInList(game)}
+                    onOpen={openDetail}
+                    onToggleList={forSale ? undefined : toggleList}
+                    ribbon={ribbon}
+                  />
+                ));
+              // Sem busca nem filtro: os destaques num grupo com título, o resto embaixo
+              const groups = featuredGroups(results, searching);
+              // A key refaz a entrada dos cards ao trocar entre grade e lista
+              if (!groups) {
+                return (
+                  <div key={view} className={listClass}>
+                    {cards(results, 0, true)}
+                  </div>
+                );
               }
-            >
-              {results.map((game, index) => (
-                <GameCard
-                  key={gameAnchor(game)}
-                  game={game}
-                  view={view}
-                  index={index}
-                  words={words}
-                  forSale={forSale}
-                  inList={!forSale && isInList(game)}
-                  onOpen={openDetail}
-                  onToggleList={forSale ? undefined : toggleList}
-                />
-              ))}
-            </div>
+              const width = view === "grid" ? "max-w-6xl" : "max-w-2xl";
+              return (
+                <div key={view} className="flex w-full flex-col items-center">
+                  <GroupHeading className={width} featured title="Destaques da casa" count={groups.featured.length} />
+                  <div className={listClass}>{cards(groups.featured, 0, false)}</div>
+                  <GroupHeading
+                    className={`${width} mt-10`}
+                    title={forSale ? "Mais jogos à venda" : "Mais jogos do acervo"}
+                    count={groups.rest.length}
+                  />
+                  <div className={listClass}>{cards(groups.rest, groups.featured.length, true)}</div>
+                </div>
+              );
+            })()
           )}
         </div>
 

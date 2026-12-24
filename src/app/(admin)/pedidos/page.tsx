@@ -10,7 +10,7 @@
  */
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LuDownload, LuLayers, LuMoon, LuListOrdered, LuPrinter, LuRadio, LuReceipt, LuReceiptText, LuShieldAlert, LuSlidersHorizontal, LuUpload } from "react-icons/lu";
+import { LuCircleArrowUp, LuDownload, LuLayers, LuMoon, LuListOrdered, LuPrinter, LuRadio, LuReceipt, LuReceiptText, LuShieldAlert, LuSlidersHorizontal, LuUpload } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import type { ClosingRules } from "@/pedidos/closingRules";
@@ -21,7 +21,9 @@ import { DEFAULT_PEDIDOS_CONFIG, type PedidosConfig } from "@/pedidos/config";
 import { formatBytes } from "@/rental/videos";
 import { loadSaleCatalog, saveExtras, saveSoldOutItems, subscribeExtras, subscribePedidosConfig, subscribeSoldOutItems } from "@/services/repositories/SaleCatalogRepository";
 import { UploadProgress } from "../aluguel-admin/videoLibrary";
-import { agentFileProblem, loadAgentFile, uploadAgentFile, type AgentFile } from "./printAgent";
+import { agentFileProblem, latestAgentVersion, loadAgentFile, uploadAgentFile, type AgentFile } from "./printAgent";
+import { outdatedAgents } from "@/pedidos/agentVersion";
+import type { PrintAgentInfo } from "@/pedidos/printJobs";
 import { cancelOrderLine, moveOrderLine, openEmptyComanda, setComandaName, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas, subscribeOrdersSince } from "@/services/repositories/ComandaRepository";
 import {
   closeConta,
@@ -92,7 +94,8 @@ const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta, find
 const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 
-function PrintAgentCard() {
+/** agents: computadores com o programa (null: sem acesso), para listar os que estão com versão antiga. */
+function PrintAgentCard({ agents }: { agents: PrintAgentInfo[] | null }) {
   const { addAlert } = useAlert();
   const { can } = usePermissions();
   const canUpload = can("pedidos.programa");
@@ -112,6 +115,8 @@ function PrintAgentCard() {
       });
   };
   useEffect(load, []);
+  // Computadores ainda com versão anterior à publicada aqui
+  const old = file && agents ? outdatedAgents(agents, file.version, Date.now()) : [];
 
   const send = async (chosen: File | undefined) => {
     if (input.current) input.current.value = "";
@@ -165,6 +170,17 @@ function PrintAgentCard() {
         <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-3 text-sm text-primary-gold/70">
           {failed ? "Não foi possível ler o programa agora. Recarregue a página." : "Nenhuma versão enviada ainda."}
         </p>
+      )}
+
+      {old.length > 0 && (
+        <div role="note" className="flex gap-2.5 rounded-xl border border-orange-300/30 bg-orange-300/[0.07] px-3.5 py-3 text-xs leading-relaxed text-orange-100/90">
+          <LuCircleArrowUp size={16} className="mt-0.5 shrink-0 text-orange-200" />
+          <span>
+            <strong className="text-orange-100">{old.length === 1 ? "Um computador ainda usa versão antiga:" : `${old.length} computadores ainda usam versão antiga:`}</strong>{" "}
+            {old.map((a) => `${a.computer} (${a.version || "sem versão"})`).join(", ")}. A antiga continua imprimindo. Para atualizar: baixar o programa acima nesse
+            computador, fechar o antigo e abrir o novo. As impressoras e os ajustes continuam.
+          </span>
+        </div>
       )}
 
       {file && (
@@ -307,7 +323,7 @@ function PedidosPage() {
   );
   const combos = useMemo(() => (catalog ? closingCombos(catalog, rules) : (rules?.combos.filter((c) => c.active) ?? [])), [catalog, config, rules]);
 
-  const print = usePrintStatus(subscribeAgents, config.sectors);
+  const print = usePrintStatus(subscribeAgents, config.sectors, latestAgentVersion);
   // Setores → "Ver": abre o item no Cardápio de vendas, já buscado
   const [seek, setSeek] = useState<{ term: string; key: number } | null>(null);
 
@@ -372,7 +388,7 @@ function PedidosPage() {
           <h1 className="text-2xl font-semibold text-primary-gold sm:text-3xl">Pedidos</h1>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <PrintStatusPill status={print.status} agents={print.agents} />
+          <PrintStatusPill status={print.status} agents={print.agents} latest={print.latest} />
           <ShortcutsHelp areas={["abas", "aovivo", "fechar", "contas", "vendas"]} />
           {canBill && (
             <button
@@ -494,7 +510,7 @@ function PedidosPage() {
           />
         </div>
         <div id="pedidos-panel-impressao" role="tabpanel" aria-labelledby="pedidos-tab-impressao" hidden={tab !== "impressao"} className="flex flex-col gap-4">
-          <PrintAgentCard />
+          <PrintAgentCard agents={print.status ? print.agents : null} />
           <PrintQueue sectors={config.sectors} active={tab === "impressao"} maxAgeMs={queueMaxAgeMs(rules?.printQueueHours ?? DEFAULT_PRINT_QUEUE_HOURS)} />
         </div>
       </div>
