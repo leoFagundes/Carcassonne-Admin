@@ -6,9 +6,8 @@ import { Analytics } from "@vercel/analytics/next";
 import SiteThemeProvider from "@/components/siteTheme/SiteThemeProvider";
 import { TooltipProvider } from "@/components/Tooltip";
 import { SiteConfigProvider } from "@/contexts/siteConfigProvider";
-import { unstable_cache } from "next/cache";
-import { loadGeneralConfigs } from "@/services/generalConfigsServer";
-import { mergeShareMeta, shareImagePath } from "@/utils/generalSettings";
+import { loadShareMeta, shareImages } from "@/services/server/pageMetadata";
+import { BRAND_NAME } from "@/utils/pageMeta";
 
 // Fontes hospedadas no projeto (antes vinham de next/font/google): o build
 // do Turbopack quebrava ao baixar a Saira do Google Fonts ("next/font/google
@@ -35,30 +34,20 @@ const saira = localFont({
   variable: "--font-saira",
 });
 
-// Prévia ao compartilhar o link (Configurações → Geral). Relida a cada 5 minutos;
-// se o banco não responder, usa o texto padrão.
-const loadShareMeta = unstable_cache(
-  async () => mergeShareMeta((await loadGeneralConfigs())?.shareMeta),
-  ["share-meta"],
-  { revalidate: 300 },
-);
-
 const SITE_URL = (process.env.SITE_URL || "https://www.carcassonnepub.com.br").replace(/\/+$/, "");
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { title, description, image, imageStyle } = await loadShareMeta();
-  // Cartão escuro gerado pelo site (padrão) ou a imagem como foi enviada
-  const images = image
-    ? imageStyle === "original"
-      ? [{ url: image }]
-      : [{ url: shareImagePath(image), width: 1200, height: 630, alt: title }]
-    : undefined;
+  // Prévia ao compartilhar o link (Configurações → Geral)
+  const share = await loadShareMeta();
+  const { title, description } = share;
+  const images = shareImages(share, title);
   return {
     metadataBase: new URL(SITE_URL),
-    title,
+    // Cada página pública põe o nome dela na frente: "Cardápio · Carcassonne Pub"
+    title: { default: title, template: `%s · ${BRAND_NAME}` },
     description,
-    openGraph: { title, description, type: "website", locale: "pt_BR", siteName: "Carcassonne Pub", images },
-    twitter: { card: image ? "summary_large_image" : "summary", title, description, images },
+    openGraph: { title, description, type: "website", locale: "pt_BR", siteName: BRAND_NAME, images },
+    twitter: { card: images ? "summary_large_image" : "summary", title, description, images },
   };
 }
 

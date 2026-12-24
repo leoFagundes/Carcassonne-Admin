@@ -319,8 +319,12 @@ export const configuracoesGuides: Guide[] = [
       "Em Configurações → **Ajustes → Geral → Prévia ao compartilhar**.",
       "Mude título, descrição e imagem (ideal 1200 × 630) e toque em **Salvar**.",
     ],
-    points: ["Pode levar alguns minutos, e o WhatsApp guarda a prévia antiga por um tempo. Para testar, mande o link com algo no fim (ex.: ?v=2)."],
-    keywords: ["prévia", "compartilhar", "whatsapp", "imagem do link"],
+    points: [
+      "O título e a descrição salvos valem para a página inicial (links). As outras páginas mostram o próprio nome, como **Cardápio · Carcassonne Pub** ou **Reservar mesa · Carcassonne Pub**, sempre com a mesma imagem.",
+      "O link de um evento (Quiz, Bolão, Votação) mostra o nome e a descrição do evento.",
+      "Pode levar alguns minutos, e o WhatsApp guarda a prévia antiga por um tempo. Para testar, mande o link com algo no fim (ex.: ?v=2).",
+    ],
+    keywords: ["prévia", "compartilhar", "whatsapp", "imagem do link", "título da aba", "nome da página"],
     link: CONF_GERAL,
   },
   {

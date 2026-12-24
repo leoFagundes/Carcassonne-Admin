@@ -14,7 +14,7 @@ import { ConfirmProvider } from "@/contexts/confirmProvider";
 import { LendaProvider } from "@/contexts/lendaProvider";
 
 export const metadata: Metadata = {
-  title: "Carcassonne Admin", // cada página troca pelo nome dela (documentTitle.tsx)
+  title: { absolute: "Carcassonne Admin" }, // cada página troca pelo nome dela (documentTitle.tsx)
   description: "Área de administrador do Carcassonne Pub",
   // Instalar no celular como app (tela cheia, ícone na tela inicial). Só no
   // admin: o cardápio do cliente não oferece instalar a área de login.
