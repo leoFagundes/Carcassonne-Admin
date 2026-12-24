@@ -46,7 +46,10 @@ export function Btn({
   active,
   className = "",
   type = "button",
+  ref,
 }: {
+  /** Para pôr o foco no botão (ex.: Enter no último campo leva ao Salvar). */
+  ref?: React.Ref<HTMLButtonElement>;
   children: ReactNode;
   onClick?: () => void;
   tone?: "default" | "primary" | "danger" | "ghost";
@@ -64,6 +67,7 @@ export function Btn({
   };
   return (
     <button
+      ref={ref}
       type={type}
       title={title}
       aria-label={title}

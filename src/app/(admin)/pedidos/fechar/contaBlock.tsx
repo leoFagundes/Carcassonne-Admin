@@ -11,7 +11,7 @@
  */
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
-import { LuLoaderCircle, LuPrinter } from "react-icons/lu";
+import { LuCheck, LuFlaskConical, LuLoaderCircle, LuPrinter } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { DEFAULT_METHODS } from "@/caixa/defaults";
 import type { CashMethod } from "@/caixa/types";
@@ -43,6 +43,7 @@ import { cleanMoves, movesToList, splitByComanda, type ComandaMoves } from "@/pe
 import { ownersToList, pendingDocFrom, splitSourceFrom } from "@/pedidos/pendingConta";
 import { importTableSplit, type TableSplit } from "@/pedidos/tableSplit";
 import { kindMethods } from "@/pedidos/payKinds";
+import { withStaffMethod } from "@/pedidos/staffPay";
 import { CASH_KINDS } from "@/caixa/types";
 import { applyTemplate, freeUnits as looseUnits, isFromTemplate, templateScope, type DiscountTemplate } from "@/pedidos/discountTemplates";
 import AddToBill, { type MenuPick } from "./addToBill";
@@ -120,6 +121,23 @@ function errorText(e: unknown): string {
   return "Não foi possível fechar. Confira a internet e tente de novo (nada foi gravado).";
 }
 
+/**
+ * Comanda marcada como teste: um véu leve na tela toda (listras roxas bem
+ * fracas e um brilho nas bordas), para ninguém fechar como venda sem perceber.
+ * Não pega clique; some ao desmarcar.
+ */
+function TestAura() {
+  return (
+    <div aria-hidden className="teste-aura pointer-events-none fixed inset-0 z-[60]">
+      <div className="absolute inset-0 bg-[repeating-linear-gradient(135deg,rgba(196,181,253,0.035)_0_16px,transparent_16px_32px)]" />
+      <div className="absolute inset-0 shadow-[inset_0_0_0_2px_rgba(196,181,253,0.32),inset_0_0_110px_rgba(167,139,250,0.13)]" />
+      <div className="absolute left-1/2 top-2 hidden -translate-x-1/2 items-center gap-1.5 rounded-full border border-dashed border-violet-300/50 bg-[#17131f]/85 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-violet-200/90 backdrop-blur-sm sm:flex">
+        <LuFlaskConical size={11} /> Comanda de teste
+      </div>
+    </div>
+  );
+}
+
 export default function ContaBlock({
   slot,
   index,
@@ -156,7 +174,13 @@ export default function ContaBlock({
   const [methods, setMethods] = useState<CashMethod[] | null>(null);
   const [methodsFallback, setMethodsFallback] = useState(false);
   // Regra "só o tipo": Dinheiro, Crédito, Débito, Pix (a forma é separada no Caixa)
-  const payMethods = useMemo(() => (methods && rules?.payByKind ? kindMethods(methods) : methods), [methods, rules?.payByKind]);
+  // Equipe do Caixa (Descontar do repique): só com a regra Consumo da equipe ligada
+  const [staff, setStaff] = useState<{ id: string; name: string }[]>([]);
+  const staffOn = !!rules?.staffCharge;
+  const payMethods = useMemo(() => {
+    const base = methods && rules?.payByKind ? kindMethods(methods) : methods;
+    return base ? withStaffMethod(base, staffOn, staff.length) : base;
+  }, [methods, rules?.payByKind, staffOn, staff.length]);
   const [adjustments, setAdjustments] = useState<Adjustment[]>(pending?.adjustments ?? []);
   const [options, setOptions] = useState<BillOptions>(pending?.options ?? { service: true, autoCombos: true, consumo: true, skipCombos: [] });
   const [mode, setMode] = useState<SplitMode>(pending?.split.mode ?? "livre");
@@ -254,6 +278,14 @@ export default function ContaBlock({
       ),
     [services],
   );
+  // A equipe só é lida com a regra ligada (sem a leitura, a forma não aparece)
+  useEffect(() => {
+    if (!staffOn || !services.subscribeRepiqueStaff) return;
+    return services.subscribeRepiqueStaff(setStaff, (e) => {
+      console.error("Erro ao ler a equipe do Caixa:", e);
+      setStaff([]);
+    });
+  }, [services, staffOn]);
 
   useEffect(() => {
     if (!undoAsk) return;
@@ -262,6 +294,12 @@ export default function ContaBlock({
   }, [undoAsk]);
 
   const selected = useMemo(() => ids.map((id) => openComandas.find((c) => c.id === id)).filter((c): c is Comanda => !!c), [idKey, openComandas]);
+  // Consumo do mês de cada pessoa (aviso ao escolher quem consumiu): o mês do dia de trabalho da conta
+  const staffYm = contaWorkday(selected, Date.now()).slice(0, 7);
+  const staffMonth = useMemo(
+    () => (services.fetchStaffMonth ? { ym: staffYm, fetch: (id: string) => services.fetchStaffMonth!(id, staffYm) } : undefined),
+    [services, staffYm],
+  );
   const loading = !rules || selected.some((c) => !orders[c.id]);
   const multi = selected.length > 1;
 
@@ -709,6 +747,9 @@ export default function ContaBlock({
           shortcutsOn={free}
           bill={bill}
           methods={payMethods}
+          staff={staff}
+          staffMonth={staffMonth}
+          teste={teste}
           mode={mode}
           onMode={setMode}
           people={people}
@@ -790,13 +831,40 @@ export default function ContaBlock({
           <span className="hidden sm:inline">{printed ? (many ? `Imprimir a ${label} de novo` : "Imprimir de novo") : many ? `Imprimir a ${label}` : "Imprimir conta"}</span>
           <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/60 lg:inline">{printKey}</kbd>
         </button>
-        <label className="flex h-11 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-xs text-primary-gold/65">
-          <input type="checkbox" checked={printOnClose} onChange={(e) => setPrintOnClose(e.target.checked)} className="h-4 w-4 accent-[#e6c56b]" />
+        <label
+          className={`flex h-11 cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-xs font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-gold/60 ${
+            printOnClose
+              ? "border-primary-gold/50 bg-primary-gold/[0.09] text-primary-gold"
+              : "border-primary-gold/15 text-primary-gold/60 hover:border-primary-gold/35 hover:text-primary-gold/85"
+          }`}
+        >
+          <input type="checkbox" checked={printOnClose} onChange={(e) => setPrintOnClose(e.target.checked)} className="sr-only" />
+          <span
+            aria-hidden
+            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${printOnClose ? "border-primary-gold bg-primary-gold text-primary-black" : "border-primary-gold/40"}`}
+          >
+            {printOnClose && <LuCheck size={11} strokeWidth={3} />}
+          </span>
+          <LuPrinter size={13} aria-hidden className="opacity-80" />
           Imprimir ao fechar
         </label>
         {canDiscount && (
-          <label title="Fica fora das estatísticas e do total do dia; dá para apagar depois na aba Contas" className="flex h-11 cursor-pointer items-center gap-2 whitespace-nowrap px-1 text-xs text-primary-gold/60">
-            <input type="checkbox" checked={teste} onChange={(e) => setTeste(e.target.checked)} className="h-4 w-4 accent-[#e6c56b]" />
+          <label
+            title="Fica fora das estatísticas e do total do dia; dá para apagar depois na aba Contas"
+            className={`flex h-11 cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-xl border border-dashed px-3 text-xs font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet-300/60 ${
+              teste
+                ? "border-violet-300/70 bg-[repeating-linear-gradient(135deg,rgba(196,181,253,0.16)_0_7px,transparent_7px_14px)] text-violet-100"
+                : "border-violet-300/30 text-violet-200/55 hover:border-violet-300/55 hover:text-violet-100/85"
+            }`}
+          >
+            <input type="checkbox" checked={teste} onChange={(e) => setTeste(e.target.checked)} className="sr-only" />
+            <span
+              aria-hidden
+              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${teste ? "border-violet-300 bg-violet-300 text-[#1b1530]" : "border-violet-300/45"}`}
+            >
+              {teste && <LuCheck size={11} strokeWidth={3} />}
+            </span>
+            <LuFlaskConical size={13} aria-hidden className="opacity-80" />
             Teste
           </label>
         )}
@@ -847,6 +915,24 @@ export default function ContaBlock({
       />
     );
 
+  // Comanda de teste marcada: o aviso fica no topo, explicando o que muda
+  const testNotice = teste ? (
+    <div role="note" className="flex flex-wrap items-start gap-x-3 gap-y-2 rounded-xl border border-dashed border-violet-300/55 bg-[repeating-linear-gradient(135deg,rgba(196,181,253,0.08)_0_10px,transparent_10px_20px)] px-3.5 py-3 text-xs leading-relaxed text-violet-100/90">
+      <LuFlaskConical size={15} aria-hidden className="mt-0.5 shrink-0 text-violet-200" />
+      <p className="min-w-0 flex-1">
+        <strong className="font-semibold text-violet-100">Comanda de teste.</strong> Não conta como venda: fica fora do total do dia, do Resumo e das estatísticas, e não leva consumo da
+        equipe para o repique. Depois, dá para apagar em Pedidos → Contas.
+      </p>
+      <button
+        type="button"
+        onClick={() => setTeste(false)}
+        className="shrink-0 cursor-pointer rounded-lg border border-violet-300/40 px-2.5 py-1 text-[11px] font-semibold text-violet-100 transition-colors hover:border-violet-300/80 hover:bg-violet-300/10"
+      >
+        Não é teste
+      </button>
+    </div>
+  ) : null;
+
   return (
     <>
       {many ? (
@@ -877,6 +963,7 @@ export default function ContaBlock({
               {rulesFailed ? "Não foi possível ler as regras do fechamento." : "Não foi possível ler os pedidos."} Confira a internet e se as regras do banco foram publicadas.
             </p>
           )}
+          {testNotice}
           {lines}
         </section>
       ) : (
@@ -886,6 +973,7 @@ export default function ContaBlock({
               {rulesFailed ? "Não foi possível ler as regras do fechamento." : "Não foi possível ler os pedidos."} Confira a internet e se as regras do banco foram publicadas.
             </p>
           )}
+          {testNotice}
           {lines}
         </>
       )}
@@ -893,6 +981,7 @@ export default function ContaBlock({
       {active && targets.top && createPortal(top, targets.top)}
       {active && targets.side && createPortal(side, targets.side)}
       {active && targets.foot && createPortal(foot, targets.foot)}
+      {active && teste && createPortal(<TestAura />, document.body)}
 
       {adding && (
         <AddToBill menu={menu} comandas={selected.map((c) => ({ id: c.id, number: c.number }))} byName={myName} onAdd={addLine} onClose={() => setAdding(false)} />

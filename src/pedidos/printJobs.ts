@@ -261,6 +261,12 @@ export type TicketStyle = {
   showTime: boolean;
   /** O código "#abc123" no fim (acha o papel no histórico). */
   showCode: boolean;
+  /**
+   * Margem em letras (da letra normal) de cada lado, v0.6.2. Sem margem o texto
+   * encosta na borda, e em impressora com a cabeça deslocada chega a cortar.
+   */
+  marginLeft: number;
+  marginRight: number;
 };
 
 /** O papel como sempre saiu (impressora sem ajustes). */
@@ -273,9 +279,25 @@ export const DEFAULT_TICKET_STYLE: TicketStyle = {
   showWaiter: true,
   showTime: true,
   showCode: true,
+  marginLeft: 3,
+  marginRight: 3,
 };
 export const MAX_ITEM_GAP = 2;
 export const MAX_FEED = 6;
+export const MAX_MARGIN = 8;
+/** Menor largura de texto aceita, por mais margem que se escolha. */
+export const MIN_PRINT_COLS = 24;
+
+/** Onde o texto cabe: `left` letras de margem e `width` letras de texto por linha. */
+export type PaperArea = { left: number; width: number };
+
+/** A área de texto de um papel com `cols` letras por linha, tirando as margens. */
+export function paperArea(cols: number, style: Pick<TicketStyle, "marginLeft" | "marginRight"> = DEFAULT_TICKET_STYLE): PaperArea {
+  const room = Math.max(0, cols - MIN_PRINT_COLS);
+  const left = Math.min(style.marginLeft, room);
+  const right = Math.min(style.marginRight, room - left);
+  return { left, width: cols - left - right };
+}
 
 export function sanitizeTicketStyle(raw: unknown): TicketStyle {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -291,6 +313,8 @@ export function sanitizeTicketStyle(raw: unknown): TicketStyle {
     showWaiter: flag(r.showWaiter, d.showWaiter),
     showTime: flag(r.showTime, d.showTime),
     showCode: flag(r.showCode, d.showCode),
+    marginLeft: num(r.marginLeft, MAX_MARGIN, d.marginLeft),
+    marginRight: num(r.marginRight, MAX_MARGIN, d.marginRight),
   };
 }
 
@@ -402,17 +426,23 @@ function billLayout(job: PrintJob, rows: BillPrintRow[], cols: number, now: numb
   return lines;
 }
 
-/** A comanda como texto puro (prévia na tela e testes). */
-export function ticketText(lines: TicketLine[], cols: number): string {
+/** A comanda como texto puro (prévia na tela e testes). `cols`: largura do texto; `left`: margem esquerda. */
+export function ticketText(lines: TicketLine[], cols: number, left = 0): string {
+  const margin = " ".repeat(left);
   return lines
     .map((l) => {
-      if (l.kind === "rule") return "-".repeat(cols);
       if (l.kind === "feed") return Array(Math.max(1, l.lines)).fill("").join("\n");
-      const width = l.big ? Math.floor(cols / 2) : cols;
-      const t = l.align === "center" ? " ".repeat(Math.max(0, Math.floor((width - l.text.length) / 2))) + l.text : l.text;
-      return l.big ? t.split("").join(" ") : t;
+      return margin + lineText(l, cols);
     })
     .join("\n");
+}
+
+function lineText(l: TicketLine, cols: number): string {
+  if (l.kind === "rule") return "-".repeat(cols);
+  if (l.kind === "feed") return "";
+  const width = l.big ? Math.floor(cols / 2) : cols;
+  const t = l.align === "center" ? " ".repeat(Math.max(0, Math.floor((width - l.text.length) / 2))) + l.text : l.text;
+  return l.big ? t.split("").join(" ") : t;
 }
 
 // ── Computadores com o programa (sinal de vida) ──

@@ -51,7 +51,7 @@ import {
   type PrinterCommand,
 } from "../../../src/pedidos/agentPrinters";
 import { ipcErrorMessage, type AgentApi, type AgentInfo } from "../shared/ipc";
-import { ALL_SECTORS, colsFor, fromRemote, type AgentSettings, type PrinterConfig } from "../shared/settings";
+import { ALL_SECTORS, areaFor, fromRemote, type AgentSettings, type PrinterConfig } from "../shared/settings";
 import { printersDownWithJobs, type LiveHealth } from "../shared/status";
 import { curiosityLayout, jobLines, pickCuriosity, sampleJob } from "../shared/testPrints";
 
@@ -487,7 +487,7 @@ export class Runner {
       title: printer.name,
       subtitle: `Teste do programa, papel ${printer.width} mm`,
       text: pickCuriosity(),
-      cols: colsFor(printer.width),
+      cols: areaFor(printer).width,
       now: Date.now(),
       feed: printer.style.feed,
     });
@@ -498,7 +498,7 @@ export class Runner {
   async testStyle(printer: PrinterConfig): Promise<void> {
     const sector = printer.sectors.find((s) => s !== ALL_SECTORS) ?? printer.name;
     const now = Date.now();
-    await this.printTest(printer, ticketLayout(sampleJob(sector, now), colsFor(printer.width), now, printer.style), true);
+    await this.printTest(printer, ticketLayout(sampleJob(sector, now), areaFor(printer).width, now, printer.style), true);
   }
 
   private async printTest(printer: PrinterConfig, lines: TicketLine[], draft = false): Promise<void> {

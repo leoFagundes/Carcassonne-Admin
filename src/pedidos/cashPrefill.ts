@@ -7,10 +7,12 @@
  * Pagamento só pelo tipo (payKinds.ts): tipo com uma forma ativa vai direto
  * para ela; com mais de uma, fica em `toSplit` para separar no Caixa.
  */
-import { CASH_KINDS, type CashKind } from "@/caixa/types";
+import { CASH_KINDS, type CashKind, type StaffChargeOrigin } from "@/caixa/types";
+import { MAX_ORIGIN_ITEMS, MAX_ORIGINS, sanitizeStaffOrigins } from "@/caixa/staffCharges";
 import type { Conta } from "./contas";
 import { listingContas } from "./dayListing";
 import { kindOfMethodId } from "./payKinds";
+import { isStaffPayment, STAFF_METHOD_ID } from "./staffPay";
 
 export type CashPrefill = {
   date: string;
@@ -26,7 +28,29 @@ export type CashPrefill = {
   toSplit: { kind: CashKind; cents: number }[];
   /** Comandas ainda abertas quando os valores foram trazidos. */
   openComandas: number;
+  /** Descontar do repique: consumo de cada pessoa da equipe (vai para o consumo da equipe do dia). */
+  staffCharges: { staffId: string; name: string; cents: number; from?: StaffChargeOrigin[] }[];
 };
+
+/** De qual conta veio o consumo (para o Caixa mostrar o que foi consumido). */
+function originOf(c: Conta, person: string, cents: number): StaffChargeOrigin {
+  const split = (c.split?.shares?.length ?? 0) > 1;
+  return {
+    contaId: c.id,
+    numbers: [...(c.numbers ?? [])],
+    tables: [...(c.tables ?? [])],
+    ...(c.workday ? { workday: c.workday } : {}),
+    ...(typeof c.closedAt === "number" ? { closedAt: c.closedAt } : {}),
+    ...(c.closedByName ? { closedByName: c.closedByName } : {}),
+    ...(split && person ? { part: person } : {}),
+    cents,
+    totalCents: c.totalCents,
+    items: (c.rows ?? [])
+      .filter((r) => r.qty > 0)
+      .slice(0, MAX_ORIGIN_ITEMS)
+      .map((r) => ({ label: r.label, ...(r.detail ? { detail: r.detail } : {}), qty: r.qty, cents: r.netCents })),
+  };
+}
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 
@@ -37,10 +61,27 @@ export function cashPrefill(date: string, all: Conta[], methods: { id: string; n
   const amounts: Record<string, number> = {};
   const unmatched = new Map<string, number>();
   const toSplit = new Map<CashKind, number>();
+  const staff = new Map<string, { staffId: string; name: string; cents: number; from: StaffChargeOrigin[] }>();
   const ofKind = (k: CashKind) => methods.filter((m) => m.kind === k);
   for (const c of contas)
     for (const p of c.payments) {
       if (p.amountCents <= 0) continue;
+      if (isStaffPayment(p)) {
+        const cur = staff.get(p.staffId!) ?? { staffId: p.staffId!, name: p.staffName || p.person || "Sem nome", cents: 0, from: [] };
+        const same = cur.from.find((o) => o.contaId === c.id);
+        const from = same
+          ? cur.from.map((o) => (o === same ? { ...o, cents: o.cents + p.amountCents } : o))
+          : cur.from.length < MAX_ORIGINS
+            ? [...cur.from, originOf(c, p.person, p.amountCents)]
+            : cur.from;
+        staff.set(p.staffId!, { ...cur, cents: cur.cents + p.amountCents, from });
+        continue;
+      }
+      // Descontar do repique sem a pessoa (não deveria acontecer): fica para lançar à mão
+      if (p.methodId === STAFF_METHOD_ID) {
+        unmatched.set("Descontar do repique (sem a pessoa)", (unmatched.get("Descontar do repique (sem a pessoa)") ?? 0) + p.amountCents);
+        continue;
+      }
       const kind = kindOfMethodId(p.methodId);
       if (kind && ofKind(kind).length > 1) {
         toSplit.set(kind, (toSplit.get(kind) ?? 0) + p.amountCents);
@@ -60,6 +101,7 @@ export function cashPrefill(date: string, all: Conta[], methods: { id: string; n
     unmatched: [...unmatched].map(([name, cents]) => ({ name, cents })),
     toSplit: [...toSplit].map(([kind, cents]) => ({ kind, cents })),
     openComandas,
+    staffCharges: [...staff.values()],
   };
 }
 
@@ -87,7 +129,15 @@ export function parsePrefill(raw: string | null, date: string): CashPrefill | nu
     // Guardado antes do pagamento só pelo tipo: sem toSplit
     const toSplit = x.toSplit ?? [];
     if (!Array.isArray(toSplit) || !toSplit.every((t) => t && KINDS.includes(t.kind) && int(t.cents))) return null;
-    return { ...x, toSplit };
+    // Guardado antes do consumo da equipe: sem staffCharges
+    const staffCharges = x.staffCharges ?? [];
+    if (!Array.isArray(staffCharges) || !staffCharges.every((c) => c && typeof c.staffId === "string" && c.staffId && typeof c.name === "string" && int(c.cents) && c.cents > 0)) return null;
+    // Origem (de qual conta veio): limpa; guardado antes, sem
+    const withFrom = staffCharges.map(({ from, ...c }) => {
+      const clean = sanitizeStaffOrigins(from);
+      return clean.length ? { ...c, from: clean } : c;
+    });
+    return { ...x, toSplit, staffCharges: withFrom };
   } catch {
     return null;
   }

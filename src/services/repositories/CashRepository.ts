@@ -1,4 +1,5 @@
 import {
+  deleteField,
   collection,
   doc,
   documentId,
@@ -108,6 +109,15 @@ const CashRepository = {
           ? { lockedBy: currentActor(), lockedAt: serverTimestamp() }
           : { lockedBy: null, lockedAt: null };
     await setDoc(monthRef(ym), { ...patch, ...extra, updatedAt: serverTimestamp() }, { merge: true });
+  },
+
+  /**
+   * Saldo negativo de alguém no mês (consumo maior que o repique): passa para o
+   * mês seguinte ("carry") ou foi acertado por fora ("settled"). null desfaz.
+   */
+  async saveStaffBalance(ym: string, staffId: string, decision: { action: "carry" | "settled"; cents: number; name: string } | null) {
+    const value = decision ? { ...decision, by: currentActor(), at: Date.now() } : deleteField();
+    await setDoc(monthRef(ym), { staffBalances: { [staffId]: value }, updatedAt: serverTimestamp() }, { merge: true });
   },
 
   /** Lança ou corrige um dia; a versão anterior vai para o histórico, no mesmo lote. */

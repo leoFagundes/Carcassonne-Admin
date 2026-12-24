@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cashPrefill, parsePrefill, splitProgress } from "../cashPrefill";
+import { STAFF_METHOD_ID } from "../staffPay";
 import type { Conta } from "../contas";
 
 const pay = (methodId: string, methodName: string, amountCents: number) => ({ id: methodId + amountCents, methodId, methodName, kind: "pix", amountCents, receivedCents: null, person: "" });
@@ -89,5 +90,85 @@ describe("splitProgress (Separar por forma, no Caixa)", () => {
       { kind: "debito", label: "Débito", cents: 8500, placed: 5000, left: 3500 },
       { kind: "credito", label: "Crédito", cents: 7000, placed: 9000, left: -2000 },
     ]);
+  });
+});
+
+describe("Levar para o Caixa: consumo da equipe (Descontar do repique)", () => {
+  const staffPay = (staffId: string, name: string, amountCents: number) => ({ id: staffId + amountCents, methodId: STAFF_METHOD_ID, methodName: "Descontar do repique", kind: "outro", amountCents, receivedCents: null, person: "Pessoa 1", staffId, staffName: name });
+  const p = cashPrefill(
+    "2026-12-09",
+    [
+      conta("a", { totalCents: 5000, payments: [pay("pix", "Pix", 2000), staffPay("s1", "Ana", 3000)] as never }),
+      conta("b", { totalCents: 1500, payments: [staffPay("s1", "Ana", 1500)] as never }),
+      conta("c", { totalCents: 800, payments: [staffPay("s2", "Bia", 800)] as never }),
+    ],
+    METHODS,
+    0,
+  );
+  it("não vai para as formas nem para 'formas que o Caixa não tem'", () => {
+    expect(p.amounts).toEqual({ pix: 2000 });
+    expect(p.unmatched).toEqual([]);
+  });
+  it("vai somado por pessoa para o consumo da equipe", () => {
+    expect(p.staffCharges.map(({ staffId, name, cents }) => ({ staffId, name, cents }))).toEqual([
+      { staffId: "s1", name: "Ana", cents: 4500 },
+      { staffId: "s2", name: "Bia", cents: 800 },
+    ]);
+  });
+  it("guarda de onde veio: cada conta, quanto foi descontado e o que tinha nela", () => {
+    const row = (label: string, qty: number, netCents: number, detail = "") => ({ key: label, type: "item", label, detail, qty, netCents });
+    const q = cashPrefill(
+      "2026-12-09",
+      [
+        conta("a", {
+          numbers: [1001],
+          tables: [7],
+          workday: "2026-12-09",
+          closedAt: 1_800_000_000_000,
+          closedByName: "Leo",
+          totalCents: 5000,
+          serviceCents: 0,
+          rows: [row("Chopp", 2, 3000, "500 ml"), row("Batata", 1, 2000)],
+          split: { mode: "igual", shares: [{ label: "Pessoa 1", cents: 2500 }, { label: "Pessoa 2", cents: 2500 }] },
+          payments: [pay("pix", "Pix", 2500), staffPay("s1", "Ana", 2500)],
+        } as never),
+        conta("b", { numbers: [1002], tables: [], totalCents: 1500, rows: [row("Água", 1, 1500)], payments: [staffPay("s1", "Ana", 1000), staffPay("s1", "Ana", 500)] } as never),
+      ],
+      METHODS,
+      0,
+    );
+    expect(q.staffCharges).toEqual([
+      {
+        staffId: "s1",
+        name: "Ana",
+        cents: 4000,
+        from: [
+          {
+            contaId: "a",
+            numbers: [1001],
+            tables: [7],
+            workday: "2026-12-09",
+            closedAt: 1_800_000_000_000,
+            closedByName: "Leo",
+            part: "Pessoa 1",
+            cents: 2500,
+            totalCents: 5000,
+            items: [
+              { label: "Chopp", detail: "500 ml", qty: 2, cents: 3000 },
+              { label: "Batata", qty: 1, cents: 2000 },
+            ],
+          },
+          // duas vezes na mesma conta: uma linha só, somada; sem divisão, sem parte
+          { contaId: "b", numbers: [1002], tables: [], cents: 1500, totalCents: 1500, items: [{ label: "Água", qty: 1, cents: 1500 }] },
+        ],
+      },
+    ]);
+    expect(parsePrefill(JSON.stringify(q), "2026-12-09")?.staffCharges).toEqual(q.staffCharges);
+  });
+  it("lido de volta; guardado antes (sem o campo) vem vazio", () => {
+    expect(parsePrefill(JSON.stringify(p), "2026-12-09")?.staffCharges).toEqual(p.staffCharges);
+    const { staffCharges: _drop, ...old } = p;
+    void _drop;
+    expect(parsePrefill(JSON.stringify(old), "2026-12-09")?.staffCharges).toEqual([]);
   });
 });

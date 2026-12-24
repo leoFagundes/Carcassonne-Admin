@@ -11,6 +11,7 @@ import CashRepository from "./CashRepository";
 import { COMANDA_PEDIDOS, COMANDAS, COMANDAS_ABERTAS, TREINO } from "./ComandaRepository";
 import { markPrepComandasCanceled } from "./PreparoRepository";
 import type { TestCleanup } from "@/pedidos/testContas";
+import { staffMonthKey, staffMonthSummary } from "@/pedidos/staffPay";
 
 // Fechar a conta (Pedidos, etapa 3). As regras (firestore.rules) conferem quem
 // fecha (pedidos.fechar) e quem dá desconto (pedidos.desconto); o cálculo é o
@@ -253,6 +254,20 @@ export function subscribeContasOfDay(date: string, onData: (c: Conta[]) => void,
 export async function loadContasBetween(from: string, to: string, max = 5000): Promise<{ contas: Conta[]; truncated: boolean }> {
   const snap = await getDocs(query(collection(db, CONTAS), where("workday", ">=", from), where("workday", "<=", to), limit(max)));
   return { contas: snap.docs.map((d) => sanitizeConta(d.id, d.data())), truncated: snap.size >= max };
+}
+
+/** Equipe ativa do Caixa (quem divide o repique), para "Descontar do repique", ao vivo. */
+export function subscribeRepiqueStaff(onData: (staff: { id: string; name: string }[]) => void, onError: (e: Error) => void): () => void {
+  return CashRepository.subscribeSettings(
+    (s) => onData(s.staff.filter((p) => p.active).map((p) => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))),
+    onError,
+  );
+}
+
+/** Quanto a pessoa já tem descontado do repique no mês (contas de Pedidos, sem as de teste e as reabertas). */
+export async function fetchStaffMonth(staffId: string, ym: string): Promise<{ cents: number; contas: number }> {
+  const snap = await getDocs(query(collection(db, CONTAS), where("staffKeys", "array-contains", staffMonthKey(ym, staffId)), limit(300)));
+  return staffMonthSummary(snap.docs.map((d) => sanitizeConta(d.id, d.data())), staffId);
 }
 
 /** Formas de pagamento ativas do Caixa (mesmos ids, para o Caixa somar depois), ao vivo. */

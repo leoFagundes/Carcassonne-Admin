@@ -446,6 +446,10 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
 
     const gone = new Set([...done.map((d) => d.g.number), ...queued.map((g) => g.number)]);
     setGroups((gs) => gs.map((g) => (gone.has(g.number) ? { ...g, lines: [] } : g)));
+    // A tela pode ter sido fechada durante o envio: o rascunho já sai sem o que foi (senão volta e sai de novo)
+    const left = groups.map((g) => (gone.has(g.number) ? { ...g, lines: [] } : g));
+    if (left.some((g) => g.lines.length)) writeMesaDraft(window.localStorage, uid, { tables, groups: left, savedAt: Date.now() });
+    else clearMesaDraft(window.localStorage, uid);
     setSending(false);
     setReview(false);
 

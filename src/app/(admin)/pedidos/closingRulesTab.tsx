@@ -360,6 +360,7 @@ const NAV: (SettingsNavSection & {
       { id: "combos", label: "Combos automáticos" },
       { id: "discounts", label: "Modelos de desconto" },
       { id: "payment", label: "Pagamento" },
+      { id: "staffCharge", label: "Consumo da equipe" },
       { id: "bill", label: "Impressão da conta" },
     ],
   },
@@ -1147,6 +1148,7 @@ const FIELDS: Record<RuleKey, (keyof ClosingRules)[]> = {
   liveSound: ["liveSound"],
   liveMap: ["liveMap"],
   customerName: ["customerName"],
+  staffCharge: ["staffCharge"],
   preparo: ["preparo"],
   printQueue: ["printQueueHours"],
 };
@@ -1604,6 +1606,31 @@ export default function ClosingRulesTab({
                 forma só, ela já vem preenchida; se tem mais de uma, o valor
                 fica em &quot;Separar por forma&quot; para dividir entre elas.
                 Desligada, o fechamento mostra todas as formas, como antes.
+              </p>
+            </div>
+          </Rule>
+
+          <Rule
+            k="staffCharge"
+            title="Consumo da equipe"
+            icon={<LuUserRound size={16} />}
+            hint="Quando alguém da equipe consome e o valor vai ser descontado do repique dele no fim do mês."
+          >
+            <div className="flex flex-col gap-1">
+              <Toggle
+                on={draft.staffCharge}
+                onChange={(staffCharge) => set({ staffCharge })}
+                label='Forma de pagamento "Descontar do repique"'
+                disabled={disabled}
+              />
+              <p className="pl-[50px] text-xs leading-relaxed text-primary-gold/65">
+                Ligada, o fechamento da conta ganha a forma{" "}
+                <strong className="text-primary-gold/80">Descontar do repique</strong>, que pede quem
+                consumiu (a equipe cadastrada no Caixa → Configurações). No
+                Caixa, &quot;Levar para o Caixa&quot; traz esse valor para o
+                consumo da equipe do dia, e a aba Repique mostra quanto cada um
+                recebe com o consumo já descontado. O consumo também pode ser
+                lançado direto no Caixa → Fechar o dia.
               </p>
             </div>
           </Rule>

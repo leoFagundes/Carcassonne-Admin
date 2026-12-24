@@ -7,7 +7,7 @@
  *   ajustes da tela, para avaliar como o papel sai.
  */
 import { plainText, ticketLayout, wrap, type PrintJob, type TicketLine } from "../../../src/pedidos/printJobs";
-import { colsFor, type PrinterConfig } from "./settings";
+import { areaFor, type PrinterConfig } from "./settings";
 
 export const CURIOSITIES: string[] = [
   // A cidade
@@ -61,7 +61,7 @@ export function curiosityLayout(o: { title: string; subtitle: string; text: stri
   add("VOCE SABIA?", { bold: true });
   for (const l of wrap(plainText(o.text), o.cols)) add(l);
   lines.push({ kind: "rule" });
-  add(`Carcassonne Pub  ${timeSP(o.now)}`, { align: "center" });
+  for (const l of wrap(`Carcassonne Pub  ${timeSP(o.now)}`, o.cols)) add(l, { align: "center" });
   if (o.feed > 0) lines.push({ kind: "feed", lines: o.feed });
   return lines;
 }
@@ -74,7 +74,7 @@ export const curiosityFor = (id: string) => CURIOSITIES[[...id].reduce((h, c) =>
  * pelo site sai como curiosidade (só confere se a impressora funciona).
  */
 export function jobLines(job: PrintJob, printer: PrinterConfig | null, now = Date.now()): TicketLine[] {
-  const cols = printer ? colsFor(printer.width) : 48;
+  const cols = printer ? areaFor(printer).width : 48;
   if (job.kind === "teste" && !job.bill)
     return curiosityLayout({
       title: job.sector,

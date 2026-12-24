@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearDraft, DRAFT_MAX_AGE_MS, draftKey, parseDraft, readDraft, writeDraft, type LaunchDraft } from "../launchDraft";
+import { clearDraft, DRAFT_MAX_AGE_MS, draftKey, linesSig, parseDraft, readDraft, resendOrderId, writeDraft, type LaunchDraft } from "../launchDraft";
 
 const line = { key: "a", kind: "item", refId: "x1", optionId: null, code: 101, name: "Chope", qty: 2, unitCents: 1500, addons: [], side: null, notes: "", sector: "Bar", parts: [] } as unknown as LaunchDraft["lines"][number];
 const draft: LaunchDraft = { number: 1001, table: 5, lines: [line], savedAt: 1000 };
@@ -59,5 +59,22 @@ describe("rascunho: nome do cliente", () => {
   });
   it("sem nome, fica sem", () => {
     expect(parseDraft(draft, 2000)?.customerName).toBeUndefined();
+  });
+});
+
+describe("rascunho: envio em andamento (não duplicar ao voltar para a tela)", () => {
+  it("guarda o id do envio que estava saindo; id estranho é descartado", () => {
+    const s = memory();
+    writeDraft(s, "u1", { ...draft, sendingId: "abc123XYZ" });
+    expect(readDraft(s, "u1", 2000)?.sendingId).toBe("abc123XYZ");
+    expect(parseDraft({ ...draft, sendingId: "../x" }, 2000)).not.toHaveProperty("sendingId");
+    expect(parseDraft(draft, 2000)).not.toHaveProperty("sendingId");
+  });
+
+  it("reenviar o rascunho recuperado usa o mesmo id se os itens não mudaram", () => {
+    const resend = { id: "abc", sig: linesSig([line]) };
+    expect(resendOrderId(resend, [line], () => "novo")).toBe("abc");
+    expect(resendOrderId(resend, [line, { ...line, key: "b" }], () => "novo")).toBe("novo");
+    expect(resendOrderId(null, [line], () => "novo")).toBe("novo");
   });
 });

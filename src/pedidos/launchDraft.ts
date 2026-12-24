@@ -6,7 +6,22 @@
 import { cleanCustomerName, MAX_COMANDA, MAX_ORDER_LINES, MAX_TABLE, sanitizeComandaOrder, type OrderLine } from "./orders";
 import { MAX_JOINED_TABLES, MAX_MESA_COMANDAS, type MesaGroup } from "./tableLaunch";
 
-export type LaunchDraft = { number: number; table: number | null; lines: OrderLine[]; savedAt: number; customerName?: string };
+/**
+ * `sendingId`: o envio que estava saindo quando o rascunho foi gravado (a tela
+ * fechou antes da resposta). Ao voltar, se esse envio já chegou, o rascunho não
+ * volta; se não chegou, volta e o reenvio usa o mesmo id (o banco não duplica).
+ */
+export type LaunchDraft = { number: number; table: number | null; lines: OrderLine[]; savedAt: number; customerName?: string; sendingId?: string };
+
+const ORDER_ID = /^[A-Za-z0-9_-]{6,64}$/;
+
+/** Assinatura dos itens (para saber se o rascunho recuperado mudou antes do reenvio). */
+export const linesSig = (lines: OrderLine[]) => JSON.stringify(lines);
+
+/** Id do envio: o do envio que não respondeu, se os itens são os mesmos; senão, um novo. */
+export function resendOrderId(resend: { id: string; sig: string } | null, lines: OrderLine[], fresh: () => string): string {
+  return resend && resend.sig === linesSig(lines) ? resend.id : fresh();
+}
 
 /** Rascunho mais velho que isso não volta (outro turno). */
 export const DRAFT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
@@ -27,7 +42,8 @@ export function parseDraft(raw: unknown, now: number): LaunchDraft | null {
   const lines = sanitizeComandaOrder("rascunho", { items }).items;
   if (!lines.length) return null;
   const customerName = cleanCustomerName(x.customerName);
-  return { number, table: int(x.table, 1, MAX_TABLE), lines, savedAt, ...(customerName ? { customerName } : {}) };
+  const sendingId = typeof x.sendingId === "string" && ORDER_ID.test(x.sendingId) ? x.sendingId : null;
+  return { number, table: int(x.table, 1, MAX_TABLE), lines, savedAt, ...(customerName ? { customerName } : {}), ...(sendingId ? { sendingId } : {}) };
 }
 
 export function readDraft(store: Store, uid: string, now: number): LaunchDraft | null {

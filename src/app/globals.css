@@ -1390,3 +1390,16 @@ html[data-site-theme]:not([data-site-theme="default"]) .settings-jump button:not
     animation: none;
   }
 }
+
+/* Fechar conta: comanda de teste (véu leve na tela toda) */
+.teste-aura {
+  animation: teste-aura-in 0.35s ease-out;
+}
+@keyframes teste-aura-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

@@ -16,6 +16,8 @@ import { amountToInput, parseAmountExpr } from "@/caixa/amounts";
 import type { CashMethod } from "@/caixa/types";
 import type { BillResult } from "@/pedidos/bill";
 import { changeCents, MAX_PAYMENTS, nextOpenPart, partStatus, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
+import { isStaffPayment, STAFF_METHOD_ID } from "@/pedidos/staffPay";
+import { monthLabel } from "@/caixa/dates";
 import { formatBRL } from "@/rental/money";
 import { useShortcut, useShortcutLabel } from "../shortcuts";
 import type { ComandaMoves } from "@/pedidos/comandaSplit";
@@ -32,6 +34,12 @@ const MODES: { id: SplitMode; label: string }[] = [
 type Props = {
   bill: BillResult;
   methods: CashMethod[];
+  /** Equipe do Caixa, para "Descontar do repique" (quem consumiu). */
+  staff?: { id: string; name: string }[];
+  /** Quanto a pessoa já tem descontado do repique no mês da conta (aviso ao escolher quem consumiu). */
+  staffMonth?: { ym: string; fetch: (staffId: string) => Promise<{ cents: number; contas: number }> };
+  /** Comanda de teste: o consumo não vai para o repique. */
+  teste?: boolean;
   mode: SplitMode;
   onMode: (m: SplitMode) => void;
   people: number;
@@ -53,10 +61,33 @@ type Props = {
 };
 
 const newId = () => Math.random().toString(36).slice(2, 10);
+
+/** "Ana já tem R$ 120,00 descontado do repique em dezembro (3 contas). Com esta: R$ 145,00." */
+function StaffMonthNote({ name, month, info, thisConta }: { name: string; month: string; info: { cents: number; contas: number } | "erro" | undefined; thisConta: number }) {
+  if (info === "erro") return null;
+  if (!info) return <p className="text-[11px] text-primary-gold/45">Somando o consumo de {name} em {month}…</p>;
+  return (
+    <p aria-live="polite" className="rounded-lg border border-primary-gold/15 bg-primary-gold/[0.05] px-2.5 py-1.5 text-[11px] leading-relaxed text-primary-gold/80">
+      {info.cents > 0 ? (
+        <>
+          {name} já tem <strong className="font-semibold text-primary-gold">{formatBRL(info.cents)}</strong> descontado do repique em {month} ({info.contas} {info.contas === 1 ? "conta" : "contas"}).
+        </>
+      ) : (
+        <>Nada descontado do repique de {name} em {month} até agora.</>
+      )}
+      {thisConta > 0 && (
+        <>
+          {" "}
+          Com esta: <strong className="font-semibold text-primary-gold">{formatBRL(info.cents + thisConta)}</strong>.
+        </>
+      )}
+    </p>
+  );
+}
 const label = "text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70";
 
 const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
-  { bill, methods, mode, onMode, people, onPeople, owners, onOwners, comandas, moves, onMoves, shares, payments, remaining, comandaCount, onAdd, onRemove, shortcutsOn = false },
+  { bill, methods, staff = [], staffMonth, teste = false, mode, onMode, people, onPeople, owners, onOwners, comandas, moves, onMoves, shares, payments, remaining, comandaCount, onAdd, onRemove, shortcutsOn = false },
   amountRef,
 ) {
   const valueKey = useShortcutLabel("fechar.valor");
@@ -87,6 +118,27 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
     if (!touched) setAmount(amountToInput(due));
   }, [due, touched]);
   const [person, setPerson] = useState("");
+  // Descontar do repique: quem da equipe consumiu (obrigatório)
+  const [staffId, setStaffId] = useState("");
+  const staffPay = method?.id === STAFF_METHOD_ID;
+  const staffPick = staff.find((p) => p.id === staffId) ?? null;
+  // Consumo do mês de cada pessoa (lido uma vez por pessoa, ao escolher)
+  const [monthOf, setMonthOf] = useState<Record<string, { cents: number; contas: number } | "erro">>({});
+  const pickId = staffPay ? staffPick?.id : undefined;
+  useEffect(() => {
+    if (!pickId || !staffMonth || teste) return;
+    let live = true;
+    staffMonth
+      .fetch(pickId)
+      .then((info) => live && setMonthOf((cur) => ({ ...cur, [pickId]: info })))
+      .catch((e) => {
+        console.error("Erro ao somar o consumo do mês:", e);
+        if (live) setMonthOf((cur) => ({ ...cur, [pickId]: "erro" }));
+      });
+    return () => {
+      live = false;
+    };
+  }, [pickId, staffMonth, teste]);
   const [received, setReceived] = useState("");
   const [error, setError] = useState("");
 
@@ -113,6 +165,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
     if (cents > remaining) return setError(`Passa do que falta (${formatBRL(remaining)}). Para troco, use o campo Recebido no dinheiro.`);
     if (receivedCents === null && received.trim()) return setError("Valor recebido inválido.");
     if (payments.length >= MAX_PAYMENTS) return setError(`No máximo ${MAX_PAYMENTS} pagamentos.`);
+    if (staffPay && !staffPick) return setError("Escolha quem da equipe consumiu (vai ser descontado do repique dessa pessoa).");
     const p: Payment = {
       id: newId(),
       methodId: method.id,
@@ -120,13 +173,16 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
       kind: method.kind,
       amountCents: cents,
       receivedCents: method.kind === "dinheiro" && receivedCents && receivedCents > cents ? receivedCents : null,
-      person: (part ? part.label : person.trim()).slice(0, 40),
+      // Dividida: `person` é a parte (conta o que ela pagou); quem consumiu vai em staffName
+      person: (part ? part.label : staffPay && staffPick ? staffPick.name : person.trim()).slice(0, 40),
+      ...(staffPay && staffPick ? { staffId: staffPick.id, staffName: staffPick.name } : {}),
     };
     onAdd(p);
     // Parte paga: vai para a próxima que deve
     if (part) setChosen(nextOpenPart(partStatus(shares, [...payments, p]), part.label));
     setTouched(false);
     setPerson("");
+    setStaffId("");
     setReceived("");
     setError("");
     focusAmount();
@@ -310,6 +366,26 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                   className="h-11 rounded-lg border border-primary-gold/20 bg-secondary-black/70 px-2.5 text-right text-base text-primary-gold sm:text-sm outline-none tabular-nums focus:border-primary-gold"
                 />
               </label>
+            ) : staffPay ? (
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-primary-gold/65">Quem consumiu</span>
+                <select
+                  value={staffId}
+                  onChange={(e) => {
+                    setStaffId(e.target.value);
+                    setError("");
+                  }}
+                  aria-label="Quem da equipe consumiu"
+                  className="h-11 rounded-lg border border-primary-gold/25 bg-secondary-black/70 px-2 text-base text-primary-gold sm:text-sm outline-none focus:border-primary-gold"
+                >
+                  <option value="">Escolha…</option>
+                  {staff.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
             ) : !part ? (
               <label className="flex flex-col gap-1">
                 <span className="text-[11px] text-primary-gold/65">De quem (opcional)</span>
@@ -325,6 +401,24 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
             ) : null}
           </div>
           {change > 0 && <p className="text-sm font-semibold text-emerald-300">Troco: {formatBRL(change)}</p>}
+          {staffPay &&
+            (teste ? (
+              <p className="rounded-lg border border-dashed border-violet-300/45 bg-violet-300/[0.07] px-2.5 py-1.5 text-[11px] leading-relaxed text-violet-100/90">
+                Comanda de teste: o consumo não vai para o repique de ninguém.
+              </p>
+            ) : (
+              <p className="text-[11px] leading-relaxed text-primary-gold/60">
+                {staffPick ? `Sai do repique de ${staffPick.name} no fim do mês.` : "Não entra dinheiro: o valor sai do repique de quem consumiu, no fim do mês."}
+              </p>
+            ))}
+          {staffPay && staffPick && staffMonth && !teste && (
+            <StaffMonthNote
+              name={staffPick.name}
+              month={monthLabel(staffMonth.ym).split(" de ")[0]}
+              info={monthOf[staffPick.id]}
+              thisConta={payments.filter((p) => isStaffPayment(p) && p.staffId === staffPick.id).reduce((s, p) => s + p.amountCents, 0) + (cents && cents > 0 ? cents : 0)}
+            />
+          )}
           {error && (
             <p role="alert" className="text-xs text-orange-300">
               {error}
@@ -350,6 +444,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">
                   <span className="text-primary-gold/90">
                     {p.methodName}
+                    {p.staffName && p.staffName !== p.person && <span className="text-primary-gold/65"> · {p.staffName}</span>}
                     {p.person && <span className="text-primary-gold/65"> · {p.person}</span>}
                   </span>
                   {changeCents(p) > 0 && (

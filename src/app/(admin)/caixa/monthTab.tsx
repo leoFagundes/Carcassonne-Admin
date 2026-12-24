@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { LuCheck, LuLock, LuLockOpen, LuPencil, LuRotateCcw, LuTarget } from "react-icons/lu";
-import { usePubInfo } from "@/contexts/siteConfigProvider";
+import { usePubInfo, useSiteConfig } from "@/contexts/siteConfigProvider";
+import { pubCalendar, type PubCalendar } from "@/caixa/pubDays";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import CashRepository from "@/services/repositories/CashRepository";
@@ -47,6 +48,9 @@ export default function MonthTab({
   const { hours } = usePubInfo();
   // Dias da semana em que o pub não abre (horário em Configurações → Geral); sem horário, conta todos
   const closedWeekdays = new Set(hours.some(Boolean) ? [0, 1, 2, 3, 4, 5, 6].filter((wd) => !hours[wd]) : []);
+  // Dias fechados e abertos extras (Configurações → Geral) entram na conta dos dias que faltam
+  const configs = useSiteConfig();
+  const pub = pubCalendar(configs?.blockedDates, configs?.openDates);
   const s = monthSummary(days.data, {
     month: ym,
     goal,
@@ -126,6 +130,7 @@ export default function MonthTab({
           source={goalSource}
           today={businessDate(new Date(), settings.data.dayTurnHour)}
           closedWeekdays={closedWeekdays}
+          pub={pub}
           canEdit={canConfig}
         />
       )}
@@ -353,6 +358,7 @@ function GoalPanel({
   source,
   today,
   closedWeekdays,
+  pub,
   canEdit,
 }: {
   ym: string;
@@ -360,6 +366,7 @@ function GoalPanel({
   source: GoalSource;
   today: string;
   closedWeekdays: ReadonlySet<number>;
+  pub: PubCalendar;
   canEdit: boolean;
 }) {
   const { addAlert } = useAlert();
@@ -393,6 +400,7 @@ function GoalPanel({
     today,
     closedDates: summary.days.filter((d) => d.total > 0).map((d) => d.date),
     closedWeekdays,
+    pub,
   });
   const isPast = ym < monthOf(today);
   const hit = ratio !== null && ratio >= 1;

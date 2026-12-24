@@ -75,15 +75,70 @@ export interface CashDay {
   /** Clientes no dia (0 = não informado). */
   customers: number;
   staff: CashStaffSnap[];
+  /** Consumo da equipe neste dia: sai do repique de cada um no fim do mês (não entra no total). */
+  staffCharges?: CashStaffCharge[];
   createdBy?: CashActor;
   updatedBy?: CashActor;
   createdAt?: number;
   updatedAt?: number;
 }
 
+/** Consumo de um funcionário, descontado do repique dele no fim do mês. */
+export interface CashStaffCharge {
+  id: string;
+  staffId: string;
+  name: string;
+  cents: number;
+  /** Veio de Pedidos (forma "Descontar do repique"): as contas e o que tinha nelas. Lançado à mão: sem. */
+  from?: StaffChargeOrigin[];
+  /** Valor que veio de Pedidos, quando foi corrigido depois no Caixa. */
+  originalCents?: number;
+}
+
+/** Um item da conta, como saiu no fechamento. */
+export interface StaffChargeItem {
+  label: string;
+  detail?: string;
+  qty: number;
+  /** Valor da linha, com os descontos. */
+  cents: number;
+}
+
+/** A conta de Pedidos de onde veio o consumo. */
+export interface StaffChargeOrigin {
+  contaId: string;
+  /** Comandas da conta. */
+  numbers: number[];
+  tables: number[];
+  /** Dia de trabalho da conta (para abrir em Pedidos → Contas). */
+  workday?: string;
+  closedAt?: number;
+  closedByName?: string;
+  /** Conta dividida: a parte que a pessoa pagou (ex.: "Pessoa 2"). */
+  part?: string;
+  /** Quanto desta conta foi descontado do repique. */
+  cents: number;
+  totalCents: number;
+  /** Tudo o que tinha na conta (numa conta dividida, inclui o das outras partes). */
+  items: StaffChargeItem[];
+}
+
+/** O que o gerente decidiu com o saldo negativo de alguém no mês. */
+export interface StaffBalanceDecision {
+  /** carry = passa para o mês seguinte; settled = acertado por fora. */
+  action: "carry" | "settled";
+  /** Quanto devia quando decidiu. */
+  cents: number;
+  name: string;
+  by?: CashActor;
+  at?: number;
+}
+
 /** Configuração de um mês (`cash-months/AAAA-MM`). */
 export interface CashMonth {
   goal?: number;
+  /** Saldo negativo de cada pessoa (id do funcionário → decisão). */
+  staffBalances?: Record<string, StaffBalanceDecision>;
   locked?: boolean;
   lockedBy?: CashActor;
   lockedAt?: number;

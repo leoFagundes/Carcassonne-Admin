@@ -61,9 +61,11 @@ describe("papel de cada pedido no programa", () => {
 
   it("teste enviado pelo site sai como curiosidade, sempre a mesma para o mesmo pedido", () => {
     const t = job({ kind: "teste", createdByName: "Leo" });
-    const text = ticketText(jobLines(t, printer(), NOW), 32);
+    // 58 mm com a margem padrão: 26 letras por linha, o subtítulo quebra
+    const text = ticketText(jobLines(t, printer(), NOW), 26);
     expect(text).toContain("VOCE SABIA?");
-    expect(text).toContain("Teste enviado pelo site por Leo");
+    expect(text.replace(/\s+/g, " ")).toContain("Teste enviado pelo site por Leo");
+    expect(text.split("\n").every((l) => l.length <= 26)).toBe(true);
     expect(text).toContain(plainText(curiosityFor("job123456")).split(" ").slice(0, 3).join(" "));
     expect(jobLines(t, printer(), NOW)).toEqual(jobLines(t, printer(), NOW));
   });

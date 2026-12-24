@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TICKET_STYLE } from "../../../src/pedidos/printJobs";
-import { isIp, printerProblem, sanitizePrinter, sanitizeSettings, type PrinterConfig } from "./settings";
+import { areaFor, isIp, printerProblem, sanitizePrinter, sanitizeSettings, type PrinterConfig } from "./settings";
 
 const printer = (over: Partial<PrinterConfig> = {}): PrinterConfig => ({
   id: "p1",
@@ -51,5 +51,14 @@ describe("configuração do programa", () => {
     expect(isIp("10.0.0.1")).toBe(true);
     expect(isIp("256.0.0.1")).toBe(false);
     expect(isIp("10.0.0")).toBe(false);
+  });
+});
+
+describe("área de impressão da impressora", () => {
+  it("80 mm com a margem padrão: 3 letras de cada lado", () => {
+    expect(areaFor(printer())).toEqual({ left: 3, width: 42 });
+  });
+  it("usa a margem escolhida para a impressora", () => {
+    expect(areaFor(printer({ width: 58, style: { ...DEFAULT_TICKET_STYLE, marginLeft: 1, marginRight: 1 } }))).toEqual({ left: 1, width: 30 });
   });
 });

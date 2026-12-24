@@ -132,6 +132,17 @@ describe("conta gravada", () => {
     expect(back.payments[0]).toMatchObject({ methodName: "Pix", amountCents: bill.totalCents });
   });
 
+  it("conta com Descontar do repique grava as chaves de mês e pessoa; sem, não grava", async () => {
+    const { contaDocFrom } = await import("../contas");
+    const { computeBill: compute } = await import("../bill");
+    const a: BillComanda = { id: "a", number: 1001, table: 5, openedAt: THU, lines: [{ id: "o:1", kind: "item", code: 1, name: "Chopp", detail: "", qty: 1, unitCents: 1800 }] };
+    const bill = compute([a], DEFAULT_CLOSING_RULES, [], { service: false, autoCombos: true });
+    const base = { bill, treino: false, comandas: [a], workday: "2026-12-10", options: { service: false, autoCombos: true }, rules: DEFAULT_CLOSING_RULES, adjustments: [], split: { mode: "igual" as const, shares: [] }, closedBy: "u", closedByName: "G" };
+    const staff = { id: "s", methodId: "repique:equipe", methodName: "Descontar do repique", kind: "outro" as const, amountCents: 1800, receivedCents: null, person: "", staffId: "s1", staffName: "Ana" };
+    expect(contaDocFrom({ ...base, payments: [staff] }).staffKeys).toEqual(["2026-12:s1"]);
+    expect(contaDocFrom({ ...base, payments: [pay("Pix", 1800)] })).not.toHaveProperty("staffKeys");
+  });
+
   it("guarda o que quem fechou desligou (consumo, combos desfeitos)", async () => {
     const { sanitizeConta } = await import("../contas");
     const back = sanitizeConta("c1", { options: { service: true, autoCombos: true, consumo: false, skipCombos: ["carca", 7, "x".repeat(80)] } });

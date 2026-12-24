@@ -35,6 +35,8 @@ import type {
   subscribeClosingRules,
   subscribePaymentMethods,
   subscribePendingContas,
+  subscribeRepiqueStaff,
+  fetchStaffMonth,
   updatePendingConta,
 } from "@/services/repositories/ContaRepository";
 import type { deleteTableSplit, subscribeTableSplits } from "@/services/repositories/TableSplitRepository";
@@ -49,6 +51,10 @@ export type CloseServices = {
   subscribeComandaOrders: typeof subscribeComandaOrders;
   subscribeClosingRules: typeof subscribeClosingRules;
   subscribePaymentMethods: typeof subscribePaymentMethods;
+  /** Equipe do Caixa para "Descontar do repique" (regra Consumo da equipe). */
+  subscribeRepiqueStaff?: typeof subscribeRepiqueStaff;
+  /** Quanto a pessoa já tem descontado do repique no mês (aviso ao escolher quem consumiu). */
+  fetchStaffMonth?: typeof fetchStaffMonth;
   closeConta: typeof closeConta;
   printConta: typeof printConta;
   subscribePendingContas: typeof subscribePendingContas;

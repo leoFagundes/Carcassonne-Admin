@@ -47,13 +47,13 @@ import {
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import { formatBRL } from "@/rental/money";
 import AdminRepository from "@/services/repositories/AdminRepository";
-import { TREINO, type launchOrder, type newOrderId, type setComandaName, type subscribeOpenComanda } from "@/services/repositories/ComandaRepository";
+import { TREINO, type launchOrder, type newOrderId, type orderExists, type setComandaName, type subscribeOpenComanda } from "@/services/repositories/ComandaRepository";
 import { dequeue, enqueue, isNetworkError, SEND_TIMEOUT_MS, sendErrorMessage, withTimeout, type QueuedOrder } from "@/pedidos/sendQueue";
 import type { loadSaleCatalog, subscribeExtras, subscribePedidosConfig, subscribeSoldOutItems } from "@/services/repositories/SaleCatalogRepository";
 import type { InternalItem } from "@/pedidos/extras";
 import { addHalf, halfName, resolveHalf } from "@/pedidos/halfPizza";
 import { repeatOrder } from "@/pedidos/quick";
-import { clearDraft, clearMesaDraft, readDraft, readMesaDraft, writeDraft } from "@/pedidos/launchDraft";
+import { clearDraft, clearMesaDraft, linesSig, readDraft, readMesaDraft, resendOrderId, writeDraft, type LaunchDraft } from "@/pedidos/launchDraft";
 import { DEFAULT_CLOSING_RULES, quickNotesFor, type ClosingRules } from "@/pedidos/closingRules";
 import { activeSoldOut, type SoldOutDoc } from "@/pedidos/soldOutItems";
 import CustomerNameField from "../pedidos/customerNameField";
@@ -99,6 +99,8 @@ export type LancarServices = LookupServices & MesaServices & {
   setComandaName: typeof setComandaName;
   /** Id do pedido escolhido antes de enviar (sem internet, a fila reenvia com o mesmo). */
   newOrderId: typeof newOrderId;
+  /** O pedido já está no banco? (rascunho de um envio que não respondeu antes de a tela fechar) */
+  orderExists?: typeof orderExists;
   /** Favoritos do Lançar da conta logada. */
   setLaunchFavorites: typeof AdminRepository.setLaunchFavorites;
 };
@@ -580,12 +582,21 @@ export default function LancarScreen({ services }: { services: LancarServices })
     setSending(true);
     setSendErr("");
     const customerName = open === null && newName?.number === target.number ? newName.name : "";
-    const input = { number: target.number, table: target.table, lines, waiterName: me.name, sectorOrder: config.sectors, orderId: newOrderId(), ...(customerName ? { customerName } : {}) };
+    // Rascunho recuperado de um envio sem resposta: mesmo id se os itens não mudaram (o banco não duplica)
+    const orderId = resendOrderId(resend, lines, newOrderId);
+    const input = { number: target.number, table: target.table, lines, waiterName: me.name, sectorOrder: config.sectors, orderId, ...(customerName ? { customerName } : {}) };
     const queued: QueuedOrder = { ...input, id: input.orderId, uid, totalCents: total, queuedAt: Date.now(), error: null };
+    // O rascunho marca o envio em andamento: se a tela fechar antes da resposta, ao voltar dá para saber se já chegou
+    const draftNow: LaunchDraft = { number: target.number, table: target.table, lines, savedAt: Date.now(), ...(customerName ? { customerName } : {}) };
+    sendingIdRef.current = orderId;
+    writeDraft(window.localStorage, uid, { ...draftNow, sendingId: orderId });
     const launching = launchOrder(input);
     try {
       const printWarning = sectorWarning(print.status, splitBySector(lines, config.sectors).map((s) => s.sector));
       const result = await withTimeout(launching, SEND_TIMEOUT_MS);
+      // Já aqui (não só pela tela): se ela foi fechada durante o envio, o rascunho não volta
+      clearDraft(window.localStorage, uid);
+      setResend(null);
       setSent({ number: target.number, table: result.table, totalCents: total, printJobIds: result.printJobIds, unprinted: unprintedItems(lines), printWarning });
       buzz("send", vib);
       afterSend();
@@ -594,7 +605,11 @@ export default function LancarScreen({ services }: { services: LancarServices })
         // Sem conexão: guarda no aparelho e libera a tela (sai sozinho quando a internet voltar)
         try {
           setQueue((l) => enqueue(l, queued));
+          // Está na fila do aparelho (sai sozinho): o rascunho não precisa voltar
+          clearDraft(window.localStorage, uid);
+          setResend(null);
         } catch (full) {
+          writeDraft(window.localStorage, uid, draftNow);
           setSendErr(full instanceof Error ? full.message : "Não deu para guardar o pedido.");
           return;
         }
@@ -611,9 +626,12 @@ export default function LancarScreen({ services }: { services: LancarServices })
         return;
       }
       console.error("Erro ao lançar o pedido:", e);
+      // Não entrou: o rascunho continua, sem a marca de envio
+      writeDraft(window.localStorage, uid, draftNow);
       setSendErr(sendErrorMessage(e));
       buzz("error", vib);
     } finally {
+      sendingIdRef.current = null;
       setSending(false);
     }
   }
@@ -626,6 +644,14 @@ export default function LancarScreen({ services }: { services: LancarServices })
   // ── Rascunho no aparelho ──
   // Volta uma vez ao abrir a tela; depois acompanha a comanda (sem itens, apaga)
   const draftReady = useRef(false);
+  // Envio em andamento (o rascunho leva o id) e o envio sem resposta recuperado (reenvio com o mesmo id)
+  const sendingIdRef = useRef<string | null>(null);
+  const [resend, setResend] = useState<{ id: string; sig: string } | null>(null);
+  // Para a recuperação assíncrona não atropelar o que já foi começado na tela
+  const busyRef = useRef(false);
+  useEffect(() => {
+    busyRef.current = lines.length > 0 || target !== null;
+  }, [lines, target]);
   useEffect(() => {
     if (!uid || draftReady.current) return;
     draftReady.current = true;
@@ -637,16 +663,39 @@ export default function LancarScreen({ services }: { services: LancarServices })
       return;
     }
     if (!draft || lines.length || target) return;
-    setLines(draft.lines);
-    if (draft.customerName) setNewName({ number: draft.number, name: draft.customerName });
-    goTo({ number: draft.number, table: draft.table });
-    addAlert(`Comanda ${draft.number} recuperada: os itens não enviados voltaram.`);
+    const restore = () => {
+      setLines(draft.lines);
+      if (draft.customerName) setNewName({ number: draft.number, name: draft.customerName });
+      if (draft.sendingId) setResend({ id: draft.sendingId, sig: linesSig(draft.lines) });
+      goTo({ number: draft.number, table: draft.table });
+      addAlert(`Comanda ${draft.number} recuperada: os itens não enviados voltaram.`);
+    };
+    const sendingId = draft.sendingId;
+    if (!sendingId) return restore();
+    // A tela fechou no meio de um envio: se ele já chegou (ou está na fila), não volta nada
+    if (queue.some((q) => q.id === sendingId)) {
+      clearDraft(window.localStorage, uid);
+      addAlert(`Comanda ${draft.number}: o envio ficou na fila do aparelho e sai sozinho quando a internet voltar.`);
+      return;
+    }
+    if (!services.orderExists) return restore();
+    services.orderExists(sendingId).then(
+      (exists) => {
+        if (exists) {
+          clearDraft(window.localStorage, uid);
+          addAlert(`Comanda ${draft.number}: o último envio já tinha chegado. Nada foi enviado de novo.`);
+        } else if (!busyRef.current) restore();
+      },
+      // Sem conseguir conferir: volta, e o reenvio usa o mesmo id (o banco não duplica)
+      () => !busyRef.current && restore(),
+    );
   }, [uid]); // só ao abrir
   useEffect(() => {
     if (!uid || !draftReady.current) return;
     const at = target ?? pending;
     const customerName = at && newName?.number === at.number ? newName.name : "";
-    if (lines.length && at) writeDraft(window.localStorage, uid, { number: at.number, table: at.table, lines, savedAt: Date.now(), ...(customerName ? { customerName } : {}) });
+    const sendingId = sendingIdRef.current;
+    if (lines.length && at) writeDraft(window.localStorage, uid, { number: at.number, table: at.table, lines, savedAt: Date.now(), ...(customerName ? { customerName } : {}), ...(sendingId ? { sendingId } : {}) });
     else if (!lines.length) clearDraft(window.localStorage, uid);
   }, [uid, lines, target, pending, newName]);
 

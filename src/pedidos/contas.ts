@@ -9,6 +9,7 @@ import { sanitizeClosingRules, type ClosingRules } from "./closingRules";
 import { paperText, type BillPrintRow, type PrintJobItem } from "./printJobs";
 import { workdayDate } from "./workday";
 import { isValidCpf, normalizeCpf } from "@/rental/cpf";
+import { staffKeysOf } from "./staffPay";
 
 export const CONTAS = "contas";
 /** Comandas numa conta só (cada uma é uma leitura nas regras do banco; o limite da transação é 20). */
@@ -25,6 +26,9 @@ export type Payment = {
   receivedCents: number | null;
   /** Quem pagou (divisão), ex.: "Pessoa 2" ou "Comanda 1001". */
   person: string;
+  /** Descontar do repique: o funcionário (equipe do Caixa) que consumiu. */
+  staffId?: string;
+  staffName?: string;
 };
 
 export type SplitMode = "igual" | "comanda" | "itens" | "livre";
@@ -246,6 +250,8 @@ export type ContaDoc = PrintableBill & {
   teste?: boolean;
   /** CPF na nota: só os 11 dígitos. */
   cpf?: string;
+  /** Descontar do repique: "AAAA-MM:staffId" de cada pessoa (para somar o consumo do mês). */
+  staffKeys?: string[];
 };
 
 export function contaDocFrom(input: {
@@ -286,6 +292,7 @@ export function contaDocFrom(input: {
     closedByName: input.closedByName,
     ...(input.canceled ? { canceled: input.canceled } : {}),
     ...(input.cpf && isValidCpf(input.cpf) ? { cpf: normalizeCpf(input.cpf) } : {}),
+    ...(staffKeysOf(input.payments, input.workday).length ? { staffKeys: staffKeysOf(input.payments, input.workday) } : {}),
   };
 }
 
@@ -357,6 +364,7 @@ export function sanitizePayments(raw: unknown): Payment[] {
         amountCents: cents(x.amountCents),
         receivedCents: typeof x.receivedCents === "number" ? cents(x.receivedCents) : null,
         person: str(x.person, 40),
+        ...(x.methodId === "repique:equipe" && str(x.staffId, 64) ? { staffId: str(x.staffId, 64), staffName: str(x.staffName, 60) || str(x.person, 40) || "Sem nome" } : {}),
       };
     });
 }

@@ -363,7 +363,10 @@ export default function ContasTab({
   billSector,
   active = true,
   canReopen = false,
+  focus = null,
 }: {
+  /** Abrir já no dia e na conta (link de outra tela). */
+  focus?: { day: string; contaId: string } | null;
   services: ContasServices;
   sectors: string[];
   billSector: string;
@@ -385,7 +388,9 @@ export default function ContasTab({
   const [showTests, setShowTests] = useState(false);
   const [showListing, setShowListing] = useState(false);
   const today = businessDate(new Date(), useWorkdayTurnHour());
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(focus && focus.day <= today ? focus.day : today);
+  // Conta para abrir assim que a lista do dia chegar (uma vez)
+  const pendingFocus = useRef(focus?.contaId ?? null);
   const isToday = day === today;
 
   useEffect(() => {
@@ -396,6 +401,12 @@ export default function ContasTab({
       (list) => {
         setContas(list);
         setFailed(false);
+        const want = pendingFocus.current;
+        if (want && list.some((c) => c.id === want)) {
+          pendingFocus.current = null;
+          setOpenId(want);
+          requestAnimationFrame(() => document.getElementById(`conta-${want}`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
+        }
       },
       (e) => {
         console.error("Erro ao ler as contas:", e);
@@ -554,6 +565,7 @@ export default function ContasTab({
           return (
             <li
               key={c.id}
+              id={`conta-${c.id}`}
               className={`relative overflow-hidden rounded-xl border ${
                 // Teste: listras e borda tracejada roxas (cor só de teste), para não passar por venda de verdade
                 c.teste

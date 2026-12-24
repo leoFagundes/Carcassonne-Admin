@@ -1,4 +1,5 @@
 import { weekdayOf } from "@/rental/dates";
+import type { PubCalendar } from "./pubDays";
 import { monthDates, monthOf, weeksOfMonth } from "./dates";
 import { CASH_KINDS, type CashDay, type CashKind, type CashParticipation, type CashStaff, type CashStaffSnap } from "./types";
 
@@ -261,14 +262,25 @@ export interface GoalPace {
 }
 
 /** Ritmo até a meta do mês. Mês passado: só o que faltou (sem dias pela frente). */
-export function goalPace(o: { goal: number; sales: number; ym: string; today: string; closedDates: string[]; closedWeekdays: ReadonlySet<number> }): GoalPace | null {
+export function goalPace(o: {
+  goal: number;
+  sales: number;
+  ym: string;
+  today: string;
+  closedDates: string[];
+  closedWeekdays: ReadonlySet<number>;
+  /** Dias fechados e abertos extras (Configurações → Geral). */
+  pub?: PubCalendar;
+}): GoalPace | null {
   if (o.goal <= 0) return null;
   const remaining = Math.max(0, o.goal - o.sales);
   const done = new Set(o.closedDates);
   const isPast = o.ym < monthOf(o.today);
   const daysLeft = isPast
     ? 0
-    : monthDates(o.ym).filter((d) => d >= o.today && !done.has(d) && !o.closedWeekdays.has(weekdayOf(d))).length;
+    : monthDates(o.ym).filter(
+        (d) => d >= o.today && !done.has(d) && !o.pub?.closed.has(d) && (!!o.pub?.extra.has(d) || !o.closedWeekdays.has(weekdayOf(d))),
+      ).length;
   const avg = done.size ? o.sales / done.size : null;
   return {
     remaining,

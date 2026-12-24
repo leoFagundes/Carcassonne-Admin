@@ -3,7 +3,7 @@
  * programa no Windows): as impressoras, os setores de cada uma e a pausa.
  * Fica só no computador do pub; o site vê um resumo pelo sinal de vida.
  */
-import { DEFAULT_TICKET_STYLE, sanitizeTicketStyle, type TicketStyle } from "../../../src/pedidos/printJobs";
+import { DEFAULT_TICKET_STYLE, paperArea, sanitizeTicketStyle, type PaperArea, type TicketStyle } from "../../../src/pedidos/printJobs";
 import { MAX_PRINTERS, sanitizeRemotePrinter, type RemotePrinter } from "../../../src/pedidos/agentPrinters";
 
 // Regras das impressoras: as mesmas do site (o site também muda a lista, v0.6.0)
@@ -26,6 +26,9 @@ export type AgentSettings = {
 
 /** Letras por linha na letra normal. */
 export const colsFor = (width: 58 | 80) => (width === 80 ? 48 : 32);
+
+/** Onde o texto cabe nesta impressora: margem esquerda e letras por linha, tirando as margens dela. */
+export const areaFor = (printer: Pick<PrinterConfig, "width" | "style">): PaperArea => paperArea(colsFor(printer.width), printer.style);
 
 export const isAgentId = (id: string) => /^[A-Za-z0-9_-]{8,64}$/.test(id);
 

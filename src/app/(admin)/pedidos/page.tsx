@@ -40,6 +40,8 @@ import {
   subscribeClosingRules,
   subscribeContasOfDay,
   subscribePaymentMethods,
+  subscribeRepiqueStaff,
+  fetchStaffMonth,
   subscribePendingContas,
   updatePendingConta,
 } from "@/services/repositories/ContaRepository";
@@ -70,6 +72,8 @@ const CLOSE_SERVICES: CloseServices = {
   subscribeComandaOrders,
   subscribeClosingRules,
   subscribePaymentMethods,
+  subscribeRepiqueStaff,
+  fetchStaffMonth,
   closeConta,
   printConta,
   subscribePendingContas,
@@ -208,7 +212,15 @@ const ALL_TABS: { id: Tab; label: string; short?: string; icon: React.ReactNode;
 function PedidosPage() {
   const router = useRouter();
   const pathname = usePathname();
-  const aba = useSearchParams().get("aba");
+  const params = useSearchParams();
+  const aba = params.get("aba");
+  // Link de outra tela (ex.: consumo da equipe no Caixa): abre a aba Contas no dia e na conta
+  const focusDay = params.get("dia");
+  const focusConta = params.get("conta");
+  const contaFocus = useMemo(
+    () => (focusDay && focusConta && /^\d{4}-\d{2}-\d{2}$/.test(focusDay) ? { day: focusDay, contaId: focusConta } : null),
+    [focusDay, focusConta],
+  );
   const { addAlert } = useAlert();
   const { can, me } = usePermissions();
   const canEditCatalog = can("pedidos.cardapio");
@@ -432,7 +444,7 @@ function PedidosPage() {
         )}
         {canBill && (
           <div id="pedidos-panel-contas" role="tabpanel" aria-labelledby="pedidos-tab-contas" hidden={tab !== "contas"}>
-            <ContasTab services={CONTAS_SERVICES} sectors={config.sectors} billSector={rules?.billSector ?? ""} active={tab === "contas"} canReopen={can("pedidos.desconto")} />
+            <ContasTab focus={contaFocus} services={CONTAS_SERVICES} sectors={config.sectors} billSector={rules?.billSector ?? ""} active={tab === "contas"} canReopen={can("pedidos.desconto")} />
           </div>
         )}
         <div id="pedidos-panel-vendas" role="tabpanel" aria-labelledby="pedidos-tab-vendas" hidden={tab !== "vendas"}>

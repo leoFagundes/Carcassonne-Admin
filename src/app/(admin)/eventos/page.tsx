@@ -78,13 +78,15 @@ import Input from "@/components/input";
 import Button from "@/components/button";
 import Loader from "@/components/loader";
 import Tooltip from "@/components/Tooltip";
+import { gradingItems, gradingProgress } from "@/quiz/grading";
+import QuizGrading from "./quizGrading";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 type TeamFormState = { name: string; imageUrl: string };
 type MatchFormState = { teamAId: string; teamBId: string; date: string };
 type BolaoTab = "times" | "partidas" | "palpites";
-type QuizTab = "perguntas" | "participantes";
+type QuizTab = "perguntas" | "participantes" | "corrigir";
 type QuizQuestionFormState = {
   text: string;
   type: "multiple_choice" | "text";
@@ -1185,6 +1187,8 @@ export default function EventosPage() {
     });
   };
 
+  const quizPendingGrades = gradingProgress(gradingItems(questions, quizParticipants, "pergunta")).pending;
+
   const handleGradeAnswer = async (
     participant: QuizParticipantType & { id: string },
     question: QuizQuestionType & { id: string },
@@ -1987,7 +1991,7 @@ export default function EventosPage() {
           {selectedEvent?.subtype !== "votacao" && (
             <div className="flex border-b border-primary-gold/10 shrink-0">
               {selectedEvent?.subtype === "quiz"
-                ? (["perguntas", "participantes"] as QuizTab[]).map((tab) => (
+                ? ((questions.some((q) => q.type === "text") ? ["perguntas", "participantes", "corrigir"] : ["perguntas", "participantes"]) as QuizTab[]).map((tab) => (
                     <button
                       key={tab}
                       onClick={() => setQuizTab(tab)}
@@ -1999,10 +2003,17 @@ export default function EventosPage() {
                     >
                       {tab === "perguntas" ? (
                         <LuCircleHelp size={14} />
+                      ) : tab === "corrigir" ? (
+                        <LuCheck size={14} />
                       ) : (
                         <LuUsers size={14} />
                       )}
-                      {tab === "perguntas" ? "Perguntas" : "Participantes"}
+                      {tab === "perguntas" ? "Perguntas" : tab === "corrigir" ? "Corrigir" : "Participantes"}
+                      {tab === "corrigir" && quizPendingGrades > 0 && (
+                        <span className="ml-1 text-[10px] bg-yellow-400/20 text-yellow-200 px-1.5 py-0.5 rounded-full" aria-label={`${quizPendingGrades} para corrigir`}>
+                          {quizPendingGrades}
+                        </span>
+                      )}
                       {tab === "participantes" &&
                         quizParticipants.length > 0 && (
                           <span className="ml-1 text-[10px] bg-primary-gold/20 text-primary-gold px-1.5 py-0.5 rounded-full">
@@ -2049,6 +2060,27 @@ export default function EventosPage() {
 
             {selectedEvent?.subtype === "quiz" && (
               <>
+                {/* ── CORRIGIR TAB: respostas escritas de todos, uma por vez ── */}
+                {quizTab === "corrigir" && (
+                  <>
+                    <TabHint>
+                      Respostas escritas de todos os participantes, uma por vez. Ao marcar, a próxima que falta aparece sozinha e a pontuação é atualizada.
+                    </TabHint>
+                    {quizParticipantsLoading ? (
+                      <div className="flex items-center justify-center py-8">
+                        <Loader />
+                      </div>
+                    ) : (
+                      <QuizGrading
+                        questions={questions}
+                        participants={quizParticipants}
+                        onGrade={handleGradeAnswer}
+                        onSeeRanking={() => setQuizTab("participantes")}
+                      />
+                    )}
+                  </>
+                )}
+
                 {/* ── PERGUNTAS TAB ── */}
                 {quizTab === "perguntas" && (
                   <>
@@ -2497,9 +2529,10 @@ export default function EventosPage() {
                 {quizTab === "participantes" && (
                   <>
                     <TabHint>
-                      Respostas enviadas pelos participantes. Corrija as
-                      questões de texto clicando em ✓ ou ✗. A pontuação é
-                      atualizada automaticamente.
+                      Respostas enviadas pelos participantes. As perguntas
+                      escritas são mais rápidas de corrigir na aba Corrigir,
+                      uma resposta por vez. A pontuação é atualizada
+                      automaticamente.
                     </TabHint>
 
                     {quizParticipantsLoading ? (

@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   documentId,
+  getDoc,
   getDocs,
   increment,
   limit,
@@ -154,6 +155,11 @@ export async function openEmptyComanda(input: { number: number; table: number })
 export async function setComandaName(comandaId: string, name: string): Promise<void> {
   me();
   await updateDoc(doc(db, COMANDAS, comandaId), { customerName: cleanCustomerName(name) });
+}
+
+/** O pedido já está no banco? (rascunho de um envio que não respondeu antes de a tela fechar) */
+export async function orderExists(orderId: string): Promise<boolean> {
+  return (await getDoc(doc(db, COMANDA_PEDIDOS, orderId))).exists();
 }
 
 /** Id novo para um pedido (escolhido antes de enviar: a fila do aparelho reenvia com o mesmo). */

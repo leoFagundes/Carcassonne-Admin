@@ -749,6 +749,19 @@ ul {
 .ticket > .bold {
   font-weight: 700;
 }
+/* Largura total do papel (as margens aparecem dos dois lados) e a margem na letra normal */
+.ticket[style*="--cols"] > div {
+  min-width: calc(var(--cols) * 1ch);
+}
+.ticket > .big {
+  min-width: 0 !important;
+}
+.ticket > div > .m {
+  font-size: 12px;
+}
+.ticket.w80 > div > .m {
+  font-size: 10px;
+}
 
 /* ── Impressoras ── */
 

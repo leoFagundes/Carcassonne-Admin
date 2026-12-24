@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
-import { LuCheck, LuChevronLeft, LuChevronRight, LuLock, LuRefreshCw, LuSave, LuRotateCcw, LuUsers, LuZap } from "react-icons/lu";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { LuCalendarPlus, LuCheck, LuChevronLeft, LuChevronRight, LuLock, LuMoon, LuPencilLine, LuRefreshCw, LuSave, LuRotateCcw, LuUsers } from "react-icons/lu";
+import { useSiteConfig } from "@/contexts/siteConfigProvider";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import CashRepository from "@/services/repositories/CashRepository";
@@ -9,11 +10,17 @@ import { amountToInput, formatPercent, parseAmountExpr } from "@/caixa/amounts";
 import { dayTotals, dayTurn, splitByShares, staffForDate } from "@/caixa/calc";
 import { businessDate, monthDates, monthLabel, monthOf, shiftMonth, WEEKDAY_LONG, WEEKDAY_SHORT } from "@/caixa/dates";
 import { clearPrefill, readPrefill, splitProgress, type CashPrefill } from "@/pedidos/cashPrefill";
-import { CASH_KINDS, type CashDay, type CashMethodSnap, type CashSettings, type CashStaffSnap } from "@/caixa/types";
+import { CASH_KINDS, type CashDay, type CashMethodSnap, type CashSettings, type CashStaffCharge, type CashStaffSnap } from "@/caixa/types";
 import { weekdayOf } from "@/rental/dates";
 import { Btn } from "../mapa/ui";
 import CashResetDialog from "./cashReset";
 import { CASH_TIPS } from "./cashTips";
+import QuickLaunch from "./quickLaunch";
+import StaffChargesSection from "./staffChargesSection";
+import { canCloseDay, staffChargesTotal } from "@/caixa/staffCharges";
+import type { CashDayDraft } from "@/caixa/dayDraft";
+import { dropDayDraft, loadDayDraft, saveDayDraft, useDraftDates } from "./dayDraftStore";
+import { missingCloseDays, pubCalendar, pubDayStatus, type PubCalendar, type PubDayStatus } from "@/caixa/pubDays";
 import {
   brl,
   dayLabel,
@@ -45,7 +52,8 @@ function PedidosNotice({ prefill, existing, readOnly, onUse, onDismiss }: { pref
   const [used, setUsed] = useState(false);
   // Total das contas (inclui forma que o Caixa não tem, que vai à mão)
   const pedidosTotal = prefill.totalCents;
-  const caixaTotal = existing ? Object.values(existing.amounts).reduce((s, c) => s + c, 0) : 0;
+  // Consumo da equipe (Descontar do repique) está no total de Pedidos, mas não nas formas do Caixa
+  const caixaTotal = existing ? Object.values(existing.amounts).reduce((s, c) => s + c, 0) + staffChargesTotal(existing.staffCharges) : 0;
   const same = !!existing && caixaTotal === pedidosTotal && existing.repique === prefill.repique && existing.customers === prefill.customers && !prefill.unmatched.length;
   const link = "cursor-pointer font-semibold underline underline-offset-2";
   const extra = (
@@ -53,6 +61,11 @@ function PedidosNotice({ prefill, existing, readOnly, onUse, onDismiss }: { pref
       {prefill.unmatched.length > 0 && (
         <span className="mt-1 block">
           Formas que o Caixa não tem: {prefill.unmatched.map((u) => `${u.name} ${brl(u.cents)}`).join(", ")}. Lance à mão na forma certa.
+        </span>
+      )}
+      {prefill.staffCharges.length > 0 && (
+        <span className="mt-1 block">
+          Consumo da equipe (Descontar do repique): {prefill.staffCharges.map((c) => `${c.name} ${brl(c.cents)}`).join(", ")}. Vai para o consumo da equipe, fora do total do dia.
         </span>
       )}
       {prefill.openComandas > 0 && (
@@ -129,6 +142,9 @@ export default function CloseDayTab({ date: asked, onDate }: { date: string | nu
   const locked = month.data.locked === true;
   const canWrite = can("caixa.lancar");
   const loading = settings.loading || days.loading || month.loading || attendance.loading || reserved.loading;
+  // Dias fechados e abertos extras (Configurações → Geral)
+  const configs = useSiteConfig();
+  const pub = useMemo(() => pubCalendar(configs?.blockedDates, configs?.openDates), [configs?.blockedDates, configs?.openDates]);
   // Valores trazidos do Fechamento da noite (Pedidos), para este dia
   const [prefill, setPrefill] = useState<CashPrefill | null>(null);
   useEffect(() => setPrefill(readPrefill(date)), [date]);
@@ -139,7 +155,7 @@ export default function CloseDayTab({ date: asked, onDate }: { date: string | nu
 
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-[300px_minmax(0,1fr)] lg:items-start">
-      <MonthCalendar ym={ym} date={date} today={today} days={days.data} attendance={attendance.data} settings={settings.data} onDate={onDate} />
+      <MonthCalendar ym={ym} date={date} today={today} days={days.data} attendance={attendance.data} settings={settings.data} pub={pub} onDate={onDate} />
       <div className="flex min-w-0 flex-col gap-4">
         {settings.error || days.error ? (
           <Notice tone="error">Não foi possível carregar o caixa.</Notice>
@@ -158,6 +174,7 @@ export default function CloseDayTab({ date: asked, onDate }: { date: string | nu
             canWrite={canWrite}
             prefill={prefill}
             onPrefillDone={prefillDone}
+            pubDay={pubDayStatus(pub, date)}
           />
         )}
       </div>
@@ -173,6 +190,7 @@ function MonthCalendar({
   days,
   attendance,
   settings,
+  pub,
   onDate,
 }: {
   ym: string;
@@ -182,16 +200,22 @@ function MonthCalendar({
   /** Clientes já salvos por dia (de um fechamento ou salvos sozinhos). */
   attendance: Map<string, number>;
   settings: CashSettings;
+  pub: PubCalendar;
   onDate: (d: string) => void;
 }) {
   const closed = new Set(days.map((d) => d.date));
+  const drafts = useDraftDates();
+  const draftsInMonth = monthDates(ym).filter((d) => drafts.has(d)).length;
   // Dias da semana em que alguém da equipe trabalha (ex.: quarta a domingo)
   const workWeekdays = new Set(settings.staff.filter((s) => s.active).flatMap((s) => s.weekdays));
   const dates = monthDates(ym);
   const start = settings.weekStartsOn;
   const lead = (weekdayOf(dates[0]) - start + 7) % 7;
   const header = Array.from({ length: 7 }, (_, i) => WEEKDAY_SHORT[(start + i) % 7]);
-  const missing = dates.filter((d) => d < today && !closed.has(d) && workWeekdays.has(weekdayOf(d)));
+  // Dia fechado (Configurações → Geral) não falta; dia aberto extra falta mesmo fora da escala
+  const missing = missingCloseDays({ dates, today, done: closed, workWeekdays, cal: pub });
+  const pubClosedInMonth = dates.filter((d) => pub.closed.has(d) && !closed.has(d)).length;
+  const pubExtraInMonth = dates.filter((d) => pub.extra.has(d)).length;
   // Só os clientes salvos: o dia ainda sem os valores
   const peopleOnly = dates.filter((d) => !closed.has(d) && (attendance.get(d) ?? 0) > 0);
   const goMonth = (delta: number) => {
@@ -229,13 +253,18 @@ function MonthCalendar({
           const isMissing = missing.includes(d);
           const onlyPeople = peopleOnly.includes(d);
           const selected = d === date;
+          const pubDay = pubDayStatus(pub, d);
+          const isDraft = drafts.has(d);
+          const pubNote = pubDay ? ` (${pubDay.kind === "closed" ? "pub fechado" : "aberto fora da escala"}${pubDay.reason ? `: ${pubDay.reason}` : ""})` : "";
+          const pubClosed = pubDay?.kind === "closed" && !isClosed;
           return (
             <button
               key={d}
               type="button"
               disabled={future}
               onClick={() => onDate(d)}
-              aria-label={`${dayLabel(d)}${isClosed ? " (fechado)" : onlyPeople ? " (só os clientes)" : isMissing ? " (sem fechamento)" : ""}`}
+              aria-label={`${dayLabel(d)}${isClosed ? " (fechado)" : onlyPeople ? " (só os clientes)" : isMissing ? " (sem fechamento)" : ""}${isDraft ? " (rascunho)" : ""}${pubNote}`}
+              title={pubNote ? pubNote.slice(2, -1) : undefined}
               aria-pressed={selected}
               className={`relative flex h-9 flex-col items-center justify-center rounded-lg border text-xs tabular-nums transition-colors cursor-pointer disabled:cursor-default disabled:opacity-25 ${
                 selected
@@ -244,7 +273,9 @@ function MonthCalendar({
                     ? "border-primary-gold/30 bg-primary-gold/[0.08] text-primary-gold"
                     : isMissing
                       ? "border-[#ff9a3c]/45 text-[#ffbd80] hover:border-[#ff9a3c]"
-                      : "border-transparent text-primary-gold/55 hover:border-primary-gold/30"
+                      : pubClosed
+                        ? "border-transparent text-primary-gold/25 line-through hover:border-primary-gold/30"
+                        : "border-transparent text-primary-gold/55 hover:border-primary-gold/30"
               }`}
             >
               {Number(d.slice(8))}
@@ -253,6 +284,15 @@ function MonthCalendar({
               )}
               {onlyPeople && (
                 <LuUsers size={9} aria-hidden className={`absolute right-0.5 top-0.5 ${selected ? "text-primary-black" : "text-primary-gold/80"}`} />
+              )}
+              {isDraft && (
+                <LuPencilLine size={8} aria-hidden className={`absolute bottom-0.5 right-0.5 ${selected ? "text-primary-black" : "text-[#ffd36b]"}`} />
+              )}
+              {pubClosed && (
+                <LuMoon size={8} aria-hidden className={`absolute left-0.5 top-0.5 ${selected ? "text-primary-black" : "text-primary-gold/40"}`} />
+              )}
+              {pubDay?.kind === "extra" && (
+                <LuCalendarPlus size={8} aria-hidden className={`absolute left-0.5 top-0.5 ${selected ? "text-primary-black" : "text-[#8fc7ff]"}`} />
               )}
             </button>
           );
@@ -267,6 +307,21 @@ function MonthCalendar({
             <LuUsers size={10} className="inline text-primary-gold/80" /> só os clientes · {peopleOnly.length} {peopleOnly.length === 1 ? "dia" : "dias"}, falta lançar os valores
           </span>
         )}
+        {draftsInMonth > 0 && (
+          <span>
+            <LuPencilLine size={10} className="inline text-[#ffd36b]" /> rascunho neste aparelho · {draftsInMonth} {draftsInMonth === 1 ? "dia" : "dias"}, falta salvar
+          </span>
+        )}
+        {pubClosedInMonth > 0 && (
+          <span>
+            <LuMoon size={10} className="inline text-primary-gold/40" /> pub fechado · {pubClosedInMonth} {pubClosedInMonth === 1 ? "dia" : "dias"} (Configurações → Geral)
+          </span>
+        )}
+        {pubExtraInMonth > 0 && (
+          <span>
+            <LuCalendarPlus size={10} className="inline text-[#8fc7ff]" /> aberto fora da escala · {pubExtraInMonth} {pubExtraInMonth === 1 ? "dia" : "dias"}
+          </span>
+        )}
         {missing.length > 0 && (
           <span className="text-[#ffbd80]">
             {missing.length} {missing.length === 1 ? "dia com equipe e sem fechamento" : "dias com equipe e sem fechamento"}
@@ -279,6 +334,15 @@ function MonthCalendar({
 
 type Row = CashMethodSnap & { active: boolean; current?: CashMethodSnap; snap?: CashMethodSnap };
 
+/** O que se digita no dia (o rascunho guarda isso, do jeito que está nos campos). */
+type FormValues = Pick<CashDayDraft, "amounts" | "repique" | "customers" | "staff" | "staffCharges">;
+
+/** Assinatura dos campos (sem as formas em branco), para saber se há rascunho. */
+function formSignature(v: FormValues): string {
+  const amounts = Object.fromEntries(Object.entries(v.amounts).filter(([, t]) => t.trim() !== "").sort(([a], [b]) => a.localeCompare(b)));
+  return JSON.stringify({ amounts, repique: v.repique, customers: v.customers, staff: v.staff, staffCharges: v.staffCharges });
+}
+
 function DayForm({
   date,
   existing,
@@ -289,6 +353,7 @@ function DayForm({
   canWrite,
   prefill,
   onPrefillDone,
+  pubDay,
 }: {
   date: string;
   existing: CashDay | null;
@@ -302,14 +367,28 @@ function DayForm({
   /** Valores trazidos de Pedidos (Fechamento da noite): preenchem o dia novo; num dia já fechado, só comparam. */
   prefill: CashPrefill | null;
   onPrefillDone: () => void;
+  /** Dia fechado ou aberto extra em Configurações → Geral. */
+  pubDay: PubDayStatus | null;
 }) {
   const { addAlert } = useAlert();
   const readOnly = locked || !canWrite;
   const fromPedidos = prefill && !existing ? prefill : null;
-  const [amounts, setAmounts] = useState<Record<string, string>>(() =>
-    Object.fromEntries(Object.entries(fromPedidos?.amounts ?? existing?.amounts ?? {}).map(([id, c]) => [id, amountToInput(c)])),
-  );
-  const [repique, setRepique] = useState(amountToInput(fromPedidos?.repique ?? existing?.repique ?? 0));
+  // Rascunho guardado neste aparelho: volta sozinho se o fechamento não mudou desde então
+  // (e se os valores não vieram agora dos Pedidos); senão, fica à escolha
+  const basedOn = existing?.updatedAt ?? null;
+  const [stored] = useState(() => (readOnly ? null : loadDayDraft(date)));
+  const restored = stored && stored.basedOn === basedOn && !fromPedidos ? stored : null;
+  const [pendingDraft, setPendingDraft] = useState<CashDayDraft | null>(stored && !restored ? stored : null);
+  // Como o dia abre sem rascunho (o que está salvo, os Pedidos ou o padrão)
+  const [base] = useState<FormValues>(() => ({
+    amounts: Object.fromEntries(Object.entries(fromPedidos?.amounts ?? existing?.amounts ?? {}).map(([id, c]) => [id, amountToInput(c)])),
+    repique: amountToInput(fromPedidos?.repique ?? existing?.repique ?? 0),
+    customers: String(existing?.customers || fromPedidos?.customers || attendance || reserved || ""),
+    staff: existing?.staff ?? staffForDate(settings.staff, date),
+    staffCharges: fromPedidos ? fromPedidos.staffCharges.map((c, i) => ({ id: `p${i}-${c.staffId}`, ...c })) : (existing?.staffCharges ?? []),
+  }));
+  const [amounts, setAmounts] = useState<Record<string, string>>(restored?.amounts ?? base.amounts);
+  const [repique, setRepique] = useState(restored?.repique ?? base.repique);
   // Clientes começa pelo que já existe; num dia novo, pelas pessoas das reservas confirmadas
   const customersFrom: "salvo" | "pedidos" | "anotado" | "reservas" | null = existing?.customers
     ? "salvo"
@@ -320,14 +399,33 @@ function DayForm({
       : reserved
         ? "reservas"
         : null;
-  const [customers, setCustomers] = useState(() => {
-    const start = existing?.customers || fromPedidos?.customers || attendance || reserved;
-    return start ? String(start) : "";
-  });
-  const [staff, setStaff] = useState<CashStaffSnap[]>(() => existing?.staff ?? staffForDate(settings.staff, date));
+  const [customers, setCustomers] = useState(restored?.customers ?? base.customers);
+  const [staff, setStaff] = useState<CashStaffSnap[]>(restored?.staff ?? base.staff);
+  // Consumo da equipe: sai do repique de cada um no fim do mês (não entra no total do dia)
+  const [staffCharges, setStaffCharges] = useState<CashStaffCharge[]>(restored?.staffCharges ?? base.staffCharges);
+  const applyValues = (v: FormValues) => {
+    setAmounts(v.amounts);
+    setRepique(v.repique);
+    setCustomers(v.customers);
+    setStaff(v.staff);
+    setStaffCharges(v.staffCharges);
+  };
+  // Rascunho = o que foi digitado e difere de como o dia abriu
+  const formSig = formSignature({ amounts, repique, customers, staff, staffCharges });
+  const [baseSig] = useState(() => formSignature(base));
+  const hasDraft = !readOnly && formSig !== baseSig;
+  useEffect(() => {
+    if (readOnly) return;
+    if (formSig !== baseSig) saveDayDraft({ date, basedOn, savedAt: Date.now(), ...(JSON.parse(formSig) as FormValues) });
+    else if (!pendingDraft) dropDayDraft(date);
+  }, [formSig, baseSig, date, basedOn, readOnly, pendingDraft]);
+  const discardDraft = () => {
+    applyValues(base);
+    dropDayDraft(date);
+  };
   const [useCurrentFees, setUseCurrentFees] = useState(!existing);
-  const [quick, setQuick] = useState("");
-  const [quickMsg, setQuickMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const repiqueRef = useRef<HTMLInputElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -355,24 +453,30 @@ function DayForm({
   // Pagos só pelo tipo em Pedidos: quanto de cada tipo já foi posto nas formas dele
   const toSplit = prefill ? splitProgress(prefill.toSplit, parsed.map((p) => ({ kind: p.row.kind, cents: p.cents }))) : [];
 
-  const draft: Omit<CashDay, "createdBy" | "updatedBy" | "createdAt" | "updatedAt"> = {
-    date,
-    amounts: Object.fromEntries(parsed.filter((p) => p.cents).map((p) => [p.row.id, p.cents!])),
-    methods: parsed
-      .filter((p) => p.cents)
-      .map(({ row }) => ({ id: row.id, name: row.name, ...(row.code !== undefined ? { code: row.code } : {}), kind: row.kind, feeBps: row.feeBps })),
-    repique: repiqueCents ?? 0,
-    customers: customersN ?? 0,
-    staff,
+  const buildDay = (v: FormValues): Omit<CashDay, "createdBy" | "updatedBy" | "createdAt" | "updatedAt"> => {
+    const cents = rows.map((row) => ({ row, cents: parseAmountExpr(v.amounts[row.id] ?? "") }));
+    const people = v.customers.trim();
+    return {
+      date,
+      amounts: Object.fromEntries(cents.filter((p) => p.cents).map((p) => [p.row.id, p.cents!])),
+      methods: cents
+        .filter((p) => p.cents)
+        .map(({ row }) => ({ id: row.id, name: row.name, ...(row.code !== undefined ? { code: row.code } : {}), kind: row.kind, feeBps: row.feeBps })),
+      repique: parseAmountExpr(v.repique) ?? 0,
+      customers: /^\d+$/.test(people) ? Number(people) : 0,
+      staff: v.staff,
+      ...(v.staffCharges.length ? { staffCharges: v.staffCharges } : {}),
+    };
   };
+  const draft = buildDay({ amounts, repique, customers, staff, staffCharges });
   const totals = dayTotals(draft);
   const signature = JSON.stringify(draft);
-  // Como o formulário abriu (o primeiro desenho); diferente disso = alteração não salva
-  const [initialSignature] = useState(signature);
+  // Como o dia abriu sem rascunho; diferente disso = alteração não salva
+  const [initialSignature] = useState(() => JSON.stringify(buildDay(base)));
   const dirty = signature !== initialSignature;
   const repiqueTooBig = draft.repique > totals.total;
   const feesDiffer = !!existing && rows.some((r) => r.snap && r.current && r.snap.feeBps !== r.current.feeBps && amounts[r.id]);
-  const canSave = !readOnly && !busy && !invalid && !repiqueTooBig && totals.total > 0 && (dirty || !existing);
+  const canSave = !readOnly && !busy && !invalid && !repiqueTooBig && canCloseDay({ total: totals.total, staffCharges }) && (dirty || !existing);
 
   const scheduled = staffForDate(settings.staff, date);
   const chips: CashStaffSnap[] = [
@@ -385,27 +489,18 @@ function DayForm({
   const shareSplit = splitByShares(draft.repique, staff.map((s) => s.shares), dayTurn(date));
   const evenShares = staff.every((s) => s.shares === staff[0]?.shares);
 
-  const quickAdd = () => {
-    const m = quick.trim().match(/^(\d+)\s*[=:\s]\s*(.+)$/);
-    if (!m) return setQuickMsg({ ok: false, text: 'Formato: código e valor, como 3 1012,51' });
-    const row = rows.find((r) => r.code === Number(m[1]));
-    if (!row) return setQuickMsg({ ok: false, text: `Nenhuma forma com o código ${m[1]}.` });
-    const cents = parseAmountExpr(m[2]);
-    if (!cents) return setQuickMsg({ ok: false, text: `Valor inválido: ${m[2]}` });
-    setAmounts((a) => ({ ...a, [row.id]: a[row.id]?.trim() ? `${a[row.id].trim()}+${amountToInput(cents)}` : amountToInput(cents) }));
-    setQuickMsg({ ok: true, text: `${brl(cents)} em ${row.name}` });
-    setQuick("");
-  };
-
   const save = async () => {
     if (!canSave) return;
     setBusy(true);
+    // O rascunho sai antes (a tela recomeça assim que o banco responde) e volta se der erro
+    dropDayDraft(date);
     try {
       await CashRepository.saveDay(draft, existing);
       addAlert(existing ? "Fechamento atualizado." : "Dia fechado.", { tone: "success" });
       if (prefill) onPrefillDone();
     } catch (error) {
       console.error(error);
+      saveDayDraft({ date, basedOn, savedAt: Date.now(), ...(JSON.parse(formSig) as FormValues) });
       addAlert("Não foi possível salvar o fechamento.", { tone: "error" });
     } finally {
       setBusy(false);
@@ -433,6 +528,7 @@ function DayForm({
     setBusy(true);
     try {
       await CashRepository.deleteDay(existing);
+      dropDayDraft(date);
       setConfirmDelete(false);
       addAlert("Dia resetado.", { tone: "success" });
     } catch (error) {
@@ -460,6 +556,17 @@ function DayForm({
             </span>
           )}
         </div>
+        {hasDraft && (
+          <div className="flex items-center gap-2 rounded-xl border border-[#ffd36b]/40 bg-[#ffd36b]/[0.08] px-2.5 py-1.5 text-xs text-[#ffd36b]">
+            <LuPencilLine size={13} aria-hidden />
+            <span>
+              <strong className="font-semibold">Rascunho</strong> guardado neste aparelho · ainda não salvo no caixa
+            </span>
+            <button type="button" onClick={discardDraft} className="ml-1 rounded-md px-1.5 py-0.5 text-[11px] underline underline-offset-2 hover:bg-[#ffd36b]/15 cursor-pointer">
+              Descartar
+            </button>
+          </div>
+        )}
         {existing && !readOnly && (
           <Btn tone="danger" onClick={() => setConfirmDelete(true)} disabled={busy}>
             <LuRotateCcw size={13} /> Resetar o dia
@@ -473,6 +580,43 @@ function DayForm({
           Mês travado: os dias não podem ser alterados. Para destravar, use a aba Mês.
         </Notice>
       )}
+      {pendingDraft && !readOnly && (
+        <Notice tone="warn">
+          <LuPencilLine size={12} className="mr-1 inline" />
+          Há um rascunho deste dia guardado neste aparelho ({stampLabel(pendingDraft.savedAt)}) que não foi aberto
+          {fromPedidos ? ", porque os valores vieram agora dos Pedidos." : ", porque o fechamento foi alterado depois dele."}
+          <span className="mt-2 flex flex-wrap gap-2">
+            <Btn
+              onClick={() => {
+                applyValues(pendingDraft);
+                setPendingDraft(null);
+              }}
+            >
+              Usar o rascunho
+            </Btn>
+            <Btn
+              onClick={() => {
+                dropDayDraft(date);
+                setPendingDraft(null);
+              }}
+            >
+              Descartar o rascunho
+            </Btn>
+          </span>
+        </Notice>
+      )}
+      {pubDay?.kind === "closed" && !existing && (
+        <Notice tone="warn">
+          <LuMoon size={12} className="mr-1 inline" />
+          Dia marcado como pub fechado em Configurações → Geral{pubDay.reason ? ` (${pubDay.reason})` : ""}. Se o pub abriu mesmo assim, o fechamento pode ser feito normalmente.
+        </Notice>
+      )}
+      {pubDay?.kind === "extra" && !existing && (
+        <Notice>
+          <LuCalendarPlus size={12} className="mr-1 inline" />
+          Dia aberto fora da escala{pubDay.reason ? ` (${pubDay.reason})` : ""}: a equipe não vem marcada sozinha. Marcar abaixo quem trabalhou, para dividir o repique.
+        </Notice>
+      )}
       {!canWrite && !locked && <Notice>Somente leitura: o perfil não tem a permissão &quot;Fechar o dia&quot;.</Notice>}
       {prefill && (
         <PedidosNotice
@@ -483,36 +627,22 @@ function DayForm({
             setAmounts(Object.fromEntries(Object.entries(prefill.amounts).map(([id, c]) => [id, amountToInput(c)])));
             setRepique(amountToInput(prefill.repique));
             setCustomers(prefill.customers ? String(prefill.customers) : "");
+            setStaffCharges(prefill.staffCharges.map((c, i) => ({ id: `p${i}-${c.staffId}`, ...c })));
           }}
           onDismiss={onPrefillDone}
         />
       )}
 
       {!readOnly && (
-        <div className="flex flex-col gap-1.5 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-3">
-          <label className="flex items-center gap-2">
-            <LuZap size={14} className="shrink-0 text-primary-gold/60" />
-            <input
-              value={quick}
-              onChange={(e) => setQuick(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  quickAdd();
-                }
-              }}
-              placeholder="Lançar por código: 3 1012,51 e Enter"
-              aria-label="Lançar por código"
-              className={`${fieldCls} border-primary-gold/20`}
-            />
-          </label>
-          {quickMsg && (
-            <span className={`pl-6 text-[11px] ${quickMsg.ok ? "text-[#7bd88f]" : "text-invalid-color"}`}>
-              {quickMsg.ok ? "Adicionado: " : ""}
-              {quickMsg.text}
-            </span>
-          )}
-        </div>
+        <QuickLaunch
+          rows={rows}
+          amounts={amounts}
+          setAmounts={setAmounts}
+          onEmptyEnter={() => {
+            repiqueRef.current?.focus();
+            repiqueRef.current?.select();
+          }}
+        />
       )}
 
       <section className="flex flex-col gap-2 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-3.5">
@@ -597,6 +727,7 @@ function DayForm({
             Repique <InfoTip text={CASH_TIPS.repique} />
           </span>
           <input
+            ref={repiqueRef}
             data-cash-field
             value={repique}
             onChange={(e) => setRepique(e.target.value)}
@@ -622,7 +753,12 @@ function DayForm({
             data-cash-field
             value={customers}
             onChange={(e) => setCustomers(e.target.value)}
-            onKeyDown={nextOnEnter}
+            onKeyDown={(e) => {
+              // Último campo: Enter leva ao Salvar (mais um Enter salva)
+              if (e.key !== "Enter") return;
+              e.preventDefault();
+              saveRef.current?.focus();
+            }}
             disabled={readOnly}
             inputMode="numeric"
             placeholder="0"
@@ -694,6 +830,8 @@ function DayForm({
         )}
       </section>
 
+      <StaffChargesSection date={date} charges={staffCharges} onChange={setStaffCharges} staff={settings.staff} readOnly={readOnly} />
+
       <section className="sticky bottom-0 z-10 flex flex-col gap-3 rounded-2xl border border-primary-gold/30 bg-primary-black/95 p-3.5 backdrop-blur">
         <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-3">
           <Sum label="Total" value={brl(totals.total)} info={CASH_TIPS.total} strong />
@@ -709,6 +847,10 @@ function DayForm({
             <span className="mr-auto text-[11px] text-primary-gold/45">
               {invalid
                 ? "Corrija os campos em vermelho."
+                : totals.total === 0 && staffCharges.length > 0
+                  ? existing && !dirty
+                    ? "Dia fechado só com o consumo da equipe."
+                    : "Sem valores: o dia fecha só com o consumo da equipe."
                 : totals.total === 0
                   ? !existing && attendance
                     ? `Clientes salvos (${attendance}). Falta lançar os valores para fechar o dia.`
@@ -718,15 +860,17 @@ function DayForm({
                   : existing && !dirty
                     ? "Nenhuma alteração."
                     : existing
-                      ? "Alterações não salvas."
-                      : ""}
+                      ? "Alterações não salvas (rascunho guardado neste aparelho)."
+                      : hasDraft
+                        ? "Rascunho guardado neste aparelho. Falta salvar o dia."
+                        : ""}
             </span>
             {!existing && (
               <Btn onClick={savePeople} disabled={!canSavePeople} className="px-4 py-2 text-sm" title="Guarda só o número de clientes; o dia continua sem fechamento até lançar os valores">
                 <LuUsers size={14} /> {attendance && customersN === attendance ? "Clientes salvos" : "Salvar só os clientes"}
               </Btn>
             )}
-            <Btn tone="primary" onClick={save} disabled={!canSave} className="px-4 py-2 text-sm">
+            <Btn ref={saveRef} tone="primary" onClick={save} disabled={!canSave} className="px-4 py-2 text-sm">
               <LuSave size={14} /> {busy ? "Salvando…" : existing ? "Salvar correção" : "Salvar o dia"}
             </Btn>
           </div>

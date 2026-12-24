@@ -4,11 +4,16 @@ import { useState } from "react";
 import { LuFileSpreadsheet } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { splitRepique, type RepiqueDay } from "@/caixa/calc";
-import { businessDate, monthLabel, monthOf, weeksOfMonth, WEEKDAY_LONG } from "@/caixa/dates";
+import { businessDate, monthLabel, monthOf, shiftMonth, weeksOfMonth, WEEKDAY_LONG } from "@/caixa/dates";
+import { carriedInto, monthStaffCharges, repiqueBalances, staffChargesOf } from "@/caixa/staffCharges";
+import StaffChargeDetail from "./staffChargeDetail";
+import { usePermissions } from "@/permissions/PermissionsProvider";
+import CashRepository from "@/services/repositories/CashRepository";
+import StaffBalanceDecisions from "./staffBalanceDecisions";
 import { weekdayOf } from "@/rental/dates";
 import { downloadXlsx } from "../carcassonne/stats-export";
 import { Btn, Seg } from "../mapa/ui";
-import { brl, InfoTip, MonthPicker, Notice, StatCard, TableWrap, td, th, useCashSettings, useMonthDays } from "./cashShared";
+import { brl, InfoTip, MonthPicker, Notice, StatCard, TableWrap, td, th, useCashMonth, useCashSettings, useMonthDays } from "./cashShared";
 import { CASH_TIPS } from "./cashTips";
 
 const shortDate = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
@@ -38,10 +43,30 @@ export default function RepiqueTab({ month, onMonth }: { month: string | null; o
   const weeks = weeksOfMonth(ym, settings.data.weekStartsOn);
   const [period, setPeriod] = useState<"mes" | "semana">("mes");
   const [weekStart, setWeekStart] = useState<string | null>(null);
+  // Janela "o que foi consumido" de uma pessoa (coluna Consumo)
+  const [consumoOf, setConsumoOf] = useState<{ id: string; name: string } | null>(null);
   const week =
     weeks.find((w) => w.start === weekStart) ?? weeks.find((w) => today >= w.start && today <= w.end) ?? weeks[weeks.length - 1];
   const inPeriod = period === "mes" ? days.data : days.data.filter((d) => d.date >= week.start && d.date <= week.end);
   const split = splitRepique(inPeriod);
+  // Consumo da equipe (só na visão do mês): repique − consumo − o que veio do mês anterior
+  const { can } = usePermissions();
+  const monthDoc = useCashMonth(ym);
+  const prevDoc = useCashMonth(shiftMonth(ym, -1));
+  const consumo = monthStaffCharges(days.data);
+  const carried = carriedInto(prevDoc.data);
+  const balances = repiqueBalances(split.staff, consumo, carried);
+  const consumoTotal = balances.reduce((t, b) => t + b.consumo, 0);
+  const carriedTotal = balances.reduce((t, b) => t + b.carried, 0);
+  const withDeductions = period === "mes" && (consumoTotal > 0 || carriedTotal > 0);
+  const decide = async (staffId: string, decision: { action: "carry" | "settled"; cents: number; name: string } | null) => {
+    try {
+      await CashRepository.saveStaffBalance(ym, staffId, decision);
+    } catch (error) {
+      console.error(error);
+      addAlert("Não foi possível salvar. Confira a internet e a permissão.", { tone: "error" });
+    }
+  };
   const label = period === "mes" ? monthLabel(ym) : `semana de ${shortDate(week.start)} a ${shortDate(week.end)}`;
 
   const exportExcel = async () => {
@@ -50,13 +75,32 @@ export default function RepiqueTab({ month, onMonth }: { month: string | null; o
         [
           {
             name: "Por pessoa",
-            rows: [
+            rows: withDeductions
+              ? [
+                  ["Pessoa", "Dias", "Repique (R$)", "Consumo (R$)", "Do mês anterior (R$)", "Recebe (R$)"],
+                  ...balances.map((b) => [b.name, b.days, b.repique / 100, b.consumo / 100, b.carried / 100, b.net / 100]),
+                ]
+              : [
               ["Pessoa", "Dias", "Valor (R$)"],
               ...split.staff.map((p) => [p.name, p.days, p.amount / 100]),
               ...(split.unassigned ? [["Sem divisão", "", split.unassigned / 100]] : []),
               ["Total", "", split.total / 100],
             ],
           },
+          ...(withDeductions
+            ? [
+                {
+                  name: "Consumo da equipe",
+                  rows: [
+                    ["Data", "Pessoa", "Valor (R$)"],
+                    ...days.data
+                      .flatMap((d) => (d.staffCharges ?? []).map((c) => ({ date: d.date, ...c })))
+                      .sort((a, b) => (a.date < b.date ? -1 : 1))
+                      .map((c) => [shortDate(c.date), c.name, c.cents / 100]),
+                  ],
+                },
+              ]
+            : []),
           {
             name: "Por dia",
             rows: [
@@ -124,13 +168,21 @@ export default function RepiqueTab({ month, onMonth }: { month: string | null; o
 
       {loading ? (
         <p className="py-10 text-center text-sm text-primary-gold/50">Carregando…</p>
-      ) : split.days.length === 0 ? (
+      ) : split.days.length === 0 && !withDeductions ? (
         <Notice>Nenhum repique lançado {period === "mes" ? `em ${label}` : `na ${label}`}.</Notice>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             <StatCard label="Repique do período" value={brl(split.total)} hint={cap(label)} info={CASH_TIPS.repiqueDivisao} tone="strong" />
             <StatCard label="Dias com repique" value={split.days.length} />
+            {withDeductions && (
+              <StatCard
+                label="Consumo da equipe"
+                value={brl(consumoTotal)}
+                hint={carriedTotal ? `+ ${brl(carriedTotal)} vindo do mês anterior` : "Descontado de cada um"}
+                info="O que a equipe consumiu no mês (lançado no Fechar o dia ou pelo Descontar do repique de Pedidos). Sai do repique de cada um."
+              />
+            )}
             {split.unassigned > 0 ? (
               <StatCard
                 label="Sem divisão"
@@ -164,11 +216,39 @@ export default function RepiqueTab({ month, onMonth }: { month: string | null; o
                 <tr>
                   <th className={th}>Pessoa</th>
                   <th className={`${th} text-right`}>Dias trabalhados</th>
+                  {withDeductions && <th className={`${th} text-right`}>Repique</th>}
+                  {withDeductions && <th className={`${th} text-right`}>Consumo</th>}
+                  {withDeductions && carriedTotal > 0 && <th className={`${th} text-right`}>Do mês anterior</th>}
                   <th className={`${th} text-right`}>Recebe</th>
                 </tr>
               </thead>
               <tbody>
-                {split.staff.map((p) => (
+                {withDeductions && balances.map((b) => (
+                  <tr key={b.id}>
+                    <td className={`${td} font-medium text-primary-gold`}>{b.name}</td>
+                    <td className={`${td} text-right`}>{b.days}</td>
+                    <td className={`${td} text-right`}>{brl(b.repique)}</td>
+                    <td className={`${td} text-right`}>
+                      {b.consumo ? (
+                        <button
+                          type="button"
+                          onClick={() => setConsumoOf({ id: b.id, name: b.name })}
+                          title="Ver o que foi consumido"
+                          className="rounded-md px-1.5 py-0.5 underline decoration-primary-gold/30 underline-offset-4 hover:bg-primary-gold/[0.08] hover:decoration-primary-gold cursor-pointer"
+                        >
+                          − {brl(b.consumo)}
+                        </button>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    {carriedTotal > 0 && <td className={`${td} text-right`}>{b.carried ? `− ${brl(b.carried)}` : "—"}</td>}
+                    <td className={`${td} text-right text-base font-semibold ${b.net < 0 ? "text-[#ffbd80]" : "text-primary-gold"}`}>
+                      {b.net < 0 ? `deve ${brl(-b.net)}` : brl(b.net)}
+                    </td>
+                  </tr>
+                ))}
+                {!withDeductions && split.staff.map((p) => (
                   <tr key={p.id}>
                     <td className={`${td} font-medium text-primary-gold`}>{p.name}</td>
                     <td className={`${td} text-right`}>{p.days}</td>
@@ -178,6 +258,26 @@ export default function RepiqueTab({ month, onMonth }: { month: string | null; o
               </tbody>
             </TableWrap>
           </section>
+
+          {withDeductions && (
+            <StaffBalanceDecisions
+              ym={ym}
+              balances={balances}
+              decisions={monthDoc.data.staffBalances ?? {}}
+              canDecide={can("caixa.config")}
+              onDecide={decide}
+            />
+          )}
+          {consumoOf && (
+            <StaffChargeDetail
+              title={`Consumo de ${consumoOf.name} em ${monthLabel(ym)}`}
+              entries={staffChargesOf(days.data, consumoOf.id)}
+              onClose={() => setConsumoOf(null)}
+            />
+          )}
+          {period === "semana" && Object.keys(consumo).length > 0 && (
+            <Notice>O consumo da equipe é descontado na visão do mês.</Notice>
+          )}
 
           <section className="flex flex-col gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/60">Dia a dia</span>

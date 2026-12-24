@@ -9,6 +9,8 @@
  * aparece), com prévia e teste; "Imprimir teste" sai como curiosidade.
  * Versão 0.6.1: visual novo (barra de título escura, faixa de situação com a
  * impressora animada, ícones, fontes e logo do site, papel com picote).
+ * Versão 0.6.2: margem esquerda e direita no papel (padrão 3 letras de cada
+ * lado), feita com espaços para funcionar em qualquer marca de impressora.
  */
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from "firebase/auth";
 import { doc, onSnapshot, type Unsubscribe } from "firebase/firestore";
@@ -18,6 +20,7 @@ import {
   DEFAULT_TICKET_STYLE,
   isJobExpired,
   MAX_FEED,
+  MAX_MARGIN,
   MAX_ITEM_GAP,
   PRINT_AGENT_FILE,
   printerForSector,
@@ -33,6 +36,7 @@ import { ipcErrorMessage, type AgentApi, type AgentInfo, type WindowsPrinter } f
 import {
   ALL_SECTORS,
   cleanSectors,
+  areaFor,
   colsFor,
   MAX_PRINTERS,
   printerProblem,
@@ -384,7 +388,6 @@ function jobRow(job: PrintJob, now: number, fresh: boolean) {
     .join(" · ");
   const open = openJobs.has(job.id);
   const printer = printerForSector(settings.printers, job.sector);
-  const cols = printer ? colsFor(printer.width) : 32;
   const maxAge = runner?.queueMaxAgeMs;
   const note =
     job.status === "impresso" && job.printer
@@ -434,7 +437,7 @@ function jobRow(job: PrintJob, now: number, fresh: boolean) {
         busy.has(job.id) ? "Imprimindo…" : job.status === "impresso" ? "De novo" : "Imprimir",
       ),
     ),
-    open && h("div", { class: "job-paper" }, ticketPreview(jobLines(job, printer, now), cols)),
+    open && h("div", { class: "job-paper" }, ticketPreview(jobLines(job, printer, now), printer)),
   );
 }
 
@@ -480,16 +483,25 @@ function renderJobs() {
 // ── Prévia do papel ──
 
 /** O papel como vai sair: letra grande desenhada grande (mesma largura do papel). */
-function ticketPreview(lines: TicketLine[], cols: number) {
+/**
+ * Prévia do papel como a impressora desenha: largura total do papel, margem
+ * esquerda em letra normal (também antes da letra grande) e o texto na área.
+ * Sem impressora (já apagada): 80 mm sem margem, como o papel foi montado.
+ */
+function ticketPreview(lines: TicketLine[], printer: Pick<PrinterConfig, "width" | "style"> | null) {
+  const full = printer ? colsFor(printer.width) : 48;
+  const { left, width: cols } = printer ? areaFor(printer) : { left: 0, width: 48 };
+  // Um elemento por linha (o mesmo nó em duas linhas sairia de uma delas)
+  const margin = () => (left ? h("span", { class: "m" }, " ".repeat(left)) : null);
   return h(
     "div",
-    { class: cols > 40 ? "ticket w80" : "ticket", role: "img", "aria-label": "Prévia do papel" },
+    { class: full > 40 ? "ticket w80" : "ticket", role: "img", "aria-label": "Prévia do papel", style: `--cols:${full}` },
     lines.flatMap((l) => {
-      if (l.kind === "rule") return [h("div", {}, "-".repeat(cols))];
+      if (l.kind === "rule") return [h("div", {}, margin(), "-".repeat(cols))];
       if (l.kind === "feed") return Array.from({ length: Math.max(1, l.lines) }, () => h("div", {}, " "));
       const width = l.big ? Math.floor(cols / 2) : cols;
       const text = l.align === "center" ? " ".repeat(Math.max(0, Math.floor((width - l.text.length) / 2))) + l.text : l.text;
-      return [h("div", { class: [l.big ? "big" : "", l.bold ? "bold" : ""].join(" ").trim() || false }, text || " ")];
+      return [h("div", { class: [l.big ? "big" : "", l.bold ? "bold" : ""].join(" ").trim() || false }, margin(), text || " ")];
     }),
   );
 }
@@ -729,8 +741,7 @@ function renderForm() {
   const preview = h("div", { class: "preview-slot" });
   const updatePreview = () => {
     const sector = p.sectors.find((s) => s !== ALL_SECTORS) ?? (p.name.trim() || "Cozinha");
-    const cols = colsFor(p.width);
-    mount(preview, ticketPreview(ticketLayout(sampleJob(sector, Date.now()), cols, Date.now(), p.style), cols));
+    mount(preview, ticketPreview(ticketLayout(sampleJob(sector, Date.now()), areaFor(p).width, Date.now(), p.style), p));
   };
   const setStyle = (patch: Partial<TicketStyle>) => {
     p.style = { ...p.style, ...patch };
@@ -761,6 +772,7 @@ function renderForm() {
         Array.from({ length: max + 1 }, (_, n) => h("option", { value: String(n), selected: n === value }, text(n))),
       ),
     );
+  const marginText = (n: number) => (n === 0 ? "Nenhuma" : n === 1 ? "1 letra" : `${n} letras`) + (n === DEFAULT_TICKET_STYLE.marginLeft ? " (padrão)" : "");
   const testStyle = async (button: HTMLButtonElement) => {
     if (!runner) return;
     if (p.kind === "windows" && !p.windowsName) return void (errorEl.textContent = "Escolha a impressora do Windows para imprimir o teste.");
@@ -789,12 +801,19 @@ function renderForm() {
       numberSelect("ps-gap", "Espaço entre os itens", p.style.itemGap, MAX_ITEM_GAP, (n) => (n === 0 ? "Nenhum" : n === 1 ? "1 linha" : `${n} linhas`), (n) => setStyle({ itemGap: n })),
       numberSelect("ps-feed", "Linhas em branco no fim", p.style.feed, MAX_FEED, (n) => (n === 0 ? "Nenhuma" : n === 1 ? "1 linha" : `${n} linhas`), (n) => setStyle({ feed: n })),
     ),
+    h(
+      "div",
+      { class: "row" },
+      numberSelect("ps-margin-left", "Margem esquerda", p.style.marginLeft, MAX_MARGIN, marginText, (n) => setStyle({ marginLeft: n })),
+      numberSelect("ps-margin-right", "Margem direita", p.style.marginRight, MAX_MARGIN, marginText, (n) => setStyle({ marginRight: n })),
+    ),
+    h("small", { class: "hint" }, "Começo das linhas saindo cortado: aumente a margem esquerda. Texto encostado na borda: aumente as duas."),
     styleCheck("bigSector", "Setor em letra grande no topo"),
     styleCheck("showTable", "Mesa"),
     styleCheck("showWaiter", "Garçom"),
     styleCheck("showTime", "Data e horário"),
     styleCheck("showCode", "Código no fim (#), para achar o papel nas últimas impressões"),
-    h("small", { class: "hint" }, "Na conta do cliente valem só as linhas em branco do fim e o código. Prévia com uma comanda de exemplo:"),
+    h("small", { class: "hint" }, "Na conta do cliente valem só as margens, as linhas em branco do fim e o código. Prévia com uma comanda de exemplo:"),
     preview,
     h("button", { type: "button", class: "btn small", onClick: (e: Event) => void testStyle(e.currentTarget as HTMLButtonElement) }, icon("printer", 14), "Imprimir teste com estes ajustes"),
   );
@@ -960,7 +979,7 @@ function recentRow(r: RecentPrint) {
         icon(busy.has(key) ? "loader" : "rotate", 16, busy.has(key) ? "spin" : ""),
       ),
     ),
-    open && h("div", { class: "job-paper" }, ticketPreview(r.lines, printer ? colsFor(printer.width) : 48)),
+    open && h("div", { class: "job-paper" }, ticketPreview(r.lines, printer ?? null)),
   );
 }
 

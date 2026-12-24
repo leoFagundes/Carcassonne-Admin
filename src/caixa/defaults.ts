@@ -1,4 +1,5 @@
 import { CASH_KINDS, type CashActor, type CashDay, type CashKind, type CashMethod, type CashMethodSnap, type CashMonth, type CashParticipation, type CashSettings, type CashStaff, type CashStaffSnap } from "./types";
+import { sanitizeStaffBalances, sanitizeStaffCharges } from "./staffCharges";
 
 /** Coleções do caixa no Firestore. */
 export const CASH_COLLECTIONS = {
@@ -114,7 +115,7 @@ function methodSnap(raw: unknown): CashMethodSnap | null {
   return m ? { id: m.id, name: m.name, ...(m.code !== undefined ? { code: m.code } : {}), kind: m.kind, feeBps: m.feeBps } : null;
 }
 
-function staffSnap(raw: unknown): CashStaffSnap | null {
+export function staffSnap(raw: unknown): CashStaffSnap | null {
   const r = obj(raw);
   const id = str(r?.id, 60);
   const name = str(r?.name);
@@ -153,6 +154,7 @@ export function sanitizeCashDay(id: string, raw: unknown): CashDay | null {
     repique: cents(r.repique),
     customers: int(r.customers, 0, 100000) ?? 0,
     staff: list(r.staff, staffSnap),
+    ...(Array.isArray(r.staffCharges) ? { staffCharges: sanitizeStaffCharges(r.staffCharges) } : {}),
     ...(createdBy ? { createdBy } : {}),
     ...(updatedBy ? { updatedBy } : {}),
     ...(createdAt !== undefined ? { createdAt } : {}),
@@ -166,8 +168,10 @@ export function sanitizeCashMonth(raw: unknown): CashMonth {
   const goal = int(r.goal, 0, 1_000_000_000);
   const lockedBy = actor(r.lockedBy);
   const lockedAt = millis(r.lockedAt);
+  const staffBalances = sanitizeStaffBalances(r.staffBalances);
   return {
     ...(goal !== null ? { goal } : {}),
+    ...(staffBalances ? { staffBalances } : {}),
     ...(r.locked === true ? { locked: true } : {}),
     ...(lockedBy ? { lockedBy } : {}),
     ...(lockedAt !== undefined ? { lockedAt } : {}),

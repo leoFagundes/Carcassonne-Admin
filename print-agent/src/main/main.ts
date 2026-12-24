@@ -19,7 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import type { TicketLine } from "../../../src/pedidos/printJobs";
 import { IPC, type PrintRequest, type TrayState, type WindowsPrinter } from "../shared/ipc";
-import { colsFor, isIp, isPort, printerProblem, printerTarget, sanitizePrinter, type PrinterConfig } from "../shared/settings";
+import { areaFor, isIp, isPort, printerProblem, printerTarget, sanitizePrinter, type PrinterConfig } from "../shared/settings";
 import { encodeTicket } from "./escpos";
 import { createLog, recentStore } from "./localFiles";
 import { printWindowsRaw, sendTcp } from "./printers";
@@ -196,7 +196,8 @@ function draftPrinter(raw: unknown): PrinterConfig | null {
 
 /** Manda para a impressora e escreve no registro (o teste de rede espera enquanto imprime). */
 async function printOn(printer: PrinterConfig, lines: TicketLine[], docName: string) {
-  const bytes = encodeTicket(lines, { cols: colsFor(printer.width), cut: printer.cut });
+  const area = areaFor(printer);
+  const bytes = encodeTicket(lines, { cols: area.width, left: area.left, cut: printer.cut });
   monitor?.setBusy(printer.id, true);
   try {
     if (printer.kind === "rede") await sendTcp(printer.ip, printer.port, bytes);
