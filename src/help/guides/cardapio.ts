@@ -142,8 +142,13 @@ export const cardapioGuides: Guide[] = [
       "Adicione horários (dias da semana + início e fim) ou deixe sem horário para valer o dia todo.",
       "Deixe **ativo** ligado e salve.",
     ],
+    points: [
+      "O popup aparece logo depois que o cardápio termina de carregar, já com a imagem pronta.",
+      "**Ocultar por hoje** esconde só aquele popup naquele aparelho, até as 6h da manhã seguinte. Outro popup (de outro horário, ou um novo) ainda aparece.",
+      "Se a imagem não carregar em alguns segundos, o popup não é mostrado naquela visita.",
+    ],
     warning: "Dois popups ativos com horários que se cruzam aparecem com aviso de conflito: só um é mostrado por vez.",
-    keywords: ["popup", "banner", "anúncio", "propaganda"],
+    keywords: ["popup", "banner", "anúncio", "propaganda", "ocultar por hoje"],
     link: { href: "/menu?createpopup=true", label: "Abrir Popups" },
   },
 

@@ -1,0 +1,89 @@
+/* Tela de carregamento das vitrines (cardápio, coleção): cobre a página até
+   o conteúdo e os botões flutuantes estarem prontos, para nada aparecer num
+   jeito e depois pular para outro. Só transform e opacidade animam. */
+
+.site-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  background: var(--color-primary-black);
+  touch-action: none;
+  transition: opacity 0.35s ease;
+}
+
+.site-loading[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.site-loading-logo {
+  width: 88px;
+  height: 88px;
+  opacity: 0;
+  animation:
+    site-loading-in 0.5s ease 0.1s forwards,
+    site-loading-breathe 2.4s ease-in-out 0.6s infinite;
+}
+
+.site-loading-bar {
+  position: relative;
+  width: 120px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(230 197 107 / 0.14);
+  opacity: 0;
+  animation: site-loading-in 0.5s ease 0.25s forwards;
+}
+
+.site-loading-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--color-primary-gold), transparent);
+  animation: site-loading-sweep 1.3s ease-in-out infinite;
+}
+
+@keyframes site-loading-in {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes site-loading-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes site-loading-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-loading-logo,
+  .site-loading-bar {
+    opacity: 1;
+    animation: none;
+  }
+
+  .site-loading-bar > span {
+    animation: none;
+    transform: translateX(75%);
+  }
+}

@@ -36,6 +36,7 @@ import ComboRepository from "@/services/repositories/ComboRepository";
 import InfoRepository from "@/services/repositories/InfoRepository";
 import MenuItemRepository from "@/services/repositories/MenuItemRepository";
 import Popup from "@/components/popup";
+import SiteLoading from "@/components/siteLoading";
 import TypesOrderRepository from "@/services/repositories/TypesOrderRepository";
 import { menuPlaceholderFor } from "@/utils/menuIllustrations";
 import PopupRepository from "@/services/repositories/PopupRepository";
@@ -64,13 +65,17 @@ export default function ClientMenuPage() {
   const [combos, setCombos] = useState<ComboType[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItemType[]>([]);
   const [typesOrder, setTypesOrder] = useState<TypeOrderType[]>([]);
-  const [popup, setPopup] = useState<PopupType>();
+  const [popup, setPopup] = useState<PopupType & { id: string }>();
   const [currentMenuItem, setCurrentMenuItem] = useState("");
   const [isAutoScrolling, setIsAutoScrolling] = useState(false);
   const [isPopupOpen, setIsPopupOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [compact, setCompact] = useState(false);
   const [loading, setLoading] = useState(true);
+  // Botões flutuantes já sabem como aparecer (ScrollUp)
+  const [fabReady, setFabReady] = useState(false);
+  // Tudo pronto: o carregamento sai e a página aparece de uma vez
+  const ready = !loading && fabReady;
 
   const menuRef = useRef<HTMLDivElement>(null);
   useScrollFade(menuRef);
@@ -428,12 +433,14 @@ export default function ClientMenuPage() {
           }}
         />
 
-        {popup && isPopupOpen && (
+        <SiteLoading done={ready} label="Carregando o cardápio" />
+
+        {popup && isPopupOpen && ready && (
           <Popup
+            popupId={popup.id}
             url={popup.src}
             title={popup.title}
             description={popup.description}
-            isOpen={isPopupOpen}
             onClose={() => setIsPopupOpen(false)}
           />
         )}
@@ -688,7 +695,7 @@ export default function ClientMenuPage() {
             placeholder={menuPlaceholderFor(sheet.item, typesOrder)}
           />
         )}
-        <ScrollUp onSearch={openSearch} searchHintReady={!loading && !isPopupOpen} />
+        <ScrollUp onSearch={openSearch} searchHintReady={ready && !isPopupOpen} onReady={() => setFabReady(true)} />
       </div>
     </>
   );

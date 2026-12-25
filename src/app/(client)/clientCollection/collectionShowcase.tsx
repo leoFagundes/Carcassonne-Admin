@@ -34,6 +34,7 @@ import { useClientGameSpots } from "@/components/floorplan/usePublicMap";
 import FiltersSheet from "./filtersSheet";
 import MyListSheet from "./myListSheet";
 import CollectionSkeleton from "./collectionSkeleton";
+import SiteLoading from "@/components/siteLoading";
 import EmptyMeeple from "@/components/emptyMeeple";
 import {
   CollectionView,
@@ -97,6 +98,8 @@ export default function CollectionShowcase({ forSale }: { forSale: boolean }) {
   // Jogos da outra vitrine (à venda, para quem está no acervo, e vice-versa)
   const [otherCount, setOtherCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  // Botões flutuantes já sabem como aparecer (ScrollUp)
+  const [fabReady, setFabReady] = useState(false);
   const [filters, setFilters] = useState<GameFilters>(EMPTY_FILTERS);
   const [view, setView] = useState<CollectionView>("grid");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -343,6 +346,8 @@ export default function CollectionShowcase({ forSale }: { forSale: boolean }) {
       <div className="fab-safe relative flex flex-col items-center w-full min-h-screen text-primary-gold px-4 sm:px-8 pb-28">
         {/* Background effects */}
         <div className="hex-bg-coll fixed inset-0 pointer-events-none z-0" />
+        {/* Tudo pronto: o carregamento sai e a página aparece de uma vez */}
+        <SiteLoading done={!loading && fabReady} label={forSale ? "Carregando os jogos à venda" : "Carregando a coleção"} />
         <div
           className="fixed top-0 left-1/2 -translate-x-1/2 w-[600px] h-[300px] pointer-events-none z-0"
           style={{
@@ -670,7 +675,7 @@ export default function CollectionShowcase({ forSale }: { forSale: boolean }) {
           />
         )}
 
-        <ScrollUp />
+        <ScrollUp onReady={() => setFabReady(true)} />
       </div>
     </>
   );

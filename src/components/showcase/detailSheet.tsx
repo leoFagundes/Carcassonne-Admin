@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
 } from "react";
-import gsap from "gsap";
 import { FiX } from "react-icons/fi";
 import { LuMaximize2 } from "react-icons/lu";
 import Button from "@/components/button";
@@ -81,6 +80,11 @@ interface DragState {
  * No celular é uma gaveta que sobe de baixo e fecha arrastando a foto para
  * baixo; no computador, um cartão no centro. Tocar na foto abre ela inteira,
  * e o "voltar" do celular fecha o detalhe.
+ *
+ * Toda a movimentação usa animações do navegador só de transform e
+ * opacidade, criadas juntas e já com os atrasos de cada parte: a placa de
+ * vídeo toca a sequência inteira sozinha, sem depender do processador (que
+ * no celular está ocupado montando o detalhe e a página).
  */
 export default function DetailSheet({
   image,
@@ -120,6 +124,10 @@ export default function DetailSheet({
   const titleRef = useRef<HTMLParagraphElement>(null);
   const priceRef = useRef<HTMLDivElement>(null);
   const animations = useRef<Running[]>([]);
+  // Partes sumindo enquanto a foto está aberta inteira
+  const partsFade = useRef<Animation[]>([]);
+  // Onde a gaveta está durante o arrasto
+  const panelY = useRef(0);
   const flyers = useRef<HTMLElement[]>([]);
   const closing = useRef(false);
   const drag = useRef<DragState | null>(null);
@@ -132,12 +140,8 @@ export default function DetailSheet({
   const src = image && !heroFailed ? image : placeholder;
   const canExpand = !!image && !heroFailed;
 
-  const track = (animation: gsap.core.Animation | Running) => {
-    animations.current.push(
-      "progress" in animation
-        ? { finish: () => animation.progress(1), kill: () => animation.kill() }
-        : animation,
-    );
+  const track = (running: Running) => {
+    animations.current.push(running);
   };
 
   /** Leva ao fim o que estiver animando (ex: a abertura, antes de arrastar). */
@@ -167,35 +171,40 @@ export default function DetailSheet({
     );
   };
 
-  /** Esconde título, preço, selos, botões e alça na posição de onde vão entrar. */
-  const hideHeroParts = () => {
+  /**
+   * Entrada em sequência — o título sobe, o preço vem atrás, selos e botões
+   * chegam — agendada desde já: cada parte fica escondida até a sua vez,
+   * `at` segundos depois de as animações começarem.
+   */
+  const revealParts = (list: Animation[], at: number) => {
     const { handle, close, expand, badges, title, price } = heroParts();
-    gsap.set(allHeroParts(), { opacity: 0 });
-    if (handle) gsap.set(handle, { scaleX: 0.3 });
-    if (close) gsap.set(close, { scale: 0.55, rotate: -90 });
-    if (expand) gsap.set(expand, { scale: 0.6 });
-    if (badges.length) gsap.set(badges, { x: -14 });
-    if (title) gsap.set(title, { y: 16 });
-    if (price) gsap.set(price, { y: 12 });
-  };
-
-  /** Entrada em sequência: o título sobe, o preço vem atrás, selos e botões chegam. */
-  const revealHeroParts = () => {
-    const { handle, close, expand, badges, title, price } = heroParts();
-    const timeline = gsap.timeline({
-      defaults: { ease: "power3.out" },
-      // Termina limpo, sem estilos de animação sobrando
-      onComplete: () => gsap.set(allHeroParts(), { clearProps: "all" }),
-    });
-    if (title) timeline.to(title, { opacity: 1, y: 0, duration: 0.55 }, 0);
-    if (price) timeline.to(price, { opacity: 1, y: 0, duration: 0.5 }, 0.08);
-    if (badges.length) timeline.to(badges, { opacity: 1, x: 0, duration: 0.45, stagger: 0.07 }, 0.05);
-    if (close) {
-      timeline.to(close, { opacity: 1, scale: 1, rotate: 0, duration: 0.55, ease: "back.out(1.7)" }, 0.1);
-    }
-    if (expand) timeline.to(expand, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.7)" }, 0.16);
-    if (handle) timeline.to(handle, { opacity: 1, scaleX: 1, duration: 0.45 }, 0.12);
-    return timeline;
+    const enter = (
+      element: HTMLElement | null,
+      hidden: string,
+      shown: string,
+      duration: number,
+      delay: number,
+      easing: string = EASE.quartOut,
+    ) => {
+      if (!element) return;
+      prepared(
+        list,
+        element,
+        [
+          { opacity: 0, transform: hidden },
+          { opacity: 1, transform: shown },
+        ],
+        { duration: ms(duration), delay: ms(at + delay), easing, fill: "backwards" },
+      );
+    };
+    enter(title, "translateY(16px)", "translateY(0px)", 0.55, 0);
+    enter(price, "translateY(12px)", "translateY(0px)", 0.5, 0.08);
+    badges.forEach((badge, index) =>
+      enter(badge, "translateX(-14px)", "translateX(0px)", 0.45, 0.05 + index * 0.07),
+    );
+    enter(close, "scale(0.55) rotate(-90deg)", "scale(1) rotate(0deg)", 0.55, 0.1, EASE.backOut);
+    enter(expand, "scale(0.6)", "scale(1)", 0.5, 0.16, EASE.backOut);
+    enter(handle, "scaleX(0.3)", "scaleX(1)", 0.45, 0.12);
   };
 
   // ── Foto inteira (visualizador) ────────────────────────────────────────────
@@ -210,21 +219,28 @@ export default function DetailSheet({
 
   /** A foto saiu do detalhe: título, botões e selos somem por baixo dela. */
   const leaveHero = () => {
-    const parts = allHeroParts();
-    gsap.killTweensOf(parts);
-    gsap.to(parts, { opacity: 0, duration: 0.15, ease: "power1.out" });
+    partsFade.current.forEach((animation) => animation.cancel());
+    partsFade.current = allHeroParts().map((element) =>
+      element.animate([{ opacity: getComputedStyle(element).opacity }, { opacity: 0 }], {
+        duration: 150,
+        easing: EASE.quadOut,
+        fill: "forwards",
+      }),
+    );
   };
 
   /** A foto voltou: os elementos entram de novo, na mesma sequência da abertura. */
   const returnHero = () => {
-    const parts = allHeroParts();
-    gsap.killTweensOf(parts);
-    if (prefersReducedMotion()) {
-      gsap.set(parts, { clearProps: "all" });
-      return;
+    const fading = partsFade.current;
+    partsFade.current = [];
+    if (!prefersReducedMotion()) {
+      // A entrada já nasce escondendo as partes; só então o "sumir" sai
+      const reveal: Animation[] = [];
+      revealParts(reveal, 0);
+      reveal.forEach((animation) => animation.play());
+      track(group(reveal));
     }
-    hideHeroParts();
-    track(revealHeroParts());
+    fading.forEach((animation) => animation.cancel());
   };
 
   const closeViewer = () => {
@@ -304,9 +320,8 @@ export default function DetailSheet({
       });
       flyer.root.style.visibility = "hidden";
       flyers.current.push(flyer.root);
-      hideHeroParts();
       const flight = { duration: ms(duration), easing: EASE.quintOut };
-      intro.push(...flyer.fly("toHero", flight));
+      intro.push(...flyer.fly("toHero", { duration: ms(duration), curve: "quintOut" }));
       prepared(intro, flyer.shade, [{ opacity: 0 }, { opacity: 1 }], {
         duration: ms(duration * 0.75),
         easing: EASE.quadOut,
@@ -315,7 +330,7 @@ export default function DetailSheet({
       prepared(intro, flyer.shadow, [{ opacity: 1 }, { opacity: 0 }], { ...flight, fill: "forwards" });
       // Já quase pousada, a foto do painel aparece por baixo da cópia (já
       // pintada quando a cópia some, sem quadro vazio). A cópia some logo
-      // depois, quando os elementos começam a entrar
+      // depois e só então os elementos começam a entrar, sobre a foto de verdade
       prepared(
         intro,
         heroImage,
@@ -326,7 +341,7 @@ export default function DetailSheet({
       prepared(
         intro,
         copy,
-        [{ opacity: 1 }, { opacity: 1, offset: 0.84 }, { opacity: 0, offset: 0.92 }, { opacity: 0 }],
+        [{ opacity: 1 }, { opacity: 1, offset: 0.76 }, { opacity: 0, offset: 0.82 }, { opacity: 0 }],
         { duration: ms(duration), fill: "forwards" },
       ).finished.then(
         () => copy.remove(),
@@ -335,9 +350,9 @@ export default function DetailSheet({
       revealAt = duration * 0.82;
     } else if (!still) {
       // Sem voo (card fora da tela): os elementos entram junto com o painel
-      hideHeroParts();
       revealAt = phone ? 0.22 : 0.12;
     }
+    if (revealAt !== null) revealParts(intro, revealAt);
 
     let started = false;
     const start = () => {
@@ -348,7 +363,6 @@ export default function DetailSheet({
         origin.style.visibility = "hidden";
       }
       intro.forEach((animation) => animation.play());
-      if (revealAt !== null) track(gsap.delayedCall(revealAt, () => track(revealHeroParts())));
     };
     // Levar ao fim (arrastar, abrir a foto) antes de começar também conta
     track(group(intro, start));
@@ -365,7 +379,11 @@ export default function DetailSheet({
       animations.current = [];
       flyers.current.forEach((flyer) => flyer.remove());
       flyers.current = [];
-      gsap.set([overlay, panel, ...allHeroParts()], { clearProps: "all" });
+      partsFade.current.forEach((animation) => animation.cancel());
+      partsFade.current = [];
+      panel.style.transform = "";
+      overlay.style.opacity = "";
+      panelY.current = 0;
       heroImage.style.opacity = "";
       if (origin) origin.style.visibility = "";
     };
@@ -396,26 +414,35 @@ export default function DetailSheet({
       // Tempo para título, X e selos saírem antes de a foto decolar
       const lift = to && !immediate ? 0.16 : 0;
 
-      // Título, preço, selos e botões saem primeiro (elementos pequenos)
-      const partsOut = gsap.timeline({ paused: true });
-      if (to && immediate) {
-        // Arrasto: a cópia da foto cobre tudo na hora
-        partsOut.set(parts, { opacity: 0 }, 0);
-      } else if (to) {
-        const { handle, close: closeButton, expand, badges, title, price } = heroParts();
-        const fade = { opacity: 0, duration: 0.14, ease: "power2.in" };
-        if (title) partsOut.to(title, { ...fade, y: 10 }, 0);
-        if (price) partsOut.to(price, { ...fade, y: 8 }, 0.02);
-        if (badges.length) partsOut.to(badges, { ...fade, x: -10, stagger: 0.02 }, 0);
-        const controls = [closeButton, expand, handle].filter(
-          (element): element is HTMLElement => !!element,
-        );
-        if (controls.length) partsOut.to(controls, { ...fade, scale: 0.7 }, 0);
-      }
-
-      // Véu, gaveta e foto: animações do navegador, como na abertura
+      // Tudo com animações do navegador, como na abertura
       const outro: Animation[] = [];
       const keep: KeyframeAnimationOptions = { fill: "both" };
+
+      // Título, preço, selos e botões saem primeiro (elementos pequenos)
+      if (to && immediate) {
+        // Arrasto: a cópia da foto cobre tudo na hora
+        parts.forEach((element) =>
+          prepared(outro, element, [{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: "forwards" }),
+        );
+      } else if (to) {
+        const { handle, close: closeButton, expand, badges, title, price } = heroParts();
+        const leave = (element: HTMLElement | null, shown: string, hidden: string, delay = 0) => {
+          if (!element) return;
+          prepared(
+            outro,
+            element,
+            [
+              { opacity: 1, transform: shown },
+              { opacity: 0, transform: hidden },
+            ],
+            { duration: ms(0.14), delay: ms(delay), easing: EASE.cubicIn, fill: "forwards" },
+          );
+        };
+        leave(title, "translateY(0px)", "translateY(10px)");
+        leave(price, "translateY(0px)", "translateY(8px)", 0.02);
+        badges.forEach((badge, index) => leave(badge, "translateX(0px)", "translateX(-10px)", index * 0.02));
+        [closeButton, expand, handle].forEach((element) => leave(element, "scale(1)", "scale(0.7)"));
+      }
       prepared(outro, overlay, [{ opacity: getComputedStyle(overlay).opacity }, { opacity: 0 }], {
         ...keep,
         duration: ms(still ? 0.15 : 0.38),
@@ -425,7 +452,7 @@ export default function DetailSheet({
         prepared(outro, panel, [{ opacity: 1 }, { opacity: 0 }], { ...keep, duration: ms(0.15) });
       } else if (phone) {
         // Vem de onde a gaveta está (pode estar no meio de um arrasto)
-        const y = Number(gsap.getProperty(panel, "y")) || 0;
+        const y = panelY.current;
         prepared(
           outro,
           panel,
@@ -477,7 +504,7 @@ export default function DetailSheet({
           [{ opacity: 1 }, { opacity: 1, offset: hide }, { opacity: 0, offset: hide }, { opacity: 0 }],
           { ...keep, duration: ms(total) },
         );
-        outro.push(...flyer.fly("toCard", { duration: ms(travel), easing: EASE.quartInOut, delay: ms(lift) }));
+        outro.push(...flyer.fly("toCard", { duration: ms(travel), curve: "quartInOut", delay: ms(lift) }));
         prepared(outro, flyer.shade, [{ opacity: 1 }, { opacity: 0 }], {
           ...keep,
           duration: ms(0.4),
@@ -490,7 +517,6 @@ export default function DetailSheet({
 
       const start = () => {
         if (flyer) flyer.root.style.visibility = "";
-        partsOut.play();
         outro.forEach((animation) => animation.play());
         Promise.all(outro.map((animation) => animation.finished)).then(
           () => {
@@ -502,7 +528,6 @@ export default function DetailSheet({
           () => undefined,
         );
       };
-      track(partsOut);
       track(group(outro));
       // Com cópia voando, o fechamento só começa com ela pronta para pintar
       if (flyer) whenDecoded([flyer.image]).then(start);
@@ -552,10 +577,10 @@ export default function DetailSheet({
     state.lastTime = event.timeStamp;
     // Para baixo acompanha o dedo; para cima, só um pouco (resistência)
     state.offset = distance > 0 ? distance : distance / 4;
-    gsap.set(panel, { y: state.offset });
-    gsap.set(overlay, {
-      opacity: 1 - Math.max(0, state.offset) / (panel.offsetHeight * 1.2),
-    });
+    // Gaveta e véu já são camadas próprias (showcase.css): mover não redesenha
+    panelY.current = state.offset;
+    panel.style.transform = `translateY(${state.offset}px)`;
+    overlay.style.opacity = String(1 - Math.max(0, state.offset) / (panel.offsetHeight * 1.2));
   };
 
   const onPointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -572,8 +597,23 @@ export default function DetailSheet({
       close(true);
     } else {
       // Não arrastou o suficiente: volta para o lugar
-      track(gsap.to(panelRef.current, { y: 0, duration: 0.45, ease: "back.out(1.6)" }));
-      track(gsap.to(overlayRef.current, { opacity: 1, duration: 0.3 }));
+      const panel = panelRef.current;
+      const overlay = overlayRef.current;
+      if (!panel || !overlay) return;
+      const y = panelY.current;
+      const opacity = overlay.style.opacity || "1";
+      panelY.current = 0;
+      panel.style.transform = "";
+      overlay.style.opacity = "";
+      track(
+        group([
+          panel.animate([{ transform: `translateY(${y}px)` }, { transform: "translateY(0px)" }], {
+            duration: 450,
+            easing: EASE.backOut,
+          }),
+          overlay.animate([{ opacity }, { opacity: 1 }], { duration: 300 }),
+        ]),
+      );
     }
   };
 
@@ -588,7 +628,7 @@ export default function DetailSheet({
       }}
       // Desfoque só no computador: no celular, desfocar a página animada por
       // trás enquanto o véu aparece fazia a abertura piscar
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/70 sm:bg-black/60 sm:backdrop-blur-[3px]"
+      className="cm-sheet-overlay fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/70 sm:bg-black/60 sm:backdrop-blur-[3px]"
     >
       <div
         ref={panelRef}
@@ -615,7 +655,7 @@ export default function DetailSheet({
         >
           <img
             ref={heroImageRef}
-            className="w-full h-full object-cover"
+            className="cm-sheet-hero-img w-full h-full object-cover"
             src={src}
             alt={title}
             draggable={false}
@@ -634,7 +674,7 @@ export default function DetailSheet({
             aria-hidden="true"
             className="absolute top-2 inset-x-0 flex justify-center pointer-events-none sm:hidden"
           >
-            <span ref={handleRef} className="w-10 h-1 rounded-full bg-white/45" />
+            <span ref={handleRef} className="cm-sheet-part w-10 h-1 rounded-full bg-white/45" />
           </div>
 
           <button
@@ -642,23 +682,23 @@ export default function DetailSheet({
             type="button"
             onClick={() => close()}
             aria-label="Fechar"
-            className="absolute top-4 right-4 p-2 bg-primary-black/75 sm:bg-primary-black/60 sm:backdrop-blur-sm rounded-full border border-primary-gold/20 text-primary-gold/80 hover:text-primary-gold hover:border-primary-gold/50 transition-colors cursor-pointer"
+            className="cm-sheet-part absolute top-4 right-4 p-2 bg-primary-black/75 sm:bg-primary-black/60 sm:backdrop-blur-sm rounded-full border border-primary-gold/20 text-primary-gold/80 hover:text-primary-gold hover:border-primary-gold/50 transition-colors cursor-pointer"
           >
             <FiX size={18} />
           </button>
 
-          <div ref={badgesRef} className="absolute top-4 left-4 flex flex-col items-start gap-2">
+          <div ref={badgesRef} className="cm-sheet-badges absolute top-4 left-4 flex flex-col items-start gap-2">
             {badges}
           </div>
 
           <div
             className={`absolute bottom-0 left-0 right-0 px-5 pb-4 ${canExpand ? "pr-16" : ""}`}
           >
-            <p ref={titleRef} className="text-2xl font-bold text-primary drop-shadow-lg leading-tight">
+            <p ref={titleRef} className="cm-sheet-part text-2xl font-bold text-primary drop-shadow-lg leading-tight">
               {title}
             </p>
             {subtitle && (
-              <div ref={priceRef} className="text-primary-gold font-semibold text-base">
+              <div ref={priceRef} className="cm-sheet-part text-primary-gold font-semibold text-base">
                 {subtitle}
               </div>
             )}
@@ -672,7 +712,7 @@ export default function DetailSheet({
               onClick={openViewer}
               aria-label="Ver a foto inteira"
               title="Ver a foto inteira"
-              className="absolute bottom-4 right-4 p-2 bg-primary-black/75 sm:bg-primary-black/60 sm:backdrop-blur-sm rounded-full border border-primary-gold/20 text-primary-gold/80 hover:text-primary-gold hover:border-primary-gold/50 transition-colors cursor-pointer"
+              className="cm-sheet-part absolute bottom-4 right-4 p-2 bg-primary-black/75 sm:bg-primary-black/60 sm:backdrop-blur-sm rounded-full border border-primary-gold/20 text-primary-gold/80 hover:text-primary-gold hover:border-primary-gold/50 transition-colors cursor-pointer"
             >
               <LuMaximize2 size={16} />
             </button>

@@ -1,29 +1,41 @@
 "use client";
 
-// Cópia da foto que voa entre o card e o topo do detalhe. Anima só transform,
-// opacidade e recorte: a placa de vídeo cuida do movimento, mesmo com o
-// processador do celular ocupado montando o detalhe (ver utils/photoFlight).
+// Cópia da foto que voa entre o card e o topo do detalhe. Anima só transform
+// e opacidade: a placa de vídeo cuida do movimento inteiro (cantos
+// arredondados incluídos), mesmo com o processador do celular ocupado
+// montando o detalhe (ver utils/photoFlight).
 
-import { photoFlight, type FlightPose, type Rect } from "@/utils/photoFlight";
+import { cubicBezier, photoFlight, type Rect } from "@/utils/photoFlight";
 import { HERO_SHADE } from "./motion";
 
-/** Curvas do GSAP usadas no detalhe, no formato do CSS. */
-export const EASE = {
+type Curve = readonly [number, number, number, number];
+
+/** Curvas do detalhe (nomes do GSAP), nos números do `cubic-bezier` do CSS. */
+export const CURVES = {
   /** power1.out */
-  quadOut: "cubic-bezier(0.25, 0.46, 0.45, 0.94)",
+  quadOut: [0.25, 0.46, 0.45, 0.94],
   /** power1.in */
-  quadIn: "cubic-bezier(0.55, 0.085, 0.68, 0.53)",
+  quadIn: [0.55, 0.085, 0.68, 0.53],
   /** power2.in */
-  cubicIn: "cubic-bezier(0.55, 0.055, 0.675, 0.19)",
+  cubicIn: [0.55, 0.055, 0.675, 0.19],
   /** power3.out */
-  quartOut: "cubic-bezier(0.165, 0.84, 0.44, 1)",
+  quartOut: [0.165, 0.84, 0.44, 1],
   /** power3.in */
-  quartIn: "cubic-bezier(0.895, 0.03, 0.685, 0.22)",
+  quartIn: [0.895, 0.03, 0.685, 0.22],
   /** power3.inOut */
-  quartInOut: "cubic-bezier(0.77, 0, 0.175, 1)",
+  quartInOut: [0.77, 0, 0.175, 1],
   /** power4.out */
-  quintOut: "cubic-bezier(0.23, 1, 0.32, 1)",
-} as const;
+  quintOut: [0.23, 1, 0.32, 1],
+  /** back.out: passa um pouco do ponto e volta */
+  backOut: [0.175, 0.885, 0.32, 1.275],
+} as const satisfies Record<string, Curve>;
+
+type CurveName = keyof typeof CURVES;
+
+/** As mesmas curvas, como texto do CSS (para `element.animate`). */
+export const EASE = Object.fromEntries(
+  Object.entries(CURVES).map(([name, curve]) => [name, `cubic-bezier(${curve.join(", ")})`]),
+) as Record<CurveName, string>;
 
 const FLY_SHADOW = "0px 18px 40px rgba(0,0,0,0.45)";
 
@@ -50,7 +62,10 @@ export interface PhotoFlyer {
   shade: HTMLDivElement;
   shadow: HTMLDivElement;
   /** Prepara (pausadas) as animações de movimento entre as duas posições. */
-  fly: (direction: "toHero" | "toCard", timing: KeyframeAnimationOptions) => Animation[];
+  fly: (
+    direction: "toHero" | "toCard",
+    timing: { duration: number; curve: CurveName; delay?: number },
+  ) => Animation[];
 }
 
 function place(element: HTMLElement, rect: Rect, extra: Partial<CSSStyleDeclaration> = {}) {
@@ -91,34 +106,26 @@ export function createPhotoFlyer({
   document.body.appendChild(root);
 
   // As posições são relativas à camada (que cobre a tela toda)
-  const frame = root.getBoundingClientRect();
+  const layer = root.getBoundingClientRect();
   // Copia campo a campo: as medidas de um DOMRect não vêm com "...rect"
   const local = (rect: Rect): Rect => ({
-    left: rect.left - frame.left,
-    top: rect.top - frame.top,
+    left: rect.left - layer.left,
+    top: rect.top - layer.top,
     width: rect.width,
     height: rect.height,
   });
-  const flight = photoFlight({
-    card: local(card),
-    hero: local(hero),
-    aspect,
-    viewport: { width: frame.width, height: frame.height },
-    radii,
-  });
-  const start: FlightPose = startAt === "card" ? flight.atCard : flight.atHero;
   const heroRect = local(hero);
-  const plate = { transformOrigin: "0 0", transform: start.plate, willChange: "transform" };
+  const flight = photoFlight({ card: local(card), hero: heroRect, aspect, radii });
+  const start = flight.poseAt(startAt === "card" ? 0 : 1);
+  const moving = { transformOrigin: "0 0", transform: start.frame, willChange: "transform" };
 
-  // Sombra fora do recorte (o recorte cortaria a sombra)
+  // Sombra fora da moldura (o recorte da moldura cortaria a sombra)
   const shadow = document.createElement("div");
-  place(shadow, heroRect, { ...plate, borderRadius: radii.hero, boxShadow: FLY_SHADOW, opacity: "0" });
+  place(shadow, heroRect, { ...moving, borderRadius: flight.radius, boxShadow: FLY_SHADOW, opacity: "0" });
 
-  const clipLayer = document.createElement("div");
-  Object.assign(clipLayer.style, { position: "absolute", inset: "0", clipPath: start.clip, willChange: "clip-path" });
-
-  const background = document.createElement("div");
-  place(background, heroRect, { ...plate, background: "#191714" });
+  // Moldura: recorta a foto com os cantos arredondados e encolhe até o card
+  const frame = document.createElement("div");
+  place(frame, heroRect, { ...moving, overflow: "hidden", borderRadius: flight.radius, background: "#191714" });
 
   const image = document.createElement("img");
   image.src = src;
@@ -134,19 +141,30 @@ export function createPhotoFlyer({
   });
 
   const shade = document.createElement("div");
-  place(shade, heroRect, { ...plate, background: HERO_SHADE, opacity: startAt === "card" ? "0" : "1" });
+  Object.assign(shade.style, {
+    position: "absolute",
+    inset: "0",
+    background: HERO_SHADE,
+    opacity: startAt === "card" ? "0" : "1",
+    willChange: "opacity",
+  });
 
-  clipLayer.append(background, image, shade);
-  root.append(shadow, clipLayer);
+  frame.append(image, shade);
+  root.append(shadow, frame);
 
-  const fly: PhotoFlyer["fly"] = (direction, timing) => {
-    const [from, to] = direction === "toHero" ? [flight.atCard, flight.atHero] : [flight.atHero, flight.atCard];
-    const options: KeyframeAnimationOptions = { fill: "both", ...timing };
+  const fly: PhotoFlyer["fly"] = (direction, { duration, curve, delay = 0 }) => {
+    // Um quadro a cada ~25 ms; entre eles, o navegador anda em linha reta
+    const steps = Math.max(8, Math.ceil(duration / 25));
+    const [x1, y1, x2, y2] = CURVES[curve];
+    const keyframes = flight.frames(direction, cubicBezier(x1, y1, x2, y2), steps);
+    const options: KeyframeAnimationOptions = { duration, delay, fill: "both", easing: "linear" };
+    const frameKeys = keyframes.map(({ offset, frame: transform }) => ({ offset, transform }));
     const animations = [
-      image.animate([{ transform: from.image }, { transform: to.image }], options),
-      clipLayer.animate([{ clipPath: from.clip }, { clipPath: to.clip }], options),
-      ...[background, shade, shadow].map((element) =>
-        element.animate([{ transform: from.plate }, { transform: to.plate }], options),
+      frame.animate(frameKeys, options),
+      shadow.animate(frameKeys, options),
+      image.animate(
+        keyframes.map(({ offset, image: transform }) => ({ offset, transform })),
+        options,
       ),
     ];
     animations.forEach((animation) => animation.pause());

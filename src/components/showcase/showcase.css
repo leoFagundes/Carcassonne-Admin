@@ -411,6 +411,31 @@ html[data-cm-sheet] .text-shimmer-gold {
   touch-action: none;
 }
 
+/* Camadas próprias durante todo o tempo em que o detalhe está aberto: o que
+   anima (foto, título, preço, selos, botões) nunca é redesenhado — nem
+   quando a animação começa, nem quando termina. Sem isso, no fim da abertura
+   o navegador juntava tudo de volta e redesenhava a gaveta inteira bem na
+   hora em que as informações entravam (piscava em celular mais fraco) */
+.cm-sheet-hero-img {
+  will-change: opacity;
+}
+
+.cm-sheet-part,
+.cm-sheet-badges > * {
+  will-change: transform, opacity;
+}
+
+/* No celular, gaveta e véu também: abrir, arrastar e fechar só movem camadas */
+@media (max-width: 639.98px) {
+  .cm-sheet-overlay {
+    will-change: opacity;
+  }
+
+  .cm-sheet-panel {
+    will-change: transform;
+  }
+}
+
 @media (min-width: 640px) {
   .cm-sheet-panel {
     max-height: 88vh;

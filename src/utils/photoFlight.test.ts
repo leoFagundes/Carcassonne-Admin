@@ -1,61 +1,100 @@
 import { describe, expect, it } from "vitest";
-import { photoFlight, parseTransform } from "./photoFlight";
+import { cubicBezier, photoFlight } from "./photoFlight";
 
-const viewport = { width: 400, height: 800 };
 const card = { left: 20, top: 300, width: 100, height: 100 };
 const hero = { left: 0, top: 400, width: 400, height: 240 };
 const radii = { card: "6px", hero: "16px 16px 0px 0px" };
+const linear = (t: number) => t;
+
+/** Retângulo que a moldura ocupa na tela numa pose. */
+function frameOnScreen(pose: { dx: number; dy: number; sx: number; sy: number }) {
+  return {
+    left: hero.left + pose.dx,
+    top: hero.top + pose.dy,
+    width: hero.width * pose.sx,
+    height: hero.height * pose.sy,
+  };
+}
 
 describe("photoFlight", () => {
-  it("a foto fica do tamanho que cobre o topo do detalhe, centrada nele", () => {
-    // Foto 4:3 num topo 400×240: cobre pela largura (400×300), sobra em cima e embaixo
-    const { image } = photoFlight({ card, hero, aspect: 4 / 3, viewport, radii });
-    expect(image).toEqual({ left: 0, top: 370, width: 400, height: 300 });
+  it("a foto fica do tamanho que cobre o topo do detalhe, centrada na moldura", () => {
+    // Foto 4:3 num topo 400×240: cobre pela largura (400×300), sobra 30 em cima e embaixo
+    const { image } = photoFlight({ card, hero, aspect: 4 / 3, radii });
+    expect(image).toEqual({ left: 0, top: -30, width: 400, height: 300 });
   });
 
-  it("no card, a foto aparece com o mesmo corte do card (cover no quadrado)", () => {
-    // No card 100×100 a foto 4:3 cobre com 133,3×100: escala 133,3/400
-    const { atCard } = photoFlight({ card, hero, aspect: 4 / 3, viewport, radii });
-    const t = parseTransform(atCard.image);
-    expect(t.scale).toBeCloseTo(133.333 / 400, 4);
-    // Centro da foto vai do centro do topo (200, 520) ao centro do card (70, 350)
-    expect(t.x).toBeCloseTo(-130, 6);
-    expect(t.y).toBeCloseTo(-170, 6);
+  it("no card, a moldura encolhe até o card e a foto compensa para manter o corte", () => {
+    const flight = photoFlight({ card, hero, aspect: 4 / 3, radii });
+    const pose = flight.poseAt(0);
+    expect(pose.frame).toBe("translate(20px, -100px) scale(0.25, 0.4167)");
+    // No card 100×100 a foto 4:3 cobre com 133,3×100 (escala 1/3 da foto desenhada)
+    expect(pose.ix * pose.sx).toBeCloseTo(1 / 3, 6);
+    expect(pose.iy * pose.sy).toBeCloseTo(1 / 3, 6);
+    expect(pose.image).toBe("scale(1.3333, 0.8)");
   });
 
-  it("no topo do detalhe, a foto fica sem deslocamento nem escala", () => {
-    const { atHero } = photoFlight({ card, hero, aspect: 4 / 3, viewport, radii });
-    expect(atHero.image).toBe("translate(0px, 0px) scale(1)");
-    expect(atHero.plate).toBe("translate(0px, 0px) scale(1, 1)");
+  it("no topo do detalhe, nada deslocado nem escalado", () => {
+    const pose = photoFlight({ card, hero, aspect: 4 / 3, radii }).poseAt(1);
+    expect(pose.frame).toBe("translate(0px, 0px) scale(1, 1)");
+    expect(pose.image).toBe("scale(1, 1)");
   });
 
-  it("o recorte vai do card ao topo, com os cantos de cada um", () => {
-    const { atCard, atHero } = photoFlight({ card, hero, aspect: 4 / 3, viewport, radii });
-    expect(atCard.clip).toBe("inset(300px 280px 400px 20px round 6px)");
-    expect(atHero.clip).toBe("inset(400px 0px 160px 0px round 16px 16px 0px 0px)");
-  });
-
-  it("degradê e fundo encolhem do topo para o tamanho do card", () => {
-    const { atCard } = photoFlight({ card, hero, aspect: 4 / 3, viewport, radii });
-    expect(atCard.plate).toBe("translate(20px, -100px) scale(0.25, 0.4166666666666667)");
-  });
-
-  it("a foto sempre cobre o recorte durante o voo", () => {
+  it("durante o voo a moldura vai do card ao topo e a foto sempre cobre a moldura", () => {
     for (const aspect of [0.5, 1, 4 / 3, 3]) {
-      const f = photoFlight({ card, hero, aspect, viewport, radii });
-      const start = parseTransform(f.atCard.image);
-      for (const p of [0, 0.25, 0.5, 0.75, 1]) {
-        const scale = start.scale + (1 - start.scale) * p;
-        const clipW = card.width + (hero.width - card.width) * p;
-        const clipH = card.height + (hero.height - card.height) * p;
-        expect(f.image.width * scale).toBeGreaterThanOrEqual(clipW - 1e-6);
-        expect(f.image.height * scale).toBeGreaterThanOrEqual(clipH - 1e-6);
+      const flight = photoFlight({ card, hero, aspect, radii });
+      for (const e of [0, 0.25, 0.5, 0.75, 1]) {
+        const pose = flight.poseAt(e);
+        const box = frameOnScreen(pose);
+        expect(box.left).toBeCloseTo(card.left + (hero.left - card.left) * e, 6);
+        expect(box.width).toBeCloseTo(card.width + (hero.width - card.width) * e, 6);
+        expect(box.height).toBeCloseTo(card.height + (hero.height - card.height) * e, 6);
+        // Tamanho da foto na tela = desenhada × compensação × moldura
+        expect(flight.image.width * pose.ix * pose.sx).toBeGreaterThanOrEqual(box.width - 1e-6);
+        expect(flight.image.height * pose.iy * pose.sy).toBeGreaterThanOrEqual(box.height - 1e-6);
       }
     }
   });
 
+  it("os quadros do voo seguem a curva, do card ao topo (e o contrário ao fechar)", () => {
+    const flight = photoFlight({ card, hero, aspect: 4 / 3, radii });
+    const toHero = flight.frames("toHero", linear, 4);
+    expect(toHero.map((frame) => frame.offset)).toEqual([0, 0.25, 0.5, 0.75, 1]);
+    expect(toHero[0].frame).toBe(flight.poseAt(0).frame);
+    expect(toHero[2].image).toBe(flight.poseAt(0.5).image);
+    expect(toHero[4].frame).toBe(flight.poseAt(1).frame);
+    const toCard = flight.frames("toCard", (t) => t * t, 2);
+    expect(toCard[0].frame).toBe(flight.poseAt(1).frame);
+    expect(toCard[1].frame).toBe(flight.poseAt(0.75).frame);
+    expect(toCard[2].frame).toBe(flight.poseAt(0).frame);
+  });
+
+  it("os cantos da moldura saem iguais aos do card e nunca menores que os do topo", () => {
+    // Moldura no card: 0,25 × 0,4167. Cantos de 6px no card → 24px e 14,4px na moldura
+    const { radius } = photoFlight({ card, hero, aspect: 4 / 3, radii });
+    expect(radius).toBe("24px 24px 24px 24px / 16px 16px 14.4px 14.4px");
+  });
+
   it("sem proporção conhecida (desenho SVG), usa a do topo do detalhe", () => {
-    const { image } = photoFlight({ card, hero, aspect: null, viewport, radii });
-    expect(image).toEqual(hero);
+    const { image } = photoFlight({ card, hero, aspect: null, radii });
+    expect(image).toEqual({ left: 0, top: 0, width: 400, height: 240 });
+  });
+});
+
+describe("cubicBezier", () => {
+  it("começa em 0 e termina em 1", () => {
+    const ease = cubicBezier(0.23, 1, 0.32, 1);
+    expect(ease(0)).toBe(0);
+    expect(ease(1)).toBe(1);
+  });
+
+  it("a curva reta não muda o tempo", () => {
+    const ease = cubicBezier(0, 0, 1, 1);
+    for (const t of [0.1, 0.5, 0.9]) expect(ease(t)).toBeCloseTo(t, 4);
+  });
+
+  it("segue a curva do CSS (ease-in-out na metade dá metade)", () => {
+    expect(cubicBezier(0.42, 0, 0.58, 1)(0.5)).toBeCloseTo(0.5, 4);
+    // power4.out já está quase no fim na metade do tempo
+    expect(cubicBezier(0.23, 1, 0.32, 1)(0.5)).toBeGreaterThan(0.9);
   });
 });

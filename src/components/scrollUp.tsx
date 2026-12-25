@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { FaArrowUp, FaInfoCircle, FaMusic, FaSearch, FaStar } from "react-icons/fa";
 import Tooltip from "./Tooltip";
 import GeneralConfigsRepository from "@/services/repositories/GeneralConfigsRepository ";
@@ -59,7 +59,13 @@ export default function ScrollUp({
   searchHintReady = true,
   onlyScrollTop = false,
   large = false,
+  onReady,
 }: {
+  /**
+   * Chamado quando os botões já sabem como aparecer (separados ou agrupados,
+   * eventos, música). Até lá nada aparece: a página mostra o carregamento.
+   */
+  onReady?: () => void;
   /** Botão maior, da altura da barra do pedido (aluguel). */
   large?: boolean;
   onSearch?: () => void;
@@ -77,13 +83,17 @@ export default function ScrollUp({
   // Agrupados: quais ficam fora do botão de opções
   const [outside, setOutside] = useState<FabKey[]>(() => normalizeFabOutside(undefined));
   const [groupOpen, setGroupOpen] = useState(false);
+  // Configurações e eventos carregados (só o "voltar ao topo" não depende deles)
+  const [ready, setReady] = useState(onlyScrollTop);
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
   const hasSearch = !!onSearch;
 
   const router = useRouter();
 
   // Primeira visita ao cardápio: a lupa pulsa e um balão mostra onde buscar
   useEffect(() => {
-    if (!hasSearch || !searchHintReady) return;
+    if (!hasSearch || !searchHintReady || !ready) return;
     try {
       if (localStorage.getItem(SEARCH_HINT_KEY)) return;
     } catch {
@@ -106,7 +116,7 @@ export default function ScrollUp({
       timers.forEach((timer) => window.clearTimeout(timer));
       setSearchHint("off");
     };
-  }, [hasSearch, searchHintReady]);
+  }, [hasSearch, searchHintReady, ready]);
 
   useEffect(() => {
     function handleScroll() {
@@ -117,6 +127,8 @@ export default function ScrollUp({
   }, []);
 
   useEffect(() => {
+    // Sem resposta do banco em 4 s, segue com o padrão (a página não fica presa)
+    const giveUp = window.setTimeout(() => setReady(true), 4000);
     async function fetchData() {
       try {
         const [configs, events] = await Promise.all([
@@ -131,20 +143,28 @@ export default function ScrollUp({
         setActiveEvents(events.filter((e) => e.isActive));
       } catch (error) {
         console.error("Não foi possível carregar as configurações gerais.", error);
+      } finally {
+        window.clearTimeout(giveUp);
+        setReady(true);
       }
     }
     fetchData();
+    return () => window.clearTimeout(giveUp);
   }, []);
+
+  useEffect(() => {
+    if (ready) onReadyRef.current?.();
+  }, [ready]);
 
   // Marca o <html>: separados, o conteúdo do celular deixa a faixa da direita livre (.fab-safe)
   useEffect(() => {
-    if (onlyScrollTop) return;
+    if (onlyScrollTop || !ready) return;
     const root = document.documentElement;
     root.dataset.fab = mode;
     return () => {
       delete root.dataset.fab;
     };
-  }, [mode, onlyScrollTop]);
+  }, [mode, onlyScrollTop, ready]);
 
   const goTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
   const search = () => {
@@ -183,6 +203,9 @@ export default function ScrollUp({
   const layout = mode === "agrupados" && !onlyScrollTop ? fabLayout(available, outside) : null;
   const grouped = !!layout && layout.inside.length > 0;
   const showSearch = !!onSearch && (!grouped || layout.below.includes("search"));
+
+  // Antes de saber o jeito certo, nada: aparecer separados e depois agrupar fica feio
+  if (!ready) return null;
 
   return (
     // floating-bottom (globals.css): sobe um pouco quando há um tema ativo
