@@ -55,7 +55,7 @@ export default function ItemSheet({
             </span>
           )}
           {item.isVegan && (
-            <div className="p-1.5 bg-primary-black/70 backdrop-blur-sm rounded-full border border-primary-gold/30 w-fit">
+            <div className="p-1.5 bg-primary-black/80 sm:bg-primary-black/70 sm:backdrop-blur-sm rounded-full border border-primary-gold/30 w-fit">
               <LuVegan size={18} className="text-primary-gold" />
             </div>
           )}

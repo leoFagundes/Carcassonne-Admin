@@ -312,10 +312,15 @@
   background: #191714;
 }
 
+/* O brilho desliza com transform (a placa de vídeo anima sozinha): mover a
+   posição do fundo redesenhava cada foto carregando a cada quadro */
 .cm-img::before {
   content: "";
   position: absolute;
-  inset: 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 250%;
   background: linear-gradient(
     100deg,
     rgba(230, 197, 107, 0) 20%,
@@ -324,7 +329,6 @@
     rgba(230, 197, 107, 0.1) 58%,
     rgba(230, 197, 107, 0) 80%
   );
-  background-size: 250% 100%;
   animation: cm-shimmer 1.4s linear infinite;
   transition: opacity 0.3s ease;
 }
@@ -355,13 +359,22 @@
   animation: none;
 }
 
+/* Mesmo caminho do antigo background-position 150% → -50% (fundo de 250%) */
 @keyframes cm-shimmer {
   from {
-    background-position: 150% 0;
+    transform: translateX(-90%);
   }
   to {
-    background-position: -50% 0;
+    transform: translateX(30%);
   }
+}
+
+/* Detalhe aberto: os brilhos da página atrás do véu param, e o celular fica
+   livre para a abertura */
+html[data-cm-sheet] .cm-img::before,
+html[data-cm-sheet] .cm-sheen > span,
+html[data-cm-sheet] .text-shimmer-gold {
+  animation-play-state: paused;
 }
 
 /* Esqueleto do carregamento */
