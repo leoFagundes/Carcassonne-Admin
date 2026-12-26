@@ -116,8 +116,13 @@ export const reservasGuides: Guide[] = [
       "Abra o detalhe da reserva.",
       "Toque no **telefone** para abrir o WhatsApp com o número, ou no **e-mail** para abrir uma mensagem já com a data, o horário e as pessoas.",
     ],
-    keywords: ["whatsapp", "ligar", "mensagem", "email"],
+    points: [
+      "Com a **Mensagem no WhatsApp** ligada (Configurações → Reservas), o telefone abre a conversa com a confirmação já escrita: saudação, nome, dia, horário e pessoas. Só falta conferir e enviar.",
+      "Reserva cancelada abre a conversa sem mensagem.",
+    ],
+    keywords: ["whatsapp", "ligar", "mensagem", "email", "confirmar reserva", "mensagem pronta"],
     link: RES,
+    related: ["mensagem-whatsapp-reserva"],
   },
   {
     id: "imprimir-reservas",

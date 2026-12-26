@@ -189,6 +189,29 @@ export const configuracoesGuides: Guide[] = [
     keywords: ["lotação", "lugares", "ocupação"],
     link: CONF_RES,
   },
+  {
+    id: "mensagem-whatsapp-reserva",
+    area: "configuracoes",
+    section: "Regras de reserva",
+    title: "Mensagem de confirmação no WhatsApp",
+    summary: "Tocar no telefone da reserva abre o WhatsApp com a confirmação já escrita, com os dados da reserva.",
+    steps: [
+      "Em Configurações → **Ajustes → Reservas**, no bloco **Contato**, quadro **Mensagem no WhatsApp**, ligue **Abrir o WhatsApp com a mensagem pronta**.",
+      "Ajuste o texto. Para pôr um dado da reserva, clique no texto onde ele deve entrar e toque na variável (ex.: **{primeiro_nome}**, **{quando}**, **{pessoas}**).",
+      "Confira em **Como chega** (dá para ver a reserva de exemplo para hoje, amanhã ou outro dia) e toque em **Salvar**.",
+    ],
+    points: [
+      "**{saudacao}** vira bom dia, boa tarde ou boa noite pela hora em que o telefone é tocado. **{quando}** vira hoje, amanhã ou o dia com a data (sábado, 12/10).",
+      "Variável no começo de uma frase ganha inicial maiúscula sozinha (Bom dia, Hoje).",
+      "O texto e o liga/desliga valem para todas as contas do admin.",
+      "Desligada, o telefone abre a conversa vazia. Reserva cancelada sempre abre sem mensagem.",
+      "O WhatsApp não envia sozinho: a mensagem abre escrita e só sai depois de tocar em enviar.",
+    ],
+    tips: ["No WhatsApp, um asterisco antes e outro depois de uma palavra deixam em negrito; um sublinhado antes e outro depois, em itálico."],
+    keywords: ["whatsapp", "confirmar reserva", "mensagem pronta", "confirmação", "zap", "texto automático"],
+    link: CONF_RES,
+    related: ["contato-cliente-reserva"],
+  },
 
   // ── Geral ──
   {

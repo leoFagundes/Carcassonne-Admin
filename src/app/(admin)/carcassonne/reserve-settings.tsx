@@ -7,6 +7,7 @@ import {
   LuCalendarDays,
   LuCalendarOff,
   LuClock,
+  LuMessageCircle,
   LuPartyPopper,
   LuPlus,
   LuTrash,
@@ -24,6 +25,7 @@ import { cleanOpenDates, upcomingBlocked } from "@/utils/closedDays";
 import { AlsoInNote, SettingsPanel, useGeneralConfigSection, type AlsoIn } from "./settings-ui";
 import { SettingsAnchor, SettingsBlock, SettingsLayout, type SettingsNavSection } from "./settings-layout";
 import { CLOSED_DAYS_HREF } from "./closed-days-settings";
+import ReserveWhatsappSettings from "./reserve-whatsapp-settings";
 
 // Configurações de reserva: em Configurações → Reservas e na engrenagem da
 // página Reservas (numa janela). Cada quadro carrega e salva só os próprios campos.
@@ -504,6 +506,13 @@ const NAV: SettingsNavSection[] = [
       { id: "dias-fechados-abertos", label: "Dias fechados e abertos" },
     ],
   },
+  {
+    id: "bloco-contato",
+    title: "Contato",
+    description: "A mensagem que abre pronta no WhatsApp ao tocar no telefone da reserva.",
+    icon: <LuMessageCircle size={14} />,
+    items: [{ id: "whatsapp-confirmacao", label: "Mensagem no WhatsApp" }],
+  },
 ];
 
 /** Configurações de reserva: em Configurações → Reservas e na engrenagem da página Reservas. */
@@ -547,6 +556,11 @@ export default function ReserveSettings({
         </SettingsAnchor>
         <SettingsAnchor id="dias-fechados-abertos">
           <PubDaysCard />
+        </SettingsAnchor>
+      </SettingsBlock>
+      <SettingsBlock section={NAV[3]}>
+        <SettingsAnchor id="whatsapp-confirmacao">
+          <ReserveWhatsappSettings />
         </SettingsAnchor>
       </SettingsBlock>
     </SettingsLayout>

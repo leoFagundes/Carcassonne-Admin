@@ -118,6 +118,10 @@ export interface GeneralConfigsType {
   specialDates: { date: string; description?: string }[]; // date as "YYYY-MM-DD"
   /** Mostra no calendário de reservas quantos lugares cada dia já tem (ex: 45/75). */
   showDayOccupancy?: boolean;
+  /** Tocar no telefone da reserva abre o WhatsApp com a mensagem de confirmação pronta. */
+  reserveWhatsappEnabled?: boolean;
+  /** Modelo da mensagem de confirmação ({saudacao}, {nome}...). Vazio ou ausente = texto padrão. */
+  reserveWhatsappMessage?: string;
   /** Tema visual do site (todas as páginas). Ausente = "default". */
   siteTheme?: SiteThemeId;
   /** Avisos por tema: lembram de ativar o tema dentro de um período. */

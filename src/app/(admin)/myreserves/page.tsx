@@ -51,8 +51,8 @@ import LoaderFullscreen from "@/components/loaderFullscreen";
 import {
   normalizeReserveCode,
   openEmail,
-  openWhatsApp,
 } from "@/utils/utilFunctions";
+import { fillReserveWhatsapp, reserveWhatsappUrl } from "@/utils/reserveWhatsapp";
 import Input from "@/components/input";
 import Modal from "@/components/modal";
 import ReserveSettings from "../carcassonne/reserve-settings";
@@ -216,6 +216,27 @@ export default function Rerserve() {
   );
   const { addAlert } = useAlert();
   const router = useRouter();
+
+  // Mensagem de confirmação no WhatsApp (Configurações → Reservas). Ao vivo:
+  // mudar na engrenagem desta página já vale no próximo toque no telefone.
+  const [whatsappConfig, setWhatsappConfig] = useState<{ enabled: boolean; message: string }>({
+    enabled: false,
+    message: "",
+  });
+  useEffect(
+    () =>
+      GeneralConfigsRepository.subscribe((c) =>
+        setWhatsappConfig({ enabled: !!c?.reserveWhatsappEnabled, message: c?.reserveWhatsappMessage ?? "" }),
+      ),
+    [],
+  );
+  const withWhatsappMessage = (reserve: ReserveType) => whatsappConfig.enabled && reserve.status !== "canceled";
+  const openReserveWhatsApp = (reserve: ReserveType) => {
+    const text = withWhatsappMessage(reserve) ? fillReserveWhatsapp(whatsappConfig.message, reserve) : undefined;
+    window.open(reserveWhatsappUrl(reserve.phone, text), "_blank", "noopener");
+  };
+  const whatsappTitle = (reserve: ReserveType) =>
+    withWhatsappMessage(reserve) ? "Abrir o WhatsApp com a mensagem de confirmação" : "Abrir o WhatsApp";
 
   useEffect(() => {
     if (typeof window === "undefined") return; // garante que roda só no client
@@ -1198,7 +1219,8 @@ export default function Rerserve() {
                     </div>
                     <div className="text-xs flex flex-col gap-0.5 text-primary-gold/80 mt-0.5">
                       <span
-                        onClick={() => openWhatsApp(reserve.phone)}
+                        onClick={() => openReserveWhatsApp(reserve)}
+                        title={whatsappTitle(reserve)}
                         className="cursor-pointer hover:underline"
                       >
                         {reserve.phone}
@@ -1357,7 +1379,8 @@ export default function Rerserve() {
                                     telefone:{" "}
                                   </span>
                                   <span
-                                    onClick={() => openWhatsApp(reserve.phone)}
+                                    onClick={() => openReserveWhatsApp(reserve)}
+                                    title={whatsappTitle(reserve)}
                                     className="cursor-pointer hover:underline"
                                   >
                                     {reserve.phone}{" "}
