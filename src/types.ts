@@ -122,6 +122,10 @@ export interface GeneralConfigsType {
   reserveWhatsappEnabled?: boolean;
   /** Modelo da mensagem de confirmação ({saudacao}, {nome}...). Vazio ou ausente = texto padrão. */
   reserveWhatsappMessage?: string;
+  /** O cliente pode alterar a própria reserva pelo código (Consultar / cancelar reserva). Ausente = não. */
+  clientEditEnabled?: boolean;
+  /** O que o cliente pode alterar: "people", "time", "name", "observation". Ausente = tudo. */
+  clientEditFields?: string[];
   /** Tema visual do site (todas as páginas). Ausente = "default". */
   siteTheme?: SiteThemeId;
   /** Avisos por tema: lembram de ativar o tema dentro de um período. */
@@ -342,6 +346,9 @@ export interface ReserveType {
   canceledBy?: "user" | "admin";
   isArrived?: boolean;
   arrivedPeople?: boolean[];
+  /** Última alteração feita pelo próprio cliente pelo site (ISO) e o que mudou. */
+  clientEditedAt?: string;
+  clientEditNote?: string;
 }
 
 /** Conteúdo editável do e-mail que o cliente recebe ao reservar (aba Adicionar). */

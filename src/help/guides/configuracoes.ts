@@ -212,6 +212,27 @@ export const configuracoesGuides: Guide[] = [
     link: CONF_RES,
     related: ["contato-cliente-reserva"],
   },
+  {
+    id: "cliente-altera-reserva",
+    area: "configuracoes",
+    section: "Regras de reserva",
+    title: "Deixar o cliente alterar a própria reserva",
+    summary: "Em Minhas reservas, depois de consultar pelo e-mail e telefone, o cliente muda pessoas, horário, nome ou observação. Desligado por padrão.",
+    steps: [
+      "Em Configurações → **Ajustes → Reservas**, no bloco **Cliente**, quadro **Cliente altera a reserva**, ligue a opção.",
+      "Marque o que o cliente pode alterar: **Quantidade de pessoas**, **Horário**, **Nome** e **Observação**.",
+      "Toque em **Salvar**.",
+    ],
+    points: [
+      "O cliente consulta em **Minhas reservas** com o e-mail e o telefone da reserva e toca em **Alterar reserva**. O código não muda, e cancelar continua pedindo o código do e-mail.",
+      "Antes de mexer, o cliente vê os limites: até quando dá para alterar, quantas pessoas a reserva pode ter (máximo por reserva e lugares livres no dia) e os horários disponíveis.",
+      "Passou da lotação do dia ou do máximo por reserva, o + trava e o site avisa (para mais pessoas, falar com o pub). Horário só entre os da lista; dá para alterar até o horário da reserva.",
+      "Reserva cancelada ou com check-in não pode ser alterada.",
+      "Em Reservas, a reserva alterada mostra **Alterada pelo cliente** com a data e o que mudou (ex.: Pessoas: 4 → 3).",
+    ],
+    keywords: ["alterar reserva", "mudar reserva", "editar reserva cliente", "quantidade de pessoas", "trocar horário"],
+    link: CONF_RES,
+  },
 
   // ── Geral ──
   {

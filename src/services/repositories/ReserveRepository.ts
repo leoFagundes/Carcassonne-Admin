@@ -12,7 +12,11 @@ import {
   query,
   where,
   Timestamp,
+  onSnapshot,
+  type Query,
+  type Unsubscribe,
 } from "firebase/firestore";
+import { dayQueryValues } from "@/reserves/dayQuery";
 import { ReserveType } from "@/types";
 import {
   generateReserveCode,
@@ -91,37 +95,91 @@ class ReserveRepository {
     }
   }
 
+  /**
+   * Só as reservas do dia (o dia e o mês aparecem gravados com e sem zero na
+   * frente; a busca pede os dois). Lê poucas reservas em vez da coleção toda.
+   */
+  private static dayQuery(date: Date): Query {
+    const v = dayQueryValues(date.getFullYear(), date.getMonth() + 1, date.getDate());
+    return query(
+      collection(db, this.collectionName),
+      where("bookingDate.year", "==", v.year),
+      where("bookingDate.month", "in", v.months),
+      where("bookingDate.day", "in", v.days),
+    );
+  }
+
+  private static sameDay(reserva: ReserveType, date: Date): boolean {
+    const d = this.parseBookingDate(reserva.bookingDate);
+    return (
+      d.getFullYear() === date.getFullYear() &&
+      d.getMonth() === date.getMonth() &&
+      d.getDate() === date.getDate()
+    );
+  }
+
+  /** Jeito antigo (lê a coleção inteira): só se a busca do dia falhar. */
+  private static async getByDateFullScan(date: Date): Promise<(ReserveType & { id: string })[]> {
+    const snapshot = await getDocs(collection(db, this.collectionName));
+    return snapshot.docs
+      .map((d) => ({ id: d.id, ...(d.data() as ReserveType) }))
+      .filter((reserva) => this.sameDay(reserva, date));
+  }
+
   static async getByDate(
     date: Date
   ): Promise<(ReserveType & { id: string })[]> {
     try {
-      const colRef = collection(db, this.collectionName);
-      const snapshot = await getDocs(colRef);
-
+      const snapshot = await getDocs(this.dayQuery(date));
       return snapshot.docs
-        .map((doc) => {
-          const data = doc.data() as ReserveType;
-          return {
-            id: doc.id,
-            ...data,
-          };
-        })
-        .filter((reserva) => {
-          const reservaDate = this.parseBookingDate(reserva.bookingDate);
-          return (
-            reservaDate.getFullYear() === date.getFullYear() &&
-            reservaDate.getMonth() === date.getMonth() &&
-            reservaDate.getDate() === date.getDate()
-          );
-        });
+        .map((d) => ({ id: d.id, ...(d.data() as ReserveType) }))
+        .filter((reserva) => this.sameDay(reserva, date));
     } catch (error) {
-      console.error("Erro ao buscar reservas por data: ", error);
-      return [];
+      console.error("Busca do dia falhou; lendo todas as reservas: ", error);
+      try {
+        return await this.getByDateFullScan(date);
+      } catch (fallbackError) {
+        console.error("Erro ao buscar reservas por data: ", fallbackError);
+        return [];
+      }
     }
   }
 
-  // Lança erro se a consulta falhar (rede etc.) — quem chama decide o que
-  // fazer, em vez de seguir com um código vazio.
+  /**
+   * Reservas do dia, ao vivo: chama onChange na primeira leitura e a cada
+   * mudança (reserva nova pelo site, check-in em outro aparelho...). Só as
+   * reservas do dia são lidas. Se a escuta falhar, lê uma vez do jeito antigo.
+   */
+  static subscribeByDate(
+    date: Date,
+    onChange: (reserves: (ReserveType & { id: string })[], addedIds: string[]) => void,
+    onError?: (error: unknown) => void,
+  ): Unsubscribe {
+    let first = true;
+    return onSnapshot(
+      this.dayQuery(date),
+      (snapshot) => {
+        const reserves = snapshot.docs
+          .map((d) => ({ id: d.id, ...(d.data() as ReserveType) }))
+          .filter((reserva) => this.sameDay(reserva, date));
+        // Na primeira leitura tudo é "novo"; depois, só o que entrou agora.
+        const addedIds = first
+          ? []
+          : snapshot.docChanges()// Gravada por este aparelho (o formulário do admin) não conta como nova.
+            .filter((c) => c.type === "added" && !c.doc.metadata.hasPendingWrites)
+            .map((c) => c.doc.id);
+        first = false;
+        onChange(reserves, addedIds);
+      },
+      (error) => {
+        console.error("Escuta das reservas do dia falhou; lendo uma vez: ", error);
+        this.getByDateFullScan(date)
+          .then((reserves) => onChange(reserves, []))
+          .catch((fallbackError) => onError?.(fallbackError));
+      },
+    );
+  }
+
   static async generateUniqueCode(): Promise<string> {
     const colRef = collection(db, this.collectionName);
     let code: string;

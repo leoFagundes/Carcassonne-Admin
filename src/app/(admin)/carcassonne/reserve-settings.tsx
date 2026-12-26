@@ -8,6 +8,7 @@ import {
   LuCalendarOff,
   LuClock,
   LuMessageCircle,
+  LuUserPen,
   LuPartyPopper,
   LuPlus,
   LuTrash,
@@ -26,6 +27,7 @@ import { AlsoInNote, SettingsPanel, useGeneralConfigSection, type AlsoIn } from 
 import { SettingsAnchor, SettingsBlock, SettingsLayout, type SettingsNavSection } from "./settings-layout";
 import { CLOSED_DAYS_HREF } from "./closed-days-settings";
 import ReserveWhatsappSettings from "./reserve-whatsapp-settings";
+import ClientEditSettings from "./client-edit-settings";
 
 // Configurações de reserva: em Configurações → Reservas e na engrenagem da
 // página Reservas (numa janela). Cada quadro carrega e salva só os próprios campos.
@@ -513,6 +515,13 @@ const NAV: SettingsNavSection[] = [
     icon: <LuMessageCircle size={14} />,
     items: [{ id: "whatsapp-confirmacao", label: "Mensagem no WhatsApp" }],
   },
+  {
+    id: "bloco-cliente",
+    title: "Cliente",
+    description: "O que o cliente pode fazer com a própria reserva pelo site.",
+    icon: <LuUserPen size={14} />,
+    items: [{ id: "cliente-altera", label: "Cliente altera a reserva" }],
+  },
 ];
 
 /** Configurações de reserva: em Configurações → Reservas e na engrenagem da página Reservas. */
@@ -561,6 +570,11 @@ export default function ReserveSettings({
       <SettingsBlock section={NAV[3]}>
         <SettingsAnchor id="whatsapp-confirmacao">
           <ReserveWhatsappSettings />
+        </SettingsAnchor>
+      </SettingsBlock>
+      <SettingsBlock section={NAV[4]}>
+        <SettingsAnchor id="cliente-altera">
+          <ClientEditSettings />
         </SettingsAnchor>
       </SettingsBlock>
     </SettingsLayout>

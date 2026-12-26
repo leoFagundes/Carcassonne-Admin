@@ -2,28 +2,33 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { LuCalendarPlus, LuCalendarX, LuMailQuestion, LuSearch } from "react-icons/lu";
+import { LuCalendarPlus, LuCalendarX, LuMailQuestion, LuPencil, LuSearch } from "react-icons/lu";
 import { FiSkipBack } from "react-icons/fi";
 import Button from "@/components/button";
 import Input from "@/components/input";
 import Loader from "@/components/loader";
 import DeviceReservesPanel from "@/components/reserves/deviceReservesPanel";
 import ReserveCard from "@/components/reserves/reserveCard";
+import ReserveEditForm from "@/components/reserves/reserveEditForm";
 import { todaySP } from "@/rental/dates";
-import type { ContactReserve } from "@/reserves/publicReserve";
+import type { EditableContactReserve } from "@/reserves/clientEdit";
 import { reserveApi } from "@/services/reserveApi";
 
-type Search = { status: "idle" } | { status: "searching" } | { status: "done"; list: ContactReserve[] } | { status: "error"; message: string };
+type Search = { status: "idle" } | { status: "searching" } | { status: "done"; list: EditableContactReserve[] } | { status: "error"; message: string };
 
 /**
  * Minhas reservas: as deste aparelho e a consulta por e-mail + telefone (de
- * qualquer aparelho). A consulta é só para ver: cancelar pede o código que
- * chegou no e-mail, em Cancelar reserva.
+ * qualquer aparelho). Cancelar pede o código que chegou no e-mail, em Cancelar
+ * reserva. Com a opção ligada em Configurações → Reservas, a consulta também
+ * deixa alterar a reserva (pessoas, horário, nome, observação).
  */
 export default function MyReservesPage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [search, setSearch] = useState<Search>({ status: "idle" });
+  // Reserva aberta para alterar (pela referência) e o contato usado na consulta.
+  const [editing, setEditing] = useState<string | null>(null);
+  const [contact, setContact] = useState({ email: "", phone: "" });
   const today = todaySP();
 
   const onSubmit = async (e: FormEvent) => {
@@ -33,6 +38,8 @@ export default function MyReservesPage() {
       return;
     }
     setSearch({ status: "searching" });
+    setEditing(null);
+    setContact({ email, phone });
     const res = await reserveApi.find(email, phone);
     setSearch(res.ok ? { status: "done", list: res.data.reserves } : { status: "error", message: res.message });
   };
@@ -90,7 +97,32 @@ export default function MyReservesPage() {
               ) : (
                 <div className="flex flex-col gap-2">
                   {search.list.map((r, i) => (
-                    <ReserveCard key={`${r.date}-${r.time}-${i}`} r={r} today={today} />
+                    <div key={r.ref ?? `${r.date}-${r.time}-${i}`} className="flex flex-col gap-2">
+                      <ReserveCard r={r} today={today} />
+                      {r.ref && r.edit && editing !== r.ref && (
+                        <button
+                          type="button"
+                          onClick={() => setEditing(r.ref!)}
+                          className="flex items-center justify-center gap-1.5 self-end rounded-lg border border-primary-gold/30 px-3 py-1.5 text-xs font-semibold text-primary-gold/80 transition-all hover:border-primary-gold/60 hover:text-primary-gold cursor-pointer"
+                        >
+                          <LuPencil size={12} /> Alterar reserva
+                        </button>
+                      )}
+                      {r.ref && r.edit && editing === r.ref && (
+                        <ReserveEditForm
+                          reserve={{ ...r, ref: r.ref, edit: r.edit }}
+                          email={contact.email}
+                          phone={contact.phone}
+                          onClose={() => setEditing(null)}
+                          onSaved={(updated) => {
+                            setEditing(null);
+                            setSearch((prev) =>
+                              prev.status === "done" ? { status: "done", list: prev.list.map((x) => (x.ref === r.ref ? updated : x)) } : prev,
+                            );
+                          }}
+                        />
+                      )}
+                    </div>
                   ))}
                   {search.list.some((r) => r.status === "confirmed" && !r.arrived) && (
                     <p className="flex items-start gap-2 pt-1 text-[11px] leading-relaxed text-primary-gold/50">

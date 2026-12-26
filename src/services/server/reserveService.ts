@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "./firebaseAdmin";
 import { sendReserveCanceledEmail, type CanceledEmailResult } from "./reserveEmails";
@@ -13,10 +14,10 @@ import {
   toContactReserve,
   toPublicReserve,
   MAX_DEVICE_RESERVES,
-  type ContactReserve,
   type PublicReserve,
 } from "@/reserves/publicReserve";
 import { pastTodayLimit, sameReserveRequest, sanitizeNewReserve } from "@/reserves/newReserve";
+import { applyClientEdit, clientEditView, type ClientEditInput, type EditableContactReserve } from "@/reserves/clientEdit";
 
 /**
  * Tudo o que o site (sem login) faz com reservas passa por aqui: o navegador
@@ -178,22 +179,97 @@ export async function reservesByIds(ids: unknown): Promise<PublicReserve[]> {
   return sortUpcoming(list, todaySP());
 }
 
+/** Configurações gerais (o documento único de general-configs). */
+async function generalConfigs(): Promise<Record<string, unknown> | null> {
+  const snap = await getAdminDb().collection("general-configs").limit(1).get();
+  return snap.docs[0]?.data() ?? null;
+}
+
 /**
- * "Consultar minha reserva" de outro aparelho: o e-mail E o telefone precisam
- * bater. Só para ver: volta sem o id e sem o código (cancelar pede o código do e-mail).
+ * Referência da reserva para alterar pela consulta: depende do id e do código,
+ * então não revela nenhum dos dois (com o id dava para pedir o código, e o
+ * código é o que cancela).
  */
-export async function reservesByContact(email: unknown, phone: unknown): Promise<ContactReserve[]> {
+function contactRef(id: string, data: Record<string, unknown>): string {
+  return createHash("sha256").update(`${id}:${String(data.code ?? "")}`).digest("hex").slice(0, 24);
+}
+
+function checkContact(email: unknown, phone: unknown): asserts email is string {
   if (typeof email !== "string" || typeof phone !== "string" || email.length > 200 || phone.length > 40) {
     throw new ApiError(400, "invalid_body", "Informe o e-mail e o telefone da reserva.");
   }
+}
+
+/** Pessoas das outras reservas confirmadas do mesmo dia, a partir das reservas do ano. */
+function othersPeople(docs: FirebaseFirestore.QueryDocumentSnapshot[], date: string, exceptId: string): number {
+  return docs.reduce((total, d) => {
+    if (d.id === exceptId) return total;
+    const r = d.data();
+    if (r.status !== "confirmed" || reserveDateKey(r.bookingDate) !== date) return total;
+    return total + (Number(r.adults) || 0) + (Number(r.childs) || 0);
+  }, 0);
+}
+
+/**
+ * "Consultar minha reserva" de outro aparelho: o e-mail E o telefone precisam
+ * bater. Volta sem o id e sem o código (cancelar pede o código do e-mail). Com
+ * a opção de alterar ligada (Configurações → Reservas), cada reserva traz o que
+ * dá para mudar e os limites (lotação do dia, máximo por reserva).
+ */
+export async function reservesByContact(email: unknown, phone: unknown): Promise<EditableContactReserve[]> {
+  checkContact(email, phone);
   const today = todaySP();
-  const docs = await fromThisYear();
+  const now = new Date();
+  const [docs, configs] = await Promise.all([fromThisYear(), generalConfigs()]);
   const list = docs.flatMap((d) => {
     const data = d.data();
     const date = reserveDateKey(data.bookingDate);
-    if (!date || date < today || !contactMatches(data, email, phone)) return [];
+    if (!date || date < today || !contactMatches(data, email, phone as string)) return [];
     const r = toPublicReserve(d.id, data);
-    return r ? [r] : [];
+    if (!r) return [];
+    const edit = clientEditView(data, configs, today, now, othersPeople(docs, date, d.id));
+    return [{ r, edit, ref: contactRef(d.id, data) }];
   });
-  return sortUpcoming(list, today).slice(0, 20).map(toContactReserve);
+  const order = new Map(sortUpcoming(list.map((x) => x.r), today).map((r, i) => [r.id, i]));
+  return list
+    .filter((x) => order.has(x.r.id))
+    .sort((a, b) => order.get(a.r.id)! - order.get(b.r.id)!)
+    .slice(0, 20)
+    .map(({ r, edit, ref }) => (edit ? { ...toContactReserve(r), ref, edit } : toContactReserve(r)));
+}
+
+/**
+ * O cliente altera a reserva achada pela consulta (o e-mail e o telefone são
+ * conferidos de novo). As regras do site valem; a equipe vê o que mudou
+ * (clientEditNote). O código da reserva não muda.
+ */
+export async function updateByContact(email: unknown, phone: unknown, ref: unknown, input: ClientEditInput): Promise<EditableContactReserve> {
+  checkContact(email, phone);
+  if (typeof ref !== "string" || !/^[a-f0-9]{24}$/.test(ref)) throw new ApiError(400, "invalid_body", "Reserva inválida.");
+  const today = todaySP();
+  const [docs, configs] = await Promise.all([fromThisYear(), generalConfigs()]);
+  const doc = docs.find((d) => {
+    const data = d.data();
+    const date = reserveDateKey(data.bookingDate);
+    return !!date && date >= today && contactMatches(data, email, phone as string) && contactRef(d.id, data) === ref;
+  });
+  if (!doc) throw new ApiError(404, "not_found", "Reserva não encontrada. Consulte de novo.");
+  const date = reserveDateKey(doc.data().bookingDate)!;
+  const others = othersPeople(docs, date, doc.id);
+
+  const result = await getAdminDb().runTransaction(async (tx) => {
+    const fresh = await tx.get(doc.ref);
+    const data = fresh.data();
+    if (!fresh.exists || !data) throw new ApiError(404, "not_found", "Reserva não encontrada. Consulte de novo.");
+    const edit = applyClientEdit(data, input, configs, others, today, new Date());
+    if (!edit.ok) throw new ApiError(edit.code === "no_changes" ? 400 : 409, edit.code, edit.message);
+    const patch = { ...edit.patch, clientEditedAt: new Date().toISOString(), clientEditNote: edit.changes.join(" · ") };
+    tx.update(doc.ref, patch);
+    return { ...data, ...patch };
+  });
+
+  const r = toPublicReserve(doc.id, result);
+  if (!r) throw new ApiError(500, "internal", "Erro interno do servidor.");
+  const edit = clientEditView(result, configs, today, new Date(), others);
+  return edit ? { ...toContactReserve(r), ref, edit } : toContactReserve(r);
 }

@@ -70,6 +70,7 @@ import CancelReserveDialog from "./cancelReserveDialog";
 import { adminApi } from "@/services/rentalApi";
 import ReserveMonthCalendar from "./reserveMonthCalendar";
 import { dayKey, nextBusyDay, summarizeByDay } from "@/utils/reserveMonth";
+import { reserveDateKey } from "@/reserves/publicReserve";
 
 const WEEKDAY_SHORT = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const dayLabel = (year: number, month: number, day: number) =>
@@ -130,6 +131,8 @@ export type PrintProps = {
 };
 
 const TODAY = today(getLocalTimeZone());
+/** Por quanto tempo uma reserva que chegou com a página aberta fica destacada. */
+const FRESH_MS = 3 * 60 * 1000;
 
 export default function Rerserve() {
   const themed = useSiteTheme() !== "default";
@@ -156,6 +159,8 @@ export default function Rerserve() {
     today(getLocalTimeZone()),
   );
   const [reserves, setReserves] = useState<ReserveType[]>([]);
+  // Reservas que chegaram com a página aberta: ficam destacadas por um tempo.
+  const [freshIds, setFreshIds] = useState<Set<string>>(() => new Set());
   const [freelancers, setFrelancers] = useState<FreelancerBookingType[]>([]);
   const [allReserves, setAllReserves] = useState<ReserveType[]>([]);
   const [allFreelancers, setAllFreelancers] = useState<FreelancerBookingType[]>(
@@ -271,21 +276,49 @@ export default function Rerserve() {
     getPersonCheckPreference();
   }, []);
 
+  // Reservas do dia, ao vivo: reserva nova pelo site, check-in ou mesa
+  // marcados em outro aparelho aparecem sem recarregar. Só o dia é lido.
   useEffect(() => {
-    async function getReserves() {
-      setLoading(true);
-      try {
-        const dataBusca = new Date(date.year, date.month - 1, date.day); // mês é 0-indexado (7 = agosto)
-        const fetchedReserves = await ReserveRepository.getByDate(dataBusca);
-        setReserves(fetchedReserves);
-      } catch (error) {
+    setLoading(true);
+    const day = dayKey(date.year, date.month, date.day);
+    const unsubscribe = ReserveRepository.subscribeByDate(
+      new Date(date.year, date.month - 1, date.day),
+      (dayReserves, addedIds) => {
+        setReserves(dayReserves);
+        setLoading(false);
+        // A busca e o calendário do mês usam a lista geral: o dia fica em dia nela também.
+        setAllReserves((prev) => [...prev.filter((r) => reserveDateKey(r.bookingDate) !== day), ...dayReserves]);
+        if (addedIds.length === 0) return;
+        const added = dayReserves.filter((r) => addedIds.includes(r.id));
+        for (const r of added) {
+          addAlert(`Nova reserva: ${r.name} · ${r.time} · ${r.adults + r.childs} ${r.adults + r.childs === 1 ? "pessoa" : "pessoas"}`);
+        }
+        setFreshIds((prev) => {
+          const next = new Set(prev);
+          addedIds.forEach((id) => next.add(id));
+          return next;
+        });
+        setTimeout(
+          () =>
+            setFreshIds((prev) => {
+              const next = new Set(prev);
+              addedIds.forEach((id) => next.delete(id));
+              return next;
+            }),
+          FRESH_MS,
+        );
+      },
+      (error) => {
+        setLoading(false);
         addAlert("Erro ao carregar as reservas desse dia.");
         console.error(error);
-      } finally {
-        setLoading(false);
-      }
-    }
+      },
+    );
+    return unsubscribe;
+    // A escuta troca só quando o dia muda.
+  }, [date]);
 
+  useEffect(() => {
     async function getFrelancers() {
       setLoading(true);
       try {
@@ -314,7 +347,6 @@ export default function Rerserve() {
       setEditingNoteId(null);
     }
 
-    getReserves();
     getFrelancers();
     getDayNotes();
   }, [date, calendarFormsModal]);
@@ -538,9 +570,14 @@ export default function Rerserve() {
         .filter((r) => {
           const q = searchQuery.toLowerCase();
           const qCode = normalizeReserveCode(searchQuery);
+          // Telefone: só os números, com qualquer máscara dos dois lados
+          // ("61999" acha "(61) 99968-4186"; o 55 na frente não atrapalha).
+          const qDigits = searchQuery.replace(/\D/g, "");
+          const phone = (r.phone ?? "").replace(/\D/g, "");
           return (
             r.name?.toLowerCase().includes(q) ||
             r.phone?.includes(q) ||
+            (qDigits.length >= 3 && (phone.includes(qDigits) || (qDigits.startsWith("55") && phone.includes(qDigits.slice(2))))) ||
             r.email?.toLowerCase().includes(q) ||
             (qCode !== "" && normalizeReserveCode(r.code ?? "").includes(qCode))
           );
@@ -1227,6 +1264,7 @@ export default function Rerserve() {
                       </span>
                       <span
                         onClick={() =>
+                          reserve.email &&
                           openEmail(
                             reserve.email,
                             "Sobre a sua reserva no Carcassonne Pub 🍻",
@@ -1235,7 +1273,7 @@ export default function Rerserve() {
                         }
                         className="cursor-pointer hover:underline"
                       >
-                        {reserve.email}
+                        {reserve.email || <span className="italic text-primary-gold/40">sem e-mail</span>}
                       </span>
                     </div>
                   </div>
@@ -1366,6 +1404,11 @@ export default function Rerserve() {
                                 <span className="flex gap-1 font-semibold text-center">
                                   <span className="block sm:hidden">-</span>
                                   {reserve.name}
+                                  {reserve.id && freshIds.has(reserve.id) && (
+                                    <span className="ml-1 self-center rounded-full border border-emerald-400/40 bg-emerald-400/10 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wider text-emerald-300 animate-pulse">
+                                      nova
+                                    </span>
+                                  )}
                                 </span>{" "}
                                 <span className="hidden sm:block">-</span>
                                 <span className="flex gap-1 font-semibold text-center">
@@ -1388,6 +1431,7 @@ export default function Rerserve() {
                                   <span className="font-semibold">email: </span>
                                   <span
                                     onClick={() =>
+                                      reserve.email &&
                                       openEmail(
                                         reserve.email,
                                         "Sobre a sua reserva no Carcassonne Pub 🍻",
@@ -1409,7 +1453,7 @@ Equipe Carcassonne Pub`,
                                     }
                                     className="cursor-pointer hover:underline"
                                   >
-                                    {reserve.email}
+                                    {reserve.email || <span className="italic text-primary-gold/40">sem e-mail</span>}
                                   </span>
                                 </div>
                                 {reserve.observation && (
@@ -1418,6 +1462,21 @@ Equipe Carcassonne Pub`,
                                       observação:{" "}
                                     </span>
                                     <span>{reserve.observation}</span>
+                                  </div>
+                                )}
+                                {reserve.clientEditedAt && reserve.clientEditNote && (
+                                  <div className="w-fit rounded-md border border-sky-300/25 bg-sky-300/[0.06] px-2 py-1 text-sky-200/85">
+                                    <span className="font-semibold">
+                                      Alterada pelo cliente em{" "}
+                                      {new Date(reserve.clientEditedAt).toLocaleString("pt-BR", {
+                                        day: "2-digit",
+                                        month: "2-digit",
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                      })}
+                                      :{" "}
+                                    </span>
+                                    {reserve.clientEditNote}
                                   </div>
                                 )}
                                 {reserve.createdAt && (
