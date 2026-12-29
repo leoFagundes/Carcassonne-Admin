@@ -1,10 +1,12 @@
-import { CASH_KINDS, type CashActor, type CashDay, type CashKind, type CashMethod, type CashMethodSnap, type CashMonth, type CashParticipation, type CashSettings, type CashStaff, type CashStaffSnap } from "./types";
+import { CASH_KINDS, type CashActor, type CashManagerBonus, type ManagerBonusBase, type CashDay, type CashKind, type CashMethod, type CashMethodSnap, type CashMonth, type CashParticipation, type CashSettings, type CashStaff, type CashStaffSnap } from "./types";
 import { sanitizeStaffBalances, sanitizeStaffCharges } from "./staffCharges";
 
 /** Coleções do caixa no Firestore. */
 export const CASH_COLLECTIONS = {
   config: "cash-config",
   settingsDoc: "settings",
+  /** Última regra do bônus do gerente (vale nos meses sem regra própria). */
+  bonusDoc: "managerBonus",
   days: "cash-days",
   history: "history",
   months: "cash-months",
@@ -36,6 +38,10 @@ export const DEFAULT_CASH_SETTINGS: CashSettings = {
   weekStartsOn: 1,
   dayTurnHour: 6,
 };
+
+/** Regra inicial do bônus do gerente: 1% da arrecadação, dividido entre 2. */
+export const DEFAULT_MANAGER_BONUS: CashManagerBonus = { bps: 100, base: "total", managers: 2 };
+export const MAX_MANAGERS = 10;
 
 export const MAX_NAME = 40;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -162,6 +168,18 @@ export function sanitizeCashDay(id: string, raw: unknown): CashDay | null {
   };
 }
 
+const BONUS_BASES = new Set<ManagerBonusBase>(["total", "net", "sales"]);
+
+/** Regra do bônus lida do banco; inválida ou ausente → null. */
+export function sanitizeManagerBonus(raw: unknown): CashManagerBonus | null {
+  const r = obj(raw);
+  if (!r) return null;
+  const bps = int(r.bps, 0, 10000);
+  const managers = int(r.managers, 1, MAX_MANAGERS);
+  if (bps === null || managers === null || !BONUS_BASES.has(r.base as ManagerBonusBase)) return null;
+  return { bps, base: r.base as ManagerBonusBase, managers };
+}
+
 export function sanitizeCashMonth(raw: unknown): CashMonth {
   const r = obj(raw);
   if (!r) return {};
@@ -169,8 +187,10 @@ export function sanitizeCashMonth(raw: unknown): CashMonth {
   const lockedBy = actor(r.lockedBy);
   const lockedAt = millis(r.lockedAt);
   const staffBalances = sanitizeStaffBalances(r.staffBalances);
+  const managerBonus = sanitizeManagerBonus(r.managerBonus);
   return {
     ...(goal !== null ? { goal } : {}),
+    ...(managerBonus ? { managerBonus } : {}),
     ...(staffBalances ? { staffBalances } : {}),
     ...(r.locked === true ? { locked: true } : {}),
     ...(lockedBy ? { lockedBy } : {}),

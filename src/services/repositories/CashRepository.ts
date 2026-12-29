@@ -13,8 +13,8 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "@/services/firebaseConfig";
 import { ATTENDANCE_COLLECTION } from "./DayAttendanceRepository";
-import { CASH_COLLECTIONS, sanitizeCashDay, sanitizeCashMonth, sanitizeCashSettings } from "@/caixa/defaults";
-import type { CashActor, CashDay, CashMonth, CashSettings } from "@/caixa/types";
+import { CASH_COLLECTIONS, sanitizeCashDay, sanitizeCashMonth, sanitizeCashSettings, sanitizeManagerBonus } from "@/caixa/defaults";
+import type { CashActor, CashDay, CashManagerBonus, CashMonth, CashSettings } from "@/caixa/types";
 import { PEDIDOS_CONFIG_COLLECTION } from "@/pedidos/config";
 import { cleanTurnHour, TURN_HOUR_DOC } from "@/pedidos/turnHour";
 
@@ -31,6 +31,8 @@ export function currentActor(): CashActor {
 }
 
 const settingsRef = () => doc(db, CASH_COLLECTIONS.config, CASH_COLLECTIONS.settingsDoc);
+/** Documento separado: salvar as Configurações (documento inteiro) não apaga a regra do bônus. */
+const bonusRef = () => doc(db, CASH_COLLECTIONS.config, CASH_COLLECTIONS.bonusDoc);
 /** Cópia só da virada do dia, para Pedidos (todo admin lê; a configuração do Caixa, não). */
 const turnRef = () => doc(db, PEDIDOS_CONFIG_COLLECTION, TURN_HOUR_DOC);
 const dayRef = (date: string) => doc(db, CASH_COLLECTIONS.days, date);
@@ -101,7 +103,27 @@ const CashRepository = {
     );
   },
 
-  async saveMonth(ym: string, patch: { goal?: number; locked?: boolean }) {
+  /** Última regra do bônus do gerente salva (null = nunca salva). */
+  subscribeManagerBonus(onData: (rule: CashManagerBonus | null) => void, onError?: (e: Error) => void) {
+    return onSnapshot(
+      bonusRef(),
+      (snap) => onData(sanitizeManagerBonus(snap.exists() ? snap.data() : undefined)),
+      (e) => onError?.(e),
+    );
+  },
+
+  /**
+   * Regra do bônus do gerente de um mês. `asLatest`: também vira a regra dos
+   * meses sem regra própria (o mês atual e os seguintes). Tudo num lote só.
+   */
+  async saveManagerBonus(ym: string, rule: CashManagerBonus, asLatest: boolean) {
+    const batch = writeBatch(db);
+    batch.set(monthRef(ym), { managerBonus: plain(rule), updatedAt: serverTimestamp() }, { merge: true });
+    if (asLatest) batch.set(bonusRef(), { ...plain(rule), updatedAt: serverTimestamp(), updatedBy: currentActor() });
+    await batch.commit();
+  },
+
+  async saveMonth(ym: string, patch: { goal?: number; locked?: boolean; managerBonus?: CashManagerBonus }) {
     const extra =
       patch.locked === undefined
         ? {}

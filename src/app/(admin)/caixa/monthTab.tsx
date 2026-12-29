@@ -8,16 +8,18 @@ import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import CashRepository from "@/services/repositories/CashRepository";
 import { amountToInput, formatPercent, parseAmountExpr } from "@/caixa/amounts";
-import { goalPace, monthSummary, resolveGoal, splitRepique, type GoalSource, type MonthSummary } from "@/caixa/calc";
+import { goalPace, managerBonus, monthSummary, resolveGoal, resolveManagerBonus, splitRepique, type GoalSource, type MonthSummary } from "@/caixa/calc";
+import { DEFAULT_MANAGER_BONUS } from "@/caixa/defaults";
 import { businessDate, monthLabel, monthOf, shiftMonth, WEEKDAY_LONG } from "@/caixa/dates";
-import { CASH_KINDS, type CashDay } from "@/caixa/types";
+import { CASH_KINDS, type CashDay, type CashManagerBonus } from "@/caixa/types";
 import { weekdayOf } from "@/rental/dates";
 import type { ExtraSheet } from "@/caixa/workbook";
 import CashSheets from "./cashSheets";
+import ManagerBonusCard, { bonusRuleLabel } from "./managerBonusCard";
 import CashResetDialog from "./cashReset";
 import { CASH_TIPS } from "./cashTips";
 import { Btn, ConfirmDialog } from "../mapa/ui";
-import { Bar, brl, dayLabel, InfoTip, MonthPicker, Notice, stampLabel, StatCard, TableWrap, td, th, useCashMonth, useCashSettings, useMonthDays } from "./cashShared";
+import { Bar, brl, dayLabel, InfoTip, MonthPicker, Notice, stampLabel, StatCard, TableWrap, td, th, useCashMonth, useCashSettings, useManagerBonusRule, useMonthDays } from "./cashShared";
 
 const reais = (cents: number) => Math.round(cents) / 100;
 const shortDate = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
@@ -58,14 +60,17 @@ export default function MonthTab({
     weekStartsOn: settings.data.weekStartsOn,
   });
   const locked = cashMonth.data.locked === true;
-  const loading = settings.loading || days.loading || cashMonth.loading;
+  const savedBonus = useManagerBonusRule();
+  const bonus = resolveManagerBonus(cashMonth.data.managerBonus, savedBonus.data, DEFAULT_MANAGER_BONUS);
+  const loading = settings.loading || days.loading || cashMonth.loading || savedBonus.loading;
   const hasOther = s.byKind.outro > 0;
 
   const toggleLock = async () => {
     setConfirmLock(false);
     setBusy(true);
     try {
-      await CashRepository.saveMonth(ym, { locked: !locked });
+      // Ao travar, a regra do bônus fica guardada no mês (mudanças futuras não alteram o mês travado)
+      await CashRepository.saveMonth(ym, !locked && bonus.source !== "mes" ? { locked: true, managerBonus: bonus.rule } : { locked: !locked });
       addAlert(locked ? "Mês destravado." : "Mês travado.", { tone: "success" });
     } catch (error) {
       console.error(error);
@@ -161,6 +166,16 @@ export default function MonthTab({
             />
             <StatCard label="Ticket médio" value={s.ticket === null ? "—" : brl(s.ticket)} hint="Com repique" info={CASH_TIPS.ticketMes} />
             <StatCard label="Ticket real" value={s.ticketReal === null ? "—" : brl(s.ticketReal)} hint="Sem repique: o consumo" info={CASH_TIPS.ticketRealMes} />
+            <ManagerBonusCard
+              ym={ym}
+              monthName={monthLabel(ym).split(" ")[0]}
+              summary={s}
+              rule={bonus.rule}
+              source={bonus.source}
+              canEdit={canConfig}
+              locked={locked}
+              isCurrent={ym === current}
+            />
           </div>
 
           {s.participations.length > 0 && (
@@ -299,7 +314,7 @@ export default function MonthTab({
       )}
 
       {!loading && (
-        <CashSheets ym={ym} current={current} settings={settings.data} days={days.data} locked={locked} summarySheets={() => monthSheets(s, days.data)} />
+        <CashSheets ym={ym} current={current} settings={settings.data} days={days.data} locked={locked} summarySheets={() => monthSheets(s, days.data, bonus.rule)} />
       )}
 
       <CashResetDialog
@@ -515,8 +530,9 @@ function PaceItem({ label, value, hint, tone }: { label: string; value: string; 
 }
 
 /** Abas do Excel do mês: resumo, dias, formas, semanas e repique por pessoa. */
-function monthSheets(s: MonthSummary, days: CashDay[]): ExtraSheet[] {
+function monthSheets(s: MonthSummary, days: CashDay[], bonusRule: CashManagerBonus): ExtraSheet[] {
   const repique = splitRepique(days.filter((d) => monthOf(d.date) === s.month));
+  const bonus = managerBonus(s, bonusRule);
   return [
     {
       name: "Resumo",
@@ -535,6 +551,8 @@ function monthSheets(s: MonthSummary, days: CashDay[]): ExtraSheet[] {
         ["Meta de venda", reais(s.goal)],
         ["Meta alcançada (%)", s.goalRatio === null ? "" : Math.round(s.goalRatio * 1000) / 10],
         ...s.participations.map((p): (string | number)[] => [`${p.name} (${formatPercent(p.bps)})`, reais(p.amount)]),
+        [`Bônus do gerente (${bonusRuleLabel(bonusRule)})`, reais(bonus.total)],
+        ...(bonusRule.managers > 1 ? [["Bônus de cada gerente", reais(bonus.each)]] : []),
       ],
       money: [1],
       // Clientes, Dias com fechamento, Dias com clientes, Meta alcançada (%)

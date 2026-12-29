@@ -9,7 +9,7 @@ import ReserveRepository from "@/services/repositories/ReserveRepository";
 import { reservedPeopleByDay } from "@/utils/attendance";
 import { DEFAULT_CASH_SETTINGS } from "@/caixa/defaults";
 import { monthLabel, shiftMonth, WEEKDAY_SHORT } from "@/caixa/dates";
-import type { CashDay, CashMonth, CashSettings } from "@/caixa/types";
+import type { CashDay, CashManagerBonus, CashMonth, CashSettings } from "@/caixa/types";
 import { formatBRL } from "@/rental/money";
 import { weekdayOf } from "@/rental/dates";
 
@@ -98,6 +98,20 @@ export function useMonthDays(ym: string): Live<CashDay[]> {
   );
   // Trocou de mês e o novo ainda não chegou: não mostra os dias do anterior
   return state.ym === ym ? state : { data: [], loading: true, error: false };
+}
+
+/** Última regra do bônus do gerente salva (null = nunca salva). */
+export function useManagerBonusRule(): Live<CashManagerBonus | null> {
+  const [state, setState] = useState<Live<CashManagerBonus | null>>({ data: null, loading: true, error: false });
+  useEffect(
+    () =>
+      CashRepository.subscribeManagerBonus(
+        (data) => setState({ data, loading: false, error: false }),
+        () => setState({ data: null, loading: false, error: true }),
+      ),
+    [],
+  );
+  return state;
 }
 
 export function useCashMonth(ym: string): Live<CashMonth> {

@@ -1,7 +1,7 @@
 import { weekdayOf } from "@/rental/dates";
 import type { PubCalendar } from "./pubDays";
 import { monthDates, monthOf, weeksOfMonth } from "./dates";
-import { CASH_KINDS, type CashDay, type CashKind, type CashParticipation, type CashStaff, type CashStaffSnap } from "./types";
+import { CASH_KINDS, type CashDay, type CashManagerBonus, type ManagerBonusBase, type CashKind, type CashParticipation, type CashStaff, type CashStaffSnap } from "./types";
 
 // Contas do fechamento de caixa. Tudo em centavos, sem efeitos colaterais.
 
@@ -234,6 +234,43 @@ export function splitRepique(days: CashDay[]): RepiqueSplit {
     total: out.reduce((s, d) => s + d.repique, 0),
     unassigned,
   };
+}
+
+/** Nome de cada base do bônus do gerente ("1% da arrecadação"). */
+export const MANAGER_BONUS_BASES: { id: ManagerBonusBase; label: string; of: string; hint: string }[] = [
+  { id: "total", label: "Arrecadação", of: "da arrecadação", hint: "Tudo o que entrou, com o repique." },
+  { id: "net", label: "Líquido", of: "do líquido", hint: "Arrecadação menos as taxas das maquininhas." },
+  { id: "sales", label: "Venda", of: "da venda", hint: "Arrecadação menos o repique." },
+];
+
+export interface ManagerBonusResult {
+  /** O número do mês sobre o qual a porcentagem é calculada. */
+  base: number;
+  /** Bônus inteiro (antes de dividir). */
+  total: number;
+  /** Parte de cada gerente (arredondada ao centavo). */
+  each: number;
+}
+
+/** Bônus do gerente no mês: porcentagem da base escolhida, dividida entre os gerentes. */
+export function managerBonus(month: Pick<MonthSummary, "total" | "net" | "sales">, rule: CashManagerBonus): ManagerBonusResult {
+  const base = rule.base === "net" ? month.net : rule.base === "sales" ? month.sales : month.total;
+  const total = Math.round((Math.max(0, base) * rule.bps) / 10000);
+  return { base, total, each: Math.round(total / Math.max(1, rule.managers)) };
+}
+
+/** De onde veio a regra do bônus: do próprio mês, da última salva ou a inicial. */
+export type BonusSource = "mes" | "ultima" | "inicial";
+
+/** A regra própria do mês vale; sem ela, a última salva; sem nenhuma, a inicial. */
+export function resolveManagerBonus(
+  own: CashManagerBonus | undefined,
+  saved: CashManagerBonus | null,
+  initial: CashManagerBonus,
+): { rule: CashManagerBonus; source: BonusSource } {
+  if (own) return { rule: own, source: "mes" };
+  if (saved) return { rule: saved, source: "ultima" };
+  return { rule: initial, source: "inicial" };
 }
 
 /** De onde veio a meta mostrada no mês. */

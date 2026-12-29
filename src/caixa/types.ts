@@ -134,9 +134,24 @@ export interface StaffBalanceDecision {
   at?: number;
 }
 
+/** Sobre qual número o bônus do gerente é calculado. */
+export type ManagerBonusBase = "total" | "net" | "sales";
+
+/** Bônus do gerente: porcentagem de um número do mês, dividida entre os gerentes. */
+export interface CashManagerBonus {
+  /** Porcentagem em pontos-base (1% = 100). */
+  bps: number;
+  /** total = arrecadação; net = líquido depois das taxas; sales = venda (sem repique). */
+  base: ManagerBonusBase;
+  /** Quantos gerentes dividem (1 a 10). */
+  managers: number;
+}
+
 /** Configuração de um mês (`cash-months/AAAA-MM`). */
 export interface CashMonth {
   goal?: number;
+  /** Regra do bônus do gerente própria deste mês (sem ela, vale a última salva). */
+  managerBonus?: CashManagerBonus;
   /** Saldo negativo de cada pessoa (id do funcionário → decisão). */
   staffBalances?: Record<string, StaffBalanceDecision>;
   locked?: boolean;
