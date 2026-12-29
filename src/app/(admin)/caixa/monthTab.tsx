@@ -61,7 +61,7 @@ export default function MonthTab({
   });
   const locked = cashMonth.data.locked === true;
   const savedBonus = useManagerBonusRule();
-  const bonus = resolveManagerBonus(cashMonth.data.managerBonus, savedBonus.data, DEFAULT_MANAGER_BONUS);
+  const bonus = resolveManagerBonus(cashMonth.data, savedBonus.data, DEFAULT_MANAGER_BONUS);
   const loading = settings.loading || days.loading || cashMonth.loading || savedBonus.loading;
   const hasOther = s.byKind.outro > 0;
 
@@ -69,8 +69,8 @@ export default function MonthTab({
     setConfirmLock(false);
     setBusy(true);
     try {
-      // Ao travar, a regra do bônus fica guardada no mês (mudanças futuras não alteram o mês travado)
-      await CashRepository.saveMonth(ym, !locked && bonus.source !== "mes" ? { locked: true, managerBonus: bonus.rule } : { locked: !locked });
+      // Ao travar, a regra do bônus de agora fica guardada no mês (mudar a regra geral depois não mexe nele)
+      await CashRepository.saveMonth(ym, locked ? { locked: false } : { locked: true, managerBonus: bonus.rule });
       addAlert(locked ? "Mês destravado." : "Mês travado.", { tone: "success" });
     } catch (error) {
       console.error(error);
@@ -167,13 +167,11 @@ export default function MonthTab({
             <StatCard label="Ticket médio" value={s.ticket === null ? "—" : brl(s.ticket)} hint="Com repique" info={CASH_TIPS.ticketMes} />
             <StatCard label="Ticket real" value={s.ticketReal === null ? "—" : brl(s.ticketReal)} hint="Sem repique: o consumo" info={CASH_TIPS.ticketRealMes} />
             <ManagerBonusCard
-              ym={ym}
               monthName={monthLabel(ym).split(" ")[0]}
               summary={s}
               rule={bonus.rule}
               source={bonus.source}
               canEdit={canConfig}
-              locked={locked}
               isCurrent={ym === current}
             />
           </div>
@@ -551,8 +549,9 @@ function monthSheets(s: MonthSummary, days: CashDay[], bonusRule: CashManagerBon
         ["Meta de venda", reais(s.goal)],
         ["Meta alcançada (%)", s.goalRatio === null ? "" : Math.round(s.goalRatio * 1000) / 10],
         ...s.participations.map((p): (string | number)[] => [`${p.name} (${formatPercent(p.bps)})`, reais(p.amount)]),
-        [`Bônus do gerente (${bonusRuleLabel(bonusRule)})`, reais(bonus.total)],
-        ...(bonusRule.managers > 1 ? [["Bônus de cada gerente", reais(bonus.each)]] : []),
+        // Pago de fato: regra que pede a meta e meta não batida sai zerada
+        [`Bônus do gerente (${bonusRuleLabel(bonusRule)})${bonus.status === "nao-batida" ? ": meta não batida" : bonus.status === "sem-meta" ? ": mês sem meta" : ""}`, reais(bonus.paid)],
+        ...(bonusRule.managers > 1 ? [["Bônus de cada gerente", reais(bonus.paidEach)]] : []),
       ],
       money: [1],
       // Clientes, Dias com fechamento, Dias com clientes, Meta alcançada (%)

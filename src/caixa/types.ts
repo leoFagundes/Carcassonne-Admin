@@ -145,12 +145,14 @@ export interface CashManagerBonus {
   base: ManagerBonusBase;
   /** Quantos gerentes dividem (1 a 10). */
   managers: number;
+  /** true = só é pago se o mês bater a meta de venda; false = independente da meta. */
+  requireGoal: boolean;
 }
 
 /** Configuração de um mês (`cash-months/AAAA-MM`). */
 export interface CashMonth {
   goal?: number;
-  /** Regra do bônus do gerente própria deste mês (sem ela, vale a última salva). */
+  /** Regra do bônus do gerente guardada ao travar o mês (destravado, vale a regra geral). */
   managerBonus?: CashManagerBonus;
   /** Saldo negativo de cada pessoa (id do funcionário → decisão). */
   staffBalances?: Record<string, StaffBalanceDecision>;

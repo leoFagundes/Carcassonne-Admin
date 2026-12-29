@@ -103,7 +103,7 @@ const CashRepository = {
     );
   },
 
-  /** Última regra do bônus do gerente salva (null = nunca salva). */
+  /** Regra geral do bônus do gerente (null = nunca salva). */
   subscribeManagerBonus(onData: (rule: CashManagerBonus | null) => void, onError?: (e: Error) => void) {
     return onSnapshot(
       bonusRef(),
@@ -112,15 +112,9 @@ const CashRepository = {
     );
   },
 
-  /**
-   * Regra do bônus do gerente de um mês. `asLatest`: também vira a regra dos
-   * meses sem regra própria (o mês atual e os seguintes). Tudo num lote só.
-   */
-  async saveManagerBonus(ym: string, rule: CashManagerBonus, asLatest: boolean) {
-    const batch = writeBatch(db);
-    batch.set(monthRef(ym), { managerBonus: plain(rule), updatedAt: serverTimestamp() }, { merge: true });
-    if (asLatest) batch.set(bonusRef(), { ...plain(rule), updatedAt: serverTimestamp(), updatedBy: currentActor() });
-    await batch.commit();
+  /** Regra geral do bônus do gerente: vale em todos os meses, menos os travados. */
+  async saveManagerBonus(rule: CashManagerBonus) {
+    await setDoc(bonusRef(), { ...plain(rule), updatedAt: serverTimestamp(), updatedBy: currentActor() });
   },
 
   async saveMonth(ym: string, patch: { goal?: number; locked?: boolean; managerBonus?: CashManagerBonus }) {
@@ -129,7 +123,8 @@ const CashRepository = {
         ? {}
         : patch.locked
           ? { lockedBy: currentActor(), lockedAt: serverTimestamp() }
-          : { lockedBy: null, lockedAt: null };
+          : // Destravado, o mês volta a seguir a regra geral do bônus
+            { lockedBy: null, lockedAt: null, managerBonus: deleteField() };
     await setDoc(monthRef(ym), { ...patch, ...extra, updatedAt: serverTimestamp() }, { merge: true });
   },
 

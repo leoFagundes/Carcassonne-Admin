@@ -5,7 +5,7 @@ import { LuMinus, LuPencil, LuPlus } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import CashRepository from "@/services/repositories/CashRepository";
 import { bpsToPercentInput, formatPercent, parsePercent } from "@/caixa/amounts";
-import { MANAGER_BONUS_BASES, managerBonus, type BonusSource, type MonthSummary } from "@/caixa/calc";
+import { MANAGER_BONUS_BASES, managerBonus, type BonusGoalStatus, type BonusSource, type MonthSummary } from "@/caixa/calc";
 import { MAX_MANAGERS } from "@/caixa/defaults";
 import type { CashManagerBonus, ManagerBonusBase } from "@/caixa/types";
 import { ConfirmDialog, Seg } from "../mapa/ui";
@@ -15,58 +15,74 @@ import { CASH_TIPS } from "./cashTips";
 const baseOf = (id: ManagerBonusBase) => MANAGER_BONUS_BASES.find((b) => b.id === id) ?? MANAGER_BONUS_BASES[0];
 const managersLabel = (n: number) => `${n} ${n === 1 ? "gerente" : "gerentes"}`;
 
+/** Situação da meta, em uma linha (só para regra que pede a meta). */
+function goalLine(status: BonusGoalStatus, remaining: number, isCurrent: boolean): string | null {
+  if (status === "batida") return "Meta batida: bônus garantido";
+  if (status === "nao-batida") return isCurrent ? `Só se bater a meta · faltam ${brl(remaining)}` : "Meta não batida: sem bônus";
+  if (status === "sem-meta") return isCurrent ? "Só com a meta batida: o mês ainda não tem meta" : "Mês sem meta: sem bônus";
+  return null;
+}
+
 /** "1% da arrecadação ÷ 2 gerentes" */
 export function bonusRuleLabel(rule: CashManagerBonus): string {
-  const head = `${formatPercent(rule.bps)} ${baseOf(rule.base).of}`;
+  const head = `${formatPercent(rule.bps)} ${baseOf(rule.base).of}${rule.requireGoal ? ", com a meta batida" : ""}`;
   return rule.managers > 1 ? `${head} ÷ ${managersLabel(rule.managers)}` : head;
 }
 
 /**
  * Bônus do gerente do mês: porcentagem de um número do mês (arrecadação,
  * líquido ou venda) dividida entre os gerentes. O lápis do próprio cartão muda
- * a regra; no mês atual ela passa a valer também para os meses seguintes.
+ * a regra geral, que vale em todos os meses, menos os travados (cada mês
+ * travado guarda a regra de quando foi travado).
  */
 export default function ManagerBonusCard({
-  ym,
   monthName,
   summary,
   rule,
   source,
   canEdit,
-  locked,
   isCurrent,
 }: {
-  ym: string;
   monthName: string;
-  summary: Pick<MonthSummary, "total" | "net" | "sales">;
+  summary: Pick<MonthSummary, "total" | "net" | "sales" | "goal">;
   rule: CashManagerBonus;
   source: BonusSource;
   canEdit: boolean;
-  locked: boolean;
   isCurrent: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const result = managerBonus(summary, rule);
+  const waiting = result.status === "nao-batida" || result.status === "sem-meta";
+  // No mês em andamento, mostra quanto será se a meta for batida; mês encerrado sem a meta: nada
+  const shown = waiting && !isCurrent ? 0 : result.each;
+  const goal = goalLine(result.status, Math.max(0, summary.goal - summary.sales), isCurrent);
 
   return (
     <>
       <StatCard
         label="Bônus do gerente"
+        tone={waiting ? "warn" : "default"}
         value={
           <>
-            {brl(result.each)}
-            {rule.managers > 1 && <span className="ml-1 text-xs font-normal text-primary-gold/50">cada</span>}
+            {brl(shown)}
+            {rule.managers > 1 && shown > 0 && <span className="ml-1 text-xs font-normal text-primary-gold/50">cada</span>}
           </>
         }
-        hint={rule.managers > 1 ? `${bonusRuleLabel(rule)} · total de ${brl(result.total)}` : bonusRuleLabel(rule)}
+        hint={
+          <>
+            {rule.managers > 1 ? `${bonusRuleLabel(rule)} · total de ${brl(result.total)}` : bonusRuleLabel(rule)}
+            {source === "travado" && <span className="block">Regra guardada ao travar o mês</span>}
+            {goal && <span className={`block ${result.status === "batida" ? "text-[#7bd88f]/80" : "text-[#ffbd80]/90"}`}>{goal}</span>}
+          </>
+        }
         info={CASH_TIPS.bonusGerente}
       >
         {canEdit && (
           <button
             type="button"
             onClick={() => setEditing(true)}
-            disabled={locked}
-            title={locked ? "Destrave o mês para mudar o bônus" : undefined}
+            disabled={source === "travado"}
+            title={source === "travado" ? "Mês travado: o bônus fica com a regra de quando foi travado. Destrave o mês para seguir a regra geral." : undefined}
             className="mt-1 inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/20 px-2 py-1 text-[11px] font-semibold text-primary-gold/70 transition-colors hover:border-primary-gold/55 hover:text-primary-gold disabled:pointer-events-none disabled:opacity-35"
           >
             <LuPencil size={11} /> Editar regra
@@ -75,12 +91,9 @@ export default function ManagerBonusCard({
       </StatCard>
       {editing && (
         <BonusDialog
-          ym={ym}
           monthName={monthName}
           summary={summary}
           rule={rule}
-          source={source}
-          isCurrent={isCurrent}
           onClose={() => setEditing(false)}
         />
       )}
@@ -89,36 +102,31 @@ export default function ManagerBonusCard({
 }
 
 function BonusDialog({
-  ym,
   monthName,
   summary,
   rule,
-  source,
-  isCurrent,
   onClose,
 }: {
-  ym: string;
   monthName: string;
-  summary: Pick<MonthSummary, "total" | "net" | "sales">;
+  summary: Pick<MonthSummary, "total" | "net" | "sales" | "goal">;
   rule: CashManagerBonus;
-  source: BonusSource;
-  isCurrent: boolean;
   onClose: () => void;
 }) {
   const { addAlert } = useAlert();
   const [pct, setPct] = useState(bpsToPercentInput(rule.bps));
   const [base, setBase] = useState<ManagerBonusBase>(rule.base);
   const [managers, setManagers] = useState(rule.managers);
+  const [requireGoal, setRequireGoal] = useState(rule.requireGoal);
   const [saving, setSaving] = useState(false);
   const bps = parsePercent(pct);
-  const draft: CashManagerBonus | null = bps === null ? null : { bps, base, managers };
+  const draft: CashManagerBonus | null = bps === null ? null : { bps, base, managers, requireGoal };
   const preview = draft ? managerBonus(summary, draft) : null;
 
   const save = async () => {
     if (!draft || saving) return;
     setSaving(true);
     try {
-      await CashRepository.saveManagerBonus(ym, draft, isCurrent);
+      await CashRepository.saveManagerBonus(draft);
       addAlert(`Bônus do gerente: ${bonusRuleLabel(draft)}.`, { tone: "success" });
       onClose();
     } catch (error) {
@@ -160,7 +168,7 @@ function BonusDialog({
             <Seg value={base} onChange={setBase} label="Calculado sobre" options={MANAGER_BONUS_BASES.map((b) => ({ id: b.id, label: b.label }))} />
           </div>
           <span className="text-[11px] text-primary-gold/50">
-            {baseOf(base).hint} Em {monthName}: {brl(managerBonus(summary, { bps: 0, base, managers: 1 }).base)}.
+            {baseOf(base).hint} Em {monthName}: {brl(managerBonus(summary, { bps: 0, base, managers: 1, requireGoal: false }).base)}.
           </span>
         </div>
 
@@ -185,6 +193,28 @@ function BonusDialog({
           </div>
         </div>
 
+        <div className="flex flex-col gap-1.5">
+          <span className={fieldLabel}>Quando é pago</span>
+          <div>
+            <Seg
+              value={requireGoal ? "meta" : "sempre"}
+              onChange={(v) => setRequireGoal(v === "meta")}
+              label="Quando é pago"
+              options={[
+                { id: "sempre", label: "Sempre" },
+                { id: "meta", label: "Só batendo a meta" },
+              ]}
+            />
+          </div>
+          <span className="text-[11px] text-primary-gold/50">
+            {!requireGoal
+              ? "Pago batendo ou não a meta de venda."
+              : summary.goal > 0
+                ? `Pago só se a venda do mês chegar à meta. Meta de ${monthName}: ${brl(summary.goal)}, ${summary.sales >= summary.goal ? "já batida" : `faltam ${brl(summary.goal - summary.sales)}`}.`
+                : `Pago só se a venda do mês chegar à meta. ${monthName[0].toUpperCase()}${monthName.slice(1)} ainda não tem meta.`}
+          </span>
+        </div>
+
         {preview && draft && (
           <div className="flex flex-col gap-0.5 rounded-xl border border-primary-gold/15 bg-primary-gold/[0.05] px-3 py-2.5">
             <span className={fieldLabel}>Em {monthName}</span>
@@ -197,14 +227,14 @@ function BonusDialog({
                 </>
               )}
             </span>
+            {(preview.status === "nao-batida" || preview.status === "sem-meta") && (
+              <span className="text-[11px] text-[#ffbd80]/90">Só é pago se a meta for batida.</span>
+            )}
           </div>
         )}
 
         <p className="text-[11px] leading-snug text-primary-gold/45">
-          {isCurrent
-            ? `Vale para ${monthName} e para os meses seguintes. Os meses anteriores com regra própria (ou travados) não mudam.`
-            : `Vale só para ${monthName}. O mês atual e os seguintes continuam com a última regra salva.`}
-          {source !== "mes" && !isCurrent ? ` Hoje ${monthName} usa a última regra salva.` : ""}
+          Regra geral: vale para todos os meses, menos os travados. Cada mês travado guarda a regra de quando foi travado.
         </p>
       </div>
     </ConfirmDialog>

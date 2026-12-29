@@ -100,7 +100,7 @@ export function useMonthDays(ym: string): Live<CashDay[]> {
   return state.ym === ym ? state : { data: [], loading: true, error: false };
 }
 
-/** Última regra do bônus do gerente salva (null = nunca salva). */
+/** Regra geral do bônus do gerente (null = nunca salva). */
 export function useManagerBonusRule(): Live<CashManagerBonus | null> {
   const [state, setState] = useState<Live<CashManagerBonus | null>>({ data: null, loading: true, error: false });
   useEffect(

@@ -24,7 +24,7 @@ export const CASH_TIPS = {
     "Venda (sem repique) ÷ Clientes: quanto cada cliente consumiu, em média. Dias sem o número de clientes preenchido ficam fora da conta.",
   meta: "Venda do mês (sem repique) comparada com a meta. Cada mês tem a sua meta. Mês ainda sem meta mostra a do mês anterior até ser confirmada. \"Por dia\" divide o que falta pelos dias em que o pub abre até o fim do mês (horário em Configurações → Geral).",
   bonusGerente:
-    "Porcentagem de um número do mês (arrecadação, líquido ou venda), dividida entre os gerentes. \"Editar regra\" muda a porcentagem, a base e o número de gerentes. Mudada no mês atual, a regra vale também para os meses seguintes. Ao travar o mês, a regra dele fica guardada.",
+    "Porcentagem de um número do mês (arrecadação, líquido ou venda), dividida entre os gerentes. Pode valer sempre ou só se o mês bater a meta. \"Editar regra\" muda a regra geral, que vale para todos os meses, menos os travados: cada mês travado guarda a regra de quando foi travado.",
   participacao: "Porcentagem da venda do mês (sem repique), cadastrada em Configurações → Meta e porcentagens.",
   repiqueDivisao:
     "O repique de cada dia é dividido entre quem trabalhou naquele dia. No mês, soma-se o que cada pessoa recebeu em cada dia. Quem trabalha menos dias recebe menos.",

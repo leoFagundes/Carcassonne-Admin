@@ -243,33 +243,51 @@ export const MANAGER_BONUS_BASES: { id: ManagerBonusBase; label: string; of: str
   { id: "sales", label: "Venda", of: "da venda", hint: "Arrecadação menos o repique." },
 ];
 
+/**
+ * Situação do bônus quanto à meta: livre = independente da meta; batida = só
+ * com a meta e ela foi batida; nao-batida = só com a meta e ainda não foi;
+ * sem-meta = só com a meta e o mês não tem meta.
+ */
+export type BonusGoalStatus = "livre" | "batida" | "nao-batida" | "sem-meta";
+
 export interface ManagerBonusResult {
   /** O número do mês sobre o qual a porcentagem é calculada. */
   base: number;
-  /** Bônus inteiro (antes de dividir). */
+  /** Bônus inteiro pela regra (antes de dividir), batendo ou não a meta. */
   total: number;
-  /** Parte de cada gerente (arredondada ao centavo). */
+  /** Parte de cada gerente pela regra (arredondada ao centavo). */
   each: number;
+  status: BonusGoalStatus;
+  /** O que é pago de fato: o total, ou 0 se a regra pede a meta e ela não foi batida. */
+  paid: number;
+  paidEach: number;
 }
 
 /** Bônus do gerente no mês: porcentagem da base escolhida, dividida entre os gerentes. */
-export function managerBonus(month: Pick<MonthSummary, "total" | "net" | "sales">, rule: CashManagerBonus): ManagerBonusResult {
+export function managerBonus(month: Pick<MonthSummary, "total" | "net" | "sales" | "goal">, rule: CashManagerBonus): ManagerBonusResult {
   const base = rule.base === "net" ? month.net : rule.base === "sales" ? month.sales : month.total;
   const total = Math.round((Math.max(0, base) * rule.bps) / 10000);
-  return { base, total, each: Math.round(total / Math.max(1, rule.managers)) };
+  const each = Math.round(total / Math.max(1, rule.managers));
+  // A meta é comparada com a venda, como no painel da meta
+  const status: BonusGoalStatus = !rule.requireGoal ? "livre" : month.goal <= 0 ? "sem-meta" : month.sales >= month.goal ? "batida" : "nao-batida";
+  const pays = status === "livre" || status === "batida";
+  return { base, total, each, status, paid: pays ? total : 0, paidEach: pays ? each : 0 };
 }
 
-/** De onde veio a regra do bônus: do próprio mês, da última salva ou a inicial. */
-export type BonusSource = "mes" | "ultima" | "inicial";
+/** De onde veio a regra do bônus: guardada no mês travado, a regra geral ou a inicial. */
+export type BonusSource = "travado" | "geral" | "inicial";
 
-/** A regra própria do mês vale; sem ela, a última salva; sem nenhuma, a inicial. */
+/**
+ * A regra do bônus é geral: vale em todos os meses. Mês travado fica com a
+ * regra de quando foi travado (mudar a regra geral não mexe nele).
+ */
 export function resolveManagerBonus(
-  own: CashManagerBonus | undefined,
-  saved: CashManagerBonus | null,
+  month: { locked?: boolean; managerBonus?: CashManagerBonus },
+  general: CashManagerBonus | null,
   initial: CashManagerBonus,
 ): { rule: CashManagerBonus; source: BonusSource } {
-  if (own) return { rule: own, source: "mes" };
-  if (saved) return { rule: saved, source: "ultima" };
+  if (month.locked && month.managerBonus) return { rule: month.managerBonus, source: "travado" };
+  if (general) return { rule: general, source: "geral" };
   return { rule: initial, source: "inicial" };
 }
 

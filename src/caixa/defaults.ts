@@ -5,7 +5,7 @@ import { sanitizeStaffBalances, sanitizeStaffCharges } from "./staffCharges";
 export const CASH_COLLECTIONS = {
   config: "cash-config",
   settingsDoc: "settings",
-  /** Última regra do bônus do gerente (vale nos meses sem regra própria). */
+  /** Regra geral do bônus do gerente (vale em todos os meses, menos os travados). */
   bonusDoc: "managerBonus",
   days: "cash-days",
   history: "history",
@@ -40,7 +40,7 @@ export const DEFAULT_CASH_SETTINGS: CashSettings = {
 };
 
 /** Regra inicial do bônus do gerente: 1% da arrecadação, dividido entre 2. */
-export const DEFAULT_MANAGER_BONUS: CashManagerBonus = { bps: 100, base: "total", managers: 2 };
+export const DEFAULT_MANAGER_BONUS: CashManagerBonus = { bps: 100, base: "total", managers: 2, requireGoal: false };
 export const MAX_MANAGERS = 10;
 
 export const MAX_NAME = 40;
@@ -177,7 +177,8 @@ export function sanitizeManagerBonus(raw: unknown): CashManagerBonus | null {
   const bps = int(r.bps, 0, 10000);
   const managers = int(r.managers, 1, MAX_MANAGERS);
   if (bps === null || managers === null || !BONUS_BASES.has(r.base as ManagerBonusBase)) return null;
-  return { bps, base: r.base as ManagerBonusBase, managers };
+  // Regra salva antes da opção da meta: independente da meta
+  return { bps, base: r.base as ManagerBonusBase, managers, requireGoal: r.requireGoal === true };
 }
 
 export function sanitizeCashMonth(raw: unknown): CashMonth {
