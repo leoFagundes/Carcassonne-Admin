@@ -1,10 +1,10 @@
 "use client";
 
-import PageHelp from "../pageHelp";
+import HeaderActions from "@/components/headerActions";
 
 import { BoardgameType } from "@/types";
 import { useEffect, useMemo, useState } from "react";
-import { LuDices, LuDollarSign, LuEyeOff, LuLink, LuPlus, LuSparkles, LuTag } from "react-icons/lu";
+import { LuDices, LuEyeOff, LuPlus, LuSparkles, LuTag } from "react-icons/lu";
 import Card from "./card";
 import { useGameLocations } from "../mapa/useGameLocations";
 import { formatLocation } from "@/floorplan/shelves";
@@ -13,7 +13,6 @@ import CollectionForms from "@/components/collectionForms";
 import { useAlert } from "@/contexts/alertProvider";
 import BoardgameRepository from "@/services/repositories/BoardGameRepository";
 import { difficultiesOptions, patternBoardgame } from "@/utils/patternValues";
-import Tooltip from "@/components/Tooltip";
 import { foldText, searchWords } from "@/components/showcase/search";
 import {
   CatalogEmpty,
@@ -157,7 +156,7 @@ export default function CollectionPage() {
     <section className="flex flex-col gap-5 w-full h-full overflow-y-auto py-2 px-6">
       {/* Header */}
       <div className="admin-top flex flex-col gap-2">
-        <div className="flex items-center justify-center gap-4 w-full">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 w-full">
           <div className="flex items-center gap-2">
             <LuDices size={32} className="text-primary-gold/70 shrink-0" />
             <h1 className="text-3xl font-semibold text-primary-gold">
@@ -167,41 +166,14 @@ export default function CollectionPage() {
               ({filteredBoardgames.length})
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <Tooltip direction="bottom" content="Adicionar jogo">
-              <button
-                onClick={openNewGame}
-                className="p-2 cursor-pointer rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all"
-              >
-                <LuPlus size={14} />
-              </button>
-            </Tooltip>
-            <Tooltip direction="bottom" content="Visão do cliente">
-              <button
-                onClick={() =>
-                  window.open("/clientCollection", "_blank", "noopener,noreferrer")
-                }
-                className="p-2 cursor-pointer rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all"
-              >
-                <LuLink size={14} />
-              </button>
-            </Tooltip>
-            <Tooltip direction="bottom" content="Jogos à venda (cliente)">
-              <button
-                onClick={() =>
-                  window.open(
-                    "/clientCollection/forSale",
-                    "_blank",
-                    "noopener,noreferrer",
-                  )
-                }
-                className="p-2 cursor-pointer rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all"
-              >
-                <LuDollarSign size={14} />
-              </button>
-            </Tooltip>
-            <PageHelp area="colecao" size={14} />
-          </div>
+          <HeaderActions
+            primary={{ label: "Novo jogo", icon: LuPlus, onClick: openNewGame }}
+            site={[
+              { href: "/clientCollection", label: "Ludoteca", area: "ludoteca" },
+              { href: "/clientCollection/forSale", label: "Jogos à venda", area: "ludoteca" },
+            ]}
+            help="colecao"
+          />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>

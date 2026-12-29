@@ -1,6 +1,6 @@
 "use client";
 
-import PageHelp from "../pageHelp";
+import HeaderActions from "@/components/headerActions";
 
 import {
   ComboType,
@@ -16,7 +16,6 @@ import {
   LuEyeOff,
   LuFileCode2,
   LuGroup,
-  LuLink,
   LuListOrdered,
   LuMegaphone,
   LuPizza,
@@ -32,7 +31,6 @@ import MenuForms from "@/components/menuForms";
 import MenuCard from "./menuCard";
 import InfoCard from "./infoCard";
 import ComboCard from "./comboCard";
-import HeaderMenu from "./headerMenu";
 import InfoForms from "@/components/infoForms";
 import ComboForms from "@/components/comboForms";
 import DescriptionTypeForms from "@/components/descriptionTypeForms";
@@ -54,7 +52,6 @@ import MenuItemRepository from "@/services/repositories/MenuItemRepository";
 import TypesOrderRepository from "@/services/repositories/TypesOrderRepository";
 import { menuPlaceholderFor } from "@/utils/menuIllustrations";
 import { useRouter } from "next/navigation";
-import Tooltip from "@/components/Tooltip";
 import { useCan } from "@/permissions/PermissionsProvider";
 import { foldText, searchWords } from "@/components/showcase/search";
 import {
@@ -317,7 +314,7 @@ export default function MenuPage() {
     <section className="flex flex-col gap-5 w-full h-full overflow-y-auto py-2 px-6">
       {/* Header */}
       <div className="admin-top flex flex-col gap-2">
-        <div className="flex items-center justify-center gap-4 w-full">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 w-full">
           <div className="flex items-center gap-2">
             <LuPizza size={32} className="text-primary-gold/70 shrink-0" />
             <h1 className="text-3xl font-semibold text-primary-gold">
@@ -327,84 +324,38 @@ export default function MenuPage() {
               ({totalVisible})
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <HeaderMenu
-              tooltip="Adicionar"
-              icon={<LuPlus size={14} />}
-              options={[
-                {
-                  label: "Item",
-                  description: "Prato, bebida ou petisco",
-                  icon: <LuPizza size={15} />,
-                  onSelect: openNewItem,
-                },
-                {
-                  label: "Combo",
-                  description: "Conjunto de itens com preço",
-                  icon: <LuBoxes size={15} />,
-                  onSelect: openNewCombo,
-                },
-                {
-                  label: "Aviso",
-                  description: "Texto informativo no cardápio",
-                  icon: <LuClipboardPenLine size={15} />,
-                  onSelect: openNewInfo,
-                },
-              ]}
-            />
-            <HeaderMenu
-              tooltip="Organizar e popups"
-              icon={<LuSlidersHorizontal size={14} />}
-              options={[
-                {
-                  label: "Descrições por Categoria",
-                  description: "Texto exibido no topo de cada tipo",
-                  icon: <LuText size={15} />,
-                  onSelect: () => setIsDescriptionModalOpen(true),
-                },
-                {
-                  label: "Categorias e avisos",
-                  description:
-                    "Criar e ordenar categorias, imagens dos itens sem foto e ordem dos avisos",
-                  icon: <LuListOrdered size={15} />,
-                  onSelect: () => setIsTypesOrderModalOpen(true),
-                },
-                {
-                  label: "Acompanhamentos",
-                  description: "Molhos e sabores: cadastro, ordem e em falta",
-                  icon: <LuSoup size={15} />,
-                  onSelect: () => setIsSidesModalOpen(true),
-                },
-                {
-                  label: "Popups",
-                  description: "Banners que aparecem ao abrir o cardápio",
-                  icon: <LuGroup size={15} />,
-                  onSelect: () => setIsPopupModalOpen(true),
-                },
-              ]}
-            />
-            <Tooltip direction="bottom" content="Visão do cliente">
-              <button
-                onClick={() =>
-                  window.open("/clientMenu", "_blank", "noopener,noreferrer")
-                }
-                className="p-2 cursor-pointer rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all"
-              >
-                <LuLink size={14} />
-              </button>
-            </Tooltip>
-            {canPdf && (
-            <Tooltip direction="bottom" content="Visualização do PDF">
-              <button
-                onClick={() => router.push("/menu/pdf")}
-                className="p-2 cursor-pointer rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all"
-              >
-                <LuFileCode2 size={14} />
-              </button>
-            </Tooltip>
-            )}
-            <PageHelp area="cardapio" size={14} />
-          </div>
+          <HeaderActions
+            primary={{
+              label: "Adicionar",
+              icon: LuPlus,
+              options: [
+                { label: "Item", description: "Prato, bebida ou petisco", icon: LuPizza, onSelect: openNewItem },
+                { label: "Combo", description: "Conjunto de itens com preço", icon: LuBoxes, onSelect: openNewCombo },
+                { label: "Aviso", description: "Texto informativo no cardápio", icon: LuClipboardPenLine, onSelect: openNewInfo },
+              ],
+            }}
+            actions={[
+              {
+                key: "organizar",
+                label: "Organizar e popups",
+                icon: LuSlidersHorizontal,
+                options: [
+                  { label: "Descrições por Categoria", description: "Texto exibido no topo de cada tipo", icon: LuText, onSelect: () => setIsDescriptionModalOpen(true) },
+                  {
+                    label: "Categorias e avisos",
+                    description: "Criar e ordenar categorias, imagens dos itens sem foto e ordem dos avisos",
+                    icon: LuListOrdered,
+                    onSelect: () => setIsTypesOrderModalOpen(true),
+                  },
+                  { label: "Acompanhamentos", description: "Molhos e sabores: cadastro, ordem e em falta", icon: LuSoup, onSelect: () => setIsSidesModalOpen(true) },
+                  { label: "Popups", description: "Banners que aparecem ao abrir o cardápio", icon: LuGroup, onSelect: () => setIsPopupModalOpen(true) },
+                ],
+              },
+              canPdf && { key: "pdf", label: "Cardápio em PDF", icon: LuFileCode2, onClick: () => router.push("/menu/pdf") },
+            ]}
+            site={[{ href: "/clientMenu", label: "Cardápio", area: "cardapio" }]}
+            help="cardapio"
+          />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>

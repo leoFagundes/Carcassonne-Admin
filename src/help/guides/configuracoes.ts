@@ -31,7 +31,7 @@ export const configuracoesGuides: Guide[] = [
     summary: "Em Configurações → Ajustes e também na página de cada área — é a mesma configuração.",
     points: [
       "Em **Configurações**, a aba **Ajustes** reúne as regras e configurações de cada área (Geral, Reservas, Aluguel, Pedidos e E-mails); ao lado ficam **Estatísticas**, **Temas** e **Galeria**.",
-      "**Reservas**: em blocos. **Agenda** (horários e dias da semana), **Lotação** (capacidade e prazos) e **Datas** (datas especiais e os próximos dias fechados e abertos). Também pela **engrenagem** no topo de Reservas.",
+      "**Reservas**: em blocos. **Agenda** (horários e dias da semana), **Lotação** (capacidade e prazos) e **Datas** (datas especiais e os próximos dias fechados e abertos). Também pela **engrenagem** no topo de Reservas (no celular, no menu **⋯**).",
       "**Aluguel**: o mesmo de Aluguel → Regras, em blocos: **Serviço**, **Funcionamento** (retirada, fila, limites e mais tempo), **Vendas** (vídeos e promoção) e **Clientes e pagamento**.",
       "**Pedidos**: o mesmo de Pedidos → Regras, em três blocos: **Conta**, **Lançar** e **Ao vivo**.",
       "No computador, um índice ao lado leva a cada parte e marca com um ponto amarelo o que mudou e ainda não foi salvo; no celular, os atalhos ficam numa faixa no topo.",

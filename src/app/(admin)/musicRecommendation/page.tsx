@@ -1,17 +1,16 @@
 "use client";
 
-import PageHelp from "../pageHelp";
+import HeaderActions from "@/components/headerActions";
 
 import Checkbox from "@/components/checkbox";
 import LoaderFullscreen from "@/components/loaderFullscreen";
-import Tooltip from "@/components/Tooltip";
 import { useAlert } from "@/contexts/alertProvider";
 import { useConfirm } from "@/contexts/confirmProvider";
 import GeneralConfigsRepository from "@/services/repositories/GeneralConfigsRepository ";
 import MusicRecommendationRepository from "@/services/repositories/MusicRecommendationsRepository";
 import { MusicRecommendationType } from "@/types";
 import { ChangeEvent, useEffect, useState } from "react";
-import { LuLink, LuMusic, LuTrash } from "react-icons/lu";
+import { LuMusic, LuTrash } from "react-icons/lu";
 
 export default function MusicRecommendationPage() {
   const [fullLoading, setFullLoading] = useState(false);
@@ -440,7 +439,7 @@ export default function MusicRecommendationPage() {
 
       {/* Header */}
       <div className="admin-top relative z-10 flex flex-col gap-2">
-        <div className="flex items-center justify-center gap-4 w-full">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 w-full">
           <div className="flex items-center gap-2">
             <LuMusic size={32} className="text-primary-gold/70 shrink-0" />
             <h1 className="text-3xl font-semibold text-primary-gold">
@@ -450,23 +449,10 @@ export default function MusicRecommendationPage() {
               ({musicRecommendations.length})
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <Tooltip direction="bottom" content="Ir para visão do cliente">
-              <button
-                onClick={() =>
-                  window.open(
-                    "/clientMusicRecommendation",
-                    "_blank",
-                    "noopener,noreferrer",
-                  )
-                }
-                className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer"
-              >
-                <LuLink size={16} />
-              </button>
-            </Tooltip>
-            <PageHelp area="musicas" />
-          </div>
+          <HeaderActions
+            site={[{ href: "/clientMusicRecommendation", label: "Recomendar música", music: true }]}
+            help="musicas"
+          />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
         <div className="flex justify-center mt-1">

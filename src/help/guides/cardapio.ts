@@ -15,7 +15,7 @@ export const cardapioGuides: Guide[] = [
       "Toque no título de uma seção para recolher ou abrir.",
       "Em cima: busca (sem precisar de acento; **/** vai direto a ela, **Esc** limpa), **Situação** (todos, ocultos, destaques, veganos) e **Categoria**.",
       "Ao lado da busca, alterne entre grade e lista.",
-      "No topo: o **+** (**Adicionar**) cria item, combo ou aviso; o **ícone de ajustes** (**Organizar e popups**) abre descrições, categorias e popups.",
+      "No topo: **Adicionar** cria item, combo ou aviso; o **ícone de ajustes** (**Organizar e popups**) abre descrições, categorias e popups. No celular, os ícones do topo podem ficar juntos no menu **⋯**.",
     ],
     keywords: ["menu", "cardápio", "comida", "bebida"],
     link: MENU,
@@ -28,7 +28,7 @@ export const cardapioGuides: Guide[] = [
     title: "Adicionar um item ao cardápio",
     summary: "Prato, bebida ou petisco novo.",
     steps: [
-      "Toque no **+** (**Adicionar**) e escolha **Item**.",
+      "Toque em **Adicionar** e escolha **Item**.",
       "Preencha nome, descrição, valor, tipo e subtipo; marque se é vegano e se é destaque.",
       "Deixe **Visível** ligado para aparecer no site e salve.",
     ],
@@ -57,7 +57,7 @@ export const cardapioGuides: Guide[] = [
     title: "Adicionar um combo",
     summary: "Combos aparecem numa seção própria no site.",
     steps: [
-      "Toque no **+** (**Adicionar**) e escolha **Combo**.",
+      "Toque em **Adicionar** e escolha **Combo**.",
       "Preencha nome, descrição e valor e salve.",
     ],
     keywords: ["combo", "promoção", "pacote"],
@@ -70,7 +70,7 @@ export const cardapioGuides: Guide[] = [
     title: "Adicionar um aviso ao cardápio",
     summary: "Um bloco de texto como \"Passaporte\" ou \"Produtos veganos\".",
     steps: [
-      "Toque no **+** (**Adicionar**) e escolha **Aviso**.",
+      "Toque em **Adicionar** e escolha **Aviso**.",
       "Escreva o título, o texto e, se quiser, os valores (uma linha por valor) e salve.",
     ],
     keywords: ["aviso", "informação", "taxa", "política", "passaporte"],
@@ -85,7 +85,7 @@ export const cardapioGuides: Guide[] = [
     title: "Criar e ordenar as categorias do cardápio",
     summary: "A ordem aqui é a ordem do site e do PDF.",
     steps: [
-      "Toque no **ícone de ajustes** (**Organizar e popups**) e escolha **Categorias e avisos**.",
+      "Toque no **ícone de ajustes** (**Organizar e popups**; no celular, pode estar no menu **⋯**) e escolha **Categorias e avisos**.",
       "Em **Categorias**: adicione tipos, arraste pela alça (⋮⋮) para ordenar e toque no nome para ver e ordenar os subtipos.",
       "Em **Avisos**: arraste para ordenar.",
       "Toque em **Salvar**.",

@@ -303,10 +303,16 @@ const EXTRA_TITLES: { path: string; label: string }[] = [
   { path: "/lenda", label: "A Lenda" },
 ];
 
-/** "Pedidos · Carcassonne": nome da página na aba do navegador (o caminho mais específico vence). */
-export function adminPageTitle(pathname: string): string {
+/** Nome da página do admin ("Pedidos"), ou null fora delas. O caminho mais específico vence. */
+export function adminPageLabel(pathname: string): string | null {
   const match = [...EXTRA_TITLES, ...ADMIN_PAGES]
     .filter((p) => under(pathname, p.path))
     .sort((a, b) => b.path.length - a.path.length)[0];
-  return match ? `${match.label} · Carcassonne` : "Carcassonne Admin";
+  return match?.label ?? null;
+}
+
+/** "Pedidos · Carcassonne": nome da página na aba do navegador. */
+export function adminPageTitle(pathname: string): string {
+  const label = adminPageLabel(pathname);
+  return label ? `${label} · Carcassonne` : "Carcassonne Admin";
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import PageHelp from "../pageHelp";
+import HeaderActions from "@/components/headerActions";
+import ClientViewButton from "@/components/clientViewButton";
 
 import React, { useEffect, useRef, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
@@ -1494,7 +1495,7 @@ export default function EventosPage() {
 
       {/* Header */}
       <div className="admin-top flex flex-col gap-2">
-        <div className="flex items-center justify-center gap-4 w-full">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 w-full">
           <div className="flex items-center gap-2">
             <LuCalendarDays
               size={32}
@@ -1511,18 +1512,17 @@ export default function EventosPage() {
               </span>
             </div>
           </div>
-          <Tooltip direction="bottom" content="Criar novo evento">
-            <button
-              onClick={() => {
+          <HeaderActions
+            primary={{
+              label: "Novo evento",
+              icon: LuPlus,
+              onClick: () => {
                 setCurrentEvent(patternEvent);
                 setEventFormsModal(true);
-              }}
-              className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer"
-            >
-              <LuPlus size={16} />
-            </button>
-          </Tooltip>
-          <PageHelp area="eventos" />
+              },
+            }}
+            help="eventos"
+          />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>
@@ -1590,6 +1590,11 @@ export default function EventosPage() {
                   </span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
+                  <ClientViewButton
+                    size="row"
+                    pages={[{ href: `/clientEventos/${event.id}`, label: event.name, area: "eventos" }]}
+                    warning={event.isActive ? undefined : "Evento inativo: os clientes não veem esta página."}
+                  />
                   <Tooltip
                     content={
                       event.isActive

@@ -624,6 +624,7 @@ export default function CollectionShowcase({ forSale }: { forSale: boolean }) {
             ref={fabRef}
             type="button"
             data-empty={myList.length === 0}
+            data-dock-left
             aria-hidden={myList.length === 0}
             tabIndex={myList.length ? 0 : -1}
             onClick={() => setListOpen(true)}

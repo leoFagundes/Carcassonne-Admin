@@ -15,6 +15,7 @@ import {
   whatsappUrl,
 } from "@/utils/generalSettings";
 import SiteNoticeBar from "./siteNoticeBar";
+import AdminQuickNav from "./adminQuickNav";
 
 function AreaClosed({ label, message }: { label: string; message: string }) {
   const pub = usePubInfo();
@@ -68,6 +69,8 @@ export default function ClientShell({ children }: { children: ReactNode }) {
         <SiteNoticeBar notice={configs.siteNotice} />
       )}
       {label ? <AreaClosed label={label} message={message} /> : children}
+      {/* Só com a sessão do admin ativa neste aparelho */}
+      <AdminQuickNav />
     </div>
   );
 }

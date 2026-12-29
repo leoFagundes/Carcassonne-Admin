@@ -26,7 +26,7 @@ export const eventosGuides: Guide[] = [
     title: "Criar um evento",
     summary: "O evento começa inativo; ative quando estiver pronto.",
     steps: [
-      "Toque no **+** no topo de Eventos (ou no atalho **Evento** da página Adicionar).",
+      "Toque em **Novo evento** no topo de Eventos (ou no atalho **Evento** da página Adicionar).",
       "Preencha nome e descrição, escolha um ícone e o tipo (Quiz, Bolão ou Votação).",
       "Quando estiver pronto, ligue o evento no botão ativo/inativo do painel dele.",
     ],

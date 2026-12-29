@@ -1,6 +1,6 @@
 "use client";
 
-import PageHelp from "../../pageHelp";
+import HeaderActions from "@/components/headerActions";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -189,7 +189,8 @@ export default function FreelancerAdminPage() {
           <Tooltip direction="bottom" content="Voltar para reservas">
             <button
               onClick={() => router.push("/myreserves")}
-              className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer shrink-0"
+              aria-label="Voltar para reservas"
+              className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-primary-gold/20 text-primary-gold/50 transition-all hover:border-primary-gold/50 hover:text-primary-gold"
             >
               <LuArrowLeft size={16} />
             </button>
@@ -206,23 +207,11 @@ export default function FreelancerAdminPage() {
               </span>
             </div>
           </div>
-          <Tooltip direction="bottom" content="Cadastrar novo freelancer">
-            <button
-              onClick={() => setCreateModal(true)}
-              className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer shrink-0"
-            >
-              <LuUserPlus size={16} />
-            </button>
-          </Tooltip>
-          <Tooltip direction="bottom" content="Atribuir freelancers a um ou mais dias">
-            <button
-              onClick={() => setBulkAssignModal(true)}
-              className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer shrink-0"
-            >
-              <LuCalendarRange size={16} />
-            </button>
-          </Tooltip>
-          <PageHelp area="reservas" />
+          <HeaderActions
+            primary={{ label: "Novo freelancer", shortLabel: "Novo", icon: LuUserPlus, onClick: () => setCreateModal(true) }}
+            actions={[{ key: "dias", label: "Atribuir freelancers a um ou mais dias", icon: LuCalendarRange, onClick: () => setBulkAssignModal(true) }]}
+            help="reservas"
+          />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
 

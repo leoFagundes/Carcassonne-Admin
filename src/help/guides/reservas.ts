@@ -49,7 +49,7 @@ export const reservasGuides: Guide[] = [
     summary: "Para quem reservou pelo telefone, WhatsApp ou no balcão.",
     steps: [
       "Em Reservas, escolha o dia no calendário.",
-      "Toque no **calendário com +** (**Criar uma nova reserva**) no topo.",
+      "Toque em **Nova reserva** no topo (no celular, **Nova**).",
       "A data já vem com o dia escolhido (dá para trocar no calendário do modal). Toque no **horário** e na **quantidade de pessoas** (ou use o − e o +).",
       "Preencha nome e telefone. O **e-mail é opcional**: sem ele, o cliente não recebe a confirmação por e-mail. O campo sugere o e-mail do pub (ou toque em **Usar o e-mail do pub**), para a confirmação ir para a caixa do pub. Mesa e observação também são opcionais.",
       "Toque em **Criar reserva** (ou Enter).",
@@ -171,8 +171,8 @@ export const reservasGuides: Guide[] = [
     area: "reservas",
     section: "O dia a dia",
     title: "Ver a página de reservas como o cliente vê",
-    summary: "Abre o formulário de reserva do site numa aba nova.",
-    steps: ["Toque no **link externo** (**Ir para visão do cliente**) no topo de Reservas."],
+    summary: "Abre o formulário de reserva (ou Minhas reservas) do site.",
+    steps: ["Toque em **Ver no site** (olho) no topo de Reservas e escolha **Reservar** ou **Minhas reservas**."],
     points: [
       "No primeiro passo, embaixo de **Já tem uma reserva?**, ficam dois links: **Consultar** (abre /minhas-reservas, só para ver a reserva pelo e-mail e telefone) e **Cancelar**, em vermelho (abre o cancelamento, que pede o código do e-mail).",
       "Ao terminar, aparece uma chuva de confete e o ticket **Reserva confirmada**: o primeiro nome, o dia (com o dia da semana), o horário, as pessoas e o código, com o botão **Copiar**.",
@@ -222,7 +222,7 @@ export const reservasGuides: Guide[] = [
     title: "Cadastrar e acompanhar os freelancers",
     summary: "Cada freelancer é cadastrado uma vez e escalado em quantos dias precisar.",
     steps: [
-      "Em Reservas, toque no **ícone de pessoas** (**Gerenciar freelancers**), ou use o atalho **Freelancers** da página Adicionar.",
+      "Em Reservas, toque no **ícone de pessoas** (**Gerenciar freelancers**; no celular, no menu **⋯**), ou use o atalho **Freelancers** da página Adicionar.",
       "Cadastre nome, WhatsApp, observações e uma foto (opcional: envie na hora ou escolha do mural de fotos).",
       "Toque num freelancer para abrir: veja os dias, agende, mude status e pagamento, edite ou exclua.",
     ],

@@ -14,7 +14,7 @@ export const mapaGuides: Guide[] = [
       "Cores: **verde** livre, **amarelo** reservada, **vermelho** ocupada, **cinza** indisponível.",
       "Dois modos: **Dia a dia** (durante o expediente) e **Planta** (para acertar o desenho).",
       "Dá para ver em **2D**, de cima, ou em **3D**, girando com o dedo ou o mouse.",
-      "Em Reservas, o **ícone de mapa** no topo abre um atalho com o térreo e o subsolo lado a lado; tocar na mesa troca o estado, e **Abrir o mapa completo** leva para cá.",
+      "Em Reservas, o **ícone de mapa** (**Mesas livres neste dia**; no celular, no menu **⋯**) no topo abre um atalho com o térreo e o subsolo lado a lado; tocar na mesa troca o estado, e **Abrir o mapa completo** leva para cá.",
     ],
     keywords: ["planta", "salão", "mesas", "layout"],
     link: MAPA,

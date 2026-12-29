@@ -933,18 +933,33 @@ select {
   }
 }
 
-/* Botões flutuantes do canto de baixo (cardápio, ludoteca). Com um tema
-   ativo eles sobem um pouco, para não cobrir a muralha e as decorações do
-   rodapé — e deslizam junto quando o tema muda em tempo real. Na versão
-   minimalista do tema não tem nada no rodapé: ficam no lugar de sempre. */
+/* Botões flutuantes do canto de baixo (cardápio, ludoteca, aluguel). Ficam no
+   mesmo lugar com ou sem tema: a muralha e as decorações do rodapé estão na
+   camada de trás, atrás do conteúdo, e não ficam escondidas por eles. */
 .floating-bottom {
   bottom: 0.75rem;
   transition: bottom 0.6s ease;
 }
 
-html[data-site-theme]:not([data-site-theme="default"]):not([data-site-theme-style="minimal"])
-  .floating-bottom {
-  bottom: calc(0.75rem + clamp(52px, 14vmin, 120px));
+/* Botão "Admin" (atalhos, só com sessão do admin): sobe quando a página tem
+   algo preso no canto de baixo à esquerda (barra do pedido, "Minha lista",
+   barra de votação) — marcado com data-dock-left */
+.admin-quick-anchor {
+  transition:
+    margin-bottom 0.3s ease,
+    border-color 0.2s ease;
+}
+
+html:has([data-dock-left]:not([data-empty="true"])) .admin-quick-anchor {
+  margin-bottom: 4rem;
+}
+
+/* Admin sem rolagem para o lado: a área rolável e as páginas que rolam por
+   conta própria (section h-full overflow-y-auto) cortam o que passar da
+   largura. Tabelas com rolagem própria (overflow-x-auto) continuam rolando. */
+.admin-scroll,
+.admin-scroll section.overflow-y-auto {
+  overflow-x: hidden;
 }
 
 /* Botões flutuantes separados: no celular, o conteúdo deixa livre a faixa

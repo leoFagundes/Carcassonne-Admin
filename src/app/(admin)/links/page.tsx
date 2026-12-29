@@ -1,6 +1,6 @@
 "use client";
 
-import PageHelp from "../pageHelp";
+import HeaderActions from "@/components/headerActions";
 
 import LinksForms from "@/components/linksForms";
 import LoaderFullscreen from "@/components/loaderFullscreen";
@@ -18,7 +18,6 @@ import {
   LuEye,
   LuEyeOff,
   LuGitBranchPlus,
-  LuLink,
   LuPencil,
   LuStar,
   LuUnlink,
@@ -134,7 +133,7 @@ export default function LinksPage() {
 
       {/* Header */}
       <div className="admin-top flex flex-col gap-2">
-        <div className="flex items-center justify-center gap-4 w-full">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 w-full">
           <div className="flex items-center gap-2">
             <LuExternalLink
               size={32}
@@ -147,30 +146,18 @@ export default function LinksPage() {
               ({links.length})
             </span>
           </div>
-          <div className="flex items-center gap-2">
-            <Tooltip direction="bottom" content="Criar um novo Link">
-              <button
-                onClick={() => {
-                  setCurrentLink(patternLink);
-                  setlinkFormsModal(true);
-                }}
-                className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer"
-              >
-                <LuGitBranchPlus size={16} />
-              </button>
-            </Tooltip>
-            <Tooltip direction="bottom" content="Ir para visão do cliente">
-              <button
-                onClick={() =>
-                  window.open("/linktree", "_blank", "noopener,noreferrer")
-                }
-                className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer"
-              >
-                <LuLink size={16} />
-              </button>
-            </Tooltip>
-            <PageHelp area="links" />
-          </div>
+          <HeaderActions
+            primary={{
+              label: "Novo link",
+              icon: LuGitBranchPlus,
+              onClick: () => {
+                setCurrentLink(patternLink);
+                setlinkFormsModal(true);
+              },
+            }}
+            site={[{ href: "/linktree", label: "Links" }]}
+            help="links"
+          />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>

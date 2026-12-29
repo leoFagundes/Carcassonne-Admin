@@ -26,7 +26,7 @@ export const colecaoGuides: Guide[] = [
     title: "Adicionar um jogo à Coleção",
     summary: "Jogo novo que chegou no pub.",
     steps: [
-      "Toque no **+** (**Adicionar jogo**) no topo da Coleção.",
+      "Toque em **Novo jogo** no topo da Coleção.",
       "Preencha nome, descrição, dificuldade, jogadores (mínimo e máximo), tempo de jogo e tipos (pode ser mais de um).",
       "Coloque a imagem (por URL) e marque se está visível, em destaque e à venda.",
       "Salve.",

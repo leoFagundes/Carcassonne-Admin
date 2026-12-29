@@ -2293,7 +2293,7 @@ function VotingSection({
     <>
       {body}
       {showVoteBar && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 bg-primary-black/95 backdrop-blur-sm border-t border-primary-gold/15 px-4 py-3">
+        <div data-dock-left className="fixed bottom-0 left-0 right-0 z-40 bg-primary-black/95 backdrop-blur-sm border-t border-primary-gold/15 px-4 py-3">
           <div className="max-w-[480px] mx-auto flex items-center gap-3">
             <span className="text-xs text-primary-gold/50 shrink-0">
               {selectedEntryIds.length}/2 selecionadas

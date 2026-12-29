@@ -1,11 +1,10 @@
 "use client";
 
-import PageHelp from "../pageHelp";
+import HeaderActions from "@/components/headerActions";
 
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { LuLink, LuPackage, LuPackagePlus } from "react-icons/lu";
-import Tooltip from "@/components/Tooltip";
+import { LuPackage, LuPackagePlus } from "react-icons/lu";
 import Modal from "@/components/modal";
 import NewRentalForm from "./newRentalForm";
 import GamesTab from "./gamesTab";
@@ -63,36 +62,18 @@ function AluguelAdmin() {
     <section className="flex flex-col gap-5 w-full h-full overflow-y-auto py-2 px-0 sm:px-6">
       <div className="admin-top flex flex-col gap-2">
         {/* Mesmo cabeçalho da página de Reservas: título e, ao lado, os botões em grupo. */}
-        <div className="flex items-center justify-center gap-4 w-full">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 w-full">
           <div className="flex items-center gap-2 min-w-0">
             <LuPackage size={32} className="text-primary-gold/70 shrink-0" />
             <h1 className="text-2xl sm:text-3xl font-semibold text-primary-gold">
               Aluguel de Jogos
             </h1>
           </div>
-          <div className="flex items-center gap-2">
-            <Tooltip direction="bottom" content="Novo aluguel no balcão">
-              <button
-                onClick={() => setNewOpen(true)}
-                aria-label="Novo aluguel no balcão"
-                className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer"
-              >
-                <LuPackagePlus size={16} />
-              </button>
-            </Tooltip>
-            <Tooltip direction="bottom" content="Ir para visão do cliente">
-              <button
-                onClick={() =>
-                  window.open("/aluguel", "_blank", "noopener,noreferrer")
-                }
-                aria-label="Ir para visão do cliente"
-                className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer"
-              >
-                <LuLink size={16} />
-              </button>
-            </Tooltip>
-            <PageHelp area="aluguel" />
-          </div>
+          <HeaderActions
+            primary={{ label: "Novo aluguel no balcão", shortLabel: "Novo aluguel", icon: LuPackagePlus, onClick: () => setNewOpen(true) }}
+            site={[{ href: "/aluguel", label: "Aluguel de jogos" }]}
+            help="aluguel"
+          />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>

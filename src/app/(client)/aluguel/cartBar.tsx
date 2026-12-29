@@ -8,8 +8,8 @@ import { formatBRL } from "@/rental/money";
 export default function CartBar({ count, total }: { count: number; total: number }) {
   if (count === 0) return null;
   return (
-    // floating-bottom: mesma altura do botão de voltar ao topo (os dois sobem juntos com o tema)
-    <div className="fixed floating-bottom left-3 right-[5rem] sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-40 sm:w-[420px]">
+    // floating-bottom: mesma altura do botão de voltar ao topo; data-dock-left: o botão "Admin" sobe
+    <div data-dock-left className="fixed floating-bottom left-3 right-[5rem] sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-40 sm:w-[420px]">
       <Link
         href="/aluguel/pedido"
         className="flex items-center gap-3 h-14 pl-4 pr-3 rounded-2xl bg-primary-gold text-primary-black shadow-[0_10px_30px_rgba(0,0,0,0.5)] hover:brightness-105 transition"

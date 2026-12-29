@@ -208,7 +208,7 @@ export default function ScrollUp({
   if (!ready) return null;
 
   return (
-    // floating-bottom (globals.css): sobe um pouco quando há um tema ativo
+    // floating-bottom (globals.css): canto de baixo, com ou sem tema
     <div className={`flex flex-col items-center gap-3 fixed right-3 floating-bottom ${groupOpen ? "z-[56]" : "z-10"}`}>
       {grouped ? (
         <>

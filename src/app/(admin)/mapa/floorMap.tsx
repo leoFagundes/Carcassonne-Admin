@@ -1,6 +1,8 @@
 "use client";
 
 import PageHelp from "../pageHelp";
+import ClientViewButton from "@/components/clientViewButton";
+import { CLIENT_MAP_PATH } from "@/floorplan/publicMap";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -1403,7 +1405,15 @@ export default function FloorMap() {
                   : `Editando a planta · ${summary.reduce((s, x) => s + x.tables, 0)} mesas, ${summary.reduce((s, x) => s + x.seats, 0)} lugares`}
               </p>
             </div>
-            <PageHelp area="mapa" size={15} />
+            <ClientViewButton
+              pages={[{ href: CLIENT_MAP_PATH, label: "Mapa do salão", area: "salao" }]}
+              confirmLeave={
+                dirty
+                  ? () => ask({ title: "Sair sem salvar?", message: "A planta tem mudanças não salvas.", confirmLabel: "Sair sem salvar", danger: true })
+                  : undefined
+              }
+            />
+            <PageHelp area="mapa" />
           </div>
           <Seg
             label="Modo"

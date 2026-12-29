@@ -64,7 +64,7 @@ export const linksGuides: Guide[] = [
     points: [
       "Cada link tem nome, endereço, ícone, descrição e um contador de cliques.",
       "A ordem aqui é a ordem no site.",
-      "O **link externo** no topo (**Ir para visão do cliente**) abre a página de links numa aba nova.",
+      "O botão **Ver no site** (olho) no topo abre a página de links ou mostra o QR code dela.",
     ],
     keywords: ["linktree", "links", "instagram"],
     link: LINKS,
@@ -77,7 +77,7 @@ export const linksGuides: Guide[] = [
     title: "Adicionar um link",
     summary: "Um botão novo na página de links.",
     steps: [
-      "Toque no **+** no topo de Links (ou no atalho **Link** da página Adicionar).",
+      "Toque em **Novo link** no topo de Links (ou no atalho **Link** da página Adicionar).",
       "Preencha o nome, o endereço, uma descrição curta e escolha um ícone.",
       "Salve. O link já entra visível.",
     ],

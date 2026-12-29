@@ -6,7 +6,7 @@ import Tooltip from "@/components/Tooltip";
 import { areaOf } from "@/help/areas";
 import type { AreaId } from "@/help/types";
 
-/** Botão "?" do topo das páginas do admin: abre a Ajuda já na área da página. */
+/** Botão "?" do topo das páginas do admin: abre a Ajuda já na área da página. 36px, como os outros botões do cabeçalho. */
 export default function PageHelp({ area, size = 16 }: { area: AreaId; size?: number }) {
   const label = `Ajuda: ${areaOf(area).label}`;
   return (
@@ -14,7 +14,7 @@ export default function PageHelp({ area, size = 16 }: { area: AreaId; size?: num
       <Link
         href={`/ajuda?area=${area}`}
         aria-label={label}
-        className="flex rounded-lg border border-primary-gold/20 p-2.5 text-primary-gold/50 transition-all hover:border-primary-gold/50 hover:text-primary-gold"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary-gold/20 text-primary-gold/50 transition-all hover:border-primary-gold/50 hover:text-primary-gold"
       >
         <LuCircleHelp size={size} />
       </Link>

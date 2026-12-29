@@ -64,6 +64,27 @@ export const usuariosGuides: Guide[] = [
     keywords: ["instalar", "app", "aplicativo", "celular", "tela inicial", "atalho", "ícone", "pwa", "garçom"],
   },
   {
+    id: "admin-e-site",
+    area: "usuarios",
+    section: "Acesso ao admin",
+    title: "Ir do admin para o site e voltar",
+    summary: "Ver no site, no admin, e o botão Admin, nas páginas do site.",
+    steps: [
+      "Nas páginas do admin que têm uma página no site (Cardápio, Ludoteca, Eventos, Mapa, Links, Reservas, Aluguel e Músicas), toque em **Ver no site** (olho).",
+      "Escolha abrir a página ou **Mostrar QR code**, para o cliente escanear com a câmera.",
+      "No site, toque em **Admin**, no canto de baixo à esquerda, e em **Voltar ao admin**: volta para a mesma página e aba de onde saiu.",
+    ],
+    points: [
+      "No app instalado, a página do site abre na mesma tela, sem sair do app. No navegador do computador, abre numa aba nova.",
+      "O botão **Admin** do site só aparece com a sessão do admin ativa no aparelho. Clientes não veem o botão.",
+      "O painel do botão **Admin** também leva para qualquer página do site e mostra o QR code da página aberta.",
+      "Um ponto laranja no **Ver no site** indica que a área está desligada para os clientes (Configurações → Geral).",
+      "No Mapa, com mudanças não salvas na planta, o site só abre depois de confirmar.",
+    ],
+    keywords: ["ver no site", "visão do cliente", "voltar ao admin", "botão admin", "qr code", "atalhos", "app", "navegar"],
+    related: ["instalar-celular"],
+  },
+  {
     id: "nome-admin",
     area: "usuarios",
     section: "Acesso ao admin",

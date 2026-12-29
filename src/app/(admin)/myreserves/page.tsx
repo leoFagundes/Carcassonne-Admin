@@ -1,6 +1,6 @@
 "use client";
 
-import PageHelp from "../pageHelp";
+import HeaderActions from "@/components/headerActions";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -28,7 +28,6 @@ import {
   LuChevronDown,
   LuChevronUp,
   LuDollarSign,
-  LuLink,
   LuMap,
   LuNotebookText,
   LuPencil,
@@ -833,72 +832,30 @@ export default function Rerserve() {
               </span>
             </div>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            {can("reservas.gerenciar") && (
-            <Tooltip direction="bottom" content="Criar uma nova reserva">
-              <button
-                onClick={() => {
+          <HeaderActions
+            primary={
+              can("reservas.gerenciar") && {
+                label: "Nova reserva",
+                shortLabel: "Nova",
+                icon: LuCalendarPlus,
+                onClick: () => {
                   setCalendarFormsModal(true);
                   setCurrentFormsType("add");
-                }}
-                className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer"
-              >
-                <LuCalendarPlus size={16} />
-              </button>
-            </Tooltip>
-            )}
-            {can("reservas.config") && (
-            <Tooltip direction="bottom" content="Configurações de reserva">
-              <button
-                onClick={() => setSettingsOpen(true)}
-                aria-label="Configurações de reserva"
-                className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer"
-              >
-                <LuSettings size={16} />
-              </button>
-            </Tooltip>
-            )}
-            {can("reservas.freelancers") && (
-            <Tooltip direction="bottom" content="Gerenciar freelancers">
-              <button
-                onClick={() => router.push("/myreserves/freelancer")}
-                className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer"
-              >
-                <LuUsers size={16} />
-              </button>
-            </Tooltip>
-            )}
-            {can("mapa.ver") && (
-            <Tooltip direction="bottom" content="Mesas livres neste dia (atalho do mapa)">
-              <button
-                onClick={() => setQuickMapOpen(true)}
-                aria-label="Mesas livres neste dia"
-                className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer"
-              >
-                <LuMap size={16} />
-              </button>
-            </Tooltip>
-            )}
-            <Tooltip direction="bottom" content="Ir para visão do cliente">
-              <button
-                onClick={() =>
-                  window.open("/reserve", "_blank", "noopener,noreferrer")
-                }
-                className="p-2.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer"
-              >
-                <LuLink size={16} />
-              </button>
-            </Tooltip>
-            <Tooltip direction="bottom" content="Abrir área de impressão">
-              <button
-                onClick={() => setPrintModal(true)}
-                className="p-2.5 sm:flex hidden rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/50 hover:text-primary-gold transition-all cursor-pointer"
-              >
-                <LuPrinter size={16} />
-              </button>
-            </Tooltip>
-            <PageHelp area="reservas" />
-          </div>
+                },
+              }
+            }
+            actions={[
+              can("reservas.config") && { key: "config", label: "Configurações de reserva", icon: LuSettings, onClick: () => setSettingsOpen(true) },
+              can("reservas.freelancers") && { key: "freelancers", label: "Gerenciar freelancers", icon: LuUsers, onClick: () => router.push("/myreserves/freelancer") },
+              can("mapa.ver") && { key: "mesas", label: "Mesas livres neste dia", icon: LuMap, onClick: () => setQuickMapOpen(true) },
+              { key: "imprimir", label: "Imprimir as reservas", icon: LuPrinter, onClick: () => setPrintModal(true), desktopOnly: true },
+            ]}
+            site={[
+              { href: "/reserve", label: "Reservar", area: "reservas" },
+              { href: "/minhas-reservas", label: "Minhas reservas", area: "reservas" },
+            ]}
+            help="reservas"
+          />
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
         {/* Search bar */}

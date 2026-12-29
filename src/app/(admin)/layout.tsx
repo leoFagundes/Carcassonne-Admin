@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import Sidebar from "./sidebar";
 import ConfigGroup from "@/components/configGroup";
 import AuthStateRequired from "./AuthStateRequired";
@@ -9,6 +10,7 @@ import { PermissionsProvider } from "@/permissions/PermissionsProvider";
 import PermissionGate from "@/permissions/PermissionGate";
 import AdminScroll from "./adminScroll";
 import DocumentTitle from "./documentTitle";
+import RememberAdminPath from "./rememberAdminPath";
 import WorkdayTurnSync from "./workdayTurnSync";
 import { ConfirmProvider } from "@/contexts/confirmProvider";
 import { LendaProvider } from "@/contexts/lendaProvider";
@@ -46,6 +48,10 @@ export default function RootLayout({
         <SendQueueFlusher />
         {/* Nome da página na aba do navegador */}
         <DocumentTitle />
+        {/* Última página aberta: o "Voltar ao admin" do site leva de volta para ela */}
+        <Suspense fallback={null}>
+          <RememberAdminPath />
+        </Suspense>
         {/* Virada do dia de trabalho (Caixa → Configurações) também em Pedidos */}
         <WorkdayTurnSync />
         <Sidebar />

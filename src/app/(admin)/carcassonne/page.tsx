@@ -656,7 +656,7 @@ function SettingsPageContent() {
             Configurações
           </h1>
           <span className="ml-2">
-            <PageHelp area={shownTab === "temas" ? "temas" : "configuracoes"} size={14} />
+            <PageHelp area={shownTab === "temas" ? "temas" : "configuracoes"} />
           </span>
         </div>
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
