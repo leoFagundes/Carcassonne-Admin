@@ -22,9 +22,9 @@ import type { PrintJob } from "@/pedidos/printJobs";
 import { dayLabel } from "@/pedidos/workday";
 import { formatBRL } from "@/rental/money";
 import type { subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
-import type { subscribeContasOfDay, subscribePaymentMethods, subscribePendingContas } from "@/services/repositories/ContaRepository";
+import type { setContaCatedral, subscribeContasOfDay, subscribePaymentMethods, subscribePendingContas } from "@/services/repositories/ContaRepository";
 import type { subscribeOpenJobs } from "@/services/repositories/PrintJobRepository";
-import DayListingModal, { readDoneIds } from "./dayListingModal";
+import DayListingModal from "./dayListingModal";
 
 export type NightCloseServices = {
   subscribeOpenComandas: typeof subscribeOpenComandas;
@@ -32,6 +32,8 @@ export type NightCloseServices = {
   subscribeOpenJobs: typeof subscribeOpenJobs;
   subscribeContasOfDay: typeof subscribeContasOfDay;
   subscribePaymentMethods: typeof subscribePaymentMethods;
+  /** Lançada no Catedral (pelo Resumo do dia aberto daqui). */
+  setContaCatedral?: typeof setContaCatedral;
 };
 
 const JOBS_MAX = 200;
@@ -89,7 +91,6 @@ export default function NightCloseModal({
   const [contas, setContas] = useState<Conta[] | null>(null);
   const [failed, setFailed] = useState<string[]>([]);
   const [listing, setListing] = useState(false);
-  const [done, setDone] = useState<Set<string>>(new Set());
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -107,17 +108,13 @@ export default function NightCloseModal({
     return () => offs.forEach((off) => off());
   }, [services, today, canCash]);
 
-  // "Passadas" ficam no navegador: relê ao abrir e ao voltar do Resumo do dia
-  useEffect(() => {
-    if (!listing) setDone(readDoneIds(today));
-  }, [listing, today]);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(t);
   }, []);
 
   const ready = open !== null && pending !== null && jobs !== null && contas !== null;
-  const r = useMemo(() => nightReport({ today, now, open: open ?? [], pending: pending ?? [], jobs: jobs ?? [], contas: contas ?? [], done, maxAgeMs: queueMaxAgeMs }), [today, now, open, pending, jobs, contas, done, queueMaxAgeMs]);
+  const r = useMemo(() => nightReport({ today, now, open: open ?? [], pending: pending ?? [], jobs: jobs ?? [], contas: contas ?? [], maxAgeMs: queueMaxAgeMs }), [today, now, open, pending, jobs, contas, queueMaxAgeMs]);
   const pendingCount = [!r.comandas.ok, !r.impressao.ok, !r.notas.ok].filter(Boolean).length;
   const dayName = dayLabel(today);
   const toCash = () => {
@@ -206,21 +203,24 @@ export default function NightCloseModal({
           <Check
             ok={contas === null ? null : r.notas.ok}
             icon={<LuClipboardList size={14} />}
-            title="Notas (Resumo do dia)"
+            title="Notas no Catedral (Resumo do dia)"
             action={
-              r.notas.total > 0 && (
+              (r.notas.total > 0 || r.notas.fix > 0) && (
                 <button type="button" onClick={() => setListing(true)} className={actionBtn}>
                   Abrir o Resumo do dia
                 </button>
               )
             }
           >
-            {r.notas.total === 0
+            {r.notas.total === 0 && !r.notas.fix
               ? "Nenhuma conta fechada hoje."
               : r.notas.ok
-                ? `Todas as ${r.notas.total} contas passadas.`
-                : `${r.notas.done} de ${r.notas.total} contas passadas${r.notas.missingWithCpf ? ` · ${plural(r.notas.missingWithCpf, "das que faltam tem CPF", "das que faltam têm CPF")}` : ""}.`}
-            <span className="mt-0.5 block text-[11px] text-primary-gold/60">&ldquo;Passada&rdquo; = nota já lançada, marcada no Resumo do dia. Vale só o que foi marcado neste navegador.</span>
+                ? `Todas as ${r.notas.total} contas lançadas no Catedral.`
+                : [
+                    `${r.notas.done} de ${r.notas.total} contas lançadas${r.notas.missingWithCpf ? ` · ${plural(r.notas.missingWithCpf, "das que faltam tem CPF", "das que faltam têm CPF")}` : ""}.`,
+                    r.notas.fix ? ` ${plural(r.notas.fix, "lançada mudou depois: corrigir no Catedral.", "lançadas mudaram depois: corrigir no Catedral.")}` : "",
+                  ].join("")}
+            <span className="mt-0.5 block text-[11px] text-primary-gold/60">A marca &ldquo;Lançada no Catedral&rdquo; fica gravada na conta, pelo Resumo do dia, e vale em qualquer computador.</span>
           </Check>
 
           <section className="flex flex-col gap-2 rounded-xl border border-primary-gold/15 bg-primary-black/30 p-3.5">
@@ -271,7 +271,14 @@ export default function NightCloseModal({
           </section>
         </div>
       </BottomSheet>
-      {listing && contas !== null && <DayListingModal contas={contas} day={today} dayName={dayName.replace(/^./, (ch) => ch.toUpperCase())} onClose={() => setListing(false)} />}
+      {listing && contas !== null && (
+        <DayListingModal
+          contas={contas}
+          dayName={dayName.replace(/^./, (ch) => ch.toUpperCase())}
+          onClose={() => setListing(false)}
+          onMark={services.setContaCatedral ? (c, on) => services.setContaCatedral!(c.id, on, c.cpf) : undefined}
+        />
+      )}
     </>
   );
 }

@@ -6,26 +6,26 @@
  * Teclado: "/" busca. Na busca: Enter abre a comanda digitada; Ctrl+Enter abre
  * direto o fechamento ("1001,1002" já junta as duas); "m42" (ou "m1,2") abre as
  * Contas da mesa quando há 2+ comandas. Conta junta: "Separar" tira uma comanda.
- * Dentro da comanda, "Fechar conta" abre o fechamento em tela cheia. M na comanda
+ * Dentro da comanda, "Abrir conta" abre o fechamento em tela cheia. M na comanda
  * (ou "Mover para…" dentro dela): juntar com outra conta ou separar, sem arrastar.
  * F9 (de qualquer aba de Pedidos): pergunta o número (aceita o mesmo da busca).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LuChefHat, LuChevronDown, LuClock, LuLayers, LuLayoutGrid, LuLink, LuList, LuLoaderCircle, LuMap, LuPrinter, LuRadio, LuReceiptText, LuSearch, LuUnlink, LuVolume2, LuVolumeX } from "react-icons/lu";
+import { LuCake, LuChefHat, LuChevronDown, LuClock, LuLayers, LuLayoutGrid, LuLink, LuList, LuLoaderCircle, LuMap, LuPrinter, LuRadio, LuReceiptText, LuSearch, LuUnlink, LuVolume2, LuVolumeX } from "react-icons/lu";
 import { FRESH_SHOW_MS, freshComandas } from "@/pedidos/liveFresh";
 import { playPrepSound, readMutedHere, unlockPrepSound, watchPrepSound, writeMutedHere } from "./prepSound";
 import { useAlert } from "@/contexts/alertProvider";
 import { findSector } from "@/pedidos/config";
 import { planGroups } from "@/pedidos/tableContas";
-import { NEW_GRUPO, scopeCalls, type DragItem, type DropPlan, type Scope } from "@/pedidos/dragContas";
-import MoveSheet from "./liveMove";
+import { NEW_GRUPO, scopeCalls, type DragItem, type DropPlan, type Scope, type TableMove } from "@/pedidos/dragContas";
+import MoveSheet, { TableSheet } from "./liveMove";
 import { DragDrop, DragGrip, LiveDnd, NewContaZone, SeparateZone, dropClass } from "./liveDrag";
 import ContasMesa from "./contasMesa";
 import { ordersOnce, saveGroups } from "./contasMesaSave";
 import type { Comanda } from "@/pedidos/orders";
 import { dayLabel, splitByWorkday } from "@/pedidos/workday";
 import { formatBRL } from "@/rental/money";
-import type { cancelOrderLine, moveOrderLine, setComandaName, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas, subscribeOrdersSince } from "@/services/repositories/ComandaRepository";
+import type { cancelOrderLine, moveOrderLine, setComandaName, setComandaTable, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas, subscribeOrdersSince } from "@/services/repositories/ComandaRepository";
 import type { cancelJob, resendJob } from "@/services/repositories/PrintJobRepository";
 import BottomSheet from "../lancar/bottomSheet";
 import { ShortcutLayer } from "../lancar/layers";
@@ -38,7 +38,7 @@ import type { MenuPick } from "./fechar/addToBill";
 import { useShortcut } from "./shortcuts";
 import type { AutoCombo, ClosingRules } from "@/pedidos/closingRules";
 import { idleLabel, idleMinutes, isIdle } from "@/pedidos/idle";
-import { groupByTable, linkTables } from "@/pedidos/tables";
+import { groupByTable, linkTables, onlyShown } from "@/pedidos/tables";
 import { isFromPreviousDay } from "@/pedidos/workday";
 import type { findContasByNumber, subscribeClosingRules } from "@/services/repositories/ContaRepository";
 import type { setPrepMarks, subscribePrepState } from "@/services/repositories/PreparoRepository";
@@ -63,6 +63,8 @@ export type LiveServices = {
   findContasByNumber?: typeof findContasByNumber;
   /** Nome do cliente na comanda (Regras → Nome do cliente). */
   setComandaName: typeof setComandaName;
+  /** Mudar a comanda de mesa (arrastar para o cartão da mesa). */
+  setComandaTable?: typeof setComandaTable;
   /** Planta do Mapa (padrão: a do banco). */
   floorPlan?: Pick<typeof FloorPlanRepository, "subscribePlan" | "subscribeDay">;
   subscribeClosingRules: typeof subscribeClosingRules;
@@ -359,7 +361,9 @@ export default function LiveComandas({
   const filterIdle = onlyIdle && idleCount > 0;
   const shown = useMemo(() => liveMatches(query, comandas ?? []).filter((c) => !filterIdle || isIdle(c, idleRule, now)), [query, comandas, filterIdle, idleRule, now]);
   // Mesas: as ligadas por conta (conta junta ou grupo com comandas de mais de uma mesa) viram um cartão só
-  const tables = useMemo(() => linkTables(groupByTable(shown), pendings), [shown, pendings]);
+  // Os cartões saem de todas as abertas (arrastar a mesa leva todas); a busca só esconde
+  const allTables = useMemo(() => linkTables(groupByTable(comandas ?? []), pendings), [comandas, pendings]);
+  const tables = useMemo(() => onlyShown(allTables, new Set(shown.map((c) => c.id))), [allTables, shown]);
   /** Da visão por mesas para a comanda, na lista. */
   const showInList = (c: Comanda) => {
     setView("lista");
@@ -504,7 +508,14 @@ export default function LiveComandas({
         // Mesa separada: as duas continuam no grupo (o fechamento abre todas juntas)
         grupo: p.grupo ?? null,
       });
-      addAlert(r.failed.length ? "Não foi possível separar. Confira a internet." : `A ${c.number} saiu da conta junta.`);
+      if (r.failed.length) addAlert("Não foi possível separar. Confira a internet.");
+      else {
+        // Desfazer: o arranjo de antes (a conta junta, ou o grupo inteiro)
+        const groups = p.grupo
+          ? pendings.filter((x) => x.grupo === p.grupo).sort((a, b) => (a.grupoN ?? 0) - (b.grupoN ?? 0)).map((x) => x.comandaIds.filter((id) => open.has(id)))
+          : [inConta];
+        setUndo({ text: `A ${c.number} saiu da conta junta.`, before: [{ grupo: p.grupo ?? null, groups: groups.filter((g) => g.length > 0) }] });
+      }
     } catch (e) {
       console.error("Erro ao separar a comanda:", e);
       addAlert("Não foi possível separar. Confira a internet.");
@@ -516,14 +527,14 @@ export default function LiveComandas({
   const [confirmDrop, setConfirmDrop] = useState<Extract<DropPlan, { ok: true }> | null>(null);
   const [moving, setMoving] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [undo, setUndo] = useState<{ text: string; before: Scope[] } | null>(null);
+  const [undo, setUndo] = useState<{ text: string; before: Scope[]; tables?: TableMove[] } | null>(null);
   useEffect(() => {
     if (!undo) return;
     const t = setTimeout(() => setUndo(null), 8000);
     return () => clearTimeout(t);
   }, [undo]);
   /** Grava um arranjo (contas sem pagamento). `undoTo`: o de antes, para o Desfazer. */
-  async function applyScopes(scopes: Scope[], undoTo: Scope[] | null, message: string) {
+  async function applyScopes(scopes: Scope[], undoTo: Scope[] | null, message: string, tables?: TableMove[]) {
     if (!billing || !rules || moving) return;
     setMoving(true);
     try {
@@ -542,7 +553,7 @@ export default function LiveComandas({
         failed += r.failed.length;
       }
       if (failed) addAlert("Não foi possível gravar tudo. Confira a internet.");
-      else if (undoTo) setUndo({ text: message, before: undoTo });
+      else if (undoTo) setUndo({ text: message, before: undoTo, tables });
       else addAlert("Desfeito.");
     } catch (e) {
       console.error("Erro ao juntar/separar arrastando:", e);
@@ -551,7 +562,44 @@ export default function LiveComandas({
       setMoving(false);
     }
   }
+  /** Muda as comandas de mesa (`back`: cada uma volta para a dela); false se não deu (o aviso já saiu). */
+  async function moveTable(list: TableMove[], back = false): Promise<boolean> {
+    if (!services.setComandaTable) return false;
+    try {
+      for (const m of list) await services.setComandaTable(m.id, back ? m.from : m.to);
+      return true;
+    } catch (e) {
+      console.error("Erro ao mudar a mesa:", e);
+      addAlert(e instanceof Error && /mesa|fechou/i.test(e.message) ? e.message : "Não foi possível mudar a mesa. Confira a internet.");
+      return false;
+    }
+  }
+  /** Grava um plano do arrastar: troca de mesa (se tiver) e depois as contas. */
+  async function applyPlan(plan: Extract<DropPlan, { ok: true }>) {
+    if (plan.tables) {
+      if (moving) return;
+      setMoving(true);
+      const done = await moveTable(plan.tables);
+      setMoving(false);
+      if (!done) return;
+      if (!plan.after.length) return setUndo({ text: plan.message, before: [], tables: plan.tables });
+    }
+    await applyScopes(plan.after, plan.before, plan.message, plan.tables);
+  }
+  /** Desfazer: a mesa volta (se mudou) e depois o arranjo de antes. */
+  async function runUndo(u: { before: Scope[]; tables?: TableMove[] }) {
+    if (u.tables) {
+      setMoving(true);
+      const done = await moveTable(u.tables, true);
+      setMoving(false);
+      if (!done) return;
+      if (!u.before.length) return addAlert("Desfeito.");
+    }
+    await applyScopes(u.before, null, "");
+  }
   const [moveFor, setMoveFor] = useState<Comanda | null>(null);
+  // Comanda (ou conta inteira) solta fora das mesas (Mesas): pergunta a mesa nova
+  const [tableFor, setTableFor] = useState<string[] | null>(null);
   /** M na comanda (Lista ou ficha de Mesas): Mover para… */
   const moveKey = (c: Comanda) => (e: React.KeyboardEvent) => {
     if (!dragOn || e.ctrlKey || e.altKey || e.metaKey || e.key.toLowerCase() !== "m") return;
@@ -562,7 +610,7 @@ export default function LiveComandas({
     setUndo(null);
     // Conta impressa que muda volta para montagem: pergunta antes
     if (plan.printed.length) setConfirmDrop(plan);
-    else void applyScopes(plan.after, plan.before, plan.message);
+    else void applyPlan(plan);
   };
   const onDrop = (_item: DragItem, _target: unknown, plan: Extract<DropPlan, { ok: true }>) => runPlan(plan);
   /** O que acompanha o dedo. */
@@ -584,6 +632,17 @@ export default function LiveComandas({
           <span className="text-xs text-primary-gold/60 tabular-nums">
             {list.length} {list.length === 1 ? "comanda" : "comandas"} · {formatBRL(list.reduce((t, c) => t + c.totalCents, 0))}
           </span>
+        </div>
+      );
+    }
+    if (item.kind === "conta") {
+      const p = pendings.find((x) => x.id === item.pendingId);
+      const list = (comandas ?? []).filter((c) => p?.comandaIds.includes(c.id));
+      return (
+        <div className="flex items-baseline gap-2 rounded-xl border-2 border-primary-gold bg-secondary-black px-4 py-2.5">
+          <LuLink size={14} className="self-center text-primary-gold/70" aria-hidden />
+          <span className="font-mono text-xl font-bold text-primary-gold tabular-nums">{list.map((c) => c.number).join(" + ")}</span>
+          <span className="text-xs text-primary-gold/60 tabular-nums">conta junta · {formatBRL(list.reduce((t, c) => t + c.totalCents, 0))}</span>
         </div>
       );
     }
@@ -630,7 +689,10 @@ export default function LiveComandas({
           className={`${d.dragClass} flex w-full cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 px-3.5 py-3 text-left sm:flex-nowrap transition-colors hover:bg-primary-gold/[0.04] focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary-gold/60`}
         >
           <span className="flex w-16 shrink-0 flex-col leading-none">
-            <span className="font-mono text-xl font-bold text-primary-gold tabular-nums">{c.number}</span>
+            <span className="flex items-center gap-1 font-mono text-xl font-bold text-primary-gold tabular-nums">
+              {c.number}
+              {c.aniversariante && <LuCake size={13} className="text-pink-300" aria-label="aniversariante" />}
+            </span>
             {c.customerName && <span className="mt-1 truncate text-[11px] font-semibold text-primary-gold/80" title={c.customerName}>{c.customerName}</span>}
           </span>
           <span className="flex w-14 shrink-0 flex-col leading-tight">
@@ -694,15 +756,20 @@ export default function LiveComandas({
     const numbers = g.comandas.map((c) => c.number);
     const total = g.comandas.reduce((s, c) => s + c.totalCents, 0);
     return (
-      <DragDrop key={`conta-${p.id}`} target={{ kind: "conta", pendingId: p.id }}>
+      <DragDrop key={`conta-${p.id}`} item={g.comandas.length > 1 ? { kind: "conta", pendingId: p.id } : undefined} target={{ kind: "conta", pendingId: p.id }} dragDisabled={!!p.payments.length}>
       {(d) => (
-      <li ref={d.drop.ref} className="relative rounded-2xl">
+      <li ref={d.drop.ref} className={`relative rounded-2xl ${d.isDragging ? "opacity-40" : ""}`}>
         <section
           aria-label={inMesa ? `Conta ${n}: comandas ${numbers.join(", ")}` : `Conta junta das comandas ${numbers.join(", ")}`}
           className={`flex flex-col gap-2 rounded-2xl border-2 border-dashed p-2 ${dropClass(d.drop)} ${draft ? "border-sky-300/35 bg-sky-300/[0.03]" : "border-amber-300/40 bg-amber-300/[0.03]"}`}
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-1.5 pt-0.5">
-            <span className={`flex items-center gap-1.5 text-sm font-semibold ${draft ? "text-sky-100" : "text-amber-100"}`}>
+            <span
+              ref={d.ref}
+              {...d.handlers}
+              title={d.handlers ? "Segure aqui para mover as comandas juntas" : undefined}
+              className={`${d.dragClass} flex items-center gap-1.5 rounded-md text-sm font-semibold ${d.handlers ? "cursor-grab" : ""} ${draft ? "text-sky-100" : "text-amber-100"}`}
+            >
               {inMesa ? (
                 <span className="flex h-6 min-w-6 items-center justify-center rounded-md bg-primary-gold px-1 text-xs font-bold text-primary-black tabular-nums">{n}</span>
               ) : (
@@ -722,7 +789,7 @@ export default function LiveComandas({
                   ? "ml-auto flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/35 px-2.5 text-xs font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold hover:text-primary-gold"
                   : "ml-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-primary-gold px-3 text-xs font-bold text-primary-black transition hover:brightness-105"}
               >
-                <LuReceiptText size={14} aria-hidden /> {inMesa ? `Abrir a conta ${n}` : "Fechar conta compartilhada"}
+                <LuReceiptText size={14} aria-hidden /> {inMesa ? `Abrir a conta ${n}` : "Abrir conta compartilhada"}
               </button>
             )}
           </div>
@@ -783,7 +850,7 @@ export default function LiveComandas({
                 onClick={() => openClosing(all)}
                 className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-primary-gold px-3 text-xs font-bold text-primary-black transition hover:brightness-105"
               >
-                <LuReceiptText size={14} aria-hidden /> Fechar as {g.contas.length} contas
+                <LuReceiptText size={14} aria-hidden /> Abrir as {g.contas.length} contas
               </button>
             )}
           </div>
@@ -935,7 +1002,26 @@ export default function LiveComandas({
         </div>
       )}
 
-      <LiveDnd enabled={dragOn && !moving} open={comandas ?? []} pendings={pendings} overlay={dragOverlay} onDrop={onDrop} onDragging={setDragging}>
+      <LiveDnd
+        enabled={dragOn && !moving}
+        open={comandas ?? []}
+        pendings={pendings}
+        overlay={dragOverlay}
+        onDrop={onDrop}
+        onDragging={setDragging}
+        outside={
+          v === "mesas" && services.setComandaTable
+            ? {
+                label: "Solte fora das mesas para mudar de mesa",
+                onDrop: (it) => {
+                  const p = it.kind === "conta" ? pendings.find((x) => x.id === it.pendingId) : pendingFor(pendings, it.id);
+                  const ids = it.kind === "conta" ? (p?.comandaIds ?? []) : [it.id];
+                  if (!p?.payments.length && (comandas ?? []).some((x) => ids.includes(x.id))) setTableFor(ids);
+                },
+              }
+            : null
+        }
+      >
       {v === "mesas" && tables.length > 0 && (
         <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3" aria-label="Mesas com comanda aberta">
           {tables.map((t) => {
@@ -947,9 +1033,9 @@ export default function LiveComandas({
             // A mesa toda já separada em contas: o botão abre o Fechar conta com todas
             const separated = parts.length === 1 && "contas" in parts[0] ? parts[0].contas.length : 0;
             const joined = t.tables.length > 1;
-            const mesaRef = { kind: "mesa" as const, table: t.table, ...(joined ? { tables: t.tables } : {}) };
+            const mesaRef = { kind: "mesa" as const, table: t.table, ids: t.allIds, ...(joined ? { tables: t.tables } : {}) };
             return (
-              <DragDrop key={t.tables.join("+")} item={mesaRef} target={mesaRef}>
+              <DragDrop key={`${t.tables.join("+")}:${t.allIds[0]}`} item={mesaRef} target={mesaRef}>
               {(dm) => (
               <li
                 ref={dm.drop.ref}
@@ -986,7 +1072,14 @@ export default function LiveComandas({
                   </span>
                 )}
                 <div role="group" className="flex flex-col gap-1.5" aria-label={joined ? `Comandas das mesas ${mesaList(t.tables)}` : `Comandas da mesa ${t.table}`}>
-                  {parts.map((part) => {
+                  {parts.reduce<(Exclude<(typeof parts)[number], Comanda> | { solos: Comanda[] })[]>((acc, p) => {
+                    // Comandas soltas seguidas ficam lado a lado (duas por linha quando cabe)
+                    if (!("id" in p)) acc.push(p);
+                    else if (acc.length && "solos" in acc[acc.length - 1]) (acc[acc.length - 1] as { solos: Comanda[] }).solos.push(p);
+                    else acc.push({ solos: [p] });
+                    return acc;
+                  }, []).map((part) => {
+                    // Fichas da mesma largura (as da conta junta ficam alinhadas, uma embaixo da outra)
                     const chips = (list: Comanda[]) => list.map((c) => {
                     const pend = pendingFor(pendings, c.id);
                     const idle = isIdle(c, idleRule, now);
@@ -996,7 +1089,7 @@ export default function LiveComandas({
                     return (
                       <DragDrop key={c.id} item={{ kind: "comanda", id: c.id }} target={{ kind: "comanda", id: c.id }} dragDisabled={!!pend?.payments.length}>
                       {(d) => (
-                      <li ref={d.drop.ref} className={`relative flex rounded-lg ${d.isDragging ? "opacity-40" : ""} ${dropClass(d.drop)}`}>
+                      <li ref={d.drop.ref} className={`relative flex min-w-[8.5rem] flex-1 rounded-lg ${d.isDragging ? "opacity-40" : ""} ${dropClass(d.drop)}`}>
                         <button
                           ref={d.ref}
                           {...d.handlers}
@@ -1005,11 +1098,14 @@ export default function LiveComandas({
                           onKeyDown={moveKey(c)}
                           aria-keyshortcuts={dragOn ? "M" : undefined}
                           title={`Ver a comanda ${c.number} na lista${dragOn ? " · M: mover para outra conta" : ""}`}
-                          className={`${d.dragClass} flex h-10 cursor-pointer items-center gap-2 border px-2.5 text-left transition-colors hover:border-primary-gold/60 ${canSep ? "rounded-l-lg" : "rounded-lg"} ${
+                          className={`${d.dragClass} flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 border px-2.5 text-left transition-colors hover:border-primary-gold/60 ${canSep ? "rounded-l-lg" : "rounded-lg"} ${
                             c.id in fresh ? "border-emerald-300/70 bg-emerald-400/10" : idle ? "border-orange-300/45" : pend ? (pend.printedAt === null ? "border-sky-300/40" : "border-amber-300/45") : "border-primary-gold/20"
                           }`}
                         >
-                          <span className="font-mono text-sm font-bold text-primary-gold tabular-nums">{c.number}</span>
+                          <span className="flex items-center gap-1 font-mono text-sm font-bold text-primary-gold tabular-nums">
+                            {c.number}
+                            {c.aniversariante && <LuCake size={12} className="text-pink-300" aria-label="aniversariante" />}
+                          </span>
                           <span className="flex flex-col text-[10px] leading-tight text-primary-gold/70">
                             <span className="tabular-nums">
                               {joined && <span className="font-semibold text-primary-gold/80">mesa {c.table} · </span>}
@@ -1058,13 +1154,19 @@ export default function LiveComandas({
                             <LuLayers size={12} aria-hidden /> Separada em {part.contas.length} contas
                           </span>
                           {part.contas.map((k) => (
-                            <DragDrop key={k.pending.id} target={{ kind: "conta", pendingId: k.pending.id }}>
+                            <DragDrop key={k.pending.id} item={k.comandas.length > 1 ? { kind: "conta", pendingId: k.pending.id } : undefined} target={{ kind: "conta", pendingId: k.pending.id }} dragDisabled={!!k.pending.payments.length}>
                             {(d) => (
-                            <div ref={d.drop.ref} className={`relative flex items-center gap-1.5 rounded-lg ${dropClass(d.drop)}`}>
-                              <span title={`Conta ${k.n}`} aria-label={`Conta ${k.n}`} className="flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md bg-primary-gold/15 px-1 text-xs font-bold text-primary-gold tabular-nums">
+                            <div ref={d.drop.ref} className={`relative flex items-stretch rounded-lg border border-dashed ${k.comandas.length > 1 ? "border-primary-gold/30" : "border-transparent"} ${d.isDragging ? "opacity-40" : ""} ${dropClass(d.drop)}`}>
+                              <span
+                                ref={d.ref}
+                                {...d.handlers}
+                                title={d.handlers ? `Conta ${k.n}: segure aqui para mover as comandas juntas` : `Conta ${k.n}`}
+                                aria-label={`Conta ${k.n}`}
+                                className={`${d.dragClass} m-1 mr-0 flex w-7 shrink-0 items-center justify-center rounded-md bg-primary-gold/15 text-xs font-bold text-primary-gold tabular-nums ${d.handlers ? "cursor-grab hover:bg-primary-gold/25" : ""}`}
+                              >
                                 {k.n}
                               </span>
-                              <ul className={`flex flex-wrap gap-1.5 ${k.comandas.length > 1 ? "rounded-lg border border-dashed border-primary-gold/30 p-1" : ""}`}>{chips(k.comandas)}</ul>
+                              <ul className="flex min-w-0 flex-1 flex-wrap gap-1.5 p-1">{chips(k.comandas)}</ul>
                             </div>
                             )}
                             </DragDrop>
@@ -1076,16 +1178,24 @@ export default function LiveComandas({
                       );
                     if ("pending" in part)
                       return (
-                        <DragDrop key={`conta-${part.pending.id}`} target={{ kind: "conta", pendingId: part.pending.id }}>
+                        <DragDrop key={`conta-${part.pending.id}`} item={{ kind: "conta", pendingId: part.pending.id }} target={{ kind: "conta", pendingId: part.pending.id }} dragDisabled={!!part.pending.payments.length}>
                         {(d) => (
-                        <div ref={d.drop.ref} className={`relative flex items-center gap-1.5 rounded-lg ${dropClass(d.drop)}`}>
-                          <LuLink size={13} className="shrink-0 text-primary-gold/65" aria-label="Conta junta" />
-                          <ul className="flex flex-wrap gap-1.5 rounded-lg border border-dashed border-primary-gold/30 p-1">{chips(part.comandas)}</ul>
+                        <div ref={d.drop.ref} className={`relative flex items-stretch rounded-lg border border-dashed border-primary-gold/30 ${d.isDragging ? "opacity-40" : ""} ${dropClass(d.drop)}`}>
+                          <span
+                            ref={d.ref}
+                            {...d.handlers}
+                            title={dragOn ? "Conta junta: segure aqui para mover as comandas juntas" : "Conta junta"}
+                            aria-label="Conta junta"
+                            className={`${d.dragClass} flex w-7 shrink-0 items-center justify-center rounded-l-lg border-r border-dashed border-primary-gold/20 text-primary-gold/65 ${dragOn ? "cursor-grab hover:bg-primary-gold/10 hover:text-primary-gold" : ""}`}
+                          >
+                            <LuLink size={13} aria-hidden />
+                          </span>
+                          <ul className="flex min-w-0 flex-1 flex-wrap gap-1.5 p-1">{chips(part.comandas)}</ul>
                         </div>
                         )}
                         </DragDrop>
                       );
-                    return <ul key={part.id} className="flex flex-wrap gap-1.5">{chips([part])}</ul>;
+                    return <ul key={part.solos[0].id} className="flex flex-wrap gap-1.5">{chips(part.solos)}</ul>;
                   })}
                 </div>
                 {old && <p className="text-[11px] text-orange-200">Tem comanda de outro dia: fechar antes de lançar de novo.</p>}
@@ -1096,7 +1206,7 @@ export default function LiveComandas({
                     onClick={() => (separated ? openClosing(t.comandas) : openMesa(t.comandas, t.tables))}
                     className={`${separated ? "" : "mt-auto "}flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary-gold/30 text-xs font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold hover:text-primary-gold`}
                   >
-                    <LuReceiptText size={13} aria-hidden /> {separated ? `Fechar as ${separated} contas` : t.comandas.length === 1 ? `Fechar a ${t.comandas[0].number}` : `Contas ${joined ? "das mesas" : "da mesa"} (${t.comandas.length} comandas)`}
+                    <LuReceiptText size={13} aria-hidden /> {separated ? `Abrir as ${separated} contas` : t.comandas.length === 1 ? `Abrir conta da ${t.comandas[0].number}` : `Contas ${joined ? "das mesas" : "da mesa"} (${t.comandas.length} comandas)`}
                   </button>
                 )}
               </li>
@@ -1152,8 +1262,8 @@ export default function LiveComandas({
 
       {asking && (
         <BottomSheet
-          title="Fechar a conta"
-          subtitle="Número da comanda: 1001,1002 junta as duas; m42 junta a mesa. Enter abre o fechamento."
+          title="Abrir conta"
+          subtitle="Número da comanda: 1001,1002 junta as duas; m42 junta a mesa. Enter abre a conta."
           onClose={() => setAsking(false)}
           autoFocus="input"
         >
@@ -1294,6 +1404,18 @@ export default function LiveComandas({
           onClose={() => setMoveFor(null)}
         />
       )}
+      {tableFor && (comandas ?? []).some((x) => tableFor.includes(x.id)) && (
+        <TableSheet
+          comandas={(comandas ?? []).filter((x) => tableFor.includes(x.id))}
+          open={comandas ?? []}
+          pendings={pendings}
+          onPick={(plan) => {
+            setTableFor(null);
+            runPlan(plan);
+          }}
+          onClose={() => setTableFor(null)}
+        />
+      )}
 
       {confirmDrop && (
         <BottomSheet title="A conta impressa vai mudar" subtitle={confirmDrop.label} onClose={() => setConfirmDrop(null)} autoFocus="[data-confirm]">
@@ -1312,7 +1434,7 @@ export default function LiveComandas({
                 onClick={() => {
                   const p = confirmDrop;
                   setConfirmDrop(null);
-                  void applyScopes(p.after, p.before, p.message);
+                  void applyPlan(p);
                 }}
                 className="h-12 flex-1 cursor-pointer rounded-xl bg-primary-gold text-sm font-bold text-primary-black hover:brightness-105"
               >
@@ -1335,9 +1457,9 @@ export default function LiveComandas({
                   <button
                     type="button"
                     onClick={() => {
-                      const b = undo.before;
+                      const u = undo;
                       setUndo(null);
-                      void applyScopes(b, null, "");
+                      void runUndo(u);
                     }}
                     className="h-9 shrink-0 cursor-pointer rounded-lg border border-primary-gold/40 px-3 text-xs font-bold hover:border-primary-gold"
                   >

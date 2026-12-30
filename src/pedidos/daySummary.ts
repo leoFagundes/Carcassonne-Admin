@@ -51,6 +51,7 @@ export function daySummary(contas: Conta[]): DaySummary {
   for (const c of valid) {
     for (const r of c.rows) {
       if (r.auto === "consumo") consumoCents += r.discountCents;
+      else if (r.auto === "aniversariante" && r.discountCents > 0) addDisc(c, "Aniversariante (entrada)", "cortesia", r.discountCents);
       if (r.adjust === "cancelar") canceledItems.push({ label: r.label, qty: r.qty, cents: r.grossCents, reason: r.reason });
       else if (r.adjust === "cortesia") addDisc(c, r.reason, "cortesia", r.discountCents);
       else if (r.adjust === "valor" || r.adjust === "percentual") addDisc(c, r.reason, "desconto", r.discountCents);

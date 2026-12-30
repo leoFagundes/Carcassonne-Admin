@@ -18,8 +18,9 @@ import DayListingModal from "./dayListingModal";
 import { cpfProblem, maskCpf } from "@/pedidos/cpfNota";
 import { formatCpf, normalizeCpf } from "@/rental/cpf";
 import { billPrintRows, changeCents, dayTotalCents, filterContas, reopenProblem, type Conta } from "@/pedidos/contas";
+import { catedralStatus } from "@/pedidos/catedral";
 import { formatBRL } from "@/rental/money";
-import type { findContasByNumber, printConta, reopenConta, setContaCpf, setContaTeste, subscribeContasOfDay } from "@/services/repositories/ContaRepository";
+import type { findContasByNumber, printConta, reopenConta, setContaCatedral, setContaCpf, setContaTeste, subscribeContasOfDay } from "@/services/repositories/ContaRepository";
 import TestContasPanel, { type TestContasServices } from "./testContasPanel";
 import LoadingSkeleton from "./loadingSkeleton";
 import { testCleanupPlan, testeProblem } from "@/pedidos/testContas";
@@ -33,6 +34,7 @@ export type ContasServices = {
   reopenConta: typeof reopenConta;
   setContaTeste: typeof setContaTeste;
   setContaCpf: typeof setContaCpf;
+  setContaCatedral: typeof setContaCatedral;
 } & TestContasServices;
 
 const when = (ms: number | null) =>
@@ -40,6 +42,23 @@ const when = (ms: number | null) =>
 
 const pct = (bps: number) => `${String(bps / 100).replace(".", ",")}%`;
 const ADJUST: Record<string, string> = { cortesia: "cortesia", cancelar: "cancelado", valor: "desconto", percentual: "desconto" };
+
+/** Lançada no Catedral, falta lançar ou corrigir lá (só nas contas que viram nota, ou que já foram lançadas). */
+function CatedralTag({ conta }: { conta: Conta }) {
+  const s = catedralStatus(conta);
+  if (!s) return null;
+  const [text, tone] =
+    s.state === "lancada"
+      ? ["no Catedral", "border-emerald-300/40 text-emerald-200"]
+      : s.state === "corrigir"
+        ? ["corrigir no Catedral", "border-orange-300/60 bg-orange-300/15 text-orange-100"]
+        : ["falta no Catedral", "border-primary-gold/25 text-primary-gold/60"];
+  return (
+    <span title={s.state === "corrigir" ? s.problem : undefined} className={`rounded-full border px-2 py-0.5 font-sans text-[10px] font-semibold ${tone}`}>
+      {text}
+    </span>
+  );
+}
 
 /** CPF na nota depois de fechada: mostra, põe, muda ou tira. */
 function CpfNota({ conta, services }: { conta: Conta; services: ContasServices }) {
@@ -86,6 +105,11 @@ function CpfNota({ conta, services }: { conta: Conta; services: ContasServices }
           <button type="button" onClick={start} className="h-8 cursor-pointer rounded-lg px-1 text-primary-gold/70 underline-offset-2 hover:text-primary-gold hover:underline">
             Pôr CPF na nota
           </button>
+        )}
+        {conta.catedral && (
+          <span className="basis-full text-[11px] text-orange-200/85">
+            Já lançada no Catedral {conta.catedral.cpf ? `com CPF ${formatCpf(conta.catedral.cpf)}` : "sem CPF"}: mudar aqui pede para corrigir a nota lá.
+          </span>
         )}
       </div>
     );
@@ -221,6 +245,7 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
                 </span>
               )}
               {r.auto === "consumo" && <span className="text-emerald-300/80"> · desconto por consumo</span>}
+              {r.auto === "aniversariante" && <span className="text-emerald-300/80"> · aniversariante</span>}
               {r.type === "combo" && <span className="text-emerald-300/80"> · combo automático</span>}
             </span>
             <span className="shrink-0 tabular-nums text-primary-gold/70">{formatBRL(r.netCents)}</span>
@@ -286,11 +311,23 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
           Foi marcada como teste e voltou a contar: {conta.testeByName} em {when(conta.testeAt)}.
         </p>
       )}
+      {conta.catedral && (
+        <p className={`text-[11px] ${catedralStatus(conta)?.state === "corrigir" ? "text-orange-200" : "text-emerald-200/80"}`}>
+          Lançada no Catedral: {conta.catedral.byName || "—"} em {when(conta.catedral.at)}, {conta.catedral.cpf ? `com CPF ${formatCpf(conta.catedral.cpf)}` : "sem CPF"}.
+          {(() => {
+            const s = catedralStatus(conta);
+            return s?.state === "corrigir" ? ` ${s.problem} (resolver no Resumo do dia)` : "";
+          })()}
+        </p>
+      )}
       {confirming && (
         <div role="alertdialog" aria-label="Reabrir a conta" className="flex flex-col gap-2 rounded-xl border border-orange-300/35 bg-orange-300/[0.05] p-3">
           <p className="text-xs text-orange-100/90">
             {conta.numbers.length === 1 ? `A comanda ${nums} volta` : `As comandas ${nums} voltam`} para Ao vivo com os pedidos de antes. Esta conta fica marcada como reaberta e sai do total do dia. Fechar de novo cria outra conta.
           </p>
+          {conta.catedral && (
+            <p className="text-xs font-semibold text-orange-100">Já foi lançada no Catedral ({conta.catedral.byName || "—"}): a nota de lá vai precisar ser cancelada.</p>
+          )}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setConfirming(false)} className="h-9 cursor-pointer rounded-lg px-3 text-xs text-primary-gold/70 hover:text-primary-gold">
               Cancelar
@@ -506,7 +543,7 @@ export default function ContasTab({
               }
             }}
             inputMode="search"
-            placeholder="Comanda, mesa 4 ou quem fechou"
+            placeholder="Comanda, m4 (mesa) ou nome"
             aria-label="Procurar conta"
             className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/45 sm:text-sm"
           />
@@ -563,7 +600,12 @@ export default function ContasTab({
         )}
       </span>
       {showListing && contas !== null && (
-        <DayListingModal contas={contas} day={day} dayName={isToday ? "Hoje" : dayLabel(day).replace(/^./, (ch) => ch.toUpperCase())} onClose={() => setShowListing(false)} />
+        <DayListingModal
+          contas={contas}
+          dayName={isToday ? "Hoje" : dayLabel(day).replace(/^./, (ch) => ch.toUpperCase())}
+          onClose={() => setShowListing(false)}
+          onMark={(c, on) => services.setContaCatedral(c.id, on, c.cpf)}
+        />
       )}
       {contas !== null && contas.length > 0 && !everywhere && !search.trim() && <DaySummaryPanel contas={contas} isToday={isToday} />}
       {failed && (
@@ -602,6 +644,7 @@ export default function ContasTab({
                     {c.numbers.join(" + ")}
                     {c.canceled && <span className="font-sans text-[9px] font-bold uppercase tracking-widest text-invalid-color">cancelada</span>}
                     {c.reopenedAt !== null && <span className="font-sans text-[9px] font-bold uppercase tracking-widest text-orange-200/90">reaberta</span>}
+                    <CatedralTag conta={c} />
                     {c.teste && (
                       <span className="flex items-center gap-1 rounded-full border border-violet-300/50 bg-violet-300/15 px-2 py-0.5 font-sans text-[10px] font-bold uppercase tracking-wider text-violet-100">
                         <LuFlaskConical size={11} aria-hidden /> teste

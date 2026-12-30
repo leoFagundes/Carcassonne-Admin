@@ -23,7 +23,8 @@ import { addonLabels, liveLines, type ComandaOrder } from "./orders";
  */
 export type BillLine = { id: string; kind: "item" | "combo"; code: number; name: string; detail: string; qty: number; unitCents: number; ref?: string; half?: BillHalf };
 export type BillHalf = { code: number; ref: string; names: [string, string] };
-export type BillComanda = { id: string; number: number; table: number; openedAt: number; lines: BillLine[] };
+/** `aniversariante`: a entrada sai sozinha (regra), fora de combo e de desconto por consumo. */
+export type BillComanda = { id: string; number: number; table: number; openedAt: number; lines: BillLine[]; aniversariante?: boolean };
 
 export type AdjustMode = "valor" | "percentual" | "cortesia" | "cancelar";
 export type AdjustTarget = { kind: "linha"; lineId: string; qty: number } | { kind: "entrada"; comandaId: string } | { kind: "conta" };
@@ -101,8 +102,8 @@ export type BillRow = {
   discountCents: number;
   netCents: number;
   adjustment: Adjustment | null;
-  /** Desconto que a regra deu sozinha. */
-  auto: "consumo" | null;
+  /** Desconto que a regra deu sozinha (consumo; aniversariante: a entrada inteira). */
+  auto: "consumo" | "aniversariante" | null;
   /** Combo: a regra que montou (automático) ou o id do combo montado na mão (para desfazer). */
   comboId?: string;
   /** Combo montado na mão por quem fechou. */
@@ -173,7 +174,7 @@ type Unit = {
   adj: Adjustment | null;
   combo: number | null;
 };
-type Entrada = { comanda: BillComanda; priceCents: number; adj: Adjustment | null; combo: number | null; consumoCents: number };
+type Entrada = { comanda: BillComanda; priceCents: number; adj: Adjustment | null; combo: number | null; consumoCents: number; aniv: boolean };
 type ComboMatch = { combo: AutoCombo; units: Unit[]; entradas: Entrada[]; saving: number; same: number; manualId?: string };
 
 const discountFor = (adj: Adjustment, gross: number) => {
@@ -239,7 +240,7 @@ export function computeBill(launched: BillComanda[], rules: ClosingRules, adjust
   const units: Unit[] = comandas.flatMap((c) => c.lines.flatMap((line) => Array.from({ length: line.qty }, () => ({ line, comandaId: c.id, adj: null, combo: null }))));
   // 3. Entradas (antes dos ajustes, que podem mirar nelas)
   const entradas: Entrada[] = comandas
-    .map((c) => ({ comanda: c, priceCents: entradaPriceFor(rules, c.openedAt), adj: null, combo: null, consumoCents: 0 }))
+    .map((c) => ({ comanda: c, priceCents: entradaPriceFor(rules, c.openedAt), adj: null, combo: null, consumoCents: 0, aniv: c.aniversariante === true }))
     .filter((e) => e.priceCents > 0);
 
   // 2. Ajustes do gerente
@@ -252,7 +253,8 @@ export function computeBill(launched: BillComanda[], rules: ClosingRules, adjust
     if (a.target.kind === "entrada") {
       const comandaId = a.target.comandaId;
       const e = entradas.find((x) => x.comanda.id === comandaId && !x.adj);
-      if (e) e.adj = a;
+      if (e?.aniv) warnings.push(`Ajuste na entrada ignorado (${a.reason}): a entrada já sai pelo aniversariante.`);
+      else if (e) e.adj = a;
       else warnings.push(`Ajuste na entrada ignorado (${a.reason}): a comanda não tem entrada.`);
       continue;
     }
@@ -274,7 +276,7 @@ export function computeBill(launched: BillComanda[], rules: ClosingRules, adjust
     for (const slot of mc.combo.slots) {
       const p = mc.picks.find((x) => x.slotId === slot.id);
       if (slot.entrada) {
-        const e = entradas.find((x) => x.comanda.id === p?.comandaId && !x.adj && x.combo === null && !pickedEntradas.includes(x));
+        const e = entradas.find((x) => x.comanda.id === p?.comandaId && !x.adj && !x.aniv && x.combo === null && !pickedEntradas.includes(x));
         if (e) pickedEntradas.push(e);
         else ok = false;
       } else {
@@ -307,7 +309,7 @@ export function computeBill(launched: BillComanda[], rules: ClosingRules, adjust
   if (options.autoCombos && activeCombos.length) {
     for (;;) {
       const freeUnits = units.filter((u) => !u.adj && u.combo === null && u.line.kind === "item");
-      const freeEntradas = entradas.filter((e) => !e.adj && e.combo === null);
+      const freeEntradas = entradas.filter((e) => !e.adj && !e.aniv && e.combo === null);
       const match = bestCombo(activeCombos, freeUnits, freeEntradas, comandas);
       if (!match) break;
       const idx = applied.length;
@@ -392,7 +394,7 @@ export function computeBill(launched: BillComanda[], rules: ClosingRules, adjust
   const consumoRuleOn = !!consumoRule?.enabled && consumoRule.everyCents > 0;
   const consumoOn = options.consumo !== false;
   const consumoCount = consumoRuleOn && consumoOn ? Math.floor(consumoBase / consumoRule!.everyCents) : 0;
-  const eligible = entradas.filter((e) => !e.adj && e.combo === null).sort((a, b) => b.priceCents - a.priceCents);
+  const eligible = entradas.filter((e) => !e.adj && !e.aniv && e.combo === null).sort((a, b) => b.priceCents - a.priceCents);
   const consumoMissing = consumoRuleOn && consumoOn && eligible.length > consumoCount ? consumoRule!.everyCents - (consumoBase % consumoRule!.everyCents) : null;
   eligible.slice(0, consumoCount).forEach((e) => {
     e.consumoCents =
@@ -402,7 +404,7 @@ export function computeBill(launched: BillComanda[], rules: ClosingRules, adjust
   // Linhas das entradas
   for (const e of entradas) {
     if (e.combo !== null) continue;
-    const discount = e.adj ? discountFor(e.adj, e.priceCents) : e.consumoCents;
+    const discount = e.aniv ? e.priceCents : e.adj ? discountFor(e.adj, e.priceCents) : e.consumoCents;
     const net = e.priceCents - discount;
     const sbase = rules.service.onEntrada ? net : 0;
     rows.push({
@@ -415,7 +417,7 @@ export function computeBill(launched: BillComanda[], rules: ClosingRules, adjust
       discountCents: discount,
       netCents: net,
       adjustment: e.adj,
-      auto: !e.adj && e.consumoCents > 0 ? "consumo" : null,
+      auto: e.aniv ? "aniversariante" : !e.adj && e.consumoCents > 0 ? "consumo" : null,
       lineId: null,
       comandaId: e.comanda.id,
       parts: [{ comandaId: e.comanda.id, label: entradaLabel(e.comanda), cents: net, serviceBaseCents: sbase }],

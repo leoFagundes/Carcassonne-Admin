@@ -173,6 +173,11 @@ function Row({
             Desconto por consumo · −{formatBRL(row.discountCents)}
           </span>
         )}
+        {row.auto === "aniversariante" && (
+          <span className="text-xs text-emerald-300/85">
+            Aniversariante · a entrada sai pela regra
+          </span>
+        )}
         {row.adjustment && (
           <span
             className={`text-xs ${canceled ? "text-invalid-color/80" : "text-sky-200/85"}`}
@@ -292,6 +297,8 @@ export default function BillLines({
   const combosKey = useShortcutLabel("fechar.combos");
   const consumoKey = useShortcutLabel("fechar.consumo");
   const buildKey = useShortcutLabel("fechar.montar");
+  // Avisos fechados no X (voltam se a conta for aberta de novo)
+  const [hidden, setHidden] = useState<string[]>([]);
   const c = bill.consumo;
   const consumoHint = !consumoOn
     ? "Tirado nesta conta"
@@ -350,12 +357,22 @@ export default function BillLines({
         </button>
       )}
 
-      {bill.warnings.map((w) => (
+      {bill.warnings.filter((w) => !hidden.includes(w)).map((w) => (
         <p
           key={w}
-          className="rounded-lg border border-orange-300/30 px-3 py-2 text-xs text-orange-200"
+          role="status"
+          className="flex items-start gap-2 rounded-lg border border-orange-300/30 py-2 pl-3 pr-1.5 text-xs text-orange-200"
         >
-          {w}
+          <span className="min-w-0 flex-1 self-center">{w}</span>
+          <button
+            type="button"
+            onClick={() => setHidden((h) => [...h, w])}
+            aria-label="Fechar o aviso"
+            title="Fechar o aviso"
+            className="-my-0.5 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-orange-200/70 transition-colors hover:bg-orange-300/15 hover:text-orange-100"
+          >
+            <LuX size={13} aria-hidden />
+          </button>
         </p>
       ))}
 

@@ -379,6 +379,8 @@ export type Comanda = {
   contaId: string | null;
   /** Nome do cliente (opcional, Regras → Nome do cliente); "" = sem nome. */
   customerName: string;
+  /** Aniversariante: a entrada desta comanda sai sozinha (regra, como o desconto por consumo). */
+  aniversariante: boolean;
 };
 
 /** Nome do cliente na comanda: no máximo 40 letras. */
@@ -442,6 +444,7 @@ export function sanitizeComanda(id: string, raw: unknown): Comanda {
     closedByName: str(r.closedByName, 60),
     contaId: str(r.contaId, 40) || null,
     customerName: cleanCustomerName(r.customerName),
+    aniversariante: r.aniversariante === true,
   };
 }
 

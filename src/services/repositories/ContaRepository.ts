@@ -54,6 +54,7 @@ export async function closeConta(input: { comandas: Comanda[]; doc: Omit<ContaDo
       if (now.orderCount !== c.orderCount) throw new Error(`Chegou pedido novo na comanda ${c.number}. Confira a conta antes de fechar.`);
       // Item cancelado ou transferido não muda a contagem de envios: confere também o total
       if (now.totalCents !== c.totalCents || now.itemCount !== c.itemCount) throw new Error(`A comanda ${c.number} mudou (item cancelado ou transferido). Confira a conta antes de fechar.`);
+      if (now.aniversariante !== (c.aniversariante === true)) throw new Error(`O aniversariante da comanda ${c.number} mudou em outro aparelho. Confira a conta antes de fechar.`);
     }
     const ref = doc(collection(db, CONTAS));
     tx.set(ref, { ...plain(input.doc), treino: TREINO, closedAt: serverTimestamp(), closedBy: user.uid, closedByName: user.name });
@@ -136,6 +137,19 @@ export async function setContaTeste(contaId: string, teste: boolean): Promise<vo
 /** CPF na nota depois de fechada (só os 11 dígitos; vazio tira). */
 export async function setContaCpf(contaId: string, cpf: string): Promise<void> {
   await updateDoc(doc(db, CONTAS, contaId), { cpf });
+}
+
+/**
+ * Lançada no Catedral (Resumo do dia): marca com quem, quando e o CPF que foi
+ * junto (o de agora na conta); desmarcar tira. O banco confere o CPF: se mudou
+ * em outro aparelho, a marca não grava.
+ */
+export async function setContaCatedral(contaId: string, on: boolean, cpf: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Sem login");
+  await updateDoc(doc(db, CONTAS, contaId), {
+    catedral: on ? { at: serverTimestamp(), by: user.uid, byName: (user.displayName || user.email || "Admin").slice(0, 60), cpf } : null,
+  });
 }
 
 /** As contas de teste apagadas por último (registro mínimo de cada uma), mais nova primeiro. */

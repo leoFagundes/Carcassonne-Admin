@@ -3,13 +3,15 @@
  * gravado no fechamento. O cálculo em si está em ./bill.
  */
 import type { CashKind } from "@/caixa/types";
-import { sanitizeAddedLines, type Adjustment, type BillOptions, type BillResult } from "./bill";
+import { sanitizeAddedLines, splitEqual, type Adjustment, type BillOptions, type BillResult } from "./bill";
 import { sanitizeManualCombos } from "./manualCombo";
 import { sanitizeClosingRules, type ClosingRules } from "./closingRules";
 import { paperText, type BillPrintRow, type PrintJobItem } from "./printJobs";
 import { workdayDate } from "./workday";
 import { isValidCpf, normalizeCpf } from "@/rental/cpf";
 import { staffKeysOf } from "./staffPay";
+import { parseMesaInput } from "./tableLaunch";
+import { formatBRL } from "@/rental/money";
 
 export const CONTAS = "contas";
 /** Comandas numa conta só (cada uma é uma leitura nas regras do banco; o limite da transação é 20). */
@@ -46,6 +48,89 @@ export function partStatus(shares: SplitShare[], payments: Payment[]): PartStatu
   });
 }
 
+/**
+ * Alguém pagou mais que a parte dela (ex.: R$ 40 em vez de R$ 28,38): a parte
+ * passa a ser o que pagou e o que sobra sai das outras. Igual: o resto da conta
+ * divide igual entre quem ainda não pagou (de novo, se outra também passar).
+ * Por comanda / por item: a sobra abate de quem vem depois, na ordem, sem
+ * mexer em quem já pagou a parte. A soma continua o total. Pagamento a menos
+ * não muda nada (a parte continua devendo).
+ */
+export function adjustSharesForPayments(
+  shares: SplitShare[],
+  payments: Payment[],
+  mode: SplitMode,
+): { shares: SplitShare[]; over: { label: string; cents: number }[]; absorbedBy: string[] } {
+  const paid = shares.map((s) => payments.reduce((t, p) => t + (p.person === s.label ? p.amountCents : 0), 0));
+  if (!shares.some((s, i) => paid[i] > s.cents)) return { shares, over: [], absorbedBy: [] };
+  const total = shares.reduce((t, s) => t + s.cents, 0);
+  let cents: number[];
+  if (mode === "igual") {
+    const fixed = new Set<number>();
+    for (;;) {
+      const open = shares.map((_, i) => i).filter((i) => !fixed.has(i));
+      const rest = total - [...fixed].reduce((t, i) => t + paid[i], 0);
+      const eq = splitEqual(rest, Math.max(1, open.length));
+      const passed = open.filter((i, k) => paid[i] > eq[k]);
+      if (!passed.length || !open.length) {
+        cents = shares.map((_, i) => (fixed.has(i) ? paid[i] : (eq[open.indexOf(i)] ?? 0)));
+        break;
+      }
+      passed.forEach((i) => fixed.add(i));
+    }
+  } else {
+    cents = shares.map((s, i) => Math.max(s.cents, paid[i]));
+    let extra = shares.reduce((t, s, i) => t + Math.max(0, paid[i] - s.cents), 0);
+    const start = shares.findIndex((s, i) => paid[i] > s.cents);
+    for (let k = 1; k <= shares.length && extra > 0; k++) {
+      const i = (start + k) % shares.length;
+      const take = Math.min(extra, Math.max(0, cents[i] - paid[i]));
+      cents[i] -= take;
+      extra -= take;
+    }
+  }
+  const next = shares.map((s, i) => ({ ...s, cents: cents[i] }));
+  return {
+    shares: next,
+    over: shares.flatMap((s, i) => (paid[i] > s.cents ? [{ label: s.label, cents: paid[i] - s.cents }] : [])),
+    absorbedBy: absorbedOrder(shares, next),
+  };
+}
+
+/**
+ * O aviso embaixo das partes quando alguém pagou a mais:
+ * "Pessoa 1 pagou R$ 11,62 a mais; o resto foi dividido igual entre as 3 partes que faltam."
+ * Por comanda / por item: "…; a diferença saiu de Comanda 1003 e Comanda 1001."
+ */
+export function overpayNote(over: { label: string; cents: number }[], absorbedBy: string[], mode: SplitMode, openCount: number): string {
+  if (!over.length) return "";
+  const head =
+    over.length === 1
+      ? `${over[0].label} pagou ${formatBRL(over[0].cents)} a mais`
+      : `${joinNames(over.map((o) => `${o.label} (+${formatBRL(o.cents)})`))} pagaram a mais`;
+  if (mode === "igual") {
+    if (openCount > 1) return `${head}; o resto foi dividido igual entre as ${openCount} partes que faltam.`;
+    if (openCount === 1) return `${head}; a parte que falta foi recalculada.`;
+    return `${head}.`;
+  }
+  return absorbedBy.length ? `${head}; a diferença saiu de ${joinNames(absorbedBy)}.` : `${head}.`;
+}
+
+function joinNames(names: string[]): string {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+}
+
+/** As partes que diminuíram, na ordem em que a sobra foi tirada (Igual: na ordem da lista). */
+function absorbedOrder(before: SplitShare[], after: SplitShare[]): string[] {
+  const start = Math.max(0, after.findIndex((s, i) => s.cents > before[i].cents));
+  const out: string[] = [];
+  for (let k = 1; k <= before.length; k++) {
+    const i = (start + k) % before.length;
+    if (after[i].cents < before[i].cents) out.push(before[i].label);
+  }
+  return out;
+}
+
 /** A próxima parte que ainda deve, depois de `after` (dá a volta); null = todas pagaram. */
 export function nextOpenPart(parts: PartStatus[], after: string | null): string | null {
   const start = after === null ? 0 : parts.findIndex((p) => p.label === after) + 1;
@@ -72,7 +157,7 @@ export type ContaRow = {
   /** Pontos-base do desconto em % (para escrever "desconto 10%"). */
   adjustAmount: number;
   reason: string;
-  auto: "consumo" | null;
+  auto: "consumo" | "aniversariante" | null;
   comandaId: string | null;
   /** Pizza meio a meio: os dois sabores. */
   halves?: [string, string];
@@ -186,6 +271,7 @@ export function billPrintRows(bill: PrintableBill, opts: { serviceOn: boolean; s
     rows.push({ left: `${r.qty}x ${r.label}`, right: printMoney(r.grossCents) });
     if (r.adjust && r.discountCents > 0) rows.push({ left: adjustLabel(r), right: printMoney(-r.discountCents), sub: true });
     else if (r.auto === "consumo" && r.discountCents > 0) rows.push({ left: "desconto por consumo", right: printMoney(-r.discountCents), sub: true });
+    else if (r.auto === "aniversariante" && r.discountCents > 0) rows.push({ left: "aniversariante", right: printMoney(-r.discountCents), sub: true });
   }
 
   rows.push({ rule: true });
@@ -315,7 +401,11 @@ export type Conta = ContaDoc & {
   testeByName: string;
   testeAt: number | null;
   cpf: string;
+  /** Lançada no Catedral (Resumo do dia): quem marcou, quando e o CPF que foi junto. null = falta lançar. */
+  catedral: CatedralMark | null;
 };
+
+export type CatedralMark = { at: number | null; byName: string; /** "" = foi sem CPF. */ cpf: string };
 
 /** O que impede reabrir (null = pode): uma vez só, no mesmo dia de trabalho do fechamento. */
 export function reopenProblem(conta: Pick<Conta, "closedAt" | "reopenedAt">, now: number): string | null {
@@ -421,7 +511,7 @@ export function sanitizeConta(id: string, raw: unknown): Conta {
         adjust: mode(x.adjust),
         adjustAmount: cents(x.adjustAmount),
         reason: str(x.reason, 80),
-        auto: x.auto === "consumo" ? "consumo" : null,
+        auto: x.auto === "consumo" || x.auto === "aniversariante" ? x.auto : null,
         comandaId: str(x.comandaId, 64) || null,
         ...halvesOf(x.halves),
         ...(typeof x.code === "number" && Number.isInteger(x.code) && x.code >= 0 && x.code <= 99_999 ? { code: x.code } : {}),
@@ -463,19 +553,37 @@ export function sanitizeConta(id: string, raw: unknown): Conta {
     testeByName: str(r.testeByName, 60),
     testeAt: ms(r.testeAt),
     cpf: typeof r.cpf === "string" && /^\d{11}$/.test(r.cpf) ? r.cpf : "",
+    catedral: sanitizeCatedral(r.catedral),
     canceled: r.canceled && typeof r.canceled === "object" && !Array.isArray(r.canceled) ? { reason: str(obj(r.canceled).reason, 80) } : null,
   };
 }
 
+function sanitizeCatedral(v: unknown): CatedralMark | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const x = obj(v);
+  return { at: ms(x.at), byName: str(x.byName, 60), cpf: typeof x.cpf === "string" && /^\d{11}$/.test(x.cpf) ? x.cpf : "" };
+}
+
 /**
- * Procurar nas contas: número (começo do número da comanda), "mesa N" ou parte
- * do nome de quem fechou. Vazio: todas.
+ * Procurar nas contas, como no Ao vivo: "m4" ou "mesa 4" é a mesa ("m4+7",
+ * várias); "1001,1002" são as comandas; um número sozinho acha a comanda
+ * (a de número igual primeiro) e a mesa com esse número; texto acha quem
+ * fechou ou quem pagou. Vazio: todas.
  */
 export function filterContas(contas: Conta[], query: string): Conta[] {
   const q = query.trim().toLowerCase();
   if (!q) return contas;
-  const mesa = /^mesa\s*(\d+)$/.exec(q);
-  if (mesa) return contas.filter((c) => c.tables.includes(Number(mesa[1])));
-  if (/^\d+$/.test(q)) return contas.filter((c) => c.numbers.some((n) => String(n).startsWith(q)));
-  return contas.filter((c) => c.closedByName.toLowerCase().includes(q));
+  const mesa = /^mesa\s*(.+)$/.exec(q);
+  const tables = parseMesaInput(mesa ? `m${mesa[1]}` : q);
+  if (tables) return contas.filter((c) => c.tables.some((t) => tables.includes(t)));
+  if (/^\d{1,6}([\s,;+]+\d{1,6})+$/.test(q)) {
+    const numbers = q.split(/[\s,;+]+/).map(Number);
+    return contas.filter((c) => c.numbers.some((n) => numbers.includes(n)));
+  }
+  if (/^\d{1,6}$/.test(q)) {
+    const n = Number(q);
+    const found = contas.filter((c) => c.numbers.some((x) => String(x).includes(q)) || c.tables.some((t) => String(t) === q));
+    return [...found.filter((c) => c.numbers.includes(n)), ...found.filter((c) => !c.numbers.includes(n))];
+  }
+  return contas.filter((c) => c.closedByName.toLowerCase().includes(q) || c.payments.some((p) => `${p.person} ${p.staffName ?? ""}`.toLowerCase().includes(q)));
 }

@@ -75,7 +75,7 @@ export function billChange(prev: BillResult, next: BillResult): BillChange | nul
     }
     if (p.netCents === r.netCents) continue;
     if (p.auto !== r.auto) {
-      reasons.push(r.auto === "consumo" ? "desconto por consumo" : "desconto por consumo tirado");
+      reasons.push(r.auto === "consumo" ? "desconto por consumo" : r.auto === "aniversariante" ? "aniversariante" : p.auto === "aniversariante" ? "aniversariante tirado" : "desconto por consumo tirado");
       rowKeys.push(r.key);
     } else if (!combosMoved && r.qty !== p.qty && !(r.lineId && adjustedLines.has(r.lineId))) {
       items.push(`${r.label}: ${p.qty} → ${r.qty}`);

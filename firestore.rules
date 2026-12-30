@@ -607,6 +607,24 @@ service cloud.firestore {
         && request.resource.data.totalCents is int && request.resource.data.totalCents >= resource.data.totalCents
         && request.resource.data.itemCount is int && request.resource.data.itemCount >= resource.data.itemCount
         && request.resource.data.orderCount == resource.data.orderCount + 1;
+      // Mudar de mesa (Ao vivo, quem fecha conta): só a mesa, com quem e quando
+      allow update: if can('pedidos.fechar')
+        && resource.data.status == 'aberta'
+        && changes().hasOnly(['table', 'tableMovedAt', 'tableMovedBy', 'tableMovedByName'])
+        && validTable(request.resource.data.table)
+        && request.resource.data.tableMovedAt == request.time
+        && request.resource.data.tableMovedBy == request.auth.uid
+        && request.resource.data.tableMovedByName is string
+        && request.resource.data.tableMovedByName.size() <= 60;
+      // Aniversariante (quem fecha conta): a entrada da comanda sai pela regra; com quem e quando
+      allow update: if can('pedidos.fechar')
+        && resource.data.status == 'aberta'
+        && changes().hasOnly(['aniversariante', 'aniversarianteAt', 'aniversarianteBy', 'aniversarianteByName'])
+        && request.resource.data.aniversariante is bool
+        && request.resource.data.aniversarianteAt == request.time
+        && request.resource.data.aniversarianteBy == request.auth.uid
+        && request.resource.data.aniversarianteByName is string
+        && request.resource.data.aniversarianteByName.size() <= 60;
       // Nome do cliente (opcional): quem lança, acompanha ou fecha pode pôr, trocar ou tirar
       allow update: if canAny(['pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar'])
         && resource.data.status == 'aberta'
@@ -695,6 +713,18 @@ service cloud.firestore {
         && changes().hasOnly(['cpf'])
         && request.resource.data.cpf is string
         && request.resource.data.cpf.matches('^([0-9]{11})?$');
+      // Lançada no Catedral (Resumo do dia): marca com quem, quando e o CPF que
+      // está na conta agora (se o CPF mudar depois, a tela pede para corrigir lá); desmarcar tira
+      allow update: if can('pedidos.fechar')
+        && changes().hasOnly(['catedral'])
+        && (request.resource.data.catedral == null
+          || (request.resource.data.catedral.keys().hasAll(['at', 'by', 'byName', 'cpf'])
+            && request.resource.data.catedral.keys().hasOnly(['at', 'by', 'byName', 'cpf'])
+            && request.resource.data.catedral.at == request.time
+            && request.resource.data.catedral.by == request.auth.uid
+            && request.resource.data.catedral.byName is string
+            && request.resource.data.catedral.byName.size() <= 60
+            && request.resource.data.catedral.cpf == resource.data.get('cpf', '')));
       // Reabrir (fechou por engano): gerente, uma vez, até 24h depois de fechar
       // (a tela limita ao mesmo dia de trabalho). Só marca quem e quando.
       allow update: if can('pedidos.desconto')

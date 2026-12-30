@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BillResult } from "../bill";
 import type { PendingConta } from "../pendingConta";
-import { groupIds, initialAssign, lockedIds, normalizeAssign, planGroups, ruleNotes, trimState } from "../tableContas";
+import { carryIn, groupIds, hasExtras, initialAssign, lockedIds, normalizeAssign, planGroups, ruleNotes, trimState, withCortesias } from "../tableContas";
 
 const pend = (id: string, comandaIds: string[], extra: Partial<PendingConta> = {}): PendingConta => ({
   id,
@@ -113,11 +113,49 @@ describe("contas da mesa: o que a conta leva quando muda", () => {
   });
 });
 
+describe("contas da mesa: o que a comanda leva quando muda de conta", () => {
+  const adj = (id: string, target: PendingConta["adjustments"][number]["target"], mode: "cortesia" | "valor" = "cortesia") => ({ id, target, mode, amount: 0, reason: "", byName: "" });
+  const from = pend("p1", ["a", "b"], {
+    options: {
+      service: true,
+      autoCombos: true,
+      addedLines: [{ id: "x2", comandaId: "b", code: 0, name: "Copo", detail: "", qty: 1, unitCents: 100, byName: "" }],
+      manualCombos: [{ id: "m1", combo: { id: "c", name: "Promo", priceCents: 1, active: true, slots: [] }, picks: [{ slotId: "s", lineId: "Lb", comandaId: "b" }] }],
+    },
+    adjustments: [adj("j1", { kind: "linha", lineId: "Lb", qty: 1 }), adj("j2", { kind: "entrada", comandaId: "b" }), adj("j3", { kind: "linha", lineId: "La", qty: 1 }), adj("j4", { kind: "conta" }, "valor")],
+  });
+
+  it("a b foi para uma conta nova: leva a cortesia do item, a da entrada, o item posto e o combo montado com ela", () => {
+    const t = carryIn(trimState(null, ["b"], new Set()), ["b"], new Set(["Lb"]), [from], null);
+    expect(t.adjustments.map((a) => a.id)).toEqual(["j1", "j2"]);
+    expect(t.options.addedLines?.map((l) => l.id)).toEqual(["x2"]);
+    expect(t.options.manualCombos?.map((m) => m.id)).toEqual(["m1"]);
+    expect(hasExtras(t)).toBe(true);
+  });
+
+  it("a conta de origem não traz de volta; sem nada de outra conta, fica igual", () => {
+    const own = trimState(from, ["a"], new Set(["Lb"]));
+    expect(carryIn(own, ["a"], new Set(["La"]), [from], from)).toBe(own);
+    expect(hasExtras(trimState(null, ["a"], new Set()))).toBe(false);
+  });
+
+  it("cortesias escolhidas por comanda trocam as dela; o resto fica", () => {
+    const list = [adj("j1", { kind: "linha", lineId: "Lb", qty: 1 }), adj("j3", { kind: "linha", lineId: "La", qty: 1 }), adj("j5", { kind: "linha", lineId: "Lb2", qty: 1 }, "valor")];
+    const lines = (id: string) => new Set(id === "b" ? ["Lb", "Lb2"] : ["La"]);
+    const out = withCortesias(list, { b: [adj("n1", { kind: "linha", lineId: "Lb2", qty: 2 })] }, lines);
+    expect(out.map((a) => a.id)).toEqual(["j3", "j5", "n1"]);
+    expect(withCortesias(list, {}, lines)).toBe(list);
+  });
+});
+
 describe("contas da mesa: o que a regra pôs na conta", () => {
   it("combos automáticos e desconto de consumo, sem repetir", () => {
     const row = (type: "item" | "combo", label: string, manual = false) => ({ type, label, manual }) as unknown as BillResult["rows"][number];
     const bill = { rows: [row("item", "Chopp"), row("combo", "CarcaPromo"), row("combo", "CarcaPromo"), row("combo", "Do gerente", true)], consumo: { applied: 1 } } as unknown as BillResult;
     expect(ruleNotes(bill)).toEqual(["CarcaPromo", "desconto de consumo"]);
     expect(ruleNotes({ rows: [], consumo: { applied: 0 } } as unknown as BillResult)).toEqual([]);
+    const r = (x: object) => x as unknown as BillResult["rows"][number];
+    const b2 = { rows: [r({ type: "entrada", auto: "aniversariante", qty: 1 }), r({ type: "item", qty: 2, adjustment: { mode: "cortesia" } })], consumo: { applied: 0 } } as unknown as BillResult;
+    expect(ruleNotes(b2)).toEqual(["aniversariante", "2 cortesias"]);
   });
 });

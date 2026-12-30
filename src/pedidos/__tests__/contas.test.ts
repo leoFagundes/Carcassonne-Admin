@@ -189,6 +189,29 @@ describe("procurar conta fechada", () => {
     expect(filterContas(list, "mesa 7").map((c) => c.id)).toEqual(["3"]);
     expect(filterContas(list, " bru ").map((c) => c.id)).toEqual(["2"]);
   });
+
+  it("como no Ao vivo: m4 é a mesa, 1001,2001 são várias comandas, número também acha a mesa", async () => {
+    const { filterContas, sanitizeConta } = await import("../contas");
+    const list = [
+      sanitizeConta("1", { numbers: [1001, 1002], tables: [4], closedByName: "Ana" }),
+      sanitizeConta("2", { numbers: [1010], tables: [12], closedByName: "Bruno", payments: [{ id: "p", methodId: "pix", methodName: "Pix", kind: "pix", amountCents: 100, receivedCents: null, person: "Dani" }] }),
+      sanitizeConta("3", { numbers: [2001], tables: [7], closedByName: "Carla" }),
+      sanitizeConta("4", { numbers: [4], tables: [30], closedByName: "Carla" }),
+    ];
+    const ids = (q: string) => filterContas(list, q).map((c) => c.id);
+    expect(ids("m4")).toEqual(["1"]);
+    expect(ids("M 4")).toEqual(["1"]);
+    expect(ids("m4+7")).toEqual(["1", "3"]);
+    expect(ids("m12,7")).toEqual(["2", "3"]);
+    expect(ids("1001,2001")).toEqual(["1", "3"]);
+    expect(ids("1002 1010")).toEqual(["1", "2"]);
+    // Número sozinho: a comanda certa primeiro, depois as que têm o número e a mesa com esse número
+    expect(ids("4")).toEqual(["4", "1"]);
+    expect(ids("01")).toEqual(["1", "2", "3"]);
+    // Nome de quem pagou também acha
+    expect(ids("dani")).toEqual(["2"]);
+    expect(ids("m")).toEqual([]);
+  });
 });
 
 describe("reabrir conta fechada", () => {
@@ -246,6 +269,68 @@ describe("partes da divisão e pagamentos", () => {
     expect(nextOpenPart(parts, "Pessoa 3")).toBe("Pessoa 1");
     expect(nextOpenPart(parts, null)).toBe("Pessoa 1");
     expect(nextOpenPart(partStatus(shares, shares.map((s) => pay(s.label, s.cents))), "Pessoa 1")).toBeNull();
+  });
+
+  it("Igual: quem pagou a mais fica com o que pagou e o resto divide igual entre quem falta", async () => {
+    const { adjustSharesForPayments } = await import("../contas");
+    const equal = [
+      { label: "Pessoa 1", cents: 2838 },
+      { label: "Pessoa 2", cents: 2838 },
+      { label: "Pessoa 3", cents: 2837 },
+      { label: "Pessoa 4", cents: 2837 },
+    ];
+    const r = adjustSharesForPayments(equal, [pay("Pessoa 1", 4000)], "igual");
+    expect(r.shares.map((s) => s.cents)).toEqual([4000, 2450, 2450, 2450]);
+    expect(r.over).toEqual([{ label: "Pessoa 1", cents: 1162 }]);
+    expect(r.absorbedBy).toEqual(["Pessoa 2", "Pessoa 3", "Pessoa 4"]);
+    // A soma continua o total
+    expect(r.shares.reduce((t, s) => t + s.cents, 0)).toBe(11350);
+    // Quem já pagou certo não muda; parcial continua devendo a parte dela
+    const r2 = adjustSharesForPayments(equal, [pay("Pessoa 1", 4000), pay("Pessoa 2", 2450), pay("Pessoa 3", 1000)], "igual");
+    expect(r2.shares.map((s) => s.cents)).toEqual([4000, 2450, 2450, 2450]);
+    // Redivide de novo se, com a parte menor, outro também passou
+    const r3 = adjustSharesForPayments(equal, [pay("Pessoa 1", 4000), pay("Pessoa 2", 2700)], "igual");
+    expect(r3.shares.map((s) => s.cents)).toEqual([4000, 2700, 2325, 2325]);
+    // Pessoa 2 pagou menos que a parte de antes: não conta como "a mais", só fica paga
+    expect(r3.over.map((o) => o.label)).toEqual(["Pessoa 1"]);
+  });
+
+  it("sem pagamento a mais, nada muda", async () => {
+    const { adjustSharesForPayments } = await import("../contas");
+    const r = adjustSharesForPayments(shares, [pay("Pessoa 1", 5000), pay("Pessoa 2", 100)], "igual");
+    expect(r.shares).toEqual(shares);
+    expect(r.over).toEqual([]);
+    expect(adjustSharesForPayments(shares, [], "itens").shares).toEqual(shares);
+  });
+
+  it("Por comanda / por item: a sobra abate de quem vem depois (na ordem, dando a volta)", async () => {
+    const { adjustSharesForPayments } = await import("../contas");
+    const byComanda = [
+      { label: "Comanda 1001", cents: 3000 },
+      { label: "Comanda 1002", cents: 5000 },
+      { label: "Comanda 1003", cents: 1000 },
+    ];
+    const r = adjustSharesForPayments(byComanda, [pay("Comanda 1002", 6500)], "comanda");
+    // 1500 a mais: tira 1000 da 1003 (a próxima) e 500 da 1001
+    expect(r.shares.map((s) => s.cents)).toEqual([2500, 6500, 0]);
+    expect(r.over).toEqual([{ label: "Comanda 1002", cents: 1500 }]);
+    expect(r.absorbedBy).toEqual(["Comanda 1003", "Comanda 1001"]);
+    // Não tira de quem já pagou a parte dela
+    const r2 = adjustSharesForPayments(byComanda, [pay("Comanda 1003", 1000), pay("Comanda 1002", 6500)], "comanda");
+    expect(r2.shares.map((s) => s.cents)).toEqual([1500, 6500, 1000]);
+  });
+
+  it("aviso de quem pagou a mais", async () => {
+    const { overpayNote } = await import("../contas");
+    const n = (s: string) => s.replace(/\s/g, " ");
+    const one = [{ label: "Pessoa 1", cents: 1162 }];
+    expect(n(overpayNote(one, ["Pessoa 2", "Pessoa 3", "Pessoa 4"], "igual", 3))).toBe("Pessoa 1 pagou R$ 11,62 a mais; o resto foi dividido igual entre as 3 partes que faltam.");
+    expect(n(overpayNote(one, ["Pessoa 2"], "igual", 1))).toBe("Pessoa 1 pagou R$ 11,62 a mais; a parte que falta foi recalculada.");
+    expect(n(overpayNote([{ label: "Comanda 1002", cents: 1500 }], ["Comanda 1003", "Comanda 1001"], "comanda", 2))).toBe(
+      "Comanda 1002 pagou R$ 15,00 a mais; a diferença saiu de Comanda 1003 e Comanda 1001.",
+    );
+    expect(n(overpayNote([...one, { label: "Pessoa 2", cents: 200 }], [], "igual", 0))).toBe("Pessoa 1 (+R$ 11,62) e Pessoa 2 (+R$ 2,00) pagaram a mais.");
+    expect(overpayNote([], [], "igual", 2)).toBe("");
   });
 });
 

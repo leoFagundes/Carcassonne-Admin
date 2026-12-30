@@ -36,7 +36,7 @@ import { manualComboChoices, MAX_MANUAL_COMBOS, readyCombos, type ManualPick } f
 import { contaWorkday, dayLabel, payDayChoice } from "@/pedidos/workday";
 import { findSector } from "@/pedidos/config";
 import { cpfProblem, maskCpf } from "@/pedidos/cpfNota";
-import { billPrintRows, contaDocFrom, paidCents, printableFromBill, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
+import { adjustSharesForPayments, billPrintRows, contaDocFrom, paidCents, printableFromBill, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
 import type { Comanda, ComandaOrder } from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
 import { cleanMoves, movesToList, splitByComanda, type ComandaMoves } from "@/pedidos/comandaSplit";
@@ -47,6 +47,7 @@ import { withStaffMethod } from "@/pedidos/staffPay";
 import { CASH_KINDS } from "@/caixa/types";
 import { applyTemplate, freeUnits as looseUnits, isFromTemplate, templateScope, type DiscountTemplate } from "@/pedidos/discountTemplates";
 import AddToBill, { type MenuPick } from "./addToBill";
+import Aniversariantes from "./aniversariantes";
 import AdjustSheet from "./adjustSheet";
 import BillLines from "./billLines";
 import ComboBuilder from "./comboBuilder";
@@ -321,7 +322,7 @@ export default function ContaBlock({
   }, [mode, selected.length]);
 
   const billComandas: BillComanda[] = useMemo(
-    () => selected.map((c) => ({ id: c.id, number: c.number, table: c.table, openedAt: c.openedAt ?? Date.now(), lines: billLinesFromOrders(orders[c.id] ?? []) })),
+    () => selected.map((c) => ({ id: c.id, number: c.number, table: c.table, openedAt: c.openedAt ?? Date.now(), lines: billLinesFromOrders(orders[c.id] ?? []), aniversariante: c.aniversariante })),
     [selected, orders],
   );
   // Combos que juntam sozinhos: os do cadastro marcados para isso (e os antigos de Regras)
@@ -354,20 +355,33 @@ export default function ContaBlock({
 
   const selectedIds = useMemo(() => selected.map((c) => c.id), [selected]);
   const liveMoves = useMemo(() => (bill ? cleanMoves(moves, bill.rows, selectedIds) : {}), [bill, moves, selectedIds]);
-  const shares: SplitShare[] = useMemo(() => {
+  const baseShares: SplitShare[] = useMemo(() => {
     if (!bill) return [];
     if (mode === "igual") return splitEqual(bill.totalCents, people).map((cents, i) => ({ label: `Pessoa ${i + 1}`, cents }));
     if (mode === "comanda") return splitByComanda(bill, selectedIds, liveMoves).map((cents, i) => ({ label: `Comanda ${selected[i]?.number ?? i + 1}`, cents }));
     if (mode === "itens") return splitByOwners(bill, owners, people).map((cents, i) => ({ label: `Pessoa ${i + 1}`, cents }));
     return [];
   }, [bill, mode, people, owners, selectedIds, selected, liveMoves]);
+  // Alguém pagou mais que a parte: a sobra sai das outras (Igual divide de novo o resto)
+  const split = useMemo(() => adjustSharesForPayments(baseShares, payments, mode), [baseShares, payments, mode]);
+  const shares = split.shares;
 
   const paid = paidCents(payments);
   const total = bill?.totalCents ?? 0;
   const remaining = Math.max(0, total - paid);
   const overpaid = Math.max(0, paid - total);
   // Conta impressa fica salva sozinha: sair não perde nada
-  const dirty = !pendingId && (adjustments.length > 0 || payments.length > 0 || (options.addedLines?.length ?? 0) > 0);
+  // Algo que quem fecha mudou (fica salvo "em montagem" mesmo com uma comanda só)
+  const hasChanges =
+    adjustments.length > 0 ||
+    payments.length > 0 ||
+    (options.addedLines?.length ?? 0) > 0 ||
+    (options.manualCombos?.length ?? 0) > 0 ||
+    (options.skipCombos?.length ?? 0) > 0 ||
+    !options.service ||
+    !options.autoCombos ||
+    options.consumo === false;
+  const dirty = !pendingId && hasChanges;
   const addLine = (l: Omit<AddedLine, "id">) => {
     if ((options.addedLines?.length ?? 0) >= MAX_ADDED_LINES) return addAlert(`No máximo ${MAX_ADDED_LINES} itens postos no fechamento.`);
     setOptions((o) => ({ ...o, addedLines: [...(o.addedLines ?? []), { ...l, id: newId() }] }));
@@ -474,12 +488,12 @@ export default function ContaBlock({
         })
       : null;
 
-  // Juntou comandas (ou a mesa foi separada): a conta fica salva "em montagem"
-  // (o Ao vivo mostra juntas, o garçom vê a conta junta, e o grupo não se perde)
+  // Juntou comandas (ou a mesa foi separada), ou mudou algo na conta: fica salva "em montagem"
+  // (o Ao vivo mostra juntas, o garçom vê a conta junta, e nada do que foi feito se perde)
   const creatingDraft = useRef(false);
   useEffect(() => {
     if (pendingId || printed || closing.current || creatingDraft.current || loading || !bill || !selected.length) return;
-    if (selected.length < 2 && !grupo) return;
+    if (selected.length < 2 && !grupo && !hasChanges) return;
     const doc = docFor();
     if (!doc) return;
     creatingDraft.current = true;
@@ -493,17 +507,17 @@ export default function ContaBlock({
       })
       .catch((e) => console.error("Erro ao guardar a conta junta:", e))
       .finally(() => (creatingDraft.current = false));
-    // Só quando junta, separa (ou termina de carregar); o resto grava pelo efeito acima
-  }, [selected.length, pendingId, printed, loading, !!bill, grupo]);
-  // Voltou a ser uma comanda só, fora de grupo (sem imprimir): a conta em montagem some
+    // Só quando junta, separa, muda a primeira coisa (ou termina de carregar); o resto grava pelo efeito acima
+  }, [selected.length, pendingId, printed, loading, !!bill, grupo, hasChanges]);
+  // Voltou a ser uma comanda só, fora de grupo, sem nada mudado (sem imprimir): a conta em montagem some
   useEffect(() => {
-    if (!pendingId || printed || selected.length !== 1 || grupo || closing.current) return;
+    if (!pendingId || printed || selected.length !== 1 || grupo || hasChanges || closing.current) return;
     const id = pendingId;
     saveNow.current = null;
     lastSaved.current = null;
     setPendingId(null);
     services.deletePendingConta(id).catch((e) => console.error("Erro ao separar a conta:", e));
-  }, [selected.length, pendingId, printed, grupo]);
+  }, [selected.length, pendingId, printed, grupo, hasChanges]);
 
   // Mudou desde a impressão: pedido novo (ou comanda juntada depois) e o total
   const changedSince = printed ? selected.filter((c) => !(c.id in printed.orderCounts) || (orders[c.id]?.length ?? c.orderCount) !== printed.orderCounts[c.id]).map((c) => c.number) : [];
@@ -783,6 +797,9 @@ export default function ContaBlock({
           moves={liveMoves}
           onMoves={setMoves}
           shares={shares}
+          baseShares={baseShares}
+          over={split.over}
+          absorbedBy={split.absorbedBy}
           payments={payments}
           remaining={remaining}
           comandaCount={selected.length}
@@ -798,6 +815,9 @@ export default function ContaBlock({
         />
       ) : (
         <div className="h-40 animate-pulse rounded-2xl bg-primary-gold/5" />
+      )}
+      {services.setComandaAniversariante && bill && (bill.rows.some((r) => r.type === "entrada") || selected.some((c) => c.aniversariante)) && (
+        <Aniversariantes comandas={selected} onToggle={(c, on) => services.setComandaAniversariante!(c.id, on)} />
       )}
       <div className="flex flex-col gap-1.5 rounded-2xl border border-primary-gold/12 bg-secondary-black/40 px-3.5 py-3">
         <label htmlFor={`close-cpf-${slot.key}`} className="flex items-baseline justify-between gap-2 text-sm font-semibold text-primary-gold/85">

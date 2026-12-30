@@ -221,6 +221,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
                     {r.detail && <span className="text-xs text-primary-gold/65">{r.detail}</span>}
                     {r.type === "combo" && <span className="text-xs text-emerald-300/80">Combo automático · economia de {formatBRL(r.discountCents)}</span>}
                     {r.auto === "consumo" && <span className="text-xs text-emerald-300/80">Desconto por consumo · −{formatBRL(r.discountCents)}</span>}
+                    {r.auto === "aniversariante" && <span className="text-xs text-emerald-300/80">Aniversariante · entrada por conta da casa</span>}
                   </span>
                   <span className="shrink-0 tabular-nums text-primary-gold/85">{formatBRL(r.netCents)}</span>
                 </li>

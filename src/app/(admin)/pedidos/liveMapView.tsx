@@ -7,7 +7,7 @@
  * que tem em cada uma. Só mostra: nada muda na planta.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuChevronDown, LuClock, LuLayers, LuList, LuMapPinOff, LuReceiptText, LuUserRound, LuX } from "react-icons/lu";
+import { LuCake, LuChevronDown, LuClock, LuLayers, LuList, LuMapPinOff, LuReceiptText, LuUserRound, LuX } from "react-icons/lu";
 import PlanCanvas from "@/components/floorplan/planCanvas";
 import type { TableTint } from "@/components/floorplan/shapes2d";
 import { applyDay, emptyDay } from "@/floorplan/day";
@@ -354,6 +354,11 @@ function ComandaCard({
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="flex flex-wrap items-baseline gap-x-2">
               <span className="font-mono text-xl font-bold text-primary-gold tabular-nums">{c.number}</span>
+              {c.aniversariante && (
+                <span className="flex items-center gap-1 text-xs font-semibold text-pink-300">
+                  <LuCake size={12} aria-hidden /> aniversariante
+                </span>
+              )}
               {c.customerName && (
                 <span className="flex min-w-0 items-center gap-1 truncate text-sm font-semibold text-primary-gold/90">
                   <LuUserRound size={12} aria-hidden className="shrink-0" /> {c.customerName}
@@ -416,7 +421,7 @@ function ComandaCard({
               onClick={() => onClose(c)}
               className="ml-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-gradient-to-b from-[#f0d382] to-primary-gold px-3 text-xs font-bold text-primary-black transition hover:brightness-105"
             >
-              <LuReceiptText size={14} aria-hidden /> Fechar conta
+              <LuReceiptText size={14} aria-hidden /> Abrir conta
             </button>
           )}
         </div>

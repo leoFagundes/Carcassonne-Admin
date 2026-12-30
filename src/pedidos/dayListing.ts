@@ -30,6 +30,7 @@ const pct = (bps: number) => `${String(bps / 100).replace(".", ",")}%`;
 
 function adjustNote(r: ContaRow): string {
   if (r.auto === "consumo" && r.discountCents > 0) return "desconto por consumo";
+  if (r.auto === "aniversariante" && r.discountCents > 0) return "aniversariante";
   if (!r.adjust || r.adjust === "cancelar") return "";
   const what = r.adjust === "cortesia" ? "cortesia" : r.adjust === "percentual" ? `desconto ${pct(r.adjustAmount)}` : "desconto";
   return r.reason ? `${what}: ${r.reason}` : what;

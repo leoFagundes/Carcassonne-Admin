@@ -3,7 +3,7 @@
 /**
  * Uma comanda aberta, por dentro (aba Ao vivo): cada envio com hora, garçom,
  * mesa e itens, e a situação de cada impressão (com Reenviar e Cancelar).
- * "Fechar conta" abre o fechamento (quem tem pedidos.fechar).
+ * "Abrir conta" abre o fechamento (quem tem pedidos.fechar).
  */
 import { useEffect, useMemo, useState } from "react";
 import { LuArrowRightLeft, LuCheck, LuClock, LuPrinter, LuReceiptText, LuRotateCcw, LuTriangleAlert, LuX, LuBan } from "react-icons/lu";
@@ -244,7 +244,7 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
               onClick={onCloseBill}
               className="flex h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-gradient-to-b from-[#f0d382] to-primary-gold px-4 text-sm font-semibold text-primary-black transition hover:brightness-105"
             >
-              <LuReceiptText size={15} /> Fechar conta
+              <LuReceiptText size={15} /> Abrir conta
             </button>
           )}
         </div>

@@ -158,6 +158,32 @@ export async function setComandaName(comandaId: string, name: string): Promise<v
   await updateDoc(doc(db, COMANDAS, comandaId), { customerName: cleanCustomerName(name) });
 }
 
+/**
+ * Passa a comanda aberta para outra mesa (Ao vivo: arrastar para o cartão da
+ * mesa, ou Mover para…). Os pedidos já lançados guardam a mesa em que saíram.
+ */
+export async function setComandaTable(comandaId: string, table: number): Promise<void> {
+  const user = me();
+  if (!Number.isInteger(table) || table < 1 || table > 999) throw new Error("Mesa de 1 a 999.");
+  await runTransaction(db, async (tx) => {
+    const ref = doc(db, COMANDAS, comandaId);
+    const snap = await tx.get(ref);
+    if (!snap.exists() || snap.data().status !== "aberta") throw new Error("A comanda já fechou: a mesa não mudou.");
+    tx.update(ref, { table, tableMovedAt: serverTimestamp(), tableMovedBy: user.uid, tableMovedByName: (user.displayName || user.email || "Admin").slice(0, 60) });
+  });
+}
+
+/** Aniversariante (Contas da mesa ou Fechar conta): a entrada da comanda sai sozinha. Com quem marcou e quando. */
+export async function setComandaAniversariante(comandaId: string, on: boolean): Promise<void> {
+  const user = me();
+  await updateDoc(doc(db, COMANDAS, comandaId), {
+    aniversariante: on,
+    aniversarianteAt: serverTimestamp(),
+    aniversarianteBy: user.uid,
+    aniversarianteByName: (user.displayName || user.email || "Admin").slice(0, 60),
+  });
+}
+
 /** O pedido já está no banco? (rascunho de um envio que não respondeu antes de a tela fechar) */
 export async function orderExists(orderId: string): Promise<boolean> {
   return (await getDoc(doc(db, COMANDA_PEDIDOS, orderId))).exists();

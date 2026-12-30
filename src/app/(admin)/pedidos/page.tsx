@@ -24,7 +24,7 @@ import { UploadProgress } from "../aluguel-admin/videoLibrary";
 import { agentFileProblem, latestAgentVersion, loadAgentFile, uploadAgentFile, type AgentFile } from "./printAgent";
 import { outdatedAgents } from "@/pedidos/agentVersion";
 import type { PrintAgentInfo } from "@/pedidos/printJobs";
-import { cancelOrderLine, moveOrderLine, openEmptyComanda, setComandaName, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas, subscribeOrdersSince } from "@/services/repositories/ComandaRepository";
+import { cancelOrderLine, moveOrderLine, openEmptyComanda, setComandaAniversariante, setComandaName, setComandaTable, subscribeComandaOrders, subscribeJobs, subscribeOpenComandas, subscribeOrdersSince } from "@/services/repositories/ComandaRepository";
 import {
   closeConta,
   deletePendingConta,
@@ -38,6 +38,7 @@ import {
   savePrintedConta,
   setContaTeste,
   setContaCpf,
+  setContaCatedral,
   saveDraftConta,
   saveDraftContaAt,
   subscribeClosingRules,
@@ -70,7 +71,7 @@ import { setSideDishAvailable, subscribeSideDishes } from "@/services/repositori
 const SOLD_OUT_SERVICES: SoldOutServices = { subscribeSideDishes, setSideDishAvailable, subscribeSoldOutItems, saveSoldOutItems };
 const EXTRAS_SERVICES = { subscribeExtras, saveExtras };
 
-const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, resendJob, cancelJob, cancelOrderLine, moveOrderLine, findContasByNumber, setComandaName, subscribeClosingRules, subscribeOrdersSince, subscribePrepState, setPrepMarks };
+const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, resendJob, cancelJob, cancelOrderLine, moveOrderLine, findContasByNumber, setComandaName, setComandaTable, subscribeClosingRules, subscribeOrdersSince, subscribePrepState, setPrepMarks };
 const CLOSE_SERVICES: CloseServices = {
   subscribeComandaOrders,
   subscribeClosingRules,
@@ -86,11 +87,12 @@ const CLOSE_SERVICES: CloseServices = {
   updatePendingConta,
   deletePendingConta,
   openEmptyComanda,
+  setComandaAniversariante,
   subscribeTableSplits,
   deleteTableSplit,
 };
-const NIGHT_SERVICES: NightCloseServices = { subscribeOpenComandas, subscribePendingContas, subscribeOpenJobs, subscribeContasOfDay, subscribePaymentMethods };
-const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta, findContasByNumber, reopenConta, setContaTeste, setContaCpf, loadTestContas, deleteTestContas, loadDeletedContas };
+const NIGHT_SERVICES: NightCloseServices = { subscribeOpenComandas, subscribePendingContas, subscribeOpenJobs, subscribeContasOfDay, subscribePaymentMethods, setContaCatedral };
+const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta, findContasByNumber, reopenConta, setContaTeste, setContaCpf, setContaCatedral, loadTestContas, deleteTestContas, loadDeletedContas };
 
 const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });

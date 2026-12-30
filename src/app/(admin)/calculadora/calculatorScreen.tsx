@@ -365,12 +365,13 @@ export default function CalculatorScreen({
       table: m.table ?? 0,
       openedAt: m.openedAt ?? now,
       lines: m.empty ? [] : billLinesFromOrders(orders[m.id] ?? []),
+      aniversariante: open?.find((c) => c.id === m.id)?.aniversariante === true,
     }));
     return computeBill(comandas, billRules, pending?.adjustments ?? [], {
       ...(pending?.options ?? DEFAULT_OPTIONS),
       service,
     });
-  }, [billRules, members, loadingOrders, orders, pending, service]);
+  }, [billRules, members, loadingOrders, orders, pending, service, open]);
   const changedSincePrint =
     pending && pending.printedAt !== null
       ? pendingChanges(

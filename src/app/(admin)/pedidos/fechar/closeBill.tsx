@@ -24,7 +24,7 @@ import { MAX_COMANDAS_PER_CONTA } from "@/pedidos/contas";
 import { parseComandaInput, type Comanda } from "@/pedidos/orders";
 import type { PendingConta } from "@/pedidos/pendingConta";
 import { formatBRL } from "@/rental/money";
-import type { openEmptyComanda, subscribeComandaOrders } from "@/services/repositories/ComandaRepository";
+import type { openEmptyComanda, setComandaAniversariante, subscribeComandaOrders } from "@/services/repositories/ComandaRepository";
 import type {
   closeConta,
   deletePendingConta,
@@ -66,6 +66,8 @@ export type CloseServices = {
   openEmptyComanda: typeof openEmptyComanda;
   subscribeTableSplits: typeof subscribeTableSplits;
   deleteTableSplit: typeof deleteTableSplit;
+  /** Aniversariante na comanda (a entrada sai pela regra). */
+  setComandaAniversariante?: typeof setComandaAniversariante;
 };
 
 type Props = {

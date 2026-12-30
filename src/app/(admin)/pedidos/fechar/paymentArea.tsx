@@ -15,7 +15,7 @@ import { LuCheck, LuTrash2 } from "react-icons/lu";
 import { amountToInput, parseAmountExpr } from "@/caixa/amounts";
 import type { CashMethod } from "@/caixa/types";
 import type { BillResult } from "@/pedidos/bill";
-import { changeCents, MAX_PAYMENTS, nextOpenPart, partStatus, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
+import { changeCents, MAX_PAYMENTS, nextOpenPart, overpayNote, partStatus, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
 import { isStaffPayment, STAFF_METHOD_ID } from "@/pedidos/staffPay";
 import { monthLabel } from "@/caixa/dates";
 import { formatBRL } from "@/rental/money";
@@ -51,6 +51,11 @@ type Props = {
   moves: ComandaMoves;
   onMoves: (m: ComandaMoves) => void;
   shares: SplitShare[];
+  /** As partes antes de ajustar por quem pagou a mais (totais por comanda). */
+  baseShares?: SplitShare[];
+  /** Quem pagou mais que a parte e de quem a sobra saiu. */
+  over?: { label: string; cents: number }[];
+  absorbedBy?: string[];
   payments: Payment[];
   remaining: number;
   comandaCount: number;
@@ -91,7 +96,7 @@ function StaffMonthNote({ name, month, info, thisConta }: { name: string; month:
 const label = "text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70";
 
 const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
-  { bill, methods, staff = [], staffMonth, teste = false, mode, onMode, people, onPeople, owners, onOwners, comandas, moves, onMoves, shares, payments, remaining, comandaCount, onAdd, onRemove, shortcutsOn = false, serviceOn = false, onStaffMethod },
+  { bill, methods, staff = [], staffMonth, teste = false, mode, onMode, people, onPeople, owners, onOwners, comandas, moves, onMoves, shares, baseShares = shares, over = [], absorbedBy = [], payments, remaining, comandaCount, onAdd, onRemove, shortcutsOn = false, serviceOn = false, onStaffMethod },
   amountRef,
 ) {
   const valueKey = useShortcutLabel("fechar.valor");
@@ -101,6 +106,8 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
   useShortcut("fechar.pagamento", () => methodsRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus(), shortcutsOn && remaining > 0);
   const divided = mode !== "livre";
   const parts = useMemo(() => partStatus(shares, payments), [shares, payments]);
+  const overBy = useMemo(() => new Map(over.map((o) => [o.label, o.cents])), [over]);
+  const note = overpayNote(over, absorbedBy, mode, parts.filter((p) => p.leftCents > 0).length);
 
   // Quem paga agora (dividida): a parte escolhida, ou a primeira que deve
   const [chosen, setChosen] = useState<string | null>(null);
@@ -258,7 +265,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
         {(mode === "igual" || mode === "itens") && <People value={people} onChange={onPeople} />}
 
         {mode === "comanda" && comandas.length > 1 && (
-          <ComandaMovesEditor rows={bill.rows} comandas={comandas} moves={moves} onMoves={onMoves} totals={shares.map((sh) => sh.cents)} />
+          <ComandaMovesEditor rows={bill.rows} comandas={comandas} moves={moves} onMoves={onMoves} totals={baseShares.map((sh) => sh.cents)} />
         )}
 
         {mode === "itens" && <ItemOwners rows={bill.rows} people={people} owners={owners} onOwners={onOwners} />}
@@ -291,6 +298,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                     {done ? (
                       <>
                         <LuCheck size={11} /> pago
+                        {overBy.get(p.label) ? <span className="text-orange-200"> (+{formatBRL(overBy.get(p.label) ?? 0)})</span> : null}
                       </>
                     ) : p.paidCents ? (
                       `falta ${formatBRL(p.leftCents)}`
@@ -304,6 +312,11 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
               );
             })}
           </div>
+        )}
+        {divided && note && (
+          <p role="status" className="rounded-lg border border-orange-300/25 bg-orange-300/[0.06] px-3 py-2 text-xs text-orange-100">
+            {note}
+          </p>
         )}
       </div>
 

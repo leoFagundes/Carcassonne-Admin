@@ -3,12 +3,12 @@
 /**
  * "Mover para…": o mesmo que arrastar, por lista (teclado, tela cheia, quem
  * não arrasta). Os destinos e as regras vêm de moveOptions (@/pedidos/dragContas).
- * Teclado: digitar filtra por comanda ou mesa ("m12" só mesa); Enter escolhe o
- * primeiro; setas andam pela lista.
+ * Teclado: digitar filtra por comanda ou mesa ("m12" só mesa, e a primeira opção
+ * passa a comanda para a mesa 12); Enter escolhe o primeiro; setas andam pela lista.
  */
 import { useMemo, useRef, useState } from "react";
 import { LuArrowRight } from "react-icons/lu";
-import { moveOptions, type DropPlan, type MoveOption } from "@/pedidos/dragContas";
+import { moveOptions, planTableMove, type DropPlan, type MoveOption } from "@/pedidos/dragContas";
 import type { Comanda } from "@/pedidos/orders";
 import type { PendingConta } from "@/pedidos/pendingConta";
 import { formatBRL } from "@/rental/money";
@@ -28,18 +28,27 @@ export default function MoveSheet({ comanda, open, pendings, onPick, onClose }: 
   const { blocked, options } = useMemo(() => moveOptions(comanda.id, { open, pendings }), [comanda.id, open, pendings]);
   const byId = useMemo(() => new Map(open.map((c) => [c.id, c])), [open]);
 
+  // "m12": passar para a mesa 12 (mesmo sem comanda aberta lá)
+  const tableOpt = useMemo((): MoveOption | null => {
+    const t = q.trim().toLowerCase();
+    const n = t.replace(/\D/g, "");
+    if (blocked || !t.startsWith("m") || !n) return null;
+    const plan = planTableMove(comanda.id, Number(n), { open, pendings });
+    return plan.ok ? { key: `mesa-${n}`, group: "conta", target: { kind: "mesa", table: Number(n) }, label: plan.label, ids: [], plan } : null;
+  }, [q, blocked, comanda.id, open, pendings]);
+
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!t) return options;
     const onlyMesa = t.startsWith("m");
     const n = t.replace(/\D/g, "");
     if (!n) return options;
-    return options.filter((o) => {
+    return [...(tableOpt ? [tableOpt] : []), ...options.filter((o) => {
       if (o.key === "sozinha" || o.key === "nova") return false;
       const cs = o.ids.map((id) => byId.get(id)).filter((c): c is Comanda => !!c);
       return cs.some((c) => String(c.table) === n || (!onlyMesa && String(c.number).startsWith(n)));
-    });
-  }, [q, options, byId]);
+    })];
+  }, [q, options, byId, tableOpt]);
 
   const pick = (o: MoveOption) => onPick(o.plan);
   const focusAt = (i: number) => {
@@ -56,6 +65,11 @@ export default function MoveSheet({ comanda, open, pendings, onPick, onClose }: 
   };
 
   const detail = (o: MoveOption) => {
+    if (o.key.startsWith("mesa-")) {
+      const to = o.target.kind === "mesa" ? o.target.table : -1;
+      const n = open.filter((c) => c.table === to).length;
+      return `${n ? `${n} ${n === 1 ? "comanda aberta" : "comandas abertas"} lá` : "sem comanda aberta lá"}${o.plan.after.length ? " · sai da conta" : ""} · não junta conta`;
+    }
     if (o.group === "conta" && (o.key === "sozinha" || o.key === "nova")) return null;
     const cs = o.ids.map((id) => byId.get(id)).filter((c): c is Comanda => !!c);
     const tables = [...new Set(cs.map((c) => c.table))];
@@ -80,7 +94,8 @@ export default function MoveSheet({ comanda, open, pendings, onPick, onClose }: 
       </button>
     );
   };
-  const here = shown.filter((o) => o.group === "conta");
+  const mesa = shown.filter((o) => o.key.startsWith("mesa-"));
+  const here = shown.filter((o) => o.group === "conta" && !o.key.startsWith("mesa-"));
   const join = shown.filter((o) => o.group === "juntar");
 
   return (
@@ -108,6 +123,10 @@ export default function MoveSheet({ comanda, open, pendings, onPick, onClose }: 
               className="h-11 w-full rounded-xl border border-primary-gold/30 bg-primary-black/60 px-3 font-mono text-base text-primary-gold outline-none placeholder:font-sans placeholder:text-sm placeholder:text-primary-gold/45 focus:border-primary-gold"
             />
             <div ref={list} onKeyDown={onListKey} className="flex flex-col gap-3">
+              <section aria-label="Mudar de mesa" className="flex flex-col gap-1.5">
+                <h4 className="px-1 text-[11px] font-semibold uppercase tracking-widest text-primary-gold/60">Mudar de mesa</h4>
+                {mesa.length ? mesa.map(row) : <p className="px-1 text-xs text-primary-gold/65">Digite m e a mesa (ex.: m12) para passar a {comanda.number} para outra mesa, sem juntar conta.</p>}
+              </section>
               {here.length > 0 && (
                 <section aria-label="Nesta conta" className="flex flex-col gap-1.5">
                   <h4 className="px-1 text-[11px] font-semibold uppercase tracking-widest text-primary-gold/60">Nesta conta</h4>
@@ -127,6 +146,67 @@ export default function MoveSheet({ comanda, open, pendings, onPick, onClose }: 
           </>
         )}
       </div>
+    </BottomSheet>
+  );
+}
+
+/**
+ * Comanda (ou a conta junta inteira) solta fora das mesas (arrastar em Mesas):
+ * para qual mesa ela vai. Não junta conta (as mesmas regras do "Passar para a
+ * mesa"). Enter confirma.
+ */
+export function TableSheet({ comandas, open, pendings, onPick, onClose }: Omit<Props, "comanda"> & { comandas: Comanda[] }) {
+  const [value, setValue] = useState("");
+  const n = Number(value);
+  const ids = comandas.map((c) => c.id);
+  const many = comandas.length > 1;
+  const plan = value ? planTableMove(many ? ids : ids[0], n, { open, pendings }) : null;
+  const here = value ? open.filter((c) => c.table === n && !ids.includes(c.id)).length : 0;
+  const pick = () => plan?.ok && onPick(plan);
+  const nums = comandas.map((c) => c.number).join(" + ");
+  const tables = [...new Set(comandas.map((c) => c.table))];
+  return (
+    <BottomSheet
+      title={many ? `Mudar a conta ${nums} de mesa` : `Mudar a ${nums} de mesa`}
+      subtitle={`hoje na ${tables.length > 1 ? `mesas ${tables.join(" + ")}` : `mesa ${tables[0]}`} · ${formatBRL(comandas.reduce((t, c) => t + c.totalCents, 0))}`}
+      onClose={onClose}
+      autoFocus="input"
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          pick();
+        }}
+        className="flex flex-col gap-3 pb-1"
+      >
+        <label className="flex flex-col gap-1.5 text-sm font-semibold text-primary-gold/85">
+          Mesa nova
+          <input
+            value={value}
+            onChange={(e) => setValue(e.target.value.replace(/\D/g, "").slice(0, 3))}
+            inputMode="numeric"
+            enterKeyHint="go"
+            placeholder="Ex.: 12"
+            className="h-12 w-full rounded-xl border border-primary-gold/30 bg-primary-black/60 px-3 font-mono text-xl text-primary-gold outline-none placeholder:font-sans placeholder:text-sm placeholder:text-primary-gold/45 focus:border-primary-gold"
+          />
+        </label>
+        <p className={`min-h-5 text-xs ${plan && !plan.ok ? "text-orange-200" : "text-primary-gold/65"}`} aria-live="polite">
+          {!plan
+            ? many
+              ? "As comandas mudam de mesa e continuam na mesma conta."
+              : "Ela só muda de mesa: não junta conta com ninguém."
+            : !plan.ok
+              ? plan.reason
+              : `${here ? `${here} ${here === 1 ? "comanda aberta" : "comandas abertas"} na mesa ${n}` : `Mesa ${n} sem comanda aberta`}${plan.after.length ? (many ? " · a conta sai do grupo" : ` · a ${nums} sai da conta junta`) : ""}.`}
+        </p>
+        <button
+          type="submit"
+          disabled={!plan?.ok}
+          className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary-gold px-5 text-base font-bold text-primary-black transition hover:brightness-105 disabled:opacity-50"
+        >
+          {plan?.ok ? plan.label : "Passar para a mesa"} <LuArrowRight size={16} aria-hidden />
+        </button>
+      </form>
     </BottomSheet>
   );
 }

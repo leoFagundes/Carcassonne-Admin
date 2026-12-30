@@ -16,43 +16,53 @@ export function groupByTable<T extends TableLike>(list: T[]): TableGroup<T>[] {
     });
 }
 
-/** Mesas ligadas por conta: um cartão com todas elas (`tables` em ordem). */
-export type TableCluster<T extends TableLike> = TableGroup<T> & { tables: number[] };
+/** Mesas ligadas por conta: um cartão com as comandas dessa conta (`tables` em ordem). */
+export type TableCluster<T extends TableLike> = TableGroup<T> & { tables: number[]; /** Todas as comandas do cartão (antes da busca). */ allIds: string[] };
 
 /**
- * Mesas juntas na visão por mesas: uma conta (ou um grupo de contas da mesma
- * mesa separada) com comandas de mais de uma mesa liga essas mesas, também em
- * cadeia (1 com 2 e 2 com 5 = 1 + 2 + 5). Só contam as comandas da lista.
+ * Mesas juntas na visão por mesas: uma conta (ou as contas de uma mesa separada)
+ * com comandas de mais de uma mesa vira um cartão só, com as comandas dela. As
+ * outras comandas dessas mesas continuam no cartão da própria mesa (a 1003 da
+ * mesa 10 não entra no cartão "4 + 10" só porque a 1004 juntou com a 1002).
+ * Duas contas diferentes são dois cartões, mesmo dividindo uma mesa.
  */
 export function linkTables<T extends TableLike>(groups: TableGroup<T>[], pendings: { comandaIds: string[]; grupo?: string }[]): TableCluster<T>[] {
-  const tableOf = new Map(groups.flatMap((g) => g.comandas.map((c) => [c.id, g.table] as const)));
-  const parent = new Map(groups.map((g) => [g.table, g.table]));
-  const find = (t: number): number => {
-    const p = parent.get(t)!;
-    if (p === t) return t;
-    const root = find(p);
-    parent.set(t, root);
-    return root;
-  };
-  const union = (list: number[]) => {
-    for (const t of list.slice(1)) {
-      const [a, b] = [find(list[0]), find(t)];
-      if (a !== b) parent.set(Math.max(a, b), Math.min(a, b));
-    }
-  };
-  const byGrupo = new Map<string, number[]>();
+  const byId = new Map(groups.flatMap((g) => g.comandas.map((c) => [c.id, c] as const)));
+  const units: string[][] = [];
+  const byGrupo = new Map<string, string[]>();
   for (const p of pendings) {
-    const ts = [...new Set(p.comandaIds.flatMap((id) => (tableOf.has(id) ? [tableOf.get(id)!] : [])))];
-    if (p.grupo) byGrupo.set(p.grupo, [...(byGrupo.get(p.grupo) ?? []), ...ts]);
-    else union(ts);
+    const ids = p.comandaIds.filter((id) => byId.has(id));
+    if (p.grupo) byGrupo.set(p.grupo, [...(byGrupo.get(p.grupo) ?? []), ...ids]);
+    else units.push(ids);
   }
-  for (const ts of byGrupo.values()) union([...new Set(ts)]);
+  units.push(...byGrupo.values());
+  const used = new Set<string>();
+  const clusters: TableCluster<T>[] = [];
+  for (const ids of units) {
+    const list = [...new Set(ids)].filter((id) => !used.has(id)).map((id) => byId.get(id)!);
+    const tables = [...new Set(list.map((c) => c.table))].sort((a, b) => a - b);
+    if (tables.length < 2) continue;
+    list.forEach((c) => used.add(c.id));
+    const comandas = list.sort((a, b) => a.table - b.table || a.number - b.number);
+    clusters.push({ ...sum(comandas, tables[0]), tables, allIds: comandas.map((c) => c.id) });
+  }
+  const singles = groups
+    .map((g) => g.comandas.filter((c) => !used.has(c.id)))
+    .filter((cs) => cs.length > 0)
+    .map((cs) => ({ ...sum(cs, cs[0].table), tables: [cs[0].table], allIds: cs.map((c) => c.id) }));
+  // Em ordem de mesa; na mesma mesa, o cartão só dela antes do de mesas juntas
+  return [...singles, ...clusters].sort((a, b) => a.table - b.table || a.tables.length - b.tables.length);
+}
 
-  const out = new Map<number, TableGroup<T>[]>();
-  for (const g of groups) out.set(find(g.table), [...(out.get(find(g.table)) ?? []), g]);
-  return [...out.values()].map((gs) => {
-    const comandas = gs.flatMap((g) => g.comandas);
-    const times = gs.map((g) => g.lastOrderAt).filter((t): t is number => t !== null);
-    return { table: gs[0].table, tables: gs.map((g) => g.table), comandas, totalCents: gs.reduce((s, g) => s + g.totalCents, 0), lastOrderAt: times.length ? Math.max(...times) : null };
+function sum<T extends TableLike>(comandas: T[], table: number): TableGroup<T> {
+  const times = comandas.map((x) => x.lastOrderAt).filter((t): t is number => t !== null);
+  return { table, comandas, totalCents: comandas.reduce((s, x) => s + x.totalCents, 0), lastOrderAt: times.length ? Math.max(...times) : null };
+}
+
+/** A busca: cada cartão só com as comandas achadas (o total é o delas); cartão sem nenhuma some. */
+export function onlyShown<T extends TableLike>(clusters: TableCluster<T>[], shown: Set<string>): TableCluster<T>[] {
+  return clusters.flatMap((t) => {
+    const cs = t.comandas.filter((c) => shown.has(c.id));
+    return cs.length ? [{ ...t, ...sum(cs, t.table) }] : [];
   });
 }

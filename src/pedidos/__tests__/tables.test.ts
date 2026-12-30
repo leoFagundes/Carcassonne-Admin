@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupByTable, linkTables } from "../tables";
+import { groupByTable, linkTables, onlyShown } from "../tables";
 
 const c = (id: string, number: number, table: number, totalCents: number, lastOrderAt: number | null = null) => ({ id, number, table, totalCents, lastOrderAt, openedAt: 0 });
 
@@ -28,12 +28,29 @@ describe("visão por mesas: mesas juntas", () => {
     expect(one.totalCents).toBe(300);
   });
 
-  it("grupo (mesa separada em contas) com contas de mesas diferentes: um cartão só", () => {
-    expect(tables([{ comandaIds: ["c"], grupo: "G" }, { comandaIds: ["e"], grupo: "G" }])).toEqual([[1], [2], [3, 4], [5]]);
+  it("grupo (mesa separada em contas) com contas de mesas diferentes: um cartão só (a d, fora do grupo, fica na mesa 3)", () => {
+    expect(tables([{ comandaIds: ["c"], grupo: "G" }, { comandaIds: ["e"], grupo: "G" }])).toEqual([[1], [2], [3], [3, 4], [5]]);
   });
 
-  it("em cadeia: 1 com 2 e 2 com 5 viram um cartão", () => {
-    expect(tables([{ comandaIds: ["a", "b"] }, { comandaIds: ["b", "f"] }])).toEqual([[1, 2, 5], [3], [4]]);
+  it("só as comandas da conta junta entram no cartão; as outras da mesa ficam no cartão dela", () => {
+    // Mesa 3: c e d. d junta com e (mesa 4): c continua no cartão da mesa 3
+    const r = linkTables(groupByTable(list), [{ comandaIds: ["d", "e"] }]);
+    expect(r.map((t) => t.tables)).toEqual([[1], [2], [3], [3, 4], [5]]);
+    expect(r[2].comandas.map((x) => x.id)).toEqual(["c"]);
+    expect(r[3].comandas.map((x) => x.id)).toEqual(["d", "e"]);
+    expect(r[3].totalCents).toBe(900);
+    expect(r[3].allIds).toEqual(["d", "e"]);
+  });
+
+  it("duas contas diferentes dividindo uma mesa: dois cartões", () => {
+    expect(tables([{ comandaIds: ["c", "e"] }, { comandaIds: ["d", "f"] }])).toEqual([[1], [2], [3, 4], [3, 5]]);
+  });
+
+  it("busca: o cartão mostra só as achadas e guarda todas", () => {
+    const r = onlyShown(linkTables(groupByTable(list), [{ comandaIds: ["d", "e"] }]), new Set(["e", "a"]));
+    expect(r.map((t) => t.tables)).toEqual([[1], [3, 4]]);
+    expect(r[1].totalCents).toBe(500);
+    expect(r[1].allIds).toEqual(["d", "e"]);
   });
 
   it("conta de uma mesa só não junta nada; comanda fora da lista (busca) não liga", () => {

@@ -3,14 +3,17 @@
 /**
  * Resumo do dia (aba Contas → botão): as contas do dia com código, quantidade
  * e valor de cada item, CPF e pagamentos, para lançar a nota em outro sistema;
- * e o dia inteiro somado por código. "Passada" marca a conta já lançada (fica
- * neste computador). Teclado: ←/→ trocam a visão; Esc fecha.
+ * e o dia inteiro somado por código. "Lançada no Catedral" fica gravada na
+ * conta (vale em qualquer computador) com o CPF que foi; conta lançada que mudou
+ * depois aparece no topo, para corrigir lá. Teclado: ←/→ trocam a visão; Esc fecha.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
-import { LuCheck, LuCopy } from "react-icons/lu";
+import { useMemo, useRef, useState } from "react";
+import { LuCheck, LuCopy, LuLoaderCircle, LuTriangleAlert } from "react-icons/lu";
 import BottomSheet from "../lancar/bottomSheet";
 import type { Conta } from "@/pedidos/contas";
+import { catedralStatus, catedralSummary } from "@/pedidos/catedral";
 import { contaLines, dayItems, listingContas } from "@/pedidos/dayListing";
+import { useAlert } from "@/contexts/alertProvider";
 import { daySummary } from "@/pedidos/daySummary";
 import { formatCpf } from "@/rental/cpf";
 import { formatBRL } from "@/rental/money";
@@ -22,36 +25,8 @@ const VIEWS: { id: View; label: string }[] = [
 ];
 
 const time = (ms: number | null) => (ms === null ? "—" : new Date(ms).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }));
-const doneKey = (day: string) => `resumo-dia-passadas:${day}`;
-
-/** Contas marcadas como passadas neste computador (Resumo do dia e Fechamento da noite). */
-export function readDoneIds(day: string): Set<string> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(doneKey(day)) ?? "[]");
-    return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function useDone(day: string) {
-  const [done, setDone] = useState<Set<string>>(new Set());
-  useEffect(() => setDone(readDoneIds(day)), [day]);
-  const toggle = (id: string) =>
-    setDone((cur) => {
-      const next = new Set(cur);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      try {
-        if (next.size) localStorage.setItem(doneKey(day), JSON.stringify([...next]));
-        else localStorage.removeItem(doneKey(day));
-      } catch {
-        // Navegador bloqueado: vale até fechar
-      }
-      return next;
-    });
-  return { done, toggle };
-}
+/** Marca ou desmarca "Lançada no Catedral". Sem: o Resumo só mostra. */
+export type MarkCatedral = (conta: Conta, on: boolean) => Promise<void>;
 
 function CopyCpf({ cpf }: { cpf: string }) {
   const [copied, setCopied] = useState(false);
@@ -85,10 +60,37 @@ const codeCell = "w-12 shrink-0 font-mono text-sm font-bold tabular-nums text-pr
 const qtyCell = "w-9 shrink-0 text-right text-sm tabular-nums text-primary-gold/85";
 const moneyCell = "w-24 shrink-0 text-right text-sm tabular-nums";
 
-function ContaCard({ conta, done, onToggle }: { conta: Conta; done: boolean; onToggle: () => void }) {
+function ContaCard({ conta, onMark }: { conta: Conta; onMark?: (on: boolean) => Promise<void> }) {
   const lines = useMemo(() => contaLines(conta), [conta]);
+  const status = catedralStatus(conta);
+  const done = status?.state === "lancada";
+  const fix = status?.state === "corrigir" ? status : null;
+  const [busy, setBusy] = useState(false);
+  const run = async (on: boolean) => {
+    if (!onMark || busy) return;
+    setBusy(true);
+    try {
+      await onMark(on);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const who = conta.catedral ? `${conta.catedral.byName || "—"} às ${time(conta.catedral.at)} · ${conta.catedral.cpf ? `com CPF ${formatCpf(conta.catedral.cpf)}` : "sem CPF"}` : "";
   return (
-    <li className={`flex flex-col gap-2.5 rounded-xl border p-3 transition-opacity ${done ? "border-emerald-300/25 bg-emerald-300/[0.03] [&>*:not(button)]:opacity-55" : "border-primary-gold/15 bg-primary-black/30"}`}>
+    <li
+      className={`flex flex-col gap-2.5 rounded-xl border p-3 transition-opacity ${
+        fix ? "border-orange-300/45 bg-orange-300/[0.05]" : done ? "border-emerald-300/25 bg-emerald-300/[0.03] [&>*:not(.catedral)]:opacity-55" : "border-primary-gold/15 bg-primary-black/30"
+      }`}
+    >
+      {fix && (
+        <p className="catedral flex items-start gap-2 rounded-lg border border-orange-300/30 bg-orange-300/[0.08] px-2.5 py-2 text-xs text-orange-100">
+          <LuTriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden />
+          <span>
+            {fix.problem}
+            <span className="mt-0.5 block text-[11px] text-orange-100/75">Lançada por {who}.</span>
+          </span>
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="flex flex-col leading-tight">
           <span className="font-mono text-base font-bold text-primary-gold">{conta.numbers.join(" + ")}</span>
@@ -148,23 +150,35 @@ function ContaCard({ conta, done, onToggle }: { conta: Conta; done: boolean; onT
           {conta.payments.length ? conta.payments.map((p) => `${p.methodName} ${formatBRL(p.amountCents)}`).join(" · ") : "Sem pagamento (conta zerada)"}
         </span>
       </div>
-      <button
-        type="button"
-        aria-pressed={done}
-        aria-label={`Conta ${conta.numbers.join(" + ")}: ${done ? "passada (tocar desfaz)" : "marcar como passada"}`}
-        onClick={onToggle}
-        className={`flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border text-sm font-semibold transition-colors ${
-          done ? "border-emerald-300/40 bg-emerald-300/10 text-emerald-200 hover:bg-emerald-300/15" : "border-primary-gold/30 text-primary-gold/85 hover:border-primary-gold"
-        }`}
-      >
-        {done ? (
-          <>
-            <LuCheck size={16} /> Passada
-          </>
-        ) : (
-          "Marcar como passada"
-        )}
-      </button>
+      {onMark && fix && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void run(fix.fix === "remarcar")}
+          title={fix.fix === "remarcar" ? "A nota de lá já está com o CPF de agora" : "A nota de lá foi cancelada: tira a marca"}
+          className="catedral flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-orange-300/50 text-sm font-semibold text-orange-100 transition-colors hover:bg-orange-300/10 disabled:opacity-50"
+        >
+          {busy ? <LuLoaderCircle size={15} className="animate-spin" aria-hidden /> : <LuCheck size={15} aria-hidden />}
+          {fix.fix === "remarcar" ? "Corrigido no Catedral" : "Nota cancelada no Catedral"}
+        </button>
+      )}
+      {onMark && !fix && status && (
+        <button
+          type="button"
+          aria-pressed={done}
+          disabled={busy}
+          aria-label={`Conta ${conta.numbers.join(" + ")}: ${done ? `lançada no Catedral (${who}); tocar desfaz` : "marcar como lançada no Catedral"}`}
+          onClick={() => void run(!done)}
+          className={`catedral flex min-h-10 cursor-pointer flex-wrap items-center justify-center gap-x-2 rounded-lg border px-2 py-1 text-sm font-semibold transition-colors disabled:opacity-50 ${
+            done ? "border-emerald-300/40 bg-emerald-300/10 text-emerald-200 hover:bg-emerald-300/15" : "border-primary-gold/30 text-primary-gold/85 hover:border-primary-gold"
+          }`}
+        >
+          {busy ? <LuLoaderCircle size={15} className="animate-spin" aria-hidden /> : done && <LuCheck size={16} aria-hidden />}
+          {done ? "Lançada no Catedral" : "Marcar como lançada no Catedral"}
+          {done && <span className="text-[11px] font-normal text-emerald-200/75">{who}</span>}
+        </button>
+      )}
+      {!onMark && done && <span className="catedral text-center text-xs text-emerald-200/80">Lançada no Catedral · {who}</span>}
     </li>
   );
 }
@@ -229,15 +243,39 @@ function ItemsView({ contas }: { contas: Conta[] }) {
   );
 }
 
-export default function DayListingModal({ contas, day, dayName, onClose }: { contas: Conta[]; day: string; dayName: string; onClose: () => void }) {
+type Show = "todas" | "faltam" | "lancadas";
+const SHOWS: { id: Show; label: string }[] = [
+  { id: "todas", label: "Todas" },
+  { id: "faltam", label: "Faltam" },
+  { id: "lancadas", label: "Lançadas" },
+];
+
+export default function DayListingModal({ contas, dayName, onClose, onMark }: { contas: Conta[]; dayName: string; onClose: () => void; onMark?: MarkCatedral }) {
+  const { addAlert } = useAlert();
   const list = useMemo(() => listingContas(contas), [contas]);
+  const cat = useMemo(() => catedralSummary(contas), [contas]);
   const [view, setView] = useState<View>("contas");
   const [onlyCpf, setOnlyCpf] = useState(false);
-  const { done, toggle } = useDone(day);
+  const [show, setShow] = useState<Show>("todas");
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const withCpf = list.filter((c) => c.cpf).length;
-  const shown = onlyCpf ? list.filter((c) => c.cpf) : list;
-  const doneCount = shown.filter((c) => done.has(c.id)).length;
+  const fixIds = new Set(cat.fix.map((c) => c.id));
+  const shown = list.filter((c) => {
+    if (onlyCpf && !c.cpf) return false;
+    if (fixIds.has(c.id)) return false;
+    const st = catedralStatus(c)?.state;
+    return show === "todas" || (show === "faltam" ? st === "falta" : st === "lancada");
+  });
+  const mark = onMark
+    ? (c: Conta) => async (on: boolean) => {
+        try {
+          await onMark(c, on);
+        } catch (e) {
+          console.error("Erro ao marcar no Catedral:", e);
+          addAlert("Não foi possível gravar. Confira a internet (se o CPF mudou em outro aparelho, confira de novo).");
+        }
+      }
+    : () => undefined;
   const total = list.reduce((n, c) => n + c.totalCents, 0);
 
   const tabKeys = (e: React.KeyboardEvent, i: number) => {
@@ -290,9 +328,23 @@ export default function DayListingModal({ contas, day, dayName, onClose }: { con
                 <input type="checkbox" checked={onlyCpf} disabled={!withCpf && !onlyCpf} onChange={(e) => setOnlyCpf(e.target.checked)} className="h-4 w-4 accent-[#e6c56b]" />
                 Só com CPF ({withCpf})
               </label>
-              {shown.length > 0 && (
-                <span className={`ml-auto text-xs font-semibold tabular-nums ${doneCount === shown.length ? "text-emerald-300" : "text-primary-gold/60"}`} aria-live="polite">
-                  {doneCount === shown.length ? "Todas passadas" : `${doneCount} de ${shown.length} passadas`}
+              <div role="radiogroup" aria-label="Quais contas" className="flex rounded-xl border border-primary-gold/20 p-0.5">
+                {SHOWS.map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={show === o.id}
+                    onClick={() => setShow(o.id)}
+                    className={`h-8 cursor-pointer rounded-[10px] px-2.5 text-xs font-semibold transition-colors ${show === o.id ? "bg-primary-gold/20 text-primary-gold" : "text-primary-gold/65 hover:text-primary-gold"}`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+              {cat.total > 0 && (
+                <span className={`ml-auto text-xs font-semibold tabular-nums ${cat.done === cat.total && !cat.fix.length ? "text-emerald-300" : "text-primary-gold/60"}`} aria-live="polite">
+                  {cat.done === cat.total ? "Todas lançadas no Catedral" : `${cat.done} de ${cat.total} lançadas${cat.missingWithCpf ? ` · ${cat.missingWithCpf} com CPF faltando` : ""}`}
                 </span>
               )}
             </>
@@ -306,25 +358,41 @@ export default function DayListingModal({ contas, day, dayName, onClose }: { con
             ) : (
               <p className="py-8 text-center text-sm text-primary-gold/65">Nenhuma conta neste dia.</p>
             )
-          ) : shown.length ? (
-            <ul className="flex flex-col gap-2.5">
-              {shown.map((c) => (
-                <ContaCard key={c.id} conta={c} done={done.has(c.id)} onToggle={() => toggle(c.id)} />
-              ))}
-            </ul>
           ) : (
-            <p className="py-8 text-center text-sm text-primary-gold/65">{onlyCpf ? "Nenhuma conta com CPF neste dia." : "Nenhuma conta neste dia."}</p>
+            <div className="flex flex-col gap-3">
+              {cat.fix.length > 0 && (
+                <section aria-label="Corrigir no Catedral" className="flex flex-col gap-2">
+                  <h4 className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-widest text-orange-200">
+                    <LuTriangleAlert size={13} aria-hidden /> Corrigir no Catedral ({cat.fix.length})
+                  </h4>
+                  <ul className="flex flex-col gap-2.5">
+                    {cat.fix.map((c) => (
+                      <ContaCard key={c.id} conta={c} onMark={onMark && mark(c)} />
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {shown.length ? (
+                <ul className="flex flex-col gap-2.5">
+                  {shown.map((c) => (
+                    <ContaCard key={c.id} conta={c} onMark={onMark && mark(c)} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="py-8 text-center text-sm text-primary-gold/65">
+                  {!list.length ? "Nenhuma conta neste dia." : show === "faltam" ? "Nenhuma conta faltando lançar." : show === "lancadas" ? "Nenhuma conta lançada ainda." : "Nenhuma conta com CPF neste dia."}
+                </p>
+              )}
+            </div>
           )}
         </div>
         {view === "contas" && shown.length > 0 && (
           <div className="flex flex-col gap-1 text-[11px] leading-relaxed text-primary-gold/60">
             <p>
-              <strong className="font-semibold text-primary-gold/65">Passada:</strong> marque depois de lançar a nota da conta no outro sistema. Serve só de controle (não muda a conta) e
-              aparece no Fechamento da noite como contas que faltam lançar.
+              <strong className="font-semibold text-primary-gold/65">Lançada no Catedral:</strong> marque depois de lançar a nota da conta lá. A marca fica gravada na conta, com quem marcou, a hora e o CPF
+              que foi junto; vale em qualquer computador e no Fechamento da noite. Não muda os valores da conta.
             </p>
-            <p>
-              A marca fica só neste navegador: outro computador ou celular não vê, e limpar os dados do navegador apaga. Lance as notas sempre no mesmo computador.
-            </p>
+            <p>Se depois de lançada o CPF mudar, ou a conta for reaberta ou marcada como teste, ela sobe para <strong className="font-semibold text-primary-gold/65">Corrigir no Catedral</strong> até ser resolvida lá.</p>
             <p>Contas de teste, reabertas e canceladas não entram. Código &ldquo;—&rdquo;: entrada, combo ou conta fechada antes de o código ser guardado.</p>
           </div>
         )}

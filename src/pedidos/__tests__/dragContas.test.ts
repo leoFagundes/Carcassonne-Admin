@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NEW_GRUPO, moveOptions, planDrop, scopeCalls, type DragItem, type DropTarget, type Scope } from "../dragContas";
+import { NEW_GRUPO, moveOptions, planDrop, planTableMove, scopeCalls, type DragItem, type DropTarget, type Scope } from "../dragContas";
 import type { PendingConta } from "../pendingConta";
 
 const pend = (id: string, comandaIds: string[], extra: Partial<PendingConta> = {}): PendingConta => ({
@@ -118,16 +118,50 @@ describe("arrastar: mesas", () => {
     expect(r.message).toBe("Mesas 2 e 1 viraram uma conta.");
   });
 
-  it("comanda sobre o cartão de outra mesa: entra na conta da mesa", () => {
+  it("comanda solta sobre o cartão de outra mesa: só muda de mesa (não junta conta)", () => {
     const r = ok(drop(com("d"), { kind: "mesa", table: 1 }));
-    expect(show(r.after)).toEqual(["-: a+b+c+d"]);
-    expect(r.label).toBe("Juntar à mesa 1");
+    expect(r.tables?.[0]).toEqual({ id: "d", number: 2001, from: 2, to: 1 });
+    expect(r.before).toEqual([]);
+    expect(r.after).toEqual([]);
+    expect(r.label).toBe("Passar para a mesa 1");
+    expect(r.message).toBe("A 2001 passou para a mesa 1.");
+  });
+
+  it("comanda de uma conta junta muda de mesa: sai da conta", () => {
+    const r = ok(drop(com("a"), { kind: "mesa", table: 2 }));
+    expect(r.tables?.[0]).toMatchObject({ from: 1, to: 2 });
+    expect(show(r.before)).toEqual(["-: a+b"]);
+    expect(show(r.after)).toEqual(["-: b | a"]);
+    expect(r.message).toBe("A 1001 passou para a mesa 2 e saiu da conta.");
+  });
+
+  it("comanda de mesa separada muda de mesa: sai do grupo", () => {
+    const r = ok(drop(com("g"), { kind: "mesa", table: 1 }));
+    expect(r.message).toBe("A 3002 passou para a mesa 1 e saiu do grupo.");
+  });
+
+  it("mudar de mesa: conta com pagamento não deixa; mesa de 1 a 999", () => {
+    const paid = pend("pAB", ["a", "b"], { payments: [{ id: "x", method: "pix", cents: 100, at: 1, byName: "" }] as unknown as PendingConta["payments"] });
+    expect(drop(com("a"), { kind: "mesa", table: 2 }, [paid, g1, g2])).toMatchObject({ ok: false, reason: "Conta com pagamento lançado: mudar no fechamento." });
+    expect(planTableMove("c", 1000, { open, pendings: base })).toMatchObject({ ok: false, reason: "Mesa de 1 a 999." });
+    // Mesa vazia (Mover para… com m12) também vale
+    expect(ok(planTableMove("c", 12, { open, pendings: base })).tables?.[0]).toMatchObject({ from: 1, to: 12 });
+  });
+
+  it("no cartão da própria mesa, vinda de uma conta com outra mesa: sai da conta", () => {
+    const pAD = pend("pAD", ["a", "d"]);
+    // Cartão da mesa 1 sem a a (ela está no cartão das mesas 1 + 2)
+    const r = ok(drop(com("a"), { kind: "mesa", table: 1, ids: ["b", "c"] }, [pAD, g1, g2]));
+    expect(r.tables).toBeUndefined();
+    expect(r.label).toBe("Separar da conta");
+    expect(show(r.after)).toEqual(["-: d | a"]);
   });
 
   it("mesa separada em contas não junta inteira (nem recebe mesa inteira)", () => {
     expect(drop({ kind: "mesa", table: 1 }, { kind: "mesa", table: 3 })).toMatchObject({ ok: false, reason: expect.stringContaining("separada") });
     expect(drop({ kind: "mesa", table: 3 }, { kind: "mesa", table: 1 })).toMatchObject({ ok: false, reason: expect.stringContaining("separada") });
-    expect(drop(com("c"), { kind: "mesa", table: 3 })).toMatchObject({ ok: false, reason: expect.stringContaining("separada") });
+    // Comanda na mesa separada: só muda de mesa (não entra nas contas dela)
+    expect(ok(drop(com("c"), { kind: "mesa", table: 3 })).tables?.[0]).toMatchObject({ from: 1, to: 3 });
   });
 
   it("a mesa dela mesma: nada a fazer", () => {
@@ -221,6 +255,12 @@ describe("arrastar: cartão com mesas juntas", () => {
     expect(r.label).toBe("Juntar as mesas 1 + 2 com a mesa 4");
     expect(r.message).toBe("Mesas 1, 2 e 4 viraram uma conta.");
   });
+  it("cartão com as comandas dele: a mesa 2 (só a e) sobre o cartão 1 + 2 (a + d) junta", () => {
+    const pAD = pend("pAD", ["a", "d"]);
+    const r = ok(planDrop({ kind: "mesa", table: 2, ids: ["e"] }, { kind: "mesa", table: 1, tables: [1, 2], ids: ["a", "d"] }, { open: o, pendings: [pAD, g1, g2] }));
+    expect(show(r.after)).toEqual(["-: a+d+e"]);
+    expect(planDrop(com("a"), { kind: "mesa", table: 1, tables: [1, 2], ids: ["a", "d"] }, { open: o, pendings: [pAD, g1, g2] })).toMatchObject({ ok: false, reason: "Já é desta mesa." });
+  });
   it("comanda de uma das mesas do cartão: já é dele", () => {
     expect(d2(com("d"), { kind: "mesa", table: 1, tables: [1, 2] })).toMatchObject({ ok: false, reason: "Já é desta mesa." });
     expect(d2({ kind: "mesa", table: 2 }, { kind: "mesa", table: 1, tables: [1, 2] })).toMatchObject({ ok: false });
@@ -280,5 +320,61 @@ describe("mover para (sem arrastar)", () => {
   it("destino com pagamento fica de fora", () => {
     const paid = pend("pAB", ["a", "b"], { payments: [{ id: "x", method: "pix", cents: 100, at: 1, byName: "" }] as unknown as PendingConta["payments"] });
     expect(labels(opts("c", [paid, g1, g2]), "juntar")).not.toContain("Juntar na conta de 1001 + 1002");
+  });
+});
+
+describe("arrastar: a conta junta inteira", () => {
+  const conta = (pendingId: string): DragItem => ({ kind: "conta", pendingId });
+
+  it("sobre uma comanda solta: as duas entram junto", () => {
+    const r = ok(drop(conta("pAB"), { kind: "comanda", id: "d" }));
+    expect(show(r.after)).toEqual(["-: d+a+b"]);
+    expect(r.label).toBe("Juntar com a 2001");
+  });
+
+  it("sobre outra conta junta: viram uma conta", () => {
+    const pDE = pend("pDE", ["d", "e"]);
+    const r = ok(drop(conta("pAB"), { kind: "conta", pendingId: "pDE" }, [...base, pDE]));
+    expect(show(r.after)).toEqual(["-: d+e+a+b"]);
+    expect(r.message).toBe("As 1001 + 1002 entraram na conta de 2001 + 2002.");
+  });
+
+  it("sobre uma comanda dela mesma: nada muda", () => {
+    expect(drop(conta("pAB"), { kind: "comanda", id: "b" })).toMatchObject({ ok: false, reason: "Já está nesta conta." });
+  });
+
+  it("no cartão de outra mesa: todas mudam de mesa e continuam juntas", () => {
+    const r = ok(drop(conta("pAB"), { kind: "mesa", table: 2 }));
+    expect(r.tables).toEqual([
+      { id: "a", number: 1001, from: 1, to: 2 },
+      { id: "b", number: 1002, from: 1, to: 2 },
+    ]);
+    expect(r.after).toEqual([]);
+    expect(r.message).toBe("As 1001 + 1002 passaram para a mesa 2.");
+  });
+
+  it("mesas juntas no cartão de uma delas: só a de fora muda", () => {
+    const pAD = pend("pAD", ["a", "d"]);
+    const r = ok(drop(conta("pAD"), { kind: "mesa", table: 2, ids: ["e"] }, [pAD, g1, g2]));
+    expect(r.tables).toEqual([{ id: "a", number: 1001, from: 1, to: 2 }]);
+  });
+
+  it("conta de mesa separada muda de mesa: sai do grupo, junta", () => {
+    const r = ok(planTableMove(["g", "h"], 7, { open, pendings: base }));
+    expect(r.message).toBe("As 3002 + 3003 passaram para a mesa 7 e saíram do grupo.");
+    expect(r.after.flatMap((s) => s.groups)).toContainEqual(["g", "h"]);
+    expect(r.after.every((s) => s.grupo === null)).toBe(true);
+  });
+
+  it("na faixa de separar: cada comanda fica na sua conta", () => {
+    const r = ok(drop(conta("pAB"), { kind: "sozinha" }));
+    expect(r.label).toBe("Separar as comandas");
+    expect(show(r.after)).toEqual(["-: a | b"]);
+  });
+
+  it("com pagamento lançado: não sai", () => {
+    const paid = pend("pAB", ["a", "b"], { payments: [{ id: "x", method: "pix", cents: 100, at: 1, byName: "" }] as unknown as PendingConta["payments"] });
+    expect(drop(conta("pAB"), { kind: "comanda", id: "c" }, [paid, g1, g2])).toMatchObject({ ok: false });
+    expect(drop(conta("pAB"), { kind: "mesa", table: 2 }, [paid, g1, g2])).toMatchObject({ ok: false });
   });
 });

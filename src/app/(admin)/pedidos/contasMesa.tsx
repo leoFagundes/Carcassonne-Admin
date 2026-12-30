@@ -7,13 +7,17 @@
  * entre as comandas da mesma conta). Imprimir as contas, abrir uma para
  * ajustar antes, ou só separar. Vinda do Fechar conta (onApply), só devolve os
  * grupos: a separação acontece lá, na mesma tela.
- * Teclado: ↑/↓ trocam de comanda, 1–9 põem na conta, + (ou N) abre conta nova,
- * Ctrl+Enter imprime, Esc fecha sem mudar nada.
+ * Por comanda: Aniversariante (a entrada sai pela regra; grava na hora, na
+ * comanda) e Cortesia… (itens por conta da casa; grava com as contas).
+ * Teclado (com o foco em qualquer lugar da janela; a comanda marcada é a da vez):
+ * ↑/↓ trocam de comanda, ←/→ ou 1–9 põem na conta, + (ou N) abre conta nova,
+ * A marca o aniversariante, C abre a cortesia, Ctrl+Enter imprime, Esc fecha sem mudar nada.
  * Desenho: docs/superpowers/specs/2026-12-15-mesas-juntas-contas-da-mesa-design.md
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuLock, LuPlus, LuPrinter, LuReceiptText } from "react-icons/lu";
+import { LuCake, LuGift, LuLoaderCircle, LuLock, LuPlus, LuPrinter, LuReceiptText } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
+import { billLinesFromOrders, type Adjustment } from "@/pedidos/bill";
 import type { ClosingRules } from "@/pedidos/closingRules";
 import { findSector } from "@/pedidos/config";
 import { MAX_COMANDAS_PER_CONTA } from "@/pedidos/contas";
@@ -22,7 +26,9 @@ import { pendingFor, type PendingConta } from "@/pedidos/pendingConta";
 import { groupIds, initialAssign, lockedIds, normalizeAssign, planGroups, ruleNotes } from "@/pedidos/tableContas";
 import { formatBRL } from "@/rental/money";
 import BottomSheet from "../lancar/bottomSheet";
+import { LayerKeydown, isTypingTarget } from "../lancar/layers";
 import { groupBill, saveGroups } from "./contasMesaSave";
+import CortesiaSheet from "./cortesiaSheet";
 import type { LiveBilling } from "./liveComandas";
 
 type Props = {
@@ -66,8 +72,20 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
     normalizeAssign(initial ? ids.map((id) => Math.max(0, initial.findIndex((g) => g.includes(id)))) : initialAssign(ids, relevant)),
   );
   const [busy, setBusy] = useState<"print" | "save" | null>(null);
+  // Cortesias escolhidas aqui (por comanda): entram nas contas ao gravar
+  const [cortesias, setCortesias] = useState<Record<string, Adjustment[]>>({});
+  const [cortesiaFor, setCortesiaFor] = useState<string | null>(null);
+  const [anivBusy, setAnivBusy] = useState<string | null>(null);
+  const [askClose, setAskClose] = useState(false);
+  const pendingCortesias = Object.keys(cortesias).length > 0;
+  const close = () => {
+    if (pendingCortesias && !askClose) return setAskClose(true);
+    onClose();
+  };
   const [failed, setFailed] = useState<string>("");
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
+  // A comanda que o teclado mexe (marcada na lista)
+  const [cur, setCur] = useState(0);
 
   // Pedidos de cada comanda, ao vivo (o total muda se chegar pedido)
   const [orders, setOrders] = useState<Record<string, ComandaOrder[]>>({});
@@ -94,11 +112,31 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
   const count = groups.length;
   const { plans, drop } = planGroups(groups, relevant);
   const loading = !rules || shownIds.some((id) => !orders[id]);
-  const bills = useMemo(
-    () => (loading || !rules ? null : plans.map((p) => groupBill(p.ids, p.pending, byId, orders, rules, billing.combos).bill)),
+  const results = useMemo(
+    () => (loading || !rules ? null : plans.map((p) => groupBill(p.ids, p.pending, byId, orders, rules, billing.combos, { from: relevant, cortesias }))),
     // plans muda a cada render; o que importa são os grupos e os dados
-    [loading, rules, JSON.stringify(groups), relevant, orders, byId, billing.combos],
+    [loading, rules, JSON.stringify(groups), relevant, orders, byId, billing.combos, cortesias],
   );
+  const bills = results?.map((r) => r.bill) ?? null;
+  const lineIdsOf = (id: string) => new Set(billLinesFromOrders(orders[id] ?? []).map((l) => l.id));
+  /** As cortesias de itens da comanda, como a conta dela está agora. */
+  const cortesiasOf = (id: string): Adjustment[] => {
+    const i = plans.findIndex((p) => p.ids.includes(id));
+    const lines = lineIdsOf(id);
+    return (results?.[i]?.state.adjustments ?? []).filter((a) => a.mode === "cortesia" && a.target.kind === "linha" && lines.has(a.target.lineId));
+  };
+  async function toggleAniv(c: Comanda) {
+    if (!billing.services.setComandaAniversariante || anivBusy) return;
+    setAnivBusy(c.id);
+    try {
+      await billing.services.setComandaAniversariante(c.id, !c.aniversariante);
+    } catch (e) {
+      console.error("Erro ao marcar o aniversariante:", e);
+      addAlert("Não foi possível marcar o aniversariante. Confira a internet.");
+    } finally {
+      setAnivBusy(null);
+    }
+  }
   const lockedConta = new Set(shownIds.flatMap((id, i) => (locked.has(id) ? [shownAssign[i]] : [])));
   const already = (i: number) => plans[i].status === "igual" && !!plans[i].pending && plans[i].pending!.printedAt !== null;
   const toPrint = plans.filter((_, i) => !already(i)).length;
@@ -123,26 +161,38 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
     });
   }
 
-  const focusRow = (j: number) => rowRefs.current[j]?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+  const focusRow = (j: number) => rowRefs.current[j]?.querySelector<HTMLButtonElement>('[role="radio"][aria-checked="true"]')?.focus();
 
-  function rowKeys(e: React.KeyboardEvent, j: number) {
+  function onKey(e: KeyboardEvent) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      return void run("print");
+    }
+    if (e.ctrlKey || e.altKey || e.metaKey || isTypingTarget(e.target) || !shownIds.length) return;
+    const j = Math.min(cur, shownIds.length - 1);
     const id = shownIds[j];
-    const cur = shownAssign[j];
+    const at = shownAssign[j];
+    const k = e.key.toLowerCase();
+    const go = (n: number) => {
+      e.preventDefault();
+      put(id, n);
+      requestAnimationFrame(() => focusRow(j));
+    };
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      focusRow(Math.max(0, Math.min(shownIds.length - 1, j + (e.key === "ArrowDown" ? 1 : -1))));
-    } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      const next = Math.max(0, Math.min(shownIds.length - 1, j + (e.key === "ArrowDown" ? 1 : -1)));
+      setCur(next);
+      focusRow(next);
+    } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") go(Math.max(0, Math.min(count, at + (e.key === "ArrowRight" ? 1 : -1))));
+    else if (/^[1-9]$/.test(e.key)) go(Math.min(count, Number(e.key) - 1));
+    else if (e.key === "+" || k === "n") go(count);
+    else if (k === "a" && billing.services.setComandaAniversariante && !busy) {
       e.preventDefault();
-      put(id, Math.max(0, Math.min(count, cur + (e.key === "ArrowRight" ? 1 : -1))));
-      requestAnimationFrame(() => focusRow(j));
-    } else if (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.altKey) {
+      const c = byId.get(id);
+      if (c) void toggleAniv(c);
+    } else if (k === "c" && billing.canDiscount && !onApply && !busy && orders[id] && !locked.has(id)) {
       e.preventDefault();
-      put(id, Math.min(count, Number(e.key) - 1));
-      requestAnimationFrame(() => focusRow(j));
-    } else if ((e.key === "+" || e.key.toLowerCase() === "n") && !e.ctrlKey && !e.altKey) {
-      e.preventDefault();
-      put(id, count);
-      requestAnimationFrame(() => focusRow(j));
+      setCortesiaFor(id);
     }
   }
 
@@ -152,11 +202,12 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
     if (onApply) return onApply(groups, mode === "print");
     setBusy(mode);
     setFailed("");
-    const r = await saveGroups({ plans, drop, byId, orders, rules, combos: billing.combos, byName: billing.myName, sector, print: mode === "print", services: billing.services,
+    const r = await saveGroups({ plans, drop, byId, orders, rules, combos: billing.combos, byName: billing.myName, sector, print: mode === "print", services: billing.services, from: relevant, cortesias,
       // Duas contas ou mais: todas no mesmo grupo (o fechamento abre as do grupo juntas)
       grupo: plans.length > 1 ? (relevant.find((p) => p.grupo)?.grupo ?? newGrupo()) : null,
     });
     setBusy(null);
+    if (!r.failed.length) setCortesias({});
     if (r.failed.length) {
       setFailed(r.failed.map((f) => `${f.numbers.join("+")}: ${f.message}`).join(" · "));
       return;
@@ -177,15 +228,21 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
   };
 
   return (
+    <>
     <BottomSheet
       tall
       wide
       title={title}
       subtitle="Toque no número da conta de cada comanda. Mesmo número = mesma conta."
-      onClose={onClose}
-      autoFocus='[data-contas] [aria-checked="true"]'
+      onClose={close}
+      autoFocus='[data-contas] [role="radio"][aria-checked="true"]'
       footer={
-        <div className="flex flex-col gap-2" onKeyDown={(e) => e.key === "Enter" && (e.ctrlKey || e.metaKey) && (e.preventDefault(), void run("print"))}>
+        <div className="flex flex-col gap-2">
+          {askClose && (
+            <p role="alert" className="rounded-lg border border-orange-300/35 bg-orange-300/[0.07] px-3 py-2 text-xs text-orange-100">
+              As cortesias escolhidas ainda não foram gravadas: <strong>Só separar</strong> ou <strong>Imprimir</strong> grava. Fechar de novo descarta.
+            </p>
+          )}
           {(failed || ordersFailed) && (
             <p role="alert" className="rounded-lg border border-invalid-color/30 bg-invalid-color/10 px-3 py-2 text-xs text-invalid-color">
               {failed || "Não foi possível ler os pedidos. Confira a internet."}
@@ -218,13 +275,8 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
       <div
         className="flex flex-col gap-5"
         data-contas
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-            e.preventDefault();
-            void run("print");
-          }
-        }}
       >
+        <LayerKeydown onKey={onKey} />
         {/* Comandas: o número da conta de cada uma */}
         <ul className="flex flex-col gap-1.5" aria-label="Comandas e a conta de cada uma">
           {shownIds.map((id, j) => {
@@ -232,8 +284,15 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
             const cur = shownAssign[j];
             const isLocked = locked.has(id);
             const st = statusOf(id);
+            const on = j === Math.min(cur, shownIds.length - 1);
             return (
-              <li key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-primary-gold/15 bg-secondary-black/50 px-3 py-2">
+              <li
+                key={id}
+                aria-current={on || undefined}
+                onFocusCapture={() => setCur(j)}
+                onPointerDownCapture={() => setCur(j)}
+                className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border bg-secondary-black/50 px-3 py-2 ${on ? "border-primary-gold/60" : "border-primary-gold/15"}`}
+              >
                 <span className="flex min-w-[6.5rem] flex-col leading-tight">
                   <span className="font-mono text-lg font-bold text-primary-gold">{c.number}</span>
                   <span className="text-[11px] text-primary-gold/65 tabular-nums">
@@ -241,13 +300,47 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                     {st && <span className={`ml-1 ${st.tone}`}>· {st.text}</span>}
                   </span>
                 </span>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {billing.services.setComandaAniversariante && (
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      role="switch"
+                      aria-checked={c.aniversariante}
+                      disabled={!!anivBusy || !!busy}
+                      onClick={() => void toggleAniv(c)}
+                      title={c.aniversariante ? "Aniversariante: a entrada sai pela regra (tocar tira)" : "Marcar como aniversariante: a entrada sai pela regra"}
+                      className={`flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                        c.aniversariante ? "border-pink-300/50 bg-pink-300/15 text-pink-100" : "border-primary-gold/20 text-primary-gold/65 hover:border-primary-gold/50 hover:text-primary-gold"
+                      }`}
+                    >
+                      {anivBusy === c.id ? <LuLoaderCircle size={13} className="animate-spin" aria-hidden /> : <LuCake size={13} aria-hidden />} Aniversariante
+                    </button>
+                  )}
+                  {billing.canDiscount && !onApply && (() => {
+                    const n = cortesiasOf(id).reduce((t, a) => t + (a.target.kind === "linha" ? a.target.qty : 0), 0);
+                    return (
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        disabled={!!busy || !orders[id] || isLocked}
+                        onClick={() => setCortesiaFor(id)}
+                        title={isLocked ? "Tem pagamento lançado: mudar no fechamento" : "Escolher itens por conta da casa"}
+                        className={`flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                          n ? "border-pink-300/50 bg-pink-300/15 text-pink-100" : "border-primary-gold/20 text-primary-gold/65 hover:border-primary-gold/50 hover:text-primary-gold"
+                        }`}
+                      >
+                        <LuGift size={13} aria-hidden /> {n ? `Cortesia (${n})` : "Cortesia…"}
+                      </button>
+                    );
+                  })()}
+                </span>
                 <div
                   ref={(el) => {
                     rowRefs.current[j] = el;
                   }}
                   role="radiogroup"
                   aria-label={`Conta da comanda ${c.number}`}
-                  onKeyDown={(e) => rowKeys(e, j)}
                   className="ml-auto flex flex-wrap items-center gap-1.5"
                 >
                   {isLocked && <LuLock size={13} className="text-orange-200/70" aria-label="Tem pagamento: mudar no fechamento" />}
@@ -334,11 +427,27 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
             })}
           </ul>
           <p className="text-[11px] leading-relaxed text-primary-gold/60">
-            Entrada, serviço, combos e desconto de consumo valem dentro de cada conta.{" "}
-            <span className="hidden md:inline">Teclado: ↑ ↓ trocam de comanda, 1 a 9 escolhem a conta, + abre uma nova, Ctrl+Enter {onApply ? "separa e imprime" : "imprime"}.</span>
+            Entrada, serviço, combos e desconto de consumo valem dentro de cada conta. Aniversariante grava na hora; as cortesias, ao imprimir, separar ou abrir.{" "}
+            <span className="hidden md:inline">Teclado (vale para a comanda marcada): ↑ ↓ trocam de comanda, ← → ou 1 a 9 escolhem a conta, + abre uma nova{billing.services.setComandaAniversariante ? ", A marca o aniversariante" : ""}{billing.canDiscount && !onApply ? ", C abre a cortesia" : ""}, Ctrl+Enter {onApply ? "separa e imprime" : "imprime"}.</span>
           </p>
         </section>
       </div>
     </BottomSheet>
+      {cortesiaFor && byId.get(cortesiaFor) && (
+        <CortesiaSheet
+          number={byId.get(cortesiaFor)!.number}
+          lines={billLinesFromOrders(orders[cortesiaFor] ?? [])}
+          current={cortesiasOf(cortesiaFor)}
+          byName={billing.myName}
+          onApply={(list) => {
+            const id = cortesiaFor;
+            setCortesias((c) => ({ ...c, [id]: list }));
+            setAskClose(false);
+            setCortesiaFor(null);
+          }}
+          onClose={() => setCortesiaFor(null)}
+        />
+      )}
+    </>
   );
 }

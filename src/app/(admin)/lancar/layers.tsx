@@ -97,3 +97,26 @@ export function useLayerKeys(layer: Layer | null, box: RefObject<HTMLElement | n
     return () => window.removeEventListener("keydown", onKey);
   }, [layer, box]);
 }
+
+/** Campo de texto em foco (as setas e os números são dele). */
+export const isTypingTarget = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+
+/**
+ * Teclas da camada em que está (pôr dentro do conteúdo da gaveta): valem com o
+ * foco em qualquer lugar (até depois de um botão sumir ou travar), e só com ela
+ * por cima. Quem já tratou a tecla (preventDefault) vem antes.
+ */
+export function LayerKeydown({ onKey }: { onKey: (e: KeyboardEvent) => void }) {
+  const layer = useContext(LayerContext);
+  const fn = useRef(onKey);
+  fn.current = onKey;
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || !isTopLayer(layer)) return;
+      fn.current(e);
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [layer]);
+  return null;
+}

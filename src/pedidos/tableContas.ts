@@ -6,7 +6,7 @@
  * cada conta leva quando muda. Sem banco e sem tela.
  * Desenho: docs/superpowers/specs/2026-12-15-mesas-juntas-contas-da-mesa-design.md
  */
-import type { Adjustment, BillOptions, BillResult } from "./bill";
+import { addedLineId, type Adjustment, type BillOptions, type BillResult } from "./bill";
 import type { Payment } from "./contas";
 import type { PendingConta, SplitState } from "./pendingConta";
 
@@ -101,8 +101,82 @@ export function trimState(
   return { options, adjustments, split: { ...FRESH_SPLIT, owners: {}, moves: {} }, payments: p.payments };
 }
 
+type ContaState = ReturnType<typeof trimState>;
+
+/**
+ * Comanda que veio de outra conta traz o que era só dela: ajustes da entrada e
+ * dos itens (cortesia, desconto), itens postos nela no fechamento e combos
+ * montados só com ela. `lineIds`: as linhas lançadas das comandas `ids`.
+ * Ajuste na conta toda fica na conta de origem.
+ */
+export function carryIn(state: ContaState, ids: string[], lineIds: Set<string>, from: PendingConta[], own: PendingConta | null): ContaState {
+  const keep = new Set(ids);
+  const others = from.filter((p) => p.id !== own?.id);
+  if (!others.length) return state;
+  const addedOwner = new Map(others.flatMap((p) => (p.options.addedLines ?? []).map((l) => [l.id, l.comandaId] as const)));
+  const mine = (lineId: string | null) => {
+    if (!lineId) return false;
+    const added = addedLineId(lineId);
+    return added ? keep.has(addedOwner.get(added) ?? "") : lineIds.has(lineId);
+  };
+  const adjustments = [...state.adjustments];
+  const addedLines = [...(state.options.addedLines ?? [])];
+  const manualCombos = [...(state.options.manualCombos ?? [])];
+  for (const p of others) {
+    for (const a of p.adjustments) {
+      const ok = a.target.kind === "entrada" ? keep.has(a.target.comandaId) : a.target.kind === "linha" ? mine(a.target.lineId) : false;
+      if (ok && !adjustments.some((x) => x.id === a.id)) adjustments.push(a);
+    }
+    for (const l of p.options.addedLines ?? []) if (keep.has(l.comandaId) && !addedLines.some((x) => x.id === l.id)) addedLines.push(l);
+    for (const m of p.options.manualCombos ?? [])
+      if (m.picks.every((k) => (k.comandaId === null || keep.has(k.comandaId)) && (k.lineId === null || mine(k.lineId))) && !manualCombos.some((x) => x.id === m.id)) manualCombos.push(m);
+  }
+  if (adjustments.length === state.adjustments.length && addedLines.length === (state.options.addedLines ?? []).length && manualCombos.length === (state.options.manualCombos ?? []).length) return state;
+  return {
+    ...state,
+    adjustments,
+    options: { ...state.options, ...(addedLines.length ? { addedLines } : {}), ...(manualCombos.length ? { manualCombos } : {}) },
+  };
+}
+
+/**
+ * Cortesias escolhidas nas Contas da mesa (por comanda): trocam as cortesias
+ * dos itens daquela comanda (as outras mudanças ficam). `lineIdsOf`: as linhas
+ * lançadas de cada comanda.
+ */
+export function withCortesias(adjustments: Adjustment[], picks: Record<string, Adjustment[]>, lineIdsOf: (comandaId: string) => Set<string>): Adjustment[] {
+  const ids = Object.keys(picks);
+  if (!ids.length) return adjustments;
+  const lines = new Map(ids.map((id) => [id, lineIdsOf(id)]));
+  const owner = (a: Adjustment) => (a.target.kind === "linha" ? (ids.find((id) => lines.get(id)!.has((a.target as { lineId: string }).lineId)) ?? null) : null);
+  const kept = adjustments.filter((a) => !(a.mode === "cortesia" && owner(a) !== null));
+  return [...kept, ...ids.flatMap((id) => picks[id])];
+}
+
+/** A conta tem algo de quem fecha (não pode sumir só porque ficou com uma comanda). */
+export function hasExtras(state: ContaState): boolean {
+  const o = state.options;
+  return (
+    state.adjustments.length > 0 ||
+    state.payments.length > 0 ||
+    (o.addedLines?.length ?? 0) > 0 ||
+    (o.manualCombos?.length ?? 0) > 0 ||
+    (o.skipCombos?.length ?? 0) > 0 ||
+    !o.service ||
+    !o.autoCombos ||
+    o.consumo === false
+  );
+}
+
 /** O que a regra pôs na conta sozinha: os combos automáticos e o desconto de consumo. */
 export function ruleNotes(bill: BillResult): string[] {
   const combos = [...new Set(bill.rows.filter((r) => r.type === "combo" && !r.manual).map((r) => r.label))];
-  return bill.consumo.applied > 0 ? [...combos, "desconto de consumo"] : combos;
+  const aniv = bill.rows.filter((r) => r.auto === "aniversariante").length;
+  const cortesias = bill.rows.filter((r) => r.adjustment?.mode === "cortesia").reduce((n, r) => n + r.qty, 0);
+  return [
+    ...combos,
+    ...(bill.consumo.applied > 0 ? ["desconto de consumo"] : []),
+    ...(aniv ? [aniv === 1 ? "aniversariante" : `${aniv} aniversariantes`] : []),
+    ...(cortesias ? [cortesias === 1 ? "1 cortesia" : `${cortesias} cortesias`] : []),
+  ];
 }

@@ -30,7 +30,7 @@ type Ctx = { active: DragItem | null; over: string | null; plan: (t: DropTarget)
 const DragCtx = createContext<Ctx>({ active: null, over: null, plan: () => null, enabled: false });
 
 const keyOf = (t: DropTarget) => JSON.stringify(t);
-const itemKey = (i: DragItem) => (i.kind === "comanda" ? `c:${i.id}` : `m:${i.table}`);
+const itemKey = (i: DragItem) => (i.kind === "comanda" ? `c:${i.id}` : i.kind === "conta" ? `k:${i.pendingId}` : `m:${i.table}`);
 
 /** O alvo mais de dentro sob o ponteiro (a comanda ganha da conta, que ganha da mesa). */
 const innermost: CollisionDetection = (args) => {
@@ -59,6 +59,7 @@ export function LiveDnd({
   overlay,
   onDrop,
   onDragging,
+  outside,
   children,
 }: {
   enabled: boolean;
@@ -67,6 +68,8 @@ export function LiveDnd({
   /** O que acompanha o dedo. */
   overlay: (item: DragItem) => ReactNode;
   onDrop: (item: DragItem, target: DropTarget, plan: Extract<DropPlan, { ok: true }>) => void;
+  /** Comanda ou conta solta fora de qualquer alvo (Mesas): pergunta a mesa nova. Sem: soltar fora não muda nada. */
+  outside?: { label: string; onDrop: (item: Extract<DragItem, { kind: "comanda" | "conta" }>) => void } | null;
   /** Começou/terminou de arrastar (a tela esconde o que fica embaixo, onde aparece a faixa de separar). */
   onDragging?: (on: boolean) => void;
   children: ReactNode;
@@ -84,7 +87,15 @@ export function LiveDnd({
   const overPlan = overTarget ? plan(overTarget) : null;
   const overLabel = overPlan?.ok ? overPlan.label : "";
 
-  const nameOf = (i: DragItem | undefined) => (!i ? "" : i.kind === "mesa" ? `a mesa ${i.table}` : `a comanda ${open.find((c) => c.id === i.id)?.number ?? ""}`);
+  const nameOf = (i: DragItem | undefined) => {
+    if (!i) return "";
+    if (i.kind === "mesa") return `a mesa ${i.table}`;
+    if (i.kind === "conta") {
+      const p = pendings.find((x) => x.id === i.pendingId);
+      return `a conta ${open.filter((c) => p?.comandaIds.includes(c.id)).map((c) => c.number).join(" + ")}`;
+    }
+    return `a comanda ${open.find((c) => c.id === i.id)?.number ?? ""}`;
+  };
   const start = (e: DragStartEvent) => {
     setActive((e.active.data.current?.item as DragItem | undefined) ?? null);
     onDragging?.(true);
@@ -98,6 +109,7 @@ export function LiveDnd({
     onDragging?.(false);
     swallowNextClick();
     const target = e.over?.data.current?.target as DropTarget | undefined;
+    if (item && item.kind !== "mesa" && !e.over && outside) return outside.onDrop(item);
     if (!item || !target) return;
     const p = planDrop(item, target, { open, pendings });
     if (p.ok) onDrop(item, target, p);
@@ -124,7 +136,7 @@ export function LiveDnd({
               const p = t && active ? planDrop(active, t, { open, pendings }) : null;
               return p?.ok ? `${p.label}.` : "Fora de um lugar para soltar.";
             },
-            onDragEnd: ({ over: o }) => (o ? "Solto." : "Solto fora: nada mudou."),
+            onDragEnd: ({ over: o, active: a }) => (o ? "Solto." : outside && ((a.data.current?.item as DragItem | undefined)?.kind ?? "mesa") !== "mesa" ? "Solto fora: escolha a mesa nova." : "Solto fora: nada mudou."),
             onDragCancel: () => "Cancelado: nada mudou.",
           },
         }}
@@ -135,7 +147,7 @@ export function LiveDnd({
             // O que vai acontecer fica em cima do que está sendo arrastado (o dedo cobre o alvo)
             <div className="pointer-events-none flex cursor-grabbing flex-col items-start gap-1.5">
               <span className={`max-w-[85vw] truncate rounded-full px-2.5 py-1 text-xs font-bold shadow-lg ${overLabel ? "bg-primary-gold text-primary-black" : "border border-primary-gold/30 bg-secondary-black/95 text-primary-gold/75"}`}>
-                {overLabel || "Solte sobre uma comanda, conta ou mesa"}
+                {overLabel || (active.kind !== "mesa" && outside && !over ? outside.label : "Solte sobre uma comanda, conta ou mesa")}
               </span>
               <div className="rotate-[-2deg] drop-shadow-2xl">{overlay(active)}</div>
             </div>

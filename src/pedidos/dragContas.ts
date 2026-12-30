@@ -9,12 +9,16 @@ import { MAX_COMANDAS_PER_CONTA } from "./contas";
 import type { PendingConta } from "./pendingConta";
 import { planGroups, type GroupPlan } from "./tableContas";
 
-/** Mesa: `tables` quando o cartão junta várias mesas (ligadas por conta). */
-export type DragItem = { kind: "comanda"; id: string } | { kind: "mesa"; table: number; tables?: number[] };
+/**
+ * Mesa: `tables` quando o cartão junta várias mesas (ligadas por conta); `ids`:
+ * as comandas do cartão (o cartão das mesas juntas leva só as da conta junta).
+ */
+/** `conta`: a conta junta inteira (as comandas dela vão juntas). */
+export type DragItem = { kind: "comanda"; id: string } | { kind: "conta"; pendingId: string } | { kind: "mesa"; table: number; tables?: number[]; ids?: string[] };
 export type DropTarget =
   | { kind: "comanda"; id: string }
   | { kind: "conta"; pendingId: string }
-  | { kind: "mesa"; table: number; tables?: number[] }
+  | { kind: "mesa"; table: number; tables?: number[]; ids?: string[] }
   | { kind: "nova"; grupo: string }
   | { kind: "sozinha" };
 /** Contas de um mesmo grupo (mesa separada) ou, com `grupo: null`, contas e comandas soltas. */
@@ -23,7 +27,18 @@ export type OpenComanda = { id: string; number: number; table: number };
 
 export type DropPlan =
   | { ok: false; reason: string }
-  | { ok: true; label: string; message: string; before: Scope[]; after: Scope[]; /** Contas impressas que mudam (voltam para montagem). */ printed: number[][] };
+  | {
+      ok: true;
+      label: string;
+      message: string;
+      before: Scope[];
+      after: Scope[];
+      /** Contas impressas que mudam (voltam para montagem). */
+      printed: number[][];
+      /** Troca de mesa (comanda ou conta solta no cartão de outra mesa). Sem conta que muda: before e after vazios. */
+      tables?: TableMove[];
+    };
+export type TableMove = { id: string; number: number; from: number; to: number };
 
 type Entry = { grupo: string | null; ids: string[]; pending: PendingConta | null };
 
@@ -36,6 +51,19 @@ const MESMA = "Já está nesta conta.";
 
 export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenComanda[]; pendings: PendingConta[] }): DropPlan {
   const byId = new Map(ctx.open.map((c) => [c.id, c]));
+  // Conta inteira no cartão de uma mesa só: as comandas dela passam para a mesa (a conta fica)
+  if (item.kind === "conta" && target.kind === "mesa" && !(target.tables && target.tables.length > 1)) {
+    const p = ctx.pendings.find((x) => x.id === item.pendingId);
+    const ids = p ? p.comandaIds.filter((id) => byId.has(id)) : [];
+    if (ids.length && ids.some((id) => byId.get(id)!.table !== target.table)) return planTableMove(ids, target.table, ctx);
+  }
+  // Comanda no cartão de uma mesa só: muda de mesa (não junta conta). Na própria
+  // mesa, vinda de uma conta com outra mesa: sai dessa conta e volta para o cartão dela.
+  if (item.kind === "comanda" && target.kind === "mesa" && !(target.tables && target.tables.length > 1)) {
+    const c = byId.get(item.id);
+    if (c && c.table !== target.table) return planTableMove(item.id, target.table, ctx);
+    if (c && target.ids && !target.ids.includes(item.id)) return planDrop(item, { kind: "sozinha" }, ctx);
+  }
   const openIds = (p: PendingConta) => p.comandaIds.filter((id) => byId.has(id));
   const pendings = ctx.pendings.filter((p) => openIds(p).length > 0);
   const pendingOf = (id: string) => pendings.find((p) => p.comandaIds.includes(id)) ?? null;
@@ -43,6 +71,7 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
   const nums = (ids: string[]) => ids.map(num).join(" + ");
   const mesas = (m: { table: number; tables?: number[] }) => (m.tables?.length ? m.tables : [m.table]);
   const tableIds = (ts: number[]) => ctx.open.filter((c) => ts.includes(c.table)).map((c) => c.id);
+  const mesaIds = (m: { table: number; tables?: number[]; ids?: string[] }) => (m.ids ? m.ids.filter((id) => byId.has(id)) : tableIds(mesas(m)));
   /** "a mesa 4" / "as mesas 1 + 2". */
   const mesaName = (ts: number[]) => (ts.length > 1 ? `as mesas ${ts.join(" + ")}` : `a mesa ${ts[0]}`);
   const inGrupo = (id: string) => !!pendingOf(id)?.grupo;
@@ -52,8 +81,12 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
   if (item.kind === "comanda") {
     if (!byId.has(item.id)) return { ok: false, reason: "Comanda não está aberta." };
     dragged = [item.id];
+  } else if (item.kind === "conta") {
+    const p = pendings.find((x) => x.id === item.pendingId);
+    if (!p) return { ok: false, reason: "Essa conta não existe mais." };
+    dragged = openIds(p);
   } else {
-    dragged = tableIds(mesas(item));
+    dragged = mesaIds(item);
     if (!dragged.length) return { ok: false, reason: "Mesa sem comanda aberta." };
     if (dragged.some(inGrupo)) return { ok: false, reason: SEPARADA };
   }
@@ -70,9 +103,10 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
     targetIds = openIds(p);
   } else if (target.kind === "mesa") {
     const ts = mesas(target);
-    if (item.kind === "mesa" && mesas(item).some((t) => ts.includes(t))) return { ok: false, reason: "É a mesma mesa." };
-    if (item.kind === "comanda" && ts.includes(byId.get(item.id)?.table ?? -1)) return { ok: false, reason: "Já é desta mesa." };
-    targetIds = tableIds(ts);
+    targetIds = mesaIds(target);
+    if (item.kind === "mesa" && (item.ids && target.ids ? dragged.some((id) => targetIds.includes(id)) : mesas(item).some((t) => ts.includes(t)))) return { ok: false, reason: "É a mesma mesa." };
+    if (item.kind === "comanda" && (target.ids ? target.ids.includes(item.id) : ts.includes(byId.get(item.id)?.table ?? -1))) return { ok: false, reason: "Já é desta mesa." };
+    if (item.kind === "conta" && (target.ids ? dragged.every((id) => target.ids!.includes(id)) : dragged.every((id) => ts.includes(byId.get(id)!.table)))) return { ok: false, reason: "Já é desta mesa." };
     if (!targetIds.length) return { ok: false, reason: "Mesa sem comanda aberta." };
     if (targetIds.some(inGrupo)) return { ok: false, reason: SEPARADA };
   } else if (target.kind === "nova") {
@@ -101,8 +135,11 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
   const contaN = (e: Entry) => entries.filter((x) => x.grupo === e.grupo).indexOf(e) + 1;
 
   // Fora (faixa de separar): sai da conta com outras, ou do grupo
-  const source = item.kind === "comanda" ? entryOf(item.id) : null;
+  const source = item.kind === "mesa" ? null : entryOf(dragged[0]);
   if (target.kind === "sozinha" && (!source || (source.ids.length < 2 && !source.grupo))) return { ok: false, reason: "Já está sozinha." };
+  // Conta inteira na faixa: num grupo, sai dele (junta); fora, desfaz a conta junta
+  const undoJoin = item.kind === "conta" && target.kind === "sozinha" && !source!.grupo;
+  if (target.kind === "nova" && item.kind === "conta" && source?.grupo === target.grupo) return { ok: false, reason: "Já é uma conta deste grupo." };
   // No grupo maior (fora das contas): vira conta própria; já sozinha nele, nada muda
   if (target.kind === "nova" && source?.grupo === target.grupo && source.ids.length === 1) return { ok: false, reason: "Já está numa conta só dela." };
 
@@ -146,11 +183,14 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
     } else {
       const ts = mesas(target);
       label = ts.length > 1 ? `Juntar às mesas ${ts.join(" + ")}` : `Juntar à mesa ${ts[0]}`;
-      message = `A ${dn} entrou na conta ${ts.length > 1 ? `das mesas ${ts.join(" + ")}` : `da mesa ${ts[0]}`}.`;
+      message = `${who} ${many ? "entraram" : "entrou"} na conta ${ts.length > 1 ? `das mesas ${ts.join(" + ")}` : `da mesa ${ts[0]}`}.`;
     }
+  } else if (undoJoin) {
+    label = "Separar as comandas";
+    message = `${who} ficaram cada uma na sua conta.`;
   } else if (target.kind === "sozinha") {
     label = source!.grupo ? "Separar do grupo" : "Separar da conta";
-    message = source!.grupo ? `A ${dn} saiu do grupo.` : `A ${dn} saiu da conta.`;
+    message = source!.grupo ? `${who} ${many ? "saíram" : "saiu"} do grupo.` : `A ${dn} saiu da conta.`;
   } else {
     label = "Nova conta";
   }
@@ -181,6 +221,11 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
   } else if (target.kind === "nova") {
     receiver = { grupo: target.grupo, ids: [...dragged], pending: null };
     insertAfterGrupo(target.grupo, receiver, receiver);
+  } else if (undoJoin) {
+    // Cada comanda numa conta só dela (no lugar da conta junta)
+    const singles = dragged.map((id) => ({ grupo: null, ids: [id], pending: null }));
+    after.splice(entries.indexOf(source!) + 1, 0, ...singles);
+    receiver = singles[0];
   } else {
     // Fora: sai da conta e do grupo
     receiver = { grupo: null, ids: [...dragged], pending: null };
@@ -188,7 +233,7 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
   }
   if (receiver.ids.length > MAX_COMANDAS_PER_CONTA) return { ok: false, reason: `Uma conta vai até ${MAX_COMANDAS_PER_CONTA} comandas.` };
   after = after.filter((e) => e.ids.length > 0);
-  if (target.kind === "nova") message = `A ${dn} virou a Conta ${after.filter((x) => x.grupo === target.grupo).indexOf(receiver) + 1}.`;
+  if (target.kind === "nova") message = `${who} ${many ? "viraram" : "virou"} a Conta ${after.filter((x) => x.grupo === target.grupo).indexOf(receiver) + 1}.`;
   if (split) message = `${dn} e ${num(targetIds[0])} viraram a Conta ${after.filter((x) => x.grupo === receiver.grupo).indexOf(receiver) + 1}.`;
   // Mesa separada que ficou com uma conta só deixa de ser separada
   for (const g of grupos) if (after.filter((e) => e.grupo === g).length < 2) after = after.map((e) => (e.grupo === g ? { ...e, grupo: null } : e));
@@ -199,6 +244,36 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
     .map((e) => e.ids.map(num));
 
   return { ok: true, label, message, before, after: toScopes(after), printed };
+}
+
+/**
+ * Passar a comanda para outra mesa (arrastar para o cartão da mesa, ou "m12" no
+ * Mover para…). Não junta conta: se ela estava numa conta com outras (ou numa
+ * mesa separada), sai dela. Conta com pagamento não deixa.
+ * Com várias (a conta junta inteira): todas vão para a mesa e continuam juntas;
+ * se a conta era de uma mesa separada, sai do grupo.
+ */
+export function planTableMove(id: string | string[], table: number, ctx: { open: OpenComanda[]; pendings: PendingConta[] }): DropPlan {
+  const ids = Array.isArray(id) ? id : [id];
+  const cs = ids.map((x) => ctx.open.find((c) => c.id === x)).filter((c): c is OpenComanda => !!c);
+  if (!cs.length) return { ok: false, reason: "Comanda não está aberta." };
+  if (!Number.isInteger(table) || table < 1 || table > 999) return { ok: false, reason: "Mesa de 1 a 999." };
+  const moving = cs.filter((c) => c.table !== table);
+  if (!moving.length) return { ok: false, reason: "Já é desta mesa." };
+  const openIds = new Set(ctx.open.map((x) => x.id));
+  const mines = [...new Set(cs.map((c) => ctx.pendings.find((p) => p.comandaIds.includes(c.id))).filter((p): p is PendingConta => !!p))];
+  if (mines.some((p) => p.payments.length)) return { ok: false, reason: PAGO };
+  const tables = moving.map((c): TableMove => ({ id: c.id, number: c.number, from: c.table, to: table }));
+  const label = `Passar para a mesa ${table}`;
+  const who = cs.length > 1 ? `As ${cs.map((c) => c.number).join(" + ")} passaram` : `A ${cs[0].number} passou`;
+  const mine = mines[0] ?? null;
+  // Uma comanda: sai da conta com outras; a conta inteira: só sai do grupo
+  const leave = cs.length > 1 ? !!mine?.grupo && mines.length === 1 : !!mine && (!!mine.grupo || mine.comandaIds.some((x) => x !== cs[0].id && openIds.has(x)));
+  if (!leave) return { ok: true, label, message: `${who} para a mesa ${table}.`, before: [], after: [], printed: [], tables };
+  const sep = planDrop(cs.length > 1 ? { kind: "conta", pendingId: mine!.id } : { kind: "comanda", id: cs[0].id }, { kind: "sozinha" }, ctx);
+  if (!sep.ok) return sep;
+  const out = mine!.grupo ? "do grupo" : "da conta";
+  return { ...sep, label, message: `${who} para a mesa ${table} e ${cs.length > 1 ? "saíram" : "saiu"} ${out}.`, tables };
 }
 
 /** Agrupa por grupo, na ordem em que aparecem. */

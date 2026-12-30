@@ -417,3 +417,30 @@ describe("código do item nas linhas (Resumo do dia)", () => {
     expect(plain.rows.find((r) => r.type === "entrada")!.code).toBeUndefined();
   });
 });
+
+describe("conta: aniversariante (a entrada sai pela regra)", () => {
+  const aniv = (id: string, number: number, lines: BillLine[]): BillComanda => ({ ...comanda(id, number, lines), aniversariante: true });
+
+  it("a entrada da comanda sai inteira, marcada como regra", () => {
+    const bill = computeBill([aniv("a", 1001, [CHOPP()])], DEFAULT_CLOSING_RULES, [], ON);
+    const e = bill.rows.find((r) => r.type === "entrada")!;
+    expect(e).toMatchObject({ auto: "aniversariante", netCents: 0, adjustment: null });
+    expect(e.discountCents).toBe(e.grossCents);
+    expect(e.grossCents).toBeGreaterThan(0);
+  });
+
+  it("não entra no desconto por consumo (vai para a outra entrada)", () => {
+    const rules: ClosingRules = { ...DEFAULT_CLOSING_RULES, consumo: { ...DEFAULT_CLOSING_RULES.consumo, enabled: true, everyCents: 10000, mode: "valor", amount: 1000 } };
+    const bill = computeBill([aniv("a", 1001, [line(1, "Garrafa", 15000)]), comanda("b", 1002, [line(2, "Porção", 6000)])], rules, [], { ...ON, service: false });
+    const [ea, eb] = bill.rows.filter((r) => r.type === "entrada");
+    expect([ea.auto, ea.netCents]).toEqual(["aniversariante", 0]);
+    expect([eb.auto, eb.netCents]).toEqual(["consumo", 1500]);
+  });
+
+  it("não entra em combo com entrada, e ajuste na entrada dele é ignorado com aviso", () => {
+    const bill = computeBill([aniv("a", 1001, [CHOPP(), PIZZA()])], PROMO, [adj({ target: { kind: "entrada", comandaId: "a" }, mode: "valor", amount: 500, reason: "x" })], ON);
+    expect(bill.rows.some((r) => r.type === "combo")).toBe(false);
+    expect(bill.rows.find((r) => r.type === "entrada")).toMatchObject({ auto: "aniversariante", netCents: 0 });
+    expect(bill.warnings.join(" ")).toContain("aniversariante");
+  });
+});
