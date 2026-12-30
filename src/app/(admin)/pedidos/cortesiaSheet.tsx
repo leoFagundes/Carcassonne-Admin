@@ -83,11 +83,11 @@ export default function CortesiaSheet({ number, lines, current, byName, onApply,
       autoFocus="[data-row]"
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <span className="mr-auto text-sm text-primary-gold/70 tabular-nums">{count ? `${count} ${count === 1 ? "item" : "itens"} · −${formatBRL(total)}` : "Nenhum item"}</span>
+          <span className="basis-full text-sm text-primary-gold/70 tabular-nums sm:mr-auto sm:basis-auto">{count ? `${count} ${count === 1 ? "item" : "itens"} · −${formatBRL(total)}` : "Nenhum item"}</span>
           <button type="button" onClick={onClose} className="h-11 cursor-pointer rounded-xl px-4 text-sm text-primary-gold/70 hover:text-primary-gold">
             Cancelar
           </button>
-          <button type="button" onClick={apply} title="Ctrl+Enter" className="flex h-11 cursor-pointer items-center gap-2 rounded-xl bg-primary-gold px-5 text-sm font-bold text-primary-black hover:brightness-105">
+          <button type="button" onClick={apply} title="Ctrl+Enter" className="flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 sm:flex-none rounded-xl bg-primary-gold px-5 text-sm font-bold text-primary-black hover:brightness-105">
             <LuGift size={15} aria-hidden /> {current.length && !count ? "Tirar as cortesias" : "Aplicar"}
           </button>
         </div>
@@ -144,7 +144,9 @@ export default function CortesiaSheet({ number, lines, current, byName, onApply,
             className="h-10 rounded-xl border border-primary-gold/30 bg-primary-black/60 px-3 text-sm font-normal text-primary-gold outline-none focus:border-primary-gold"
           />
         </label>
-        <p className="text-[11px] text-primary-gold/60">Teclado: ↑ ↓ escolhem o item (marcado), ← → ou − + mudam a quantidade, 0 a 9 dão a quantidade, Ctrl+Enter aplica. Grava ao imprimir, separar ou abrir a conta.</p>
+        <p className="text-[11px] text-primary-gold/60">
+          Grava ao imprimir, separar ou abrir a conta. <span className="hidden md:inline">Teclado: ↑ ↓ escolhem o item (marcado), ← → ou − + mudam a quantidade, 0 a 9 dão a quantidade, Ctrl+Enter aplica.</span>
+        </p>
       </div>
     </BottomSheet>
   );

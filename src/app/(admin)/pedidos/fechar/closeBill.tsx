@@ -339,7 +339,8 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
           <h1 id="close-title" className="text-lg font-semibold text-primary-gold">
             Fechar conta
           </h1>
-          <ul className="flex flex-wrap items-center gap-1.5" aria-label={many ? "Comandas e a conta de cada uma" : "Comandas na conta"}>
+          {/* Celular: título e Sair na primeira linha; as comandas embaixo */}
+          <ul className="flex flex-wrap items-center gap-1.5 max-sm:order-2 max-sm:basis-full" aria-label={many ? "Comandas e a conta de cada uma" : "Comandas na conta"}>
             {openSlots.flatMap((s) =>
               comandasOf(s).map((c) => {
                 const n = slots.indexOf(s) + 1;
@@ -385,7 +386,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
               e.preventDefault();
               addComanda();
             }}
-            className="flex h-9 items-center gap-1 rounded-lg border border-dashed border-primary-gold/30 pl-2 pr-1 focus-within:border-primary-gold"
+            className="flex h-9 items-center gap-1 rounded-lg max-sm:order-2 border border-dashed border-primary-gold/30 pl-2 pr-1 focus-within:border-primary-gold"
           >
             <LuPlus size={14} className="text-primary-gold/65" aria-hidden />
             <input
@@ -409,7 +410,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
               type="button"
               onClick={() => setSeparating(true)}
               title="Escolher quais comandas pagam juntas (cada grupo vira uma conta, aqui mesmo)"
-              className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/25 px-2.5 text-xs font-semibold text-primary-gold/75 transition-colors hover:border-primary-gold hover:text-primary-gold"
+              className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/25 px-2.5 text-xs font-semibold max-sm:order-2 text-primary-gold/75 transition-colors hover:border-primary-gold hover:text-primary-gold"
             >
               <LuUnlink size={13} aria-hidden /> {many ? "Mudar as contas" : "Separar em contas"}
             </button>
@@ -417,7 +418,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
           <button
             type="button"
             onClick={() => (dirty && !confirmExit ? setConfirmExit(true) : onClose())}
-            className={`ml-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-sm transition-colors ${
+            className={`ml-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-sm transition-colors max-sm:order-1 ${
               confirmExit ? "bg-invalid-color/15 font-semibold text-invalid-color" : "text-primary-gold/60 hover:text-primary-gold"
             }`}
           >
@@ -452,7 +453,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
             </button>
           </div>
         ) : (
-          <div className="mx-auto grid max-w-6xl gap-4 p-3 sm:p-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-4 p-3 sm:p-5 lg:grid-cols-[minmax(0,1fr)_380px]">
             <div className={`flex min-w-0 flex-col ${many ? "gap-6" : "gap-3"}`}>
               {slots.map((s, i) =>
                 s.closed ? (
@@ -495,7 +496,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
               {!canDiscount && <p className="text-[11px] text-primary-gold/60">Desconto, cortesia e cancelar item: só quem tem a permissão &ldquo;Dar desconto e cortesia&rdquo;.</p>}
             </div>
 
-            <div ref={setSideEl} className="flex flex-col gap-3 lg:sticky lg:top-0 lg:self-start" />
+            <div ref={setSideEl} className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-0 lg:self-start" />
           </div>
         )}
       </div>

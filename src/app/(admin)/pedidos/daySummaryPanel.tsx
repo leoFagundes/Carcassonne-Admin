@@ -72,7 +72,7 @@ export default function DaySummaryPanel({ contas, isToday }: { contas: Conta[]; 
             <Tile label="Serviço" value={formatBRL(s.serviceCents)} hint={s.totalCents ? `${Math.round((s.serviceCents / s.totalCents) * 100)}% do total` : "—"} />
           </div>
 
-          <div className="grid gap-2 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             <Box title="Formas de pagamento" icon={<LuCreditCard size={14} className="text-primary-gold/70" aria-hidden />} aside={paid ? formatBRL(paid) : undefined}>
               {s.payments.length ? (
                 <ul className="flex flex-col gap-2.5">

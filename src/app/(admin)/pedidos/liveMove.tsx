@@ -168,7 +168,7 @@ export function TableSheet({ comandas, open, pendings, onPick, onClose }: Omit<P
   return (
     <BottomSheet
       title={many ? `Mudar a conta ${nums} de mesa` : `Mudar a ${nums} de mesa`}
-      subtitle={`hoje na ${tables.length > 1 ? `mesas ${tables.join(" + ")}` : `mesa ${tables[0]}`} · ${formatBRL(comandas.reduce((t, c) => t + c.totalCents, 0))}`}
+      subtitle={`hoje ${tables.length > 1 ? `nas mesas ${tables.join(" + ")}` : `na mesa ${tables[0]}`} · ${formatBRL(comandas.reduce((t, c) => t + c.totalCents, 0))}`}
       onClose={onClose}
       autoFocus="input"
     >

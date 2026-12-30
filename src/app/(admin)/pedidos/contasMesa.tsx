@@ -85,7 +85,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
   const [failed, setFailed] = useState<string>("");
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
   // A comanda que o teclado mexe (marcada na lista)
-  const [cur, setCur] = useState(0);
+  const [rowAt, setRowAt] = useState(0);
 
   // Pedidos de cada comanda, ao vivo (o total muda se chegar pedido)
   const [orders, setOrders] = useState<Record<string, ComandaOrder[]>>({});
@@ -169,7 +169,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
       return void run("print");
     }
     if (e.ctrlKey || e.altKey || e.metaKey || isTypingTarget(e.target) || !shownIds.length) return;
-    const j = Math.min(cur, shownIds.length - 1);
+    const j = Math.min(rowAt, shownIds.length - 1);
     const id = shownIds[j];
     const at = shownAssign[j];
     const k = e.key.toLowerCase();
@@ -181,7 +181,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const next = Math.max(0, Math.min(shownIds.length - 1, j + (e.key === "ArrowDown" ? 1 : -1)));
-      setCur(next);
+      setRowAt(next);
       focusRow(next);
     } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") go(Math.max(0, Math.min(count, at + (e.key === "ArrowRight" ? 1 : -1))));
     else if (/^[1-9]$/.test(e.key)) go(Math.min(count, Number(e.key) - 1));
@@ -216,7 +216,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
       onOpen(plans[openIdx].ids.map((id) => byId.get(id)!).filter(Boolean));
       return;
     }
-    addAlert(mode === "print" ? (r.printed === 1 ? `1 conta enviada para a impressora (${sector}).` : `${r.printed} contas enviadas para a impressora (${sector}).`) : "Contas separadas.");
+    addAlert(mode === "print" ? (r.printed === 1 ? `1 conta enviada para a impressora (${sector}).` : `${r.printed} contas enviadas para a impressora (${sector}).`) : plans.length > 1 ? "Contas separadas." : "Conta gravada.");
     onClose();
   }
 
@@ -240,7 +240,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
         <div className="flex flex-col gap-2">
           {askClose && (
             <p role="alert" className="rounded-lg border border-orange-300/35 bg-orange-300/[0.07] px-3 py-2 text-xs text-orange-100">
-              As cortesias escolhidas ainda não foram gravadas: <strong>Só separar</strong> ou <strong>Imprimir</strong> grava. Fechar de novo descarta.
+              As cortesias escolhidas ainda não foram gravadas: <strong>{count === 1 ? "Só gravar" : "Só separar"}</strong> ou <strong>Imprimir</strong> grava. Fechar de novo descarta.
             </p>
           )}
           {(failed || ordersFailed) && (
@@ -256,7 +256,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
               title={onApply ? "Separa as contas no fechamento, sem imprimir" : "Grava as contas sem imprimir (as juntas ficam em montagem)"}
               className="h-12 cursor-pointer rounded-xl border border-primary-gold/30 px-4 text-sm font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold hover:text-primary-gold disabled:opacity-50"
             >
-              {busy === "save" ? "Gravando…" : onApply ? "Separar" : "Só separar"}
+              {busy === "save" ? "Gravando…" : onApply ? "Separar" : count === 1 ? "Só gravar" : "Só separar"}
             </button>
             <button
               type="button"
@@ -284,13 +284,13 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
             const cur = shownAssign[j];
             const isLocked = locked.has(id);
             const st = statusOf(id);
-            const on = j === Math.min(cur, shownIds.length - 1);
+            const on = j === Math.min(rowAt, shownIds.length - 1);
             return (
               <li
                 key={id}
                 aria-current={on || undefined}
-                onFocusCapture={() => setCur(j)}
-                onPointerDownCapture={() => setCur(j)}
+                onFocusCapture={() => setRowAt(j)}
+                onPointerDownCapture={() => setRowAt(j)}
                 className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border bg-secondary-black/50 px-3 py-2 ${on ? "border-primary-gold/60" : "border-primary-gold/15"}`}
               >
                 <span className="flex min-w-[6.5rem] flex-col leading-tight">
@@ -300,7 +300,8 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                     {st && <span className={`ml-1 ${st.tone}`}>· {st.text}</span>}
                   </span>
                 </span>
-                <span className="flex flex-wrap items-center gap-1.5">
+                {/* No celular, os botões ficam embaixo; o número da conta, ao lado da comanda */}
+                <span className="order-last flex basis-full flex-wrap items-center gap-1.5 empty:hidden sm:order-none sm:basis-auto">
                   {billing.services.setComandaAniversariante && (
                     <button
                       type="button"
@@ -341,7 +342,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                   }}
                   role="radiogroup"
                   aria-label={`Conta da comanda ${c.number}`}
-                  className="ml-auto flex flex-wrap items-center gap-1.5"
+                  className="ml-auto flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 sm:flex-initial"
                 >
                   {isLocked && <LuLock size={13} className="text-orange-200/70" aria-label="Tem pagamento: mudar no fechamento" />}
                   {Array.from({ length: count }, (_, n) => {
@@ -408,7 +409,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                       <span className="font-mono">{numbers}</span>
                       {tag && <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${tag.tone}`}>{tag.text}</span>}
                     </span>
-                    <span className="truncate text-[11px] text-primary-gold/70">{notes.length ? notes.join(" · ") : p.ids.length > 1 ? "sem combo nem desconto de consumo" : " "}</span>
+                    <span className="text-[11px] text-primary-gold/70">{notes.length ? notes.join(" · ") : p.ids.length > 1 ? "sem combo nem desconto de consumo" : " "}</span>
                   </span>
                   <span className="shrink-0 text-right text-base font-bold text-primary-gold tabular-nums">{bill ? formatBRL(bill.totalCents) : "…"}</span>
                   {onOpen && (

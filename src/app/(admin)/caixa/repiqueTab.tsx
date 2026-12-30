@@ -215,18 +215,22 @@ export default function RepiqueTab({ month, onMonth }: { month: string | null; o
               <thead>
                 <tr>
                   <th className={th}>Pessoa</th>
-                  <th className={`${th} text-right`}>Dias trabalhados</th>
+                  <th className={`${th} ${withDeductions ? "max-sm:hidden" : ""} text-right`}>Dias trabalhados</th>
                   {withDeductions && <th className={`${th} text-right`}>Repique</th>}
                   {withDeductions && <th className={`${th} text-right`}>Consumo</th>}
-                  {withDeductions && carriedTotal > 0 && <th className={`${th} text-right`}>Do mês anterior</th>}
+                  {withDeductions && carriedTotal > 0 && <th className={`${th} max-sm:hidden text-right`}>Do mês anterior</th>}
                   <th className={`${th} text-right`}>Recebe</th>
                 </tr>
               </thead>
               <tbody>
                 {withDeductions && balances.map((b) => (
                   <tr key={b.id}>
-                    <td className={`${td} font-medium text-primary-gold`}>{b.name}</td>
-                    <td className={`${td} text-right`}>{b.days}</td>
+                    <td className={`${td} font-medium text-primary-gold`}>
+                      {b.name}
+                      {/* Celular: os dias e o saldo do mês anterior ficam embaixo do nome e do consumo */}
+                      <span className="block text-[10px] font-normal text-primary-gold/50 sm:hidden">{b.days} {b.days === 1 ? "dia" : "dias"}</span>
+                    </td>
+                    <td className={`${td} max-sm:hidden text-right`}>{b.days}</td>
                     <td className={`${td} text-right`}>{brl(b.repique)}</td>
                     <td className={`${td} text-right`}>
                       {b.consumo ? (
@@ -241,9 +245,10 @@ export default function RepiqueTab({ month, onMonth }: { month: string | null; o
                       ) : (
                         "—"
                       )}
+                      {b.carried > 0 && <span className="block text-[10px] text-primary-gold/50 sm:hidden">− {brl(b.carried)} do mês anterior</span>}
                     </td>
-                    {carriedTotal > 0 && <td className={`${td} text-right`}>{b.carried ? `− ${brl(b.carried)}` : "—"}</td>}
-                    <td className={`${td} text-right text-base font-semibold ${b.net < 0 ? "text-[#ffbd80]" : "text-primary-gold"}`}>
+                    {carriedTotal > 0 && <td className={`${td} max-sm:hidden text-right`}>{b.carried ? `− ${brl(b.carried)}` : "—"}</td>}
+                    <td className={`${td} text-right text-sm font-semibold sm:text-base ${b.net < 0 ? "text-[#ffbd80]" : "text-primary-gold"}`}>
                       {b.net < 0 ? `deve ${brl(-b.net)}` : brl(b.net)}
                     </td>
                   </tr>

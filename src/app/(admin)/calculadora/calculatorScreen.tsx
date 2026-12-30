@@ -45,7 +45,7 @@ import {
 } from "@/pedidos/calculator";
 import { cleanMoves, type ComandaMoves } from "@/pedidos/comandaSplit";
 import { entradaPriceFor, type ClosingRules } from "@/pedidos/closingRules";
-import { MAX_COMANDAS_PER_CONTA, type SplitShare } from "@/pedidos/contas";
+import { MAX_COMANDAS_PER_CONTA, ofPart, type SplitShare } from "@/pedidos/contas";
 import {
   cleanLiveQuery,
   liveTargets,
@@ -1169,7 +1169,7 @@ export default function CalculatorScreen({
               <button
                 type="button"
                 onClick={goReceive}
-                aria-label={`Receber de ${nextOpen.label} (${formatBRL(nextOpen.leftCents)})`}
+                aria-label={`Receber ${ofPart(nextOpen.label)} (${formatBRL(nextOpen.leftCents)})`}
                 className="flex h-12 shrink-0 cursor-pointer flex-col items-center justify-center rounded-xl bg-primary-gold px-3.5 leading-tight text-primary-black hover:brightness-105 active:scale-95"
               >
                 <span className="text-sm font-bold">Receber</span>

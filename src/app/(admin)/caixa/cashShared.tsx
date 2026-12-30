@@ -260,7 +260,7 @@ export function Bar({ ratio, tone = "gold" }: { ratio: number; tone?: "gold" | "
   );
 }
 
-/** Contêiner de tabela com rolagem lateral (celular). */
+/** Contêiner de tabela. No celular, cada tabela mostra só as colunas que cabem (`wideCol` nas outras); a rolagem lateral é a reserva. */
 export function TableWrap({ children }: { children: ReactNode }) {
   return (
     <div className="w-full overflow-x-auto rounded-2xl border border-primary-gold/15 bg-secondary-black/40">
@@ -269,5 +269,8 @@ export function TableWrap({ children }: { children: ReactNode }) {
   );
 }
 
-export const th = "px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-[0.1em] text-primary-gold/55 border-b border-primary-gold/15 whitespace-nowrap";
-export const td = "px-3 py-2 border-b border-primary-gold/[0.07] whitespace-nowrap";
+/** Coluna que só aparece em tela larga. */
+export const wideCol = "max-lg:hidden";
+
+export const th = "px-2 sm:px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-[0.1em] text-primary-gold/55 border-b border-primary-gold/15 whitespace-nowrap";
+export const td = "px-2 sm:px-3 py-2 border-b border-primary-gold/[0.07] whitespace-nowrap";

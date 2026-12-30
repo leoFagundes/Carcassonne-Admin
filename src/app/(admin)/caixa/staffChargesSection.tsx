@@ -192,7 +192,7 @@ export default function StaffChargesSection({
           >
             <label className="flex min-w-0 flex-col gap-1">
               <span className="text-[10px] text-primary-gold/45">Quem consumiu</span>
-              <select id="staff-charge-who" value={who} onChange={(e) => setWho(e.target.value)} className={fieldCls}>
+              <select id="staff-charge-who" value={who} onChange={(e) => setWho(e.target.value)} className={`${fieldCls} h-[38px]`}>
                 <option value="">Escolha…</option>
                 {people.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -203,7 +203,7 @@ export default function StaffChargesSection({
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-[10px] text-primary-gold/45">Valor</span>
-              <input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" placeholder="0,00" className={`${fieldCls} text-right tabular-nums`} />
+              <input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" placeholder="0,00" className={`${fieldCls} h-[38px] text-right tabular-nums`} />
             </label>
             <button
               type="submit"

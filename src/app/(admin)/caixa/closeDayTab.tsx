@@ -450,6 +450,8 @@ function DayForm({
   // Rascunho guardado neste aparelho: volta sozinho se o fechamento não mudou desde então
   // (e se os valores não vieram agora dos Pedidos); senão, fica à escolha
   const basedOn = existing?.updatedAt ?? null;
+  // Celular: o resumo fixo mostra só Total e Líquido, para não cobrir os campos
+  const [allSums, setAllSums] = useState(false);
   const [stored] = useState(() => (readOnly ? null : loadDayDraft(date)));
   const restored = stored && stored.basedOn === basedOn && !fromPedidos ? stored : null;
   const [pendingDraft, setPendingDraft] = useState<CashDayDraft | null>(stored && !restored ? stored : null);
@@ -924,15 +926,23 @@ function DayForm({
       <StaffChargesSection date={date} charges={staffCharges} onChange={setStaffCharges} staff={settings.staff} readOnly={readOnly} />
 
       <section className="sticky bottom-0 z-10 flex flex-col gap-3 rounded-2xl border border-primary-gold/30 bg-primary-black/95 p-3.5 backdrop-blur">
-        <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-3">
+        <div className={`grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-4 ${allSums ? "" : "max-sm:[&>*:nth-child(n+3)]:hidden"}`}>
           <Sum label="Total" value={brl(totals.total)} info={CASH_TIPS.total} strong />
-          <Sum label="Taxas das maquininhas" value={brl(totals.fees)} info={CASH_TIPS.taxas} />
           <Sum label="Líquido depois das taxas" value={brl(totals.net)} info={CASH_TIPS.liquido} />
+          <Sum label="Taxas das maquininhas" value={brl(totals.fees)} info={CASH_TIPS.taxas} />
           <Sum label="Venda (sem repique)" value={brl(totals.sales)} info={CASH_TIPS.venda} />
           <Sum label="Repique" value={brl(totals.repique)} info={CASH_TIPS.repique} />
           <Sum label="Ticket médio" value={totals.ticket === null ? "—" : brl(totals.ticket)} info={CASH_TIPS.ticket} />
           <Sum label="Ticket real" value={totals.ticketReal === null ? "—" : brl(totals.ticketReal)} info={CASH_TIPS.ticketReal} />
         </div>
+        <button
+          type="button"
+          aria-expanded={allSums}
+          onClick={() => setAllSums((v) => !v)}
+          className="-my-1 cursor-pointer self-start py-1 text-[11px] text-primary-gold/65 underline decoration-primary-gold/30 underline-offset-4 sm:hidden"
+        >
+          {allSums ? "Mostrar menos" : "Taxas, venda, repique e ticket"}
+        </button>
         {!readOnly && (
           <div className="flex flex-wrap items-center justify-end gap-2">
             <span className="mr-auto text-[11px] text-primary-gold/45">
@@ -991,7 +1001,7 @@ function Sum({ label, value, info, strong }: { label: string; value: string; inf
   return (
     <div className="flex min-w-0 flex-col">
       <span className="flex min-w-0 items-center gap-1 text-[10px] uppercase tracking-[0.1em] text-primary-gold/45">
-        <span className="truncate">{label}</span>
+        <span className="leading-tight">{label}</span>
         {info && <InfoTip text={info} label={"O que é " + label + "?"} />}
       </span>
       <span className={`tabular-nums ${strong ? "text-lg font-bold text-primary-gold" : "text-sm font-semibold text-primary-gold/85"}`}>{value}</span>

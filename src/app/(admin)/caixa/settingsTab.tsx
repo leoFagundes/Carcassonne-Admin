@@ -318,7 +318,7 @@ function SettingsForm({ saved }: { saved: CashSettings }) {
           {draft.methods.map((m, i) => (
             <div
               key={m.id}
-              className={`grid grid-cols-[3.5rem_4.5rem_minmax(0,1fr)] items-center gap-2 rounded-xl border border-primary-gold/10 p-2 md:grid-cols-[3.5rem_4.5rem_minmax(0,1fr)_8rem_5.5rem_2.5rem_1.75rem] md:border-0 md:p-0 ${m.active ? "" : "opacity-55"}`}
+              className={`grid grid-cols-[3.5rem_minmax(0,1fr)_4.5rem_2.5rem] items-center gap-2 rounded-xl border border-primary-gold/10 p-2 md:grid-cols-[3.5rem_4.5rem_minmax(0,1fr)_8rem_5.5rem_2.5rem_1.75rem] md:border-0 md:p-0 ${m.active ? "" : "opacity-55"}`}
             >
               <span className="flex gap-0.5">
                 <button
@@ -346,7 +346,7 @@ function SettingsForm({ saved }: { saved: CashSettings }) {
                 inputMode="numeric"
                 placeholder="—"
                 aria-label="Código"
-                className={`${inputCls} text-center tabular-nums`}
+                className={`${inputCls} max-md:order-2 text-center tabular-nums`}
               />
               <input
                 value={m.name}
@@ -354,7 +354,7 @@ function SettingsForm({ saved }: { saved: CashSettings }) {
                 onChange={(e) => setMethod(i, { name: e.target.value })}
                 placeholder="Nome"
                 aria-label="Nome da forma"
-                className={inputCls}
+                className={`${inputCls} max-md:order-1`}
               />
               <select
                 value={m.kind}
@@ -362,7 +362,7 @@ function SettingsForm({ saved }: { saved: CashSettings }) {
                   setMethod(i, { kind: e.target.value as CashKind })
                 }
                 aria-label="Tipo"
-                className={`${inputCls} col-span-1`}
+                className={`${inputCls} max-md:order-4 max-md:col-start-2`}
               >
                 {CASH_KINDS.map((k) => (
                   <option key={k.id} value={k.id} className="bg-primary-black">
@@ -370,7 +370,7 @@ function SettingsForm({ saved }: { saved: CashSettings }) {
                   </option>
                 ))}
               </select>
-              <span className="relative flex items-center">
+              <span className="relative flex items-center max-md:order-5">
                 <input
                   value={m.fee}
                   onChange={(e) => setMethod(i, { fee: e.target.value })}
@@ -382,13 +382,15 @@ function SettingsForm({ saved }: { saved: CashSettings }) {
                   %
                 </span>
               </span>
-              <Switch
-                on={m.active}
-                onChange={(active) => setMethod(i, { active })}
-                label={`${m.name || "Forma"} ativa`}
-              />
+              <span className="flex max-md:order-3">
+                <Switch
+                  on={m.active}
+                  onChange={(active) => setMethod(i, { active })}
+                  label={`${m.name || "Forma"} ativa`}
+                />
+              </span>
               {savedIds.has(m.id) ? (
-                <span />
+                <span className="max-md:hidden" />
               ) : (
                 <button
                   type="button"
@@ -399,7 +401,7 @@ function SettingsForm({ saved }: { saved: CashSettings }) {
                     }))
                   }
                   aria-label="Remover"
-                  className="p-1 text-primary-gold/40 hover:text-invalid-color cursor-pointer"
+                  className="max-md:order-6 justify-self-center p-1 text-primary-gold/40 hover:text-invalid-color cursor-pointer"
                 >
                   <LuX size={14} />
                 </button>

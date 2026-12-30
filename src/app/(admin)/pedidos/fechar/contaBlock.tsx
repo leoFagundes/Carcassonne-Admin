@@ -902,13 +902,13 @@ export default function ContaBlock({
           {error}
         </p>
       )}
-      {/* Celular: total e "Fechar conta" na primeira linha; imprimir embaixo */}
-      <div className="order-2 flex basis-full items-center gap-2 sm:order-none sm:ml-auto sm:basis-auto">
+      {/* Celular e tablet: total e "Fechar conta" na primeira linha; imprimir embaixo */}
+      <div className="order-2 flex basis-full flex-wrap items-center gap-2 lg:order-none lg:ml-auto lg:basis-auto">
         <button
           type="button"
           disabled={!bill || loading || busy !== null}
           onClick={() => void print()}
-          className="flex h-11 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-primary-gold/30 px-3 text-sm text-primary-gold/85 transition-colors hover:border-primary-gold disabled:opacity-40"
+          className="flex h-11 flex-auto cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-primary-gold/30 px-2.5 text-sm sm:px-3 lg:flex-none text-primary-gold/85 transition-colors hover:border-primary-gold disabled:opacity-40"
         >
           {busy === "print" ? <LuLoaderCircle size={15} className="animate-spin" /> : <LuPrinter size={15} />}{" "}
           <span className="sm:hidden">{printed ? "Reimprimir" : "Imprimir"}</span>
@@ -916,7 +916,7 @@ export default function ContaBlock({
           <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/60 lg:inline">{printKey}</kbd>
         </button>
         <label
-          className={`flex h-11 cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-xl border px-3 text-xs font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-gold/60 ${
+          className={`flex h-11 flex-auto cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-2.5 text-xs sm:px-3 lg:flex-none font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-gold/60 ${
             printOnClose
               ? "border-primary-gold/50 bg-primary-gold/[0.09] text-primary-gold"
               : "border-primary-gold/15 text-primary-gold/60 hover:border-primary-gold/35 hover:text-primary-gold/85"
@@ -929,13 +929,13 @@ export default function ContaBlock({
           >
             {printOnClose && <LuCheck size={11} strokeWidth={3} />}
           </span>
-          <LuPrinter size={13} aria-hidden className="opacity-80" />
+          <LuPrinter size={13} aria-hidden className="opacity-80 max-sm:hidden" />
           Imprimir ao fechar
         </label>
         {canDiscount && (
           <label
             title="Fica fora das estatísticas e do total do dia; dá para apagar depois na aba Contas"
-            className={`flex h-11 cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-xl border border-dashed px-3 text-xs font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet-300/60 ${
+            className={`flex h-11 flex-auto cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-dashed px-2.5 text-xs sm:px-3 lg:flex-none font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet-300/60 ${
               teste
                 ? "border-violet-300/70 bg-[repeating-linear-gradient(135deg,rgba(196,181,253,0.16)_0_7px,transparent_7px_14px)] text-violet-100"
                 : "border-violet-300/30 text-violet-200/55 hover:border-violet-300/55 hover:text-violet-100/85"
@@ -948,7 +948,7 @@ export default function ContaBlock({
             >
               {teste && <LuCheck size={11} strokeWidth={3} />}
             </span>
-            <LuFlaskConical size={13} aria-hidden className="opacity-80" />
+            <LuFlaskConical size={13} aria-hidden className="opacity-80 max-sm:hidden" />
             Teste
           </label>
         )}
@@ -957,10 +957,10 @@ export default function ContaBlock({
         type="button"
         disabled={!canFinish}
         onClick={() => void finish()}
-        className="order-1 ml-auto flex h-11 cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-b from-[#f0d382] to-primary-gold px-5 text-sm font-semibold text-primary-black shadow-[0_10px_26px_-12px_rgba(230,197,107,0.6)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 sm:order-none sm:ml-0"
+        className="order-1 ml-auto flex h-11 cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-b from-[#f0d382] to-primary-gold px-5 text-sm font-semibold text-primary-black shadow-[0_10px_26px_-12px_rgba(230,197,107,0.6)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 lg:order-none lg:ml-0"
       >
         {busy === "close" ? <LuLoaderCircle size={15} className="animate-spin" /> : null}
-        {many ? `Fechar a ${label}` : "Fechar conta"} <span className="hidden font-normal opacity-60 sm:inline">{finishKey}</span>
+        {many ? `Fechar a ${label}` : "Fechar conta"} <span className="hidden font-normal opacity-60 lg:inline">{finishKey}</span>
       </button>
     </>
   );

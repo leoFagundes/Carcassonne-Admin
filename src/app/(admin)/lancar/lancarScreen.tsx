@@ -212,6 +212,13 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const comandaInput = useRef<HTMLInputElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const [comandaText, setComandaText] = useState("");
+  // Comanda aceita: a busca só existe depois que o cardápio aparece, então o foco espera por ela
+  const focusSearch = useRef(false);
+  useEffect(() => {
+    if (!focusSearch.current || !searchInput.current) return;
+    focusSearch.current = false;
+    searchInput.current.focus({ preventScroll: true });
+  });
   const [comandaError, setComandaError] = useState("");
   const [target, setTarget] = useState<Target | null>(null);
   // Trocando a comanda/mesa (o campo volta a aparecer, os itens ficam)
@@ -370,7 +377,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
     setPending(null);
     setMoveAsk(null);
     setEditingTarget(false);
-    later(() => searchInput.current?.focus({ preventScroll: true }));
+    focusSearch.current = true;
   }
 
   /** Um toque: leva a comanda para a mesa digitada ou deixa onde está. */
@@ -1007,28 +1014,12 @@ export default function LancarScreen({ services }: { services: LancarServices })
           </form>
         ) : (
           <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2 rounded-xl border border-primary-gold/20 bg-secondary-black/60 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary-gold/20 bg-secondary-black/60 px-3 py-2">
               <span className="flex min-w-0 flex-1 flex-col leading-tight">
                 <span className="flex items-center gap-2">
                   <span className="font-mono text-lg font-bold text-primary-gold">{target.number}</span>
                 </span>
                 <span className="text-xs leading-snug [overflow-wrap:anywhere]">{tableNote}</span>
-                {open !== undefined && !(open && isFromPreviousDay(open, Date.now())) && (rules.customerName ? (
-                  <span className="mt-1.5 flex">
-                    {open ? (
-                      <CustomerNameField key={open.id} name={open.customerName} onSave={(name) => setComandaName(open.id, name)} />
-                    ) : (
-                      <CustomerNameField
-                        key={`nova-${target.number}`}
-                        name={newName?.number === target.number ? newName.name : ""}
-                        onSave={(name) => setNewName(name ? { number: target.number, name } : null)}
-                        note="vai junto no envio"
-                      />
-                    )}
-                  </span>
-                ) : open?.customerName ? (
-                  <span className="mt-1 text-xs font-semibold text-primary-gold/85">{open.customerName}</span>
-                ) : null)}
               </span>
               {open && open.orderCount > 0 && (
                 <button
@@ -1046,6 +1037,22 @@ export default function LancarScreen({ services }: { services: LancarServices })
               >
                 <LuPencil size={12} /> Trocar
               </button>
+              {open !== undefined && !(open && isFromPreviousDay(open, Date.now())) && (rules.customerName ? (
+                <span className="-mt-1 flex basis-full">
+                  {open ? (
+                    <CustomerNameField key={open.id} name={open.customerName} onSave={(name) => setComandaName(open.id, name)} />
+                  ) : (
+                    <CustomerNameField
+                      key={`nova-${target.number}`}
+                      name={newName?.number === target.number ? newName.name : ""}
+                      onSave={(name) => setNewName(name ? { number: target.number, name } : null)}
+                      note="vai junto no envio"
+                    />
+                  )}
+                </span>
+              ) : open?.customerName ? (
+                <span className="basis-full text-xs font-semibold text-primary-gold/85">{open.customerName}</span>
+              ) : null)}
             </div>
           </div>
         )}

@@ -141,16 +141,20 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
   useEffect(() => {
     if (!openList) return;
     const here = openList.filter((c) => tables.includes(c.table)).map((c) => c.number).sort((a, b) => a - b);
-    let nextGroups: MesaGroup[] = [];
-    setGroups((gs) => {
+    const withHere = (gs: MesaGroup[]) => {
       const missing = here.filter((n) => !gs.some((g) => g.number === n));
-      nextGroups = missing.length ? [...gs, ...missing.map((number) => ({ number, lines: [] }))].slice(0, MAX_MESA_COMANDAS) : gs;
-      return nextGroups;
-    });
+      return missing.length ? [...gs, ...missing.map((number) => ({ number, lines: [] }))].slice(0, MAX_MESA_COMANDAS) : gs;
+    };
+    setGroups(withHere);
     if (firstLoad.current) {
       firstLoad.current = false;
+      // Contado aqui, e não dentro do setGroups: o React pode rodar aquela função só depois
+      const nextGroups = withHere(groups);
       // Uma comanda só na mesa: já vem marcada
-      if (nextGroups.length === 1 && !stale(nextGroups[0].number)) setSelected([nextGroups[0].number]);
+      const only = nextGroups.length === 1 && !stale(nextGroups[0].number);
+      if (only) setSelected([nextGroups[0].number]);
+      // No computador, já dá para digitar: o item (uma comanda só) ou o número da comanda. No toque, o teclado não abre sozinho
+      if (!window.matchMedia("(pointer: coarse)").matches) ((only ? null : addInput.current) ?? searchInput.current)?.focus({ preventScroll: true });
     }
   }, [openList, tablesKey]);
 
@@ -217,6 +221,12 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
   }
 
   function addComanda() {
+    // Enter com o campo vazio: as comandas já estão marcadas, segue para os itens
+    if (!adding.trim() && sel.length) {
+      setAddErr("");
+      searchInput.current?.focus({ preventScroll: true });
+      return;
+    }
     const n = Number(adding.trim());
     if (!/^\d{1,5}$/.test(adding.trim()) || n < 1 || n > MAX_COMANDA) return setAddErr("Digite o número da comanda.");
     if (groups.some((g) => g.number === n)) {

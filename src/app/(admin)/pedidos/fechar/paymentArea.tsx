@@ -15,7 +15,7 @@ import { LuCheck, LuTrash2 } from "react-icons/lu";
 import { amountToInput, parseAmountExpr } from "@/caixa/amounts";
 import type { CashMethod } from "@/caixa/types";
 import type { BillResult } from "@/pedidos/bill";
-import { changeCents, MAX_PAYMENTS, nextOpenPart, overpayNote, partStatus, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
+import { changeCents, MAX_PAYMENTS, nextOpenPart, ofPart, overpayNote, partStatus, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
 import { isStaffPayment, STAFF_METHOD_ID } from "@/pedidos/staffPay";
 import { monthLabel } from "@/caixa/dates";
 import { formatBRL } from "@/rental/money";
@@ -328,10 +328,10 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
             add();
           }}
           className="flex flex-col gap-2.5 rounded-xl border border-primary-gold/20 bg-primary-black/30 p-3"
-          aria-label={part ? `Pagamento de ${part.label}` : "Novo pagamento"}
+          aria-label={part ? `Pagamento ${ofPart(part.label)}` : "Novo pagamento"}
         >
           <span className="flex items-center justify-between gap-2 text-sm font-semibold text-primary-gold">
-            {part ? `Pagamento de ${part.label}` : "Novo pagamento"}
+            {part ? `Pagamento ${ofPart(part.label)}` : "Novo pagamento"}
             <span className="hidden text-[11px] font-normal text-primary-gold/60 lg:inline">
               Forma <kbd className="rounded border border-primary-gold/20 px-1 text-[9px] text-primary-gold/60">{methodKey}</kbd> e setas
             </span>

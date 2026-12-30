@@ -40,7 +40,8 @@ export default function RootLayout({
       {/* Perguntas "Tem certeza?" dentro da página (o confirm() do navegador pode ser bloqueado) */}
       <ConfirmProvider>
       {/* h-dvh: no celular, 100vh passa da área visível (barra do navegador) e corta o que fica embaixo */}
-      <div className="flex flex-col md:flex-row items-start w-screen h-dvh">
+      {/* lining-nums: datas e números nos títulos com a mesma altura */}
+      <div className="flex flex-col md:flex-row items-start w-screen h-dvh lining-nums">
         <AuthStateRequired />
         <SessionTimer />
         <PresencePing />

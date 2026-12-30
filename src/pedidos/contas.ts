@@ -587,3 +587,6 @@ export function filterContas(contas: Conta[], query: string): Conta[] {
   }
   return contas.filter((c) => c.closedByName.toLowerCase().includes(q) || c.payments.some((p) => `${p.person} ${p.staffName ?? ""}`.toLowerCase().includes(q)));
 }
+
+/** Parte da divisão num texto: "da Comanda 1003", "da Pessoa 2", "de Ana". */
+export const ofPart = (label: string) => `${/^(Comanda|Pessoa)\b/.test(label) ? "da" : "de"} ${label}`;

@@ -179,7 +179,7 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
                           <LuBan size={13} />
                         </button>
                       )}
-                      <span className={`text-primary-gold/70 tabular-nums ${gone ? "line-through opacity-60" : ""}`}>{l.tag === "obs" ? "" : formatBRL(lineTotalCents({ ...l, qty: gone ? l.qty : live }))}</span>
+                      <span className={`min-w-[4.75rem] text-right text-primary-gold/70 tabular-nums ${gone ? "line-through opacity-60" : ""}`}>{l.tag === "obs" ? "" : formatBRL(lineTotalCents({ ...l, qty: gone ? l.qty : live }))}</span>
                     </span>
                   </div>
                   {events.map((e, j) => (

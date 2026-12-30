@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { LuArrowLeft, LuBanknote, LuCheck, LuCreditCard, LuQrCode, LuWallet } from "react-icons/lu";
 import { amountToInput, parseAmountExpr } from "@/caixa/amounts";
 import type { CashKind } from "@/caixa/types";
+import { ofPart } from "@/pedidos/contas";
 import { MAX_TABLE_PAYMENTS, type TablePart, type TablePayment } from "@/pedidos/tablePay";
 import { formatBRL } from "@/rental/money";
 import BottomSheet from "../lancar/bottomSheet";
@@ -49,7 +50,7 @@ export function PartTickets({ parts, onOpen }: { parts: TablePart[]; onOpen: (la
                     <LuCheck size={14} strokeWidth={3} />
                   </span>
                 ) : (
-                  <span className="shrink-0 rounded-full bg-primary-gold/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary-gold/60 group-hover:bg-primary-gold group-hover:text-primary-black">
+                  <span className="shrink-0 rounded-full max-[420px]:hidden bg-primary-gold/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary-gold/60 group-hover:bg-primary-gold group-hover:text-primary-black">
                     Receber
                   </span>
                 )}
@@ -147,7 +148,7 @@ export function ReceiveSheet({
   const touch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
   return (
     <BottomSheet
-      title={`Receber de ${part.label}`}
+      title={`Receber ${ofPart(part.label)}`}
       subtitle={
         tone === "paid" ? (
           <span className="text-emerald-300">Pago: {formatBRL(part.cents)}</span>

@@ -19,9 +19,15 @@ import ManagerBonusCard, { bonusRuleLabel } from "./managerBonusCard";
 import CashResetDialog from "./cashReset";
 import { CASH_TIPS } from "./cashTips";
 import { Btn, ConfirmDialog } from "../mapa/ui";
-import { Bar, brl, dayLabel, InfoTip, MonthPicker, Notice, stampLabel, StatCard, TableWrap, td, th, useCashMonth, useCashSettings, useManagerBonusRule, useMonthDays } from "./cashShared";
+import { Bar, brl, dayLabel, InfoTip, MonthPicker, Notice, stampLabel, StatCard, TableWrap, td, th, wideCol, useCashMonth, useCashSettings, useManagerBonusRule, useMonthDays } from "./cashShared";
 
 const reais = (cents: number) => Math.round(cents) / 100;
+// Tabela de Dias: 12 colunas ou mais. Sem o "R$" e com menos espaço, todas cabem no computador
+const money = (cents: number) => brl(cents).replace(/R\$\s*/, "");
+const thDay = `${th} lg:px-2`;
+const tdDay = `${td} lg:px-2`;
+const thWeek = `${th} max-sm:px-1.5`;
+const tdWeek = `${td} max-sm:px-1.5`;
 const shortDate = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
 
 export default function MonthTab({
@@ -218,91 +224,91 @@ export default function MonthTab({
           <section className="flex flex-col gap-2">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/60">Dias</span>
-              <span className="text-[11px] text-primary-gold/40">Clique em um dia para abrir o fechamento.</span>
+              <span className="text-[11px] text-primary-gold/40">Valores em R$. Clique em um dia para abrir o fechamento<span className="lg:hidden">, com todos os valores</span>.</span>
             </div>
             <TableWrap>
               <thead>
                 <tr>
-                  <th className={th}>Dia</th>
-                  <th className={`${th} text-right`}>Total</th>
-                  <th className={`${th} text-right`}>Líquido</th>
-                  <th className={`${th} text-right`}>Venda</th>
-                  <th className={`${th} text-right`}>Repique</th>
-                  <th className={`${th} text-right`}>Clientes</th>
-                  <th className={`${th} text-right`}>Ticket médio</th>
-                  <th className={`${th} text-right`}>Ticket real</th>
-                  <th className={`${th} text-right`}>Dinheiro</th>
-                  <th className={`${th} text-right`}>Crédito</th>
-                  <th className={`${th} text-right`}>Débito</th>
-                  <th className={`${th} text-right`}>Pix</th>
-                  {hasOther && <th className={`${th} text-right`}>Outros</th>}
+                  <th className={thDay}>Dia</th>
+                  <th className={`${thDay} text-right`}>Total</th>
+                  <th className={`${thDay} text-right`}>Líquido</th>
+                  <th className={`${thDay} ${wideCol} text-right`}>Venda</th>
+                  <th className={`${thDay} text-right`}>Repique</th>
+                  <th className={`${thDay} ${wideCol} text-right`}>Clientes</th>
+                  <th className={`${thDay} ${wideCol} text-right`}>Ticket médio</th>
+                  <th className={`${thDay} ${wideCol} text-right`}>Ticket real</th>
+                  <th className={`${thDay} ${wideCol} text-right`}>Dinheiro</th>
+                  <th className={`${thDay} ${wideCol} text-right`}>Crédito</th>
+                  <th className={`${thDay} ${wideCol} text-right`}>Débito</th>
+                  <th className={`${thDay} ${wideCol} text-right`}>Pix</th>
+                  {hasOther && <th className={`${thDay} ${wideCol} text-right`}>Outros</th>}
                 </tr>
               </thead>
               <tbody>
                 {s.days.map((d) => (
                   <tr key={d.date} onClick={() => onOpenDay(d.date)} className="cursor-pointer transition-colors hover:bg-primary-gold/[0.06]">
-                    <td className={`${td} font-medium text-primary-gold`}>{dayLabel(d.date)}</td>
-                    <td className={`${td} text-right text-primary-gold`}>{brl(d.total)}</td>
-                    <td className={`${td} text-right`}>{brl(d.net)}</td>
-                    <td className={`${td} text-right`}>{brl(d.sales)}</td>
-                    <td className={`${td} text-right`}>
-                      {brl(d.repique)}
+                    <td className={`${tdDay} font-medium text-primary-gold`}>{dayLabel(d.date)}</td>
+                    <td className={`${tdDay} text-right text-primary-gold`}>{money(d.total)}</td>
+                    <td className={`${tdDay} text-right`}>{money(d.net)}</td>
+                    <td className={`${tdDay} ${wideCol} text-right`}>{money(d.sales)}</td>
+                    <td className={`${tdDay} text-right`}>
+                      {money(d.repique)}
                       {d.repique > 0 && d.staff.length === 0 && <span className="ml-1 text-[#ffbd80]" title="Sem equipe marcada">!</span>}
                     </td>
-                    <td className={`${td} text-right`}>{d.customers || "—"}</td>
-                    <td className={`${td} text-right`}>{d.ticket === null ? "—" : brl(d.ticket)}</td>
-                    <td className={`${td} text-right`}>{d.ticketReal === null ? "—" : brl(d.ticketReal)}</td>
-                    <td className={`${td} text-right`}>{d.byKind.dinheiro ? brl(d.byKind.dinheiro) : "—"}</td>
-                    <td className={`${td} text-right`}>{d.byKind.credito ? brl(d.byKind.credito) : "—"}</td>
-                    <td className={`${td} text-right`}>{d.byKind.debito ? brl(d.byKind.debito) : "—"}</td>
-                    <td className={`${td} text-right`}>{d.byKind.pix ? brl(d.byKind.pix) : "—"}</td>
-                    {hasOther && <td className={`${td} text-right`}>{d.byKind.outro ? brl(d.byKind.outro) : "—"}</td>}
+                    <td className={`${tdDay} ${wideCol} text-right`}>{d.customers || "—"}</td>
+                    <td className={`${tdDay} ${wideCol} text-right`}>{d.ticket === null ? "—" : money(d.ticket)}</td>
+                    <td className={`${tdDay} ${wideCol} text-right`}>{d.ticketReal === null ? "—" : money(d.ticketReal)}</td>
+                    <td className={`${tdDay} ${wideCol} text-right`}>{d.byKind.dinheiro ? money(d.byKind.dinheiro) : "—"}</td>
+                    <td className={`${tdDay} ${wideCol} text-right`}>{d.byKind.credito ? money(d.byKind.credito) : "—"}</td>
+                    <td className={`${tdDay} ${wideCol} text-right`}>{d.byKind.debito ? money(d.byKind.debito) : "—"}</td>
+                    <td className={`${tdDay} ${wideCol} text-right`}>{d.byKind.pix ? money(d.byKind.pix) : "—"}</td>
+                    {hasOther && <td className={`${tdDay} ${wideCol} text-right`}>{d.byKind.outro ? money(d.byKind.outro) : "—"}</td>}
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr className="font-semibold text-primary-gold">
-                  <td className={td}>Mês</td>
-                  <td className={`${td} text-right`}>{brl(s.total)}</td>
-                  <td className={`${td} text-right`}>{brl(s.net)}</td>
-                  <td className={`${td} text-right`}>{brl(s.sales)}</td>
-                  <td className={`${td} text-right`}>{brl(s.repique)}</td>
-                  <td className={`${td} text-right`}>{s.customers || "—"}</td>
-                  <td className={`${td} text-right`}>{s.ticket === null ? "—" : brl(s.ticket)}</td>
-                  <td className={`${td} text-right`}>{s.ticketReal === null ? "—" : brl(s.ticketReal)}</td>
-                  <td className={`${td} text-right`}>{brl(s.byKind.dinheiro)}</td>
-                  <td className={`${td} text-right`}>{brl(s.byKind.credito)}</td>
-                  <td className={`${td} text-right`}>{brl(s.byKind.debito)}</td>
-                  <td className={`${td} text-right`}>{brl(s.byKind.pix)}</td>
-                  {hasOther && <td className={`${td} text-right`}>{brl(s.byKind.outro)}</td>}
+                  <td className={tdDay}>Mês</td>
+                  <td className={`${tdDay} text-right`}>{money(s.total)}</td>
+                  <td className={`${tdDay} text-right`}>{money(s.net)}</td>
+                  <td className={`${tdDay} ${wideCol} text-right`}>{money(s.sales)}</td>
+                  <td className={`${tdDay} text-right`}>{money(s.repique)}</td>
+                  <td className={`${tdDay} ${wideCol} text-right`}>{s.customers || "—"}</td>
+                  <td className={`${tdDay} ${wideCol} text-right`}>{s.ticket === null ? "—" : money(s.ticket)}</td>
+                  <td className={`${tdDay} ${wideCol} text-right`}>{s.ticketReal === null ? "—" : money(s.ticketReal)}</td>
+                  <td className={`${tdDay} ${wideCol} text-right`}>{money(s.byKind.dinheiro)}</td>
+                  <td className={`${tdDay} ${wideCol} text-right`}>{money(s.byKind.credito)}</td>
+                  <td className={`${tdDay} ${wideCol} text-right`}>{money(s.byKind.debito)}</td>
+                  <td className={`${tdDay} ${wideCol} text-right`}>{money(s.byKind.pix)}</td>
+                  {hasOther && <td className={`${tdDay} ${wideCol} text-right`}>{money(s.byKind.outro)}</td>}
                 </tr>
               </tfoot>
             </TableWrap>
           </section>
 
           <section className="flex flex-col gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/60">Por semana</span>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-primary-gold/60">Por semana <span className="font-normal normal-case tracking-normal text-primary-gold/40">· valores em R$</span></span>
             <TableWrap>
               <thead>
                 <tr>
-                  <th className={th}>Semana</th>
-                  <th className={`${th} text-right`}>Dias</th>
-                  <th className={`${th} text-right`}>Total</th>
-                  <th className={`${th} text-right`}>Venda</th>
-                  <th className={`${th} text-right`}>Repique</th>
+                  <th className={thWeek}>Semana</th>
+                  <th className={`${thWeek} text-right`}>Dias</th>
+                  <th className={`${thWeek} text-right`}>Total</th>
+                  <th className={`${thWeek} text-right`}>Venda</th>
+                  <th className={`${thWeek} text-right`}>Repique</th>
                 </tr>
               </thead>
               <tbody>
                 {s.weeks.map((w) => (
                   <tr key={w.start}>
-                    <td className={td}>
+                    <td className={tdWeek}>
                       {shortDate(w.start)}
                       {w.end !== w.start ? ` a ${shortDate(w.end)}` : ""}
                     </td>
-                    <td className={`${td} text-right`}>{w.days || "—"}</td>
-                    <td className={`${td} text-right`}>{w.total ? brl(w.total) : "—"}</td>
-                    <td className={`${td} text-right`}>{w.sales ? brl(w.sales) : "—"}</td>
-                    <td className={`${td} text-right text-primary-gold`}>{w.repique ? brl(w.repique) : "—"}</td>
+                    <td className={`${tdWeek} text-right`}>{w.days || "—"}</td>
+                    <td className={`${tdWeek} text-right`}>{w.total ? money(w.total) : "—"}</td>
+                    <td className={`${tdWeek} text-right`}>{w.sales ? money(w.sales) : "—"}</td>
+                    <td className={`${tdWeek} text-right text-primary-gold`}>{w.repique ? money(w.repique) : "—"}</td>
                   </tr>
                 ))}
               </tbody>

@@ -118,6 +118,28 @@ export default function LiveComandas({
   const [failed, setFailed] = useState(false);
   const [q, setQ] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
+  // Comanda a mostrar na lista (vinda das Mesas, do Mapa ou da busca): a tela rola até ela
+  const [scrollTo, setScrollTo] = useState<{ id: string; focus: boolean } | null>(null);
+  useEffect(() => {
+    const el = scrollTo && document.getElementById(`comanda-${scrollTo.id}`);
+    if (!el) return;
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    const go = () => el.scrollIntoView({ block: "start", behavior });
+    if (scrollTo.focus) el.querySelector("button")?.focus({ preventScroll: true });
+    go();
+    // Os itens chegam depois e a comanda cresce: acompanha até assentar, ou até alguém rolar a tela
+    const grow = new ResizeObserver(go);
+    grow.observe(el);
+    const stop = () => grow.disconnect();
+    const timer = setTimeout(stop, 2000);
+    const hands = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    hands.forEach((e) => window.addEventListener(e, stop, { passive: true }));
+    return () => {
+      stop();
+      clearTimeout(timer);
+      hands.forEach((e) => window.removeEventListener(e, stop));
+    };
+  }, [scrollTo]);
   const [now, setNow] = useState(() => Date.now());
   const [closingFor, setClosingFor] = useState<Comanda | null>(null);
   // Comandas que o atalho já junta no fechamento (além da primeira)
@@ -365,18 +387,18 @@ export default function LiveComandas({
   const allTables = useMemo(() => linkTables(groupByTable(comandas ?? []), pendings), [comandas, pendings]);
   const tables = useMemo(() => onlyShown(allTables, new Set(shown.map((c) => c.id))), [allTables, shown]);
   /** Da visão por mesas para a comanda, na lista. */
-  const showInList = (c: Comanda) => {
+  const showInList = (c: Comanda, focus = true) => {
     setView("lista");
     setOpenId(c.id);
-    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(`comanda-${c.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" })));
+    setScrollTo({ id: c.id, focus });
   };
   // Enter na busca: abre a comanda digitada (e rola até ela)
   const openFromSearch = () => {
     const target = query.kind === "uma" ? liveTargets(query, comandas ?? []).comandas[0] : shown.length === 1 ? shown[0] : undefined;
     if (!target) return setSearchErr(shown.length ? "Mais de uma comanda: digite o número inteiro." : liveTargets(query, comandas ?? []).error ?? "");
     if (v === "mapa") return setMapFocus({ table: target.table, key: Date.now() });
-    setOpenId(target.id);
-    requestAnimationFrame(() => document.getElementById(`comanda-${target.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+    // O cursor continua na busca, para já digitar a próxima
+    showInList(target, false);
   };
   // Ctrl+Enter na busca: fechamento direto
   const closeFromSearch = () => {
@@ -676,7 +698,7 @@ export default function LiveComandas({
       <li
         ref={d.drop.ref}
         id={`comanda-${c.id}`}
-        className={`relative overflow-hidden rounded-xl border ${isFresh ? "live-fresh " : ""}${d.isDragging ? "opacity-40" : ""} ${dropClass(d.drop)} ${expanded ? "border-primary-gold/35 bg-secondary-black/60" : idle ? "border-orange-300/30 bg-secondary-black/40" : "border-primary-gold/12 bg-secondary-black/40"}`}
+        className={`relative scroll-mt-3 overflow-hidden rounded-xl border ${isFresh ? "live-fresh " : ""}${d.isDragging ? "opacity-40" : ""} ${dropClass(d.drop)} ${expanded ? "border-primary-gold/35 bg-secondary-black/60" : idle ? "border-orange-300/30 bg-secondary-black/40" : "border-primary-gold/12 bg-secondary-black/40"}`}
       >
         <button
           ref={d.ref}
@@ -976,7 +998,7 @@ export default function LiveComandas({
             aria-label="Buscar comanda ou mesa"
             aria-describedby={searchErr ? "aovivo-busca-erro" : undefined}
             aria-invalid={!!searchErr}
-            className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/45 sm:w-44 sm:flex-none sm:text-sm"
+            className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/45 sm:w-52 sm:flex-none sm:text-sm"
           />
           <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/60 sm:inline">/</kbd>
         </label>
@@ -1023,7 +1045,7 @@ export default function LiveComandas({
         }
       >
       {v === "mesas" && tables.length > 0 && (
-        <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3" aria-label="Mesas com comanda aberta">
+        <ul className="grid grid-flow-row-dense grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3" aria-label="Mesas com comanda aberta">
           {tables.map((t) => {
             const idleHere = t.comandas.filter((c) => isIdle(c, idleRule, now));
             const freshHere = t.comandas.some((c) => c.id in fresh);
@@ -1062,7 +1084,10 @@ export default function LiveComandas({
                   <span className="text-right leading-tight">
                     <span className="block text-base font-bold text-primary-gold tabular-nums">{formatBRL(t.totalCents)}</span>
                     <span className="block text-[11px] text-primary-gold/60">
-                      {t.comandas.length} {t.comandas.length === 1 ? "comanda" : "comandas"} · último {since(t.lastOrderAt, now)}
+                      <span className="whitespace-nowrap">
+                        {t.comandas.length} {t.comandas.length === 1 ? "comanda" : "comandas"} ·
+                      </span>{" "}
+                      <span className="whitespace-nowrap">último {since(t.lastOrderAt, now)}</span>
                     </span>
                   </span>
                 </div>
@@ -1089,7 +1114,7 @@ export default function LiveComandas({
                     return (
                       <DragDrop key={c.id} item={{ kind: "comanda", id: c.id }} target={{ kind: "comanda", id: c.id }} dragDisabled={!!pend?.payments.length}>
                       {(d) => (
-                      <li ref={d.drop.ref} className={`relative flex min-w-[8.5rem] flex-1 rounded-lg ${d.isDragging ? "opacity-40" : ""} ${dropClass(d.drop)}`}>
+                      <li ref={d.drop.ref} className={`relative flex min-w-0 max-w-full flex-auto rounded-lg ${d.isDragging ? "opacity-40" : ""} ${dropClass(d.drop)}`}>
                         <button
                           ref={d.ref}
                           {...d.handlers}
@@ -1098,15 +1123,16 @@ export default function LiveComandas({
                           onKeyDown={moveKey(c)}
                           aria-keyshortcuts={dragOn ? "M" : undefined}
                           title={`Ver a comanda ${c.number} na lista${dragOn ? " · M: mover para outra conta" : ""}`}
-                          className={`${d.dragClass} flex h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 border px-2.5 text-left transition-colors hover:border-primary-gold/60 ${canSep ? "rounded-l-lg" : "rounded-lg"} ${
+                          className={`${d.dragClass} flex h-10 min-w-0 flex-auto cursor-pointer items-center gap-2 border px-2.5 text-left transition-colors hover:border-primary-gold/60 ${canSep ? "rounded-l-lg" : "rounded-lg"} ${
                             c.id in fresh ? "border-emerald-300/70 bg-emerald-400/10" : idle ? "border-orange-300/45" : pend ? (pend.printedAt === null ? "border-sky-300/40" : "border-amber-300/45") : "border-primary-gold/20"
                           }`}
                         >
-                          <span className="flex items-center gap-1 font-mono text-sm font-bold text-primary-gold tabular-nums">
+                          <span className="flex shrink-0 items-center gap-1 font-mono text-sm font-bold text-primary-gold tabular-nums">
                             {c.number}
                             {c.aniversariante && <LuCake size={12} className="text-pink-300" aria-label="aniversariante" />}
                           </span>
-                          <span className="flex flex-col text-[10px] leading-tight text-primary-gold/70">
+                          {/* Nunca quebra linha: a ficha que não cabe vai inteira para a linha de baixo */}
+                          <span className="ml-auto flex min-w-0 flex-col items-end text-right text-[10px] leading-tight text-primary-gold/70 [&>span]:max-w-full [&>span]:truncate">
                             <span className="tabular-nums">
                               {joined && <span className="font-semibold text-primary-gold/80">mesa {c.table} · </span>}
                               {formatBRL(c.totalCents)}
@@ -1125,7 +1151,7 @@ export default function LiveComandas({
                             disabled={!!pend.payments.length || !!separating || !rules}
                             title={pend.payments.length ? "Tem pagamento lançado: separar no fechamento" : asking ? "A conta impressa volta para montagem. Toque de novo para separar" : `Tirar a ${c.number} desta conta`}
                             aria-label={asking ? `Separar a comanda ${c.number}? A conta impressa volta para montagem` : `Separar a comanda ${c.number} da conta`}
-                            className={`-ml-px flex h-10 cursor-pointer items-center justify-center gap-1 rounded-r-lg border px-2 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                            className={`-ml-px flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-r-lg border px-2 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                               asking
                                 ? "border-orange-300/60 bg-orange-300/15 text-orange-100"
                                 : `${idle ? "border-orange-300/45" : pend.printedAt === null ? "border-sky-300/40" : "border-amber-300/45"} text-primary-gold/60 hover:bg-primary-gold/10 hover:text-primary-gold`
