@@ -32,7 +32,15 @@ export type QueuedOrder = {
   round?: RoundPrint;
   /** Nome do cliente digitado no Lançar (vai junto quando a comanda é aberta neste envio). */
   customerName?: string;
+  /**
+   * A comanda que estava aberta com esse número quando o pedido foi feito. Se ela
+   * fechar antes de o pedido chegar, o banco recusa (não abre outra com o número).
+   */
+  expectComandaId?: string;
 };
+
+/** Recusa do envio cuja comanda fechou enquanto o pedido esperava (começa com "A comanda": a mensagem aparece como está). */
+export const closedWhileQueuedMessage = (n: number) => `A comanda ${n} fechou antes de este pedido chegar. Não entrou: confira com o caixa antes de lançar de novo.`;
 
 const NETWORK_CODES = new Set(["unavailable", "deadline-exceeded", "network-request-failed"]);
 
@@ -96,6 +104,8 @@ export function parseQueue(raw: unknown): QueuedOrder[] {
     if (round) out[out.length - 1].round = round;
     const customerName = cleanCustomerName(x.customerName);
     if (customerName) out[out.length - 1].customerName = customerName;
+    const expect = str(x.expectComandaId, 64);
+    if (expect) out[out.length - 1].expectComandaId = expect;
   }
   return out;
 }

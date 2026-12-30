@@ -36,6 +36,7 @@ import { isFromPreviousDay, staleComandaMessage } from "@/pedidos/workday";
 import { cancelLineProblem, cancelNoticeJobs, moveLineProblem, planCancel, planMove } from "@/pedidos/lineChanges";
 import type { RoundJob, RoundPrint } from "@/pedidos/tableLaunch";
 import { createCacheGate } from "@/pedidos/cacheGate";
+import { closedWhileQueuedMessage } from "@/pedidos/sendQueue";
 
 // Comandas e pedidos lançados (Pedidos, etapa 2). As regras (firestore.rules)
 // conferem cada peça: quem lança (pedidos.lancar), quem acompanha
@@ -184,6 +185,8 @@ export async function launchOrder(input: {
   round?: RoundPrint;
   /** Nome do cliente (opcional): só vale quando este envio abre a comanda. */
   customerName?: string;
+  /** A comanda que estava aberta quando o pedido foi feito: se fechou nesse meio-tempo, recusa (não abre outra com o número). */
+  expectComandaId?: string;
 }): Promise<{ comandaId: string; orderId: string; printJobIds: string[]; table: number }> {
   const user = me();
   if (!input.lines.length) throw new Error("Nenhum item para enviar.");
@@ -212,6 +215,16 @@ export async function launchOrder(input: {
       const snap = await tx.get(doc(db, COMANDAS, openId));
       const c = snap.exists() ? sanitizeComanda(snap.id, snap.data()) : null;
       open = c && c.status === "aberta" ? c : null;
+    }
+
+    // O pedido era para uma comanda que fechou enquanto esperava (fila do aparelho,
+    // tela desatualizada): não vai para outra comanda com o mesmo número
+    if (input.expectComandaId && open?.id !== input.expectComandaId) {
+      const was = await tx.get(doc(db, COMANDAS, input.expectComandaId));
+      const c = was.exists() ? sanitizeComanda(was.id, was.data()) : null;
+      if (!c || c.status !== "aberta") throw new Error(closedWhileQueuedMessage(input.number));
+      // Segue aberta, só o ponteiro sumiu: o pedido vai para ela
+      if (!open) open = c;
     }
 
     // Comanda de um dia anterior ainda aberta: o caixa fecha antes (o número volta a ser usado)
@@ -466,20 +479,24 @@ export async function cancelOrderLine(input: { orderId: string; key: string; qty
 }
 
 /**
- * Transfere unidades de um item para outra comanda aberta (quem fecha conta).
+ * Transfere unidades de um item para outra comanda (quem fecha conta).
  * Numa transação: grava em "moved" na origem, cria o envio na comanda de destino
- * (sem imprimir) e acerta o total das duas.
+ * (sem imprimir) e acerta o total das duas. Destino que não está aberto: com
+ * `toTable`, abre a comanda nessa mesa (como no Lançar); sem, recusa.
+ * Devolve se abriu a comanda de destino.
  */
-export async function moveOrderLine(input: { orderId: string; key: string; qty: number; toNumber: number }): Promise<void> {
+export async function moveOrderLine(input: { orderId: string; key: string; qty: number; toNumber: number; toTable?: number | null }): Promise<{ opened: boolean }> {
   const user = me();
   const byName = user.displayName || user.email || "Admin";
-  await runTransaction(db, async (tx) => {
+  return runTransaction(db, async (tx) => {
     const ref = doc(db, COMANDA_PEDIDOS, input.orderId);
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error("Esse envio não existe mais.");
     const order = sanitizeComandaOrder(snap.id, snap.data());
     const from = await readOpen(tx, order.comandaId);
-    const pointer = await tx.get(doc(db, COMANDAS_ABERTAS, comandaKey(input.toNumber, TREINO)));
+    const key = comandaKey(input.toNumber, TREINO);
+    const pointerRef = doc(db, COMANDAS_ABERTAS, key);
+    const pointer = await tx.get(pointerRef);
     const toId = pointer.exists() ? (pointer.data().comandaId as string | undefined) : undefined;
     let to: Comanda | null = null;
     if (toId) {
@@ -487,22 +504,48 @@ export async function moveOrderLine(input: { orderId: string; key: string; qty: 
       const c = t.exists() ? sanitizeComanda(t.id, t.data()) : null;
       to = c && c.status === "aberta" ? c : null;
     }
-    const problem = moveLineProblem(order, input.key, input.qty, to);
+    const problem = moveLineProblem(order, input.key, input.qty, to ?? { opening: true, number: input.toNumber, table: input.toTable ?? null });
     if (problem) throw new Error(problem);
     if (to && isFromPreviousDay(to, Date.now())) throw new Error(staleComandaMessage(to));
-    const dest = to!;
     const newRef = doc(collection(db, COMANDA_PEDIDOS));
-    const plan = planMove({ order, key: input.key, qty: input.qty, to: dest, toOrderId: newRef.id, byName, now: Date.now() });
+    // Não está aberta: abre agora, na mesa informada, já com o item
+    const destRef = to ? doc(db, COMANDAS, to.id) : doc(collection(db, COMANDAS));
+    const table = to ? to.table : (input.toTable as number);
+    const plan = planMove({ order, key: input.key, qty: input.qty, to: { id: destRef.id, number: input.toNumber, table }, toOrderId: newRef.id, byName, now: Date.now() });
     tx.update(ref, { moved: plan.moved });
     tx.update(doc(db, COMANDAS, from.id), {
       totalCents: Math.max(0, from.totalCents - plan.deltaCents),
       itemCount: Math.max(0, from.itemCount - plan.deltaItems),
     });
     tx.set(newRef, { ...plan.newOrder, treino: TREINO, createdAt: serverTimestamp(), createdBy: user.uid });
-    tx.update(doc(db, COMANDAS, dest.id), {
-      totalCents: dest.totalCents + plan.deltaCents,
-      itemCount: dest.itemCount + plan.deltaItems,
-      orderCount: dest.orderCount + 1,
-    });
+    if (to) {
+      tx.update(destRef, {
+        totalCents: to.totalCents + plan.deltaCents,
+        itemCount: to.itemCount + plan.deltaItems,
+        orderCount: to.orderCount + 1,
+      });
+    } else {
+      tx.set(destRef, {
+        key,
+        number: input.toNumber,
+        treino: TREINO,
+        status: "aberta",
+        table,
+        firstTable: table,
+        openedAt: serverTimestamp(),
+        openedBy: user.uid,
+        openedByName: byName,
+        lastOrderAt: serverTimestamp(),
+        lastWaiterName: byName,
+        totalCents: plan.deltaCents,
+        itemCount: plan.deltaItems,
+        orderCount: 1,
+        // O envio da transferência que abriu a comanda (as regras conferem)
+        openedByTransfer: newRef.id,
+      });
+      // Ponteiro novo, ou trocando o de uma comanda que já fechou
+      tx.set(pointerRef, { comandaId: destRef.id });
+    }
+    return { opened: !to };
   });
 }

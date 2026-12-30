@@ -299,7 +299,8 @@ function SettingsForm({ saved }: { saved: CashSettings }) {
             A taxa de cada forma é usada no cálculo do &quot;Líquido depois das
             taxas&quot;. Alterar uma taxa afeta somente os próximos fechamentos;
             os dias já fechados mantêm a taxa da época. A ordem da lista é a
-            ordem dos campos no fechamento. Formas desativadas saem do
+            ordem dos campos no fechamento e dos botões de pagamento em
+            Pedidos → Fechar conta. Formas desativadas saem do
             fechamento e continuam nos meses anteriores.
           </>
         }

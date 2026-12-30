@@ -92,6 +92,8 @@ type Props = {
   lineActions?: { cancel: boolean; move: boolean };
   /** Mover a comanda para outra conta (o mesmo que arrastar). */
   onMove?: () => void;
+  /** Passar todos os itens para outra comanda (quem fecha conta). */
+  onMoveAll?: (orders: ComandaOrder[]) => void;
   /** Nome do cliente (Regras → Nome do cliente ligado): pôr, trocar ou tirar. */
   onSaveName?: (name: string) => Promise<unknown>;
 };
@@ -99,7 +101,7 @@ type Props = {
 const actionBtn =
   "flex h-9 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-primary-gold/60 sm:h-7 sm:w-7 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold focus-visible:text-primary-gold focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary-gold/60";
 
-export default function ComandaDetail({ comanda, services, onCloseBill, onCancel, onLineAction, lineActions, onMove, onSaveName }: Props) {
+export default function ComandaDetail({ comanda, services, onCloseBill, onCancel, onLineAction, lineActions, onMove, onMoveAll, onSaveName }: Props) {
   const [orders, setOrders] = useState<ComandaOrder[] | null>(null);
   const [jobs, setJobs] = useState<PrintJob[]>([]);
   const [failed, setFailed] = useState(false);
@@ -204,7 +206,7 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
         </ol>
       )}
 
-      {(onCloseBill || onCancel || onMove) && (
+      {(onCloseBill || onCancel || onMove || onMoveAll) && (
         <div className="flex flex-wrap items-center justify-end gap-2">
           {onCancel && orders && (
             <button
@@ -213,6 +215,16 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
               className="mr-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs text-invalid-color/80 transition-colors hover:bg-invalid-color/10 hover:text-invalid-color"
             >
               <LuBan size={13} aria-hidden /> Cancelar comanda
+            </button>
+          )}
+          {onMoveAll && orders && orders.some((o) => o.items.some((l) => l.tag !== "obs" && liveQty(o, l) > 0)) && (
+            <button
+              type="button"
+              onClick={() => onMoveAll(orders)}
+              title="Passar todos os itens desta comanda para outra (aberta ou não)"
+              className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 text-xs text-primary-gold/70 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold"
+            >
+              <LuArrowRightLeft size={13} aria-hidden /> Passar itens para…
             </button>
           )}
           {onMove && (

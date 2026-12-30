@@ -30,6 +30,7 @@ import {
   deletePendingConta,
   deleteTestContas,
   findContasByNumber,
+  loadDeletedContas,
   loadTestContas,
   printConta,
   reopenConta,
@@ -69,7 +70,7 @@ import { setSideDishAvailable, subscribeSideDishes } from "@/services/repositori
 const SOLD_OUT_SERVICES: SoldOutServices = { subscribeSideDishes, setSideDishAvailable, subscribeSoldOutItems, saveSoldOutItems };
 const EXTRAS_SERVICES = { subscribeExtras, saveExtras };
 
-const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, resendJob, cancelJob, cancelOrderLine, moveOrderLine, setComandaName, subscribeClosingRules, subscribeOrdersSince, subscribePrepState, setPrepMarks };
+const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, resendJob, cancelJob, cancelOrderLine, moveOrderLine, findContasByNumber, setComandaName, subscribeClosingRules, subscribeOrdersSince, subscribePrepState, setPrepMarks };
 const CLOSE_SERVICES: CloseServices = {
   subscribeComandaOrders,
   subscribeClosingRules,
@@ -89,7 +90,7 @@ const CLOSE_SERVICES: CloseServices = {
   deleteTableSplit,
 };
 const NIGHT_SERVICES: NightCloseServices = { subscribeOpenComandas, subscribePendingContas, subscribeOpenJobs, subscribeContasOfDay, subscribePaymentMethods };
-const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta, findContasByNumber, reopenConta, setContaTeste, setContaCpf, loadTestContas, deleteTestContas };
+const CONTAS_SERVICES: ContasServices = { subscribeContasOfDay, printConta, findContasByNumber, reopenConta, setContaTeste, setContaCpf, loadTestContas, deleteTestContas, loadDeletedContas };
 
 const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });

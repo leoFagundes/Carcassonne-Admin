@@ -5,10 +5,10 @@ import { contaDocFrom, dayTotalCents, sanitizeConta, type Conta } from "../conta
 import { daySummary } from "../daySummary";
 import type { ComandaOrder } from "../orders";
 import { pedidosStats } from "../stats";
-import { testCleanupPlan } from "../testContas";
+import { sanitizeDeletedConta, testCleanupPlan, testeProblem } from "../testContas";
 
 const conta = (over: Partial<Conta>) =>
-  ({ id: "x", numbers: [1001], comandaIds: ["c1"], rows: [], payments: [], adjustments: [], contaAdjustments: [], serviceCents: 0, totalCents: 0, reopenedAt: null, canceled: null, teste: false, closedByName: "Caixa", workday: "2026-11-06", closedAt: Date.parse("2026-11-06T23:00:00-03:00"), ...over }) as unknown as Conta;
+  ({ id: "x", numbers: [1001], tables: [], testeByName: "", comandaIds: ["c1"], rows: [], payments: [], adjustments: [], contaAdjustments: [], serviceCents: 0, totalCents: 0, reopenedAt: null, canceled: null, teste: false, closedByName: "Caixa", workday: "2026-11-06", closedAt: Date.parse("2026-11-06T23:00:00-03:00"), ...over }) as unknown as Conta;
 const order = (comandaId: string) =>
   ({ id: `o-${comandaId}`, comandaId, number: 1001, table: 1, treino: false, createdAt: Date.parse("2026-11-06T22:00:00-03:00"), createdBy: "u", waiterName: "Ana", totalCents: 1000, items: [], printJobIds: [], canceled: {}, moved: {}, transfer: null }) as unknown as ComandaOrder;
 
@@ -53,10 +53,33 @@ describe("comanda de teste", () => {
 
   it("apagar: a conta e, se não foi reaberta, as comandas dela", () => {
     const reopened = conta({ id: "t2", comandaIds: ["c5"], teste: true, reopenedAt: 1 });
-    expect(testCleanupPlan([real, test, reopened])).toEqual([
-      { contaId: "t", comandaIds: ["c9"] },
+    const plan = testCleanupPlan([real, test, reopened]);
+    expect(plan.map((p) => [p.contaId, p.comandaIds])).toEqual([
+      ["t", ["c9"]],
       // Reaberta: as comandas já são de outra conta
-      { contaId: "t2", comandaIds: [] },
+      ["t2", []],
     ]);
+    // Fica um registro mínimo de cada conta excluída
+    expect(plan[0].record).toEqual({ numbers: [1009], tables: [], workday: "2026-11-06", totalCents: 7000, closedByName: "Caixa", closedAt: Date.parse("2026-11-06T23:00:00-03:00"), testeByName: "" });
+  });
+});
+
+describe("testeProblem (marcar ou desmarcar como teste)", () => {
+  const closedAt = Date.parse("2026-11-06T23:00:00-03:00");
+  const c = { closedAt };
+  it("só no mesmo dia de trabalho do fechamento (até a virada, 6h)", () => {
+    expect(testeProblem(c, Date.parse("2026-11-07T05:59:00-03:00"), false)).toBeNull();
+    expect(testeProblem(c, Date.parse("2026-11-07T06:00:00-03:00"), false)).toMatch(/mesmo dia de trabalho/);
+    expect(testeProblem({ closedAt: null }, closedAt, false)).toMatch(/sendo gravada/);
+  });
+  it("o master pode em qualquer dia", () => {
+    expect(testeProblem(c, Date.parse("2026-12-20T20:00:00-03:00"), true)).toBeNull();
+  });
+});
+
+describe("sanitizeDeletedConta", () => {
+  it("lê o registro da conta de teste excluída", () => {
+    const r = sanitizeDeletedConta("t", { numbers: [1009, "x"], tables: [5], workday: "2026-11-06", totalCents: 7000, closedByName: "Caixa", closedAt: 5, testeByName: "Bia", deletedByName: "Leo", deletedAt: { toMillis: () => 9 } });
+    expect(r).toEqual({ id: "t", numbers: [1009], tables: [5], workday: "2026-11-06", totalCents: 7000, closedByName: "Caixa", closedAt: 5, testeByName: "Bia", deletedByName: "Leo", deletedAt: 9 });
   });
 });

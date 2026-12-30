@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CashMethod } from "@/caixa/types";
+import { staffMethod } from "../staffPay";
 import { importTableSplit, matchTableSplit, sanitizeTableSplit, tableSplitDocFrom, tableSplitId, type TableSplit } from "../tableSplit";
 
 const method = (id: string, kind: CashMethod["kind"], order: number, active = true): CashMethod => ({ id, name: id.toUpperCase(), kind, feeBps: 0, active, order });
@@ -100,7 +101,7 @@ describe("importTableSplit", () => {
   let n = 0;
   const newId = () => `n${++n}`;
 
-  it("sem valor fixo: leva a divisão e os pagamentos (tipo vira a primeira forma ativa dele)", () => {
+  it("sem valor fixo: leva a divisão e os pagamentos (tipo com uma forma vira ela; com mais de uma, fica só o tipo)", () => {
     const split = base({
       mode: "igual",
       people: 3,
@@ -113,7 +114,7 @@ describe("importTableSplit", () => {
     expect(r.mode).toBe("igual");
     expect(r.people).toBe(3);
     expect(r.payments.map((p) => [p.methodId, p.methodName, p.kind, p.amountCents, p.receivedCents, p.person])).toEqual([
-      ["cre", "CRE", "credito", 10000, null, "Pessoa 1"],
+      ["tipo:credito", "Crédito", "credito", 10000, null, "Pessoa 1"],
       ["din", "DIN", "dinheiro", 10000, 15000, "Pessoa 2"],
     ]);
     expect(new Set(r.payments.map((p) => p.id)).size).toBe(2);
@@ -132,6 +133,13 @@ describe("importTableSplit", () => {
     expect(r.owners).toEqual({});
     expect(r.payments[0].methodId).toBe("pix");
     expect(r.payments[0].person).toBe("Bia");
+  });
+
+  it("Descontar do repique não recebe pagamento da mesa (tipo Outros sem forma do Caixa fica de fora)", () => {
+    const split = base({ payments: [{ id: "p", kind: "outro", amountCents: 500, receivedCents: null, person: "Pessoa 1" }] });
+    const r = importTableSplit(split, [...METHODS, staffMethod()], [], newId);
+    expect(r.payments).toEqual([]);
+    expect(r.unmatched.map((u) => u.kind)).toEqual(["outro"]);
   });
 
   it("tipo sem forma ativa no Caixa fica de fora e é avisado", () => {

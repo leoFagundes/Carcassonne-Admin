@@ -58,6 +58,10 @@ type Props = {
   onRemove: (id: string) => void;
   /** Os atalhos desta conta valem agora (conta escolhida, sem janela por cima). */
   shortcutsOn?: boolean;
+  /** Serviço ligado na conta (consumo da equipe não paga serviço). */
+  serviceOn?: boolean;
+  /** A forma escolhida passou a ser (ou deixou de ser) Descontar do repique. */
+  onStaffMethod?: (on: boolean) => void;
 };
 
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -87,7 +91,7 @@ function StaffMonthNote({ name, month, info, thisConta }: { name: string; month:
 const label = "text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70";
 
 const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
-  { bill, methods, staff = [], staffMonth, teste = false, mode, onMode, people, onPeople, owners, onOwners, comandas, moves, onMoves, shares, payments, remaining, comandaCount, onAdd, onRemove, shortcutsOn = false },
+  { bill, methods, staff = [], staffMonth, teste = false, mode, onMode, people, onPeople, owners, onOwners, comandas, moves, onMoves, shares, payments, remaining, comandaCount, onAdd, onRemove, shortcutsOn = false, serviceOn = false, onStaffMethod },
   amountRef,
 ) {
   const valueKey = useShortcutLabel("fechar.valor");
@@ -122,6 +126,10 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
   const [staffId, setStaffId] = useState("");
   const staffPay = method?.id === STAFF_METHOD_ID;
   const staffPick = staff.find((p) => p.id === staffId) ?? null;
+  // Consumo da equipe sem serviço: quem fecha tira o serviço ao escolher a forma (contaBlock)
+  const staffCb = useRef(onStaffMethod);
+  staffCb.current = onStaffMethod;
+  useEffect(() => staffCb.current?.(staffPay), [staffPay]);
   // Consumo do mês de cada pessoa (lido uma vez por pessoa, ao escolher)
   const [monthOf, setMonthOf] = useState<Record<string, { cents: number; contas: number } | "erro">>({});
   const pickId = staffPay ? staffPick?.id : undefined;
@@ -409,6 +417,9 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
             ) : (
               <p className="text-[11px] leading-relaxed text-primary-gold/60">
                 {staffPick ? `Sai do repique de ${staffPick.name} no fim do mês.` : "Não entra dinheiro: o valor sai do repique de quem consumiu, no fim do mês."}
+                {serviceOn
+                  ? " O serviço está ligado: esta parte paga o serviço, mas no Caixa ele não entra no repique. O serviço sai sozinho quando a conta da equipe é paga sem dividir e sem outros pagamentos (dá para fechar a comanda da pessoa separada)."
+                  : " Consumo da equipe não paga serviço."}
               </p>
             ))}
           {staffPay && staffPick && staffMonth && !teste && (

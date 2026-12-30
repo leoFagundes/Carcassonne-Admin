@@ -586,7 +586,8 @@ export default function LancarScreen({ services }: { services: LancarServices })
     const customerName = open === null && newName?.number === target.number ? newName.name : "";
     // Rascunho recuperado de um envio sem resposta: mesmo id se os itens não mudaram (o banco não duplica)
     const orderId = resendOrderId(resend, lines, newOrderId);
-    const input = { number: target.number, table: target.table, lines, waiterName: me.name, sectorOrder: config.sectors, orderId, ...(customerName ? { customerName } : {}) };
+    // A comanda aberta agora: se fechar antes de o pedido chegar (fila do aparelho), o banco recusa
+    const input = { number: target.number, table: target.table, lines, waiterName: me.name, sectorOrder: config.sectors, orderId, ...(customerName ? { customerName } : {}), ...(open ? { expectComandaId: open.id } : {}) };
     const queued: QueuedOrder = { ...input, id: input.orderId, uid, totalCents: total, queuedAt: Date.now(), error: null };
     // O rascunho marca o envio em andamento: se a tela fechar antes da resposta, ao voltar dá para saber se já chegou
     const draftNow: LaunchDraft = { number: target.number, table: target.table, lines, savedAt: Date.now(), ...(customerName ? { customerName } : {}) };

@@ -29,6 +29,17 @@ export function contaWorkday(comandas: Dated[], now: number): string {
   return workdayDate(Number.isFinite(first) ? first : now);
 }
 
+/**
+ * Conta de comanda de um dia anterior fechando agora: o pagamento pode ter
+ * entrado naquele dia (só não fecharam no sistema) ou hoje (o cliente voltou
+ * para pagar). Quem fecha escolhe. Null: é do dia de hoje, não pergunta.
+ */
+export function payDayChoice(comandas: Dated[], now: number): { comandaDay: string; today: string } | null {
+  const comandaDay = contaWorkday(comandas, now);
+  const today = workdayDate(now);
+  return comandaDay < today ? { comandaDay, today } : null;
+}
+
 /** Todas do mesmo dia de trabalho (as sem hora ainda contam como juntas). */
 export function sameWorkday(comandas: Dated[]): boolean {
   return new Set(comandas.filter((c) => c.openedAt !== null).map((c) => workdayDate(c.openedAt as number))).size <= 1;

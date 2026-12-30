@@ -397,7 +397,8 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
       const g = toSend[i];
       const last = i === toSend.length - 1;
       const round: RoundPrint | undefined = useRound ? { printJobIds, orderIds, tableLabel, jobs: last ? jobsFor([...done.map((d) => d.g), g]) : [] } : undefined;
-      const input = { number: g.number, table: tableFor(g.number), lines: g.lines, waiterName, sectorOrder: sectors, orderId: orderIds[i], ...(round ? { round } : {}) };
+      const expect = openBy.get(g.number)?.id;
+      const input = { number: g.number, table: tableFor(g.number), lines: g.lines, waiterName, sectorOrder: sectors, orderId: orderIds[i], ...(round ? { round } : {}), ...(expect ? { expectComandaId: expect } : {}) };
       const launching = services.launchOrder(input);
       try {
         const r = await withTimeout(launching, SEND_TIMEOUT_MS);
@@ -412,7 +413,8 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
               const k = i + j;
               const lastJ = k === toSend.length - 1;
               const roundJ: RoundPrint | undefined = useRound ? { printJobIds, orderIds, tableLabel, jobs: lastJ ? jobsFor([...done.map((d) => d.g), ...rest]) : [] } : undefined;
-              const item: QueuedOrder = { id: orderIds[k], uid, number: gj.number, table: tableFor(gj.number), lines: gj.lines, waiterName, sectorOrder: sectors, totalCents: orderTotalCents(gj.lines), queuedAt: base + j, error: null, ...(roundJ ? { round: roundJ } : {}) };
+              const expectJ = openBy.get(gj.number)?.id;
+              const item: QueuedOrder = { id: orderIds[k], uid, number: gj.number, table: tableFor(gj.number), lines: gj.lines, waiterName, sectorOrder: sectors, totalCents: orderTotalCents(gj.lines), queuedAt: base + j, error: null, ...(roundJ ? { round: roundJ } : {}), ...(expectJ ? { expectComandaId: expectJ } : {}) };
               setQueue((l) => enqueue(l, item));
             });
             queued.push(...rest);

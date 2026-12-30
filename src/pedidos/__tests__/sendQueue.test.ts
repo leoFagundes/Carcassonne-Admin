@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dequeue, enqueue, isNetworkError, markFailed, MAX_QUEUE, parseQueue, readyToSend, retryQueued, sendErrorMessage, withTimeout, type QueuedOrder } from "../sendQueue";
+import { closedWhileQueuedMessage, dequeue, enqueue, isNetworkError, markFailed, MAX_QUEUE, parseQueue, readyToSend, retryQueued, sendErrorMessage, withTimeout, type QueuedOrder } from "../sendQueue";
 
 const line = { key: "a", kind: "item", refId: "x1", optionId: null, code: 101, name: "Chope", qty: 2, unitCents: 1500, addons: [], side: null, notes: "", sector: "Bar", parts: [] };
 
@@ -79,6 +79,13 @@ describe("parseQueue", () => {
     const bad = parseQueue([q({ round: { printJobIds: ["j1", 3], orderIds: "x", jobs: [{ id: "", sector: "Bar", comanda: "", items: [] }, "lixo"] } as never })])[0];
     expect(bad.round).toEqual({ printJobIds: ["j1"], orderIds: [], jobs: [] });
     expect(parseQueue([q()])[0].round).toBeUndefined();
+  });
+  it("guarda a comanda que estava aberta (o banco recusa se ela fechar antes de o pedido chegar)", () => {
+    expect(parseQueue(JSON.parse(JSON.stringify([q({ expectComandaId: "c42" })])))[0].expectComandaId).toBe("c42");
+    expect(parseQueue([q()])[0].expectComandaId).toBeUndefined();
+    expect(parseQueue([q({ expectComandaId: 7 as never })])[0].expectComandaId).toBeUndefined();
+    // A recusa aparece como está para o garçom
+    expect(sendErrorMessage(new Error(closedWhileQueuedMessage(1001)))).toBe(closedWhileQueuedMessage(1001));
   });
   it("mesa vazia continua vazia (comanda já aberta)", () => {
     expect(parseQueue([q({ table: null })])[0].table).toBeNull();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cashPrefill, parsePrefill, splitProgress } from "../cashPrefill";
+import { cashPrefill, listingLate, parsePrefill, splitProgress } from "../cashPrefill";
 import { STAFF_METHOD_ID } from "../staffPay";
 import type { Conta } from "../contas";
 
@@ -109,6 +109,21 @@ describe("Levar para o Caixa: consumo da equipe (Descontar do repique)", () => {
     expect(p.amounts).toEqual({ pix: 2000 });
     expect(p.unmatched).toEqual([]);
   });
+  it("o serviço pago pela equipe não entra no repique (não entrou dinheiro; a Venda não fica menor)", () => {
+    const q = cashPrefill(
+      "2026-12-09",
+      [
+        // Metade da conta descontada do repique: metade do serviço sai do repique
+        conta("a", { serviceCents: 1000, totalCents: 11000, payments: [pay("pix", "Pix", 5500), staffPay("s1", "Ana", 5500)] as never }),
+        // Toda da equipe: nada de serviço no repique
+        conta("b", { serviceCents: 300, totalCents: 3300, payments: [staffPay("s1", "Ana", 3300)] as never }),
+        conta("c", { serviceCents: 200, totalCents: 2200, payments: [pay("pix", "Pix", 2200)] as never }),
+      ],
+      METHODS,
+      0,
+    );
+    expect(q.repique).toBe(500 + 0 + 200);
+  });
   it("vai somado por pessoa para o consumo da equipe", () => {
     expect(p.staffCharges.map(({ staffId, name, cents }) => ({ staffId, name, cents }))).toEqual([
       { staffId: "s1", name: "Ana", cents: 4500 },
@@ -170,5 +185,27 @@ describe("Levar para o Caixa: consumo da equipe (Descontar do repique)", () => {
     const { staffCharges: _drop, ...old } = p;
     void _drop;
     expect(parsePrefill(JSON.stringify(old), "2026-12-09")?.staffCharges).toEqual([]);
+  });
+});
+
+describe("listingLate (o que mudou em Pedidos depois de o dia ser salvo no Caixa)", () => {
+  const SAVED = 1_000;
+  it("conta fechada ou reaberta depois; teste marcado ou desmarcado depois; a ordem é a do acontecido", () => {
+    const list = listingLate(
+      [
+        conta("antes", { closedAt: 900, testeAt: null }),
+        conta("tarde", { numbers: [1003], totalCents: 8000, closedAt: 1_300, testeAt: null }),
+        conta("reab", { numbers: [1001], totalCents: 5000, closedAt: 800, reopenedAt: 1_100, testeAt: null }),
+        conta("virou-teste", { numbers: [1002], totalCents: 4000, closedAt: 700, teste: true, testeAt: 1_200 }),
+        conta("teste-novo", { closedAt: 1_400, teste: true, testeAt: null }),
+      ],
+      SAVED,
+    );
+    expect(list.map((l) => [l.id, l.what, l.at])).toEqual([
+      ["reab", "reaberta", 1_100],
+      ["virou-teste", "teste", 1_200],
+      ["tarde", "fechada", 1_300],
+    ]);
+    expect(list.find((l) => l.id === "tarde")).toMatchObject({ numbers: [1003], totalCents: 8000 });
   });
 });

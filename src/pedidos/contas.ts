@@ -234,6 +234,8 @@ export type ContaDoc = PrintableBill & {
   tables: number[];
   /** Dia de trabalho do fechamento (AAAA-MM-DD), para o Caixa. */
   workday: string;
+  /** Comanda de dia anterior paga hoje: o dia em que a comanda abriu (workday é o do pagamento). */
+  comandaWorkday?: string;
   options: BillOptions;
   rules: ClosingRules;
   adjustments: Adjustment[];
@@ -259,6 +261,8 @@ export function contaDocFrom(input: {
   treino: boolean;
   comandas: { id: string; number: number; table: number }[];
   workday: string;
+  /** O dia da comanda, quando o pagamento entrou em outro dia (workday). */
+  comandaWorkday?: string;
   options: BillOptions;
   rules: ClosingRules;
   adjustments: Adjustment[];
@@ -280,6 +284,7 @@ export function contaDocFrom(input: {
     numbers: input.comandas.map((c) => c.number),
     tables: [...new Set(input.comandas.map((c) => c.table))],
     workday: input.workday,
+    ...(input.comandaWorkday && input.comandaWorkday !== input.workday ? { comandaWorkday: input.comandaWorkday } : {}),
     options: input.options,
     rules: input.rules,
     adjustments: input.adjustments,
@@ -299,7 +304,18 @@ export function contaDocFrom(input: {
 // ── Leitura (aba Contas) ──
 
 /** `reopenedAt`: a conta foi reaberta (as comandas voltaram a abrir; não soma no dia). */
-export type Conta = ContaDoc & { id: string; closedAt: number | null; reopenedAt: number | null; reopenedByName: string; canceled: { reason: string } | null; teste: boolean; cpf: string };
+export type Conta = ContaDoc & {
+  id: string;
+  closedAt: number | null;
+  reopenedAt: number | null;
+  reopenedByName: string;
+  canceled: { reason: string } | null;
+  teste: boolean;
+  /** Quem marcou ou desmarcou como teste depois de fechada, e quando (vazio/null: marcou ao fechar ou nunca). */
+  testeByName: string;
+  testeAt: number | null;
+  cpf: string;
+};
 
 /** O que impede reabrir (null = pode): uma vez só, no mesmo dia de trabalho do fechamento. */
 export function reopenProblem(conta: Pick<Conta, "closedAt" | "reopenedAt">, now: number): string | null {
@@ -387,6 +403,7 @@ export function sanitizeConta(id: string, raw: unknown): Conta {
     numbers: list(r.numbers).map(cents),
     tables: list(r.tables).map(cents),
     workday: str(r.workday, 10),
+    ...(typeof r.comandaWorkday === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.comandaWorkday) ? { comandaWorkday: r.comandaWorkday } : {}),
     options: sanitizeBillOptions(r.options),
     rules: sanitizeClosingRules(r.rules),
     adjustments: sanitizeAdjustments(r.adjustments),
@@ -443,6 +460,8 @@ export function sanitizeConta(id: string, raw: unknown): Conta {
     closedAt: ms(r.closedAt),
     reopenedAt: ms(r.reopenedAt),
     reopenedByName: str(r.reopenedByName, 60),
+    testeByName: str(r.testeByName, 60),
+    testeAt: ms(r.testeAt),
     cpf: typeof r.cpf === "string" && /^\d{11}$/.test(r.cpf) ? r.cpf : "",
     canceled: r.canceled && typeof r.canceled === "object" && !Array.isArray(r.canceled) ? { reason: str(obj(r.canceled).reason, 80) } : null,
   };

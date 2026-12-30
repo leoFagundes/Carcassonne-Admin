@@ -22,7 +22,8 @@ import { formatBRL } from "@/rental/money";
 import type { findContasByNumber, printConta, reopenConta, setContaCpf, setContaTeste, subscribeContasOfDay } from "@/services/repositories/ContaRepository";
 import TestContasPanel, { type TestContasServices } from "./testContasPanel";
 import LoadingSkeleton from "./loadingSkeleton";
-import { testCleanupPlan } from "@/pedidos/testContas";
+import { testCleanupPlan, testeProblem } from "@/pedidos/testContas";
+import { usePermissions } from "@/permissions/PermissionsProvider";
 import { useShortcut, useShortcutLabel } from "./shortcuts";
 
 export type ContasServices = {
@@ -146,6 +147,9 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
   const [confirming, setConfirming] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
   const reopenBlock = reopenProblem(conta, Date.now());
+  // Marcar como teste: no mesmo dia de trabalho (o master em qualquer dia)
+  const { access } = usePermissions();
+  const testeBlock = testeProblem(conta, Date.now(), access.kind === "master");
   const nums = conta.numbers.join(", ");
   const reopen = async () => {
     setBusy(true);
@@ -173,13 +177,14 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
     }
   };
   const toggleTeste = async () => {
+    if (testeBlock) return addAlert(testeBlock);
     setBusy(true);
     try {
       await services.setContaTeste(conta.id, !conta.teste);
       addAlert(conta.teste ? "Conta voltou a contar no total e nas estatísticas." : "Conta marcada como teste: fora do total e das estatísticas.");
     } catch (e) {
       console.error("Erro ao marcar a conta de teste:", e);
-      addAlert("Não foi possível mudar. Confira a internet e a permissão Dar desconto e cortesia.");
+      addAlert("Não foi possível mudar. Confira a internet, a permissão Dar desconto e cortesia e se ainda é o mesmo dia de trabalho do fechamento.");
     } finally {
       setBusy(false);
     }
@@ -269,7 +274,17 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
         </p>
       )}
       {conta.teste && (
-        <p className="flex items-start gap-2 rounded-lg border border-violet-300/40 bg-violet-300/[0.08] px-3 py-2 text-xs text-violet-100/90"><LuFlaskConical size={13} className="mt-0.5 shrink-0" aria-hidden /> Comanda de teste: fora do total do dia e das estatísticas. Excluir apaga só esta; Comandas de teste, no fim da lista, apaga todas de uma vez.</p>
+        <p className="flex items-start gap-2 rounded-lg border border-violet-300/40 bg-violet-300/[0.08] px-3 py-2 text-xs text-violet-100/90"><LuFlaskConical size={13} className="mt-0.5 shrink-0" aria-hidden /> Comanda de teste: fora do total do dia e das estatísticas{conta.testeByName ? `. Marcada por ${conta.testeByName} em ${when(conta.testeAt)}` : ""}. Excluir apaga só esta (fica um registro com o número e o valor); Comandas de teste, no fim da lista, apaga todas de uma vez.</p>
+      )}
+      {conta.comandaWorkday && (
+        <p className="text-[11px] text-orange-200/85">
+          Comanda de {dayLabel(conta.comandaWorkday)}, paga em {dayLabel(conta.workday)}: entra no Caixa de {dayLabel(conta.workday)}.
+        </p>
+      )}
+      {!conta.teste && conta.testeByName && (
+        <p className="text-[11px] text-primary-gold/60">
+          Foi marcada como teste e voltou a contar: {conta.testeByName} em {when(conta.testeAt)}.
+        </p>
       )}
       {confirming && (
         <div role="alertdialog" aria-label="Reabrir a conta" className="flex flex-col gap-2 rounded-xl border border-orange-300/35 bg-orange-300/[0.05] p-3">
@@ -318,8 +333,10 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
           <button
             type="button"
             disabled={busy}
+            aria-disabled={!!testeBlock}
+            title={testeBlock ?? undefined}
             onClick={() => void toggleTeste()}
-            className="mr-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs text-primary-gold/65 transition-colors hover:text-primary-gold disabled:opacity-40"
+            className="mr-auto flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs text-primary-gold/65 transition-colors hover:text-primary-gold disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
           >
             <LuFlaskConical size={13} /> {conta.teste ? "Não é teste" : "Marcar como teste"}
           </button>

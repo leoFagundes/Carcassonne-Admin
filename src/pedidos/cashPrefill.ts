@@ -3,7 +3,9 @@
  * dia vindos das contas, para preencher o formulário do Caixa sem salvar.
  * Cada forma pelo id do Caixa (as formas do fechamento são as do Caixa); se o id
  * não bate (lista padrão), pelo nome; o que não achar fica separado.
- * Repique = serviço das contas; clientes = comandas (uma por pessoa).
+ * Repique = serviço das contas, menos o que veio em Descontar do repique (o
+ * serviço que a equipe paga no próprio consumo não é dinheiro que entrou);
+ * clientes = comandas (uma por pessoa).
  * Pagamento só pelo tipo (payKinds.ts): tipo com uma forma ativa vai direto
  * para ela; com mais de uma, fica em `toSplit` para separar no Caixa.
  */
@@ -52,6 +54,13 @@ function originOf(c: Conta, person: string, cents: number): StaffChargeOrigin {
   };
 }
 
+/** Parte do serviço da conta paga com Descontar do repique (proporcional ao que a equipe pagou). */
+export function staffServiceCents(c: Pick<Conta, "serviceCents" | "totalCents" | "payments">): number {
+  if (c.serviceCents <= 0 || c.totalCents <= 0) return 0;
+  const staffPaid = c.payments.reduce((s, p) => s + (p.methodId === STAFF_METHOD_ID && p.amountCents > 0 ? p.amountCents : 0), 0);
+  return Math.min(c.serviceCents, Math.round((c.serviceCents * staffPaid) / c.totalCents));
+}
+
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
 
 export function cashPrefill(date: string, all: Conta[], methods: { id: string; name: string; kind?: CashKind }[], openComandas: number): CashPrefill {
@@ -94,7 +103,7 @@ export function cashPrefill(date: string, all: Conta[], methods: { id: string; n
   return {
     date,
     amounts,
-    repique: contas.reduce((s, c) => s + c.serviceCents, 0),
+    repique: contas.reduce((s, c) => s + c.serviceCents - staffServiceCents(c), 0),
     customers: contas.reduce((s, c) => s + c.numbers.length, 0),
     contas: contas.length,
     totalCents: contas.reduce((s, c) => s + c.totalCents, 0),
@@ -103,6 +112,23 @@ export function cashPrefill(date: string, all: Conta[], methods: { id: string; n
     openComandas,
     staffCharges: [...staff.values()],
   };
+}
+
+export type LateConta = { id: string; numbers: number[]; totalCents: number; what: "fechada" | "reaberta" | "teste" | "nao-teste"; at: number };
+
+/**
+ * O que mudou em Pedidos depois de o dia ser salvo no Caixa (`savedAt`): conta
+ * fechada, reaberta, marcada ou desmarcada como teste. Mais antiga primeiro.
+ */
+export function listingLate(all: Conta[], savedAt: number): LateConta[] {
+  const out: LateConta[] = [];
+  for (const c of all) {
+    const base = { id: c.id, numbers: [...c.numbers], totalCents: c.totalCents };
+    if (c.closedAt !== null && c.closedAt > savedAt && !c.teste) out.push({ ...base, what: "fechada", at: c.closedAt });
+    if (c.reopenedAt !== null && c.reopenedAt > savedAt && !c.teste) out.push({ ...base, what: "reaberta", at: c.reopenedAt });
+    if (c.testeAt !== null && c.testeAt > savedAt && (c.closedAt ?? 0) <= savedAt) out.push({ ...base, what: c.teste ? "teste" : "nao-teste", at: c.testeAt });
+  }
+  return out.sort((a, b) => a.at - b.at);
 }
 
 /** Separar por forma: quanto do tipo já está nas formas dele (`left` < 0: passou). */

@@ -9,7 +9,7 @@ import CashRepository from "@/services/repositories/CashRepository";
 import { amountToInput, formatPercent, parseAmountExpr } from "@/caixa/amounts";
 import { dayTotals, dayTurn, splitByShares, staffForDate } from "@/caixa/calc";
 import { businessDate, monthDates, monthLabel, monthOf, shiftMonth, WEEKDAY_LONG, WEEKDAY_SHORT } from "@/caixa/dates";
-import { clearPrefill, readPrefill, splitProgress, type CashPrefill } from "@/pedidos/cashPrefill";
+import { cashPrefill, clearPrefill, listingLate, readPrefill, splitProgress, type CashPrefill, type LateConta } from "@/pedidos/cashPrefill";
 import { CASH_KINDS, type CashDay, type CashMethodSnap, type CashSettings, type CashStaffCharge, type CashStaffSnap } from "@/caixa/types";
 import { weekdayOf } from "@/rental/dates";
 import { Btn } from "../mapa/ui";
@@ -32,6 +32,7 @@ import {
   useMonthAttendance,
   useMonthDays,
   useMonthReservedPeople,
+  usePedidosDay,
 } from "./cashShared";
 
 const fieldCls =
@@ -47,8 +48,26 @@ function nextOnEnter(e: KeyboardEvent<HTMLInputElement>) {
   all[i + 1]?.select();
 }
 
-/** Aviso dos valores trazidos de Pedidos (Fechamento da noite). */
-function PedidosNotice({ prefill, existing, readOnly, onUse, onDismiss }: { prefill: CashPrefill; existing: CashDay | null; readOnly: boolean; onUse: () => void; onDismiss: () => void }) {
+const LATE_WHAT: Record<LateConta["what"], string> = { fechada: "fechada", reaberta: "reaberta", teste: "marcada como teste", "nao-teste": "voltou a contar (não é teste)" };
+const hourLabel = (ms: number) => new Date(ms).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+
+/** Aviso dos valores de Pedidos: trazidos para o dia novo, ou conferidos com o dia já salvo. */
+function PedidosNotice({
+  prefill,
+  existing,
+  readOnly,
+  onUse,
+  onDismiss,
+  late = [],
+}: {
+  prefill: CashPrefill;
+  existing: CashDay | null;
+  readOnly: boolean;
+  onUse: () => void;
+  onDismiss: () => void;
+  /** O que mudou em Pedidos depois de o dia ser salvo no Caixa. */
+  late?: LateConta[];
+}) {
   const [used, setUsed] = useState(false);
   // Total das contas (inclui forma que o Caixa não tem, que vai à mão)
   const pedidosTotal = prefill.totalCents;
@@ -70,7 +89,17 @@ function PedidosNotice({ prefill, existing, readOnly, onUse, onDismiss }: { pref
       )}
       {prefill.openComandas > 0 && (
         <span className="mt-1 block">
-          {prefill.openComandas === 1 ? "Ainda havia 1 comanda aberta em Pedidos: o que ela vai pagar não está aqui." : `Ainda havia ${prefill.openComandas} comandas abertas em Pedidos: o que elas vão pagar não está aqui.`}
+          {prefill.openComandas === 1 ? "Ainda há 1 comanda aberta deste dia em Pedidos: o que ela vai pagar não está aqui." : `Ainda há ${prefill.openComandas} comandas abertas deste dia em Pedidos: o que elas vão pagar não está aqui.`}
+        </span>
+      )}
+      {existing && late.length > 0 && (
+        <span className="mt-1 block">
+          Depois de salvo no Caixa{existing.updatedAt ? ` (${stampLabel(existing.updatedAt)})` : ""}:{" "}
+          {late
+            .slice(0, 8)
+            .map((l) => `${l.numbers.join(" + ")} ${LATE_WHAT[l.what]} às ${hourLabel(l.at)} (${brl(l.totalCents)})`)
+            .join("; ")}
+          {late.length > 8 ? `; e mais ${late.length - 8}` : ""}.
         </span>
       )}
     </>
@@ -141,16 +170,46 @@ export default function CloseDayTab({ date: asked, onDate }: { date: string | nu
   const existing = days.data.find((d) => d.date === date) ?? null;
   const locked = month.data.locked === true;
   const canWrite = can("caixa.lancar");
-  const loading = settings.loading || days.loading || month.loading || attendance.loading || reserved.loading;
+  // Contas de Pedidos deste dia, ao vivo (trazer os valores e conferir o que foi salvo)
+  const canPedidos = can("pedidos.fechar") || can("caixa.lancar");
+  const pedidosDay = usePedidosDay(date, canPedidos);
+  const loading = settings.loading || days.loading || month.loading || attendance.loading || reserved.loading || pedidosDay.loading;
   // Dias fechados e abertos extras (Configurações → Geral)
   const configs = useSiteConfig();
   const pub = useMemo(() => pubCalendar(configs?.blockedDates, configs?.openDates), [configs?.blockedDates, configs?.openDates]);
-  // Valores trazidos do Fechamento da noite (Pedidos), para este dia
-  const [prefill, setPrefill] = useState<CashPrefill | null>(null);
-  useEffect(() => setPrefill(readPrefill(date)), [date]);
+  // Valores de Pedidos deste dia, calculados agora das contas
+  const live = useMemo(
+    () =>
+      pedidosDay.data
+        ? cashPrefill(
+            date,
+            pedidosDay.data.contas,
+            settings.data.methods.filter((m) => m.active).sort((a, b) => a.order - b.order),
+            pedidosDay.data.open,
+          )
+        : null,
+    [pedidosDay.data, date, settings.data.methods],
+  );
+  // Veio do Levar para o Caixa (Fechamento da noite) ou tocou em Trazer de Pedidos: preenche
+  // o dia novo com os valores de agora (a cópia guardada só vale sem acesso às contas)
+  const [stored, setStored] = useState<CashPrefill | null>(null);
+  useEffect(() => setStored(readPrefill(date)), [date]);
+  const [pulled, setPulled] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const prefill = stored ? (live ?? stored) : pulled === date ? live : null;
+  // Dia já salvo: confere com Pedidos (sempre à vista, até tocar em Manter o do Caixa)
+  const compare = !prefill && existing && live && live.contas > 0 && dismissed !== `${date}:${existing.updatedAt ?? ""}` ? live : null;
+  // Contas que fecharam (ou foram reabertas) depois de o dia ser salvo no Caixa
+  const late = useMemo(() => {
+    const at = existing?.updatedAt;
+    if (!at || !pedidosDay.data) return [];
+    return listingLate(pedidosDay.data.contas, at);
+  }, [existing?.updatedAt, pedidosDay.data]);
   const prefillDone = () => {
     clearPrefill();
-    setPrefill(null);
+    setStored(null);
+    setPulled(null);
+    if (existing) setDismissed(`${date}:${existing.updatedAt ?? ""}`);
   };
 
   return (
@@ -164,7 +223,7 @@ export default function CloseDayTab({ date: asked, onDate }: { date: string | nu
         ) : (
           <DayForm
             // Recomeça ao trocar de dia ou quando o dia salvo muda no banco
-            key={`${date}:${existing ? (existing.updatedAt ?? "salvando") : "novo"}:${prefill ? "pedidos" : ""}`}
+            key={`${date}:${existing ? (existing.updatedAt ?? "salvando") : "novo"}:${prefill && !existing ? "pedidos" : ""}`}
             date={date}
             existing={existing}
             attendance={attendance.data.get(date) ?? null}
@@ -172,8 +231,12 @@ export default function CloseDayTab({ date: asked, onDate }: { date: string | nu
             settings={settings.data}
             locked={locked}
             canWrite={canWrite}
-            prefill={prefill}
+            prefill={prefill ?? compare}
             onPrefillDone={prefillDone}
+            offer={!existing && !prefill && live && live.contas > 0 ? live : null}
+            onPull={() => setPulled(date)}
+            late={compare ? late : []}
+            pedidosBlocked={!canPedidos}
             pubDay={pubDayStatus(pub, date)}
           />
         )}
@@ -353,6 +416,10 @@ function DayForm({
   canWrite,
   prefill,
   onPrefillDone,
+  offer,
+  onPull,
+  late,
+  pedidosBlocked,
   pubDay,
 }: {
   date: string;
@@ -367,6 +434,13 @@ function DayForm({
   /** Valores trazidos de Pedidos (Fechamento da noite): preenchem o dia novo; num dia já fechado, só comparam. */
   prefill: CashPrefill | null;
   onPrefillDone: () => void;
+  /** Dia novo com contas em Pedidos: oferece trazer os valores. */
+  offer: CashPrefill | null;
+  onPull: () => void;
+  /** Dia salvo que não bate: o que mudou em Pedidos depois de salvar. */
+  late: LateConta[];
+  /** Sem permissão de ler as contas de Pedidos (só a cópia do Levar para o Caixa). */
+  pedidosBlocked: boolean;
   /** Dia fechado ou aberto extra em Configurações → Geral. */
   pubDay: PubDayStatus | null;
 }) {
@@ -630,7 +704,24 @@ function DayForm({
             setStaffCharges(prefill.staffCharges.map((c, i) => ({ id: `p${i}-${c.staffId}`, ...c })));
           }}
           onDismiss={onPrefillDone}
+          late={late}
         />
+      )}
+      {offer && !readOnly && (
+        <Notice tone={offer.openComandas ? "warn" : "info"}>
+          Pedidos tem <strong>{offer.contas} {offer.contas === 1 ? "conta" : "contas"}</strong> neste dia ({brl(offer.totalCents)}, repique {brl(offer.repique)}, {offer.customers} {offer.customers === 1 ? "cliente" : "clientes"}).
+          {offer.openComandas > 0 && (
+            <span className="mt-1 block">
+              {offer.openComandas === 1 ? "Ainda há 1 comanda aberta deste dia em Pedidos." : `Ainda há ${offer.openComandas} comandas abertas deste dia em Pedidos.`}
+            </span>
+          )}
+          <button type="button" onClick={onPull} className="mt-1 block cursor-pointer font-semibold underline underline-offset-2">
+            Trazer de Pedidos
+          </button>
+        </Notice>
+      )}
+      {pedidosBlocked && !existing && !prefill && (
+        <p className="text-[11px] text-primary-gold/50">Os valores de Pedidos aparecem aqui para quem pode fechar contas ou fechar o dia no Caixa.</p>
       )}
 
       {!readOnly && (

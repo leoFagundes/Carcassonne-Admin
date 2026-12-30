@@ -544,7 +544,8 @@ service cloud.firestore {
     }
 
     match /comandas/{comandaId} {
-      allow read: if canAny(['pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar']);
+      // Caixa → Fechar dia: quantas comandas do dia ainda estão abertas
+      allow read: if canAny(['pedidos.lancar', 'pedidos.aovivo', 'pedidos.fechar', 'caixa.lancar']);
       // Abrir (o primeiro pedido): em nome de quem lança, com a hora do servidor
       allow create: if can('pedidos.lancar')
         && request.resource.data.treino == false
@@ -576,6 +577,26 @@ service cloud.firestore {
         && request.resource.data.totalCents == 0
         && request.resource.data.itemCount == 0
         && request.resource.data.orderCount == 0
+        && validCustomerName(request.resource.data);
+      // Abrir pela transferência (quem fecha conta): a comanda não estava aberta e
+      // nasce com o item transferido, na mesma escrita do envio de transferência
+      allow create: if can('pedidos.fechar')
+        && request.resource.data.treino == false
+        && request.resource.data.status == 'aberta'
+        && request.resource.data.number is int
+        && request.resource.data.number >= 1 && request.resource.data.number <= 99999
+        && request.resource.data.key == string(request.resource.data.number)
+        && validTable(request.resource.data.table)
+        && request.resource.data.firstTable == request.resource.data.table
+        && request.resource.data.openedBy == request.auth.uid
+        && request.resource.data.openedAt == request.time
+        && request.resource.data.lastOrderAt == request.time
+        && request.resource.data.totalCents is int && request.resource.data.totalCents >= 0
+        && request.resource.data.itemCount is int && request.resource.data.itemCount >= 1
+        && request.resource.data.orderCount == 1
+        && request.resource.data.openedByTransfer is string
+        && getAfter(/databases/$(database)/documents/comandaPedidos/$(request.resource.data.openedByTransfer)).data.comandaId == comandaId
+        && getAfter(/databases/$(database)/documents/comandaPedidos/$(request.resource.data.openedByTransfer)).data.transfer.fromOrderId is string
         && validCustomerName(request.resource.data);
       // Lançar mais: só soma (total e contadores nunca diminuem) e troca a mesa
       allow update: if can('pedidos.lancar')
@@ -642,7 +663,8 @@ service cloud.firestore {
     // mudam para marcar que foram reabertas (estornar vem depois). Desconto, cortesia e cancelamento exigem
     // pedidos.desconto. Até 10 comandas (limite de 20 leituras da transação).
     match /contas/{contaId} {
-      allow read: if can('pedidos.fechar');
+      // Caixa → Fechar dia lê as contas do dia para trazer os valores e conferir
+      allow read: if canAny(['pedidos.fechar', 'caixa.lancar']);
       allow create: if can('pedidos.fechar')
         && request.resource.data.treino == false
         && request.resource.data.closedBy == request.auth.uid
@@ -658,10 +680,16 @@ service cloud.firestore {
         && (request.resource.data.get('teste', false) == false || can('pedidos.desconto'))
         // CPF na nota: só os 11 dígitos
         && (!('cpf' in request.resource.data) || (request.resource.data.cpf is string && request.resource.data.cpf.matches('^[0-9]{11}$')));
-      // Comanda de teste (gerente): marca ou desmarca depois de fechada
+      // Comanda de teste (gerente): marca ou desmarca depois de fechada, com quem e
+      // quando. Gerente: até 24h depois de fechar (a tela limita ao mesmo dia de
+      // trabalho); master: em qualquer dia.
       allow update: if can('pedidos.desconto')
-        && changes().hasOnly(['teste'])
-        && request.resource.data.teste is bool;
+        && changes().hasOnly(['teste', 'testeBy', 'testeByName', 'testeAt'])
+        && request.resource.data.teste is bool
+        && request.resource.data.testeBy == request.auth.uid
+        && request.resource.data.testeAt == request.time
+        && request.resource.data.testeByName is string && request.resource.data.testeByName.size() <= 60
+        && (isMaster() || request.time < resource.data.closedAt + duration.value(24, 'h'));
       // CPF na nota (quem fecha contas): pôr, mudar ou tirar depois de fechada
       allow update: if can('pedidos.fechar')
         && changes().hasOnly(['cpf'])
@@ -676,8 +704,26 @@ service cloud.firestore {
         && request.resource.data.reopenedAt == request.time
         && request.resource.data.reopenedBy == request.auth.uid
         && request.time < resource.data.closedAt + duration.value(24, 'h');
-      // Apagar as comandas de teste (gerente): só conta marcada como teste
-      allow delete: if can('pedidos.desconto') && resource.data.get('teste', false) == true;
+      // Apagar as comandas de teste (gerente): só conta marcada como teste, e na
+      // mesma escrita fica o registro dela em contasExcluidas
+      allow delete: if can('pedidos.desconto')
+        && resource.data.get('teste', false) == true
+        && existsAfter(/databases/$(database)/documents/contasExcluidas/$(contaId));
+    }
+
+    // Registro mínimo de cada conta de teste apagada (números, valor, quem fechou,
+    // quem marcou e quem apagou): nasce junto com a exclusão, copiando a conta, e
+    // nunca muda nem some.
+    match /contasExcluidas/{contaId} {
+      allow read: if can('pedidos.fechar');
+      allow create: if can('pedidos.desconto')
+        && get(/databases/$(database)/documents/contas/$(contaId)).data.get('teste', false) == true
+        && request.resource.data.numbers == get(/databases/$(database)/documents/contas/$(contaId)).data.numbers
+        && request.resource.data.workday == get(/databases/$(database)/documents/contas/$(contaId)).data.workday
+        && request.resource.data.totalCents == get(/databases/$(database)/documents/contas/$(contaId)).data.totalCents
+        && request.resource.data.deletedBy == request.auth.uid
+        && request.resource.data.deletedAt == request.time;
+      allow update, delete: if false;
     }
 
     // A comanda está fechada numa conta marcada como teste (para apagar as comandas de teste).
@@ -743,8 +789,8 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data.status == 'fechada'
         && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.key == key
         && getAfter(/databases/$(database)/documents/comandas/$(request.resource.data.comandaId)).data.status == 'aberta';
-      // Sai quando a comanda fecha (na mesma escrita)
-      allow delete: if can('pedidos.aovivo')
+      // Sai quando a comanda fecha (na mesma escrita, ou logo depois por quem fechou)
+      allow delete: if canAny(['pedidos.aovivo', 'pedidos.fechar'])
         && getAfter(/databases/$(database)/documents/comandas/$(resource.data.comandaId)).data.status == 'fechada';
     }
 

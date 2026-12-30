@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contaWorkday, dayLabel, isFromPreviousDay, sameWorkday, splitByWorkday, staleComandaMessage, shiftDay, workdayDate } from "../workday";
+import { contaWorkday, dayLabel, payDayChoice, isFromPreviousDay, sameWorkday, splitByWorkday, staleComandaMessage, shiftDay, workdayDate } from "../workday";
 
 // Sábado 2026-12-12 22:00 em Brasília = 01:00Z do dia 13
 const SAT_22 = Date.parse("2026-12-13T01:00:00Z");
@@ -33,6 +33,13 @@ describe("dia de trabalho da comanda", () => {
     expect(contaWorkday([], SUN_20)).toBe("2026-12-13");
     expect(sameWorkday([c(1, SAT_22), c(2, SUN_03)])).toBe(true);
     expect(sameWorkday([c(1, SAT_22), c(2, SUN_20)])).toBe(false);
+  });
+
+  it("comanda de dia anterior fechando hoje: pergunta em que dia o pagamento entrou", () => {
+    expect(payDayChoice([c(1001, SAT_22)], SUN_20)).toEqual({ comandaDay: "2026-12-12", today: "2026-12-13" });
+    // Ainda no mesmo dia de trabalho (antes da virada): não pergunta
+    expect(payDayChoice([c(1001, SAT_22)], SUN_03)).toBeNull();
+    expect(payDayChoice([], SUN_20)).toBeNull();
   });
 
   it("Ao vivo: as de hoje e, à parte, as de dias anteriores (mais antigo primeiro)", () => {

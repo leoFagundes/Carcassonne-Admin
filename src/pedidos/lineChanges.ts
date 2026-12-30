@@ -4,7 +4,7 @@
  * (quem fecha conta) e a conta conta só o que sobrou. A transferência cria um
  * envio na comanda de destino que não imprime ("veio da 1001").
  */
-import { liveQty, lineTotalCents, splitBySector, type ComandaOrder, type LineEvent, type OrderLine } from "./orders";
+import { liveQty, lineTotalCents, MAX_COMANDA, MAX_TABLE, splitBySector, type ComandaOrder, type LineEvent, type OrderLine } from "./orders";
 import type { PrintJobItem } from "./printJobs";
 
 type OrderLike = Pick<ComandaOrder, "id" | "number" | "items" | "canceled" | "moved">;
@@ -26,8 +26,18 @@ export function cancelLineProblem(o: OrderLike, key: string, qty: number, reason
   return qtyProblem(o, key, qty, "cancelar") ?? (reason.trim() ? null : "Diga o motivo do cancelamento.");
 }
 
-export function moveLineProblem(o: OrderLike & { comandaId?: string }, key: string, qty: number, to: { id: string; number: number } | null): string | null {
-  if (!to) return "Essa comanda não está aberta. Só dá para transferir para uma comanda aberta.";
+/** Destino que não está aberto: a transferência abre a comanda na mesa informada. */
+export type MoveOpening = { opening: true; number: number; table: number | null };
+
+export function moveLineProblem(o: OrderLike & { comandaId?: string }, key: string, qty: number, to: { id: string; number: number } | MoveOpening | null): string | null {
+  if (!to) return "Digite a comanda que recebe o item.";
+  if ("opening" in to) {
+    if (!Number.isInteger(to.number) || to.number < 1 || to.number > MAX_COMANDA) return "Número de comanda inválido.";
+    if (to.number === o.number) return "Escolha outra comanda.";
+    if (to.table === null) return `A ${to.number} não está aberta: informe a mesa para abrir.`;
+    if (!Number.isInteger(to.table) || to.table < 1 || to.table > MAX_TABLE) return `Mesa de 1 a ${MAX_TABLE}.`;
+    return qtyProblem(o, key, qty, "transferir");
+  }
   if (to.number === o.number) return "Escolha outra comanda.";
   return qtyProblem(o, key, qty, "transferir");
 }

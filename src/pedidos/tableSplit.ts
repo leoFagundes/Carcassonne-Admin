@@ -11,6 +11,8 @@ import { sanitizeContributions, sanitizeTablePayments } from "./calcStore";
 import { movesFromList, movesToList, type ComandaMoves } from "./comandaSplit";
 import { MAX_COMANDAS_PER_CONTA, type Payment, type SplitMode } from "./contas";
 import { MAX_SPLIT_PEOPLE, ownersFrom, ownersToList } from "./pendingConta";
+import { kindMethod, kindOfMethodId } from "./payKinds";
+import { STAFF_METHOD_ID } from "./staffPay";
 import type { Contribution, TablePayment } from "./tablePay";
 
 export const DIVISOES_MESA = "divisoesMesa";
@@ -145,11 +147,15 @@ function realIdFor(byNumber: Map<number, string>) {
  * fixo, divisão "Não" (as partes não batem com nenhum modo) e só os pagamentos.
  */
 export function importTableSplit(split: TableSplit, methods: CashMethod[], closing: { id: string; number: number }[], newId: () => string): ImportedTableSplit {
-  const active = methods.filter((m) => m.active).sort((a, b) => a.order - b.order);
+  // Descontar do repique não é forma de pagamento da mesa
+  const active = methods.filter((m) => m.active && m.id !== STAFF_METHOD_ID).sort((a, b) => a.order - b.order);
   const payments: Payment[] = [];
   const unmatched: ImportedTableSplit["unmatched"] = [];
   for (const p of split.payments) {
-    const m = active.find((x) => x.kind === p.kind);
+    // A mesa só sabe o tipo: com uma forma ativa desse tipo, é ela; com mais de
+    // uma (Visa, Amex...), fica só o tipo e o Caixa separa por forma
+    const ofKind = active.filter((x) => x.kind === p.kind);
+    const m = ofKind.length > 1 && !ofKind.some((x) => kindOfMethodId(x.id)) ? kindMethod(p.kind) : ofKind[0];
     if (!m) {
       unmatched.push({ kind: p.kind, amountCents: p.amountCents, person: p.person });
       continue;

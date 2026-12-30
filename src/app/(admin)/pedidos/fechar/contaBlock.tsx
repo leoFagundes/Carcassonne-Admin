@@ -33,7 +33,7 @@ import {
 import type { AutoCombo, ClosingRules } from "@/pedidos/closingRules";
 import type { ContaSlot } from "@/pedidos/closeGroups";
 import { manualComboChoices, MAX_MANUAL_COMBOS, readyCombos, type ManualPick } from "@/pedidos/manualCombo";
-import { contaWorkday } from "@/pedidos/workday";
+import { contaWorkday, dayLabel, payDayChoice } from "@/pedidos/workday";
 import { findSector } from "@/pedidos/config";
 import { cpfProblem, maskCpf } from "@/pedidos/cpfNota";
 import { billPrintRows, contaDocFrom, paidCents, printableFromBill, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
@@ -51,6 +51,7 @@ import AdjustSheet from "./adjustSheet";
 import BillLines from "./billLines";
 import ComboBuilder from "./comboBuilder";
 import PaymentArea from "./paymentArea";
+import { useOnline } from "../../lancar/sendQueueStore";
 import TableSplitBanner from "./tableSplitBanner";
 import { useShortcut, useShortcutLabel } from "../shortcuts";
 import type { CloseServices } from "./closeBill";
@@ -173,7 +174,7 @@ export default function ContaBlock({
   const [rulesFailed, setRulesFailed] = useState(false);
   const [methods, setMethods] = useState<CashMethod[] | null>(null);
   const [methodsFallback, setMethodsFallback] = useState(false);
-  // Regra "só o tipo": Dinheiro, Crédito, Débito, Pix (a forma é separada no Caixa)
+  // Regra "só o tipo": Dinheiro, Crédito, Débito, Pix, na ordem das formas do Caixa (a forma é separada no Caixa)
   // Equipe do Caixa (Descontar do repique): só com a regra Consumo da equipe ligada
   const [staff, setStaff] = useState<{ id: string; name: string }[]>([]);
   const staffOn = !!rules?.staffCharge;
@@ -294,8 +295,12 @@ export default function ContaBlock({
   }, [undoAsk]);
 
   const selected = useMemo(() => ids.map((id) => openComandas.find((c) => c.id === id)).filter((c): c is Comanda => !!c), [idKey, openComandas]);
+  // Comanda de dia anterior: quem fecha diz em que dia o pagamento entrou (o dia da conta no Caixa)
+  const lateDay = payDayChoice(selected, Date.now());
+  const [payDay, setPayDay] = useState<string | null>(null);
+  const chosenDay = lateDay && payDay && (payDay === lateDay.comandaDay || payDay === lateDay.today) ? payDay : null;
   // Consumo do mês de cada pessoa (aviso ao escolher quem consumiu): o mês do dia de trabalho da conta
-  const staffYm = contaWorkday(selected, Date.now()).slice(0, 7);
+  const staffYm = (chosenDay ?? contaWorkday(selected, Date.now())).slice(0, 7);
   const staffMonth = useMemo(
     () => (services.fetchStaffMonth ? { ym: staffYm, fetch: (id: string) => services.fetchStaffMonth!(id, staffYm) } : undefined),
     [services, staffYm],
@@ -385,6 +390,21 @@ export default function ContaBlock({
     const id = addedLineId(row.lineId);
     setOptions((o) => ({ ...o, addedLines: (o.addedLines ?? []).filter((x) => x.id !== id) }));
     setAdjustments((list) => list.filter((a) => !(a.target.kind === "linha" && a.target.lineId === row.lineId)));
+  };
+  // Consumo da equipe não paga serviço: escolheu Descontar do repique numa conta sem
+  // outro pagamento e sem dividir, o serviço sai (e volta se trocar de forma antes de lançar)
+  const staffAutoOff = useRef(false);
+  // Sem internet a conta não fecha (a gravação precisa do banco): aviso só quando cai
+  const online = useOnline();
+  const staffMethodChanged = (on: boolean) => {
+    if (on && options.service && !payments.length && mode === "livre") {
+      staffAutoOff.current = true;
+      setOptions((o) => ({ ...o, service: false }));
+      addAlert("Consumo da equipe: serviço retirado da conta.");
+    } else if (!on && staffAutoOff.current && !payments.length) {
+      staffAutoOff.current = false;
+      setOptions((o) => ({ ...o, service: true }));
+    }
   };
   const canFinish = !!bill && !loading && selected.length > 0 && paid === total && busy === null;
   const printSector = findSector(sectors, rules?.billSector) ?? sectors[0] ?? "Bar";
@@ -557,6 +577,8 @@ export default function ContaBlock({
     if (loading) return setError("Ainda carregando os pedidos.");
     if (overpaid > 0) return setError(`Os pagamentos passam do total em ${formatBRL(overpaid)}. Tire um pagamento.`);
     if (remaining > 0) return setError(`Falta registrar ${formatBRL(remaining)} em pagamentos.`);
+    if (!online) return setError("Sem internet: a conta só fecha com a conexão de volta. Nada foi gravado.");
+    if (lateDay && !chosenDay) return setError(`Comanda de ${dayLabel(lateDay.comandaDay)}: escolha em que dia o pagamento entrou.`);
     const cpfBad = cpfProblem(cpf);
     if (cpfBad) {
       setCpfError(cpfBad);
@@ -573,8 +595,9 @@ export default function ContaBlock({
         teste: canDiscount && teste,
         cpf,
         comandas: selected,
-        // Dia de trabalho da comanda (fechar no dia seguinte não muda o dia da conta)
-        workday: contaWorkday(selected, Date.now()),
+        // Dia de trabalho da comanda; de dia anterior, o dia em que o pagamento entrou (escolhido)
+        workday: chosenDay ?? contaWorkday(selected, Date.now()),
+        ...(chosenDay && lateDay ? { comandaWorkday: lateDay.comandaDay } : {}),
         options,
         rules: billRules ?? rules,
         adjustments,
@@ -763,7 +786,11 @@ export default function ContaBlock({
           payments={payments}
           remaining={remaining}
           comandaCount={selected.length}
+          serviceOn={options.service}
+          onStaffMethod={staffMethodChanged}
           onAdd={(p) => {
+            // Pagamento lançado: o serviço que saiu pelo consumo da equipe fica fora
+            staffAutoOff.current = false;
             setPayments((list) => [...list, p]);
             setError("");
           }}
@@ -795,6 +822,38 @@ export default function ContaBlock({
           {cpfError || (cpf && !cpfProblem(cpf) ? "CPF certo. Sai no Resumo do dia (aba Contas)." : "Se o cliente pedir. Dá para pôr depois, na aba Contas.")}
         </p>
       </div>
+      {lateDay && (
+        <fieldset className="flex flex-col gap-2 rounded-2xl border border-orange-300/35 bg-orange-300/[0.05] px-3.5 py-3">
+          <legend className="sr-only">Em que dia o pagamento entrou</legend>
+          <p className="text-sm font-semibold text-orange-100">Em que dia o pagamento entrou?</p>
+          <p className="text-[11px] leading-relaxed text-orange-100/75">
+            {selected.length > 1 ? "As comandas abriram" : "A comanda abriu"} em {dayLabel(lateDay.comandaDay)}. A conta entra no Caixa do dia escolhido: no dia da comanda se o cliente pagou naquele dia e só não fecharam no sistema; hoje se o pagamento foi agora.
+          </p>
+          <div role="radiogroup" aria-label="Dia do pagamento" className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {[
+              { day: lateDay.comandaDay, label: `${dayLabel(lateDay.comandaDay)}`, hint: "dia da comanda" },
+              { day: lateDay.today, label: `Hoje, ${dayLabel(lateDay.today)}`, hint: "pagou agora" },
+            ].map((o) => (
+              <button
+                key={o.day}
+                type="button"
+                role="radio"
+                aria-checked={chosenDay === o.day}
+                onClick={() => {
+                  setPayDay(o.day);
+                  setError("");
+                }}
+                className={`flex min-h-11 cursor-pointer flex-col items-start justify-center rounded-lg border px-3 py-1.5 text-left text-sm transition-colors [overflow-wrap:anywhere] ${
+                  chosenDay === o.day ? "border-primary-gold bg-primary-gold font-semibold text-primary-black" : "border-primary-gold/25 text-primary-gold/80 hover:border-primary-gold/55"
+                }`}
+              >
+                {o.label}
+                <span className={`text-[11px] font-normal ${chosenDay === o.day ? "text-primary-black/70" : "text-primary-gold/55"}`}>{o.hint}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
       {methodsFallback && (
         <p className="text-[11px] leading-relaxed text-orange-200/80">Formas de pagamento do Caixa indisponíveis: usando a lista padrão. Publique as regras do banco para usar as do Caixa.</p>
       )}
@@ -804,6 +863,11 @@ export default function ContaBlock({
   // ── Rodapé (conta escolhida) ──
   const foot = (
     <>
+      {!online && (
+        <p role="status" className="basis-full rounded-lg border border-orange-300/40 bg-orange-300/[0.08] px-3 py-2 text-xs leading-relaxed text-orange-100">
+          <strong>Sem internet.</strong> Dá para conferir a conta e cobrar; fechar só quando a conexão voltar (os pagamentos lançados aqui continuam na tela).
+        </p>
+      )}
       <div className="flex flex-col leading-tight">
         <span className="text-xl font-bold text-primary-gold tabular-nums">
           {many && <span className="mr-1.5 text-xs font-semibold uppercase tracking-wider text-primary-gold/60">{label}</span>}

@@ -40,12 +40,13 @@ import type { AutoCombo, ClosingRules } from "@/pedidos/closingRules";
 import { idleLabel, idleMinutes, isIdle } from "@/pedidos/idle";
 import { groupByTable, linkTables } from "@/pedidos/tables";
 import { isFromPreviousDay } from "@/pedidos/workday";
-import type { subscribeClosingRules } from "@/services/repositories/ContaRepository";
+import type { findContasByNumber, subscribeClosingRules } from "@/services/repositories/ContaRepository";
 import type { setPrepMarks, subscribePrepState } from "@/services/repositories/PreparoRepository";
 import CloseBill, { type CloseServices } from "./fechar/closeBill";
 import CancelComandaSheet from "./cancelComandaSheet";
 import type { ComandaOrder, OrderLine } from "@/pedidos/orders";
 import LineActionSheet, { type LineActionMode } from "./lineActionSheet";
+import MoveAllSheet from "./moveAllSheet";
 import { groupByMesa, pendingChanges, pendingFor, type ContaGroup, type MesaGroup, type PendingConta } from "@/pedidos/pendingConta";
 import { cleanLiveQuery, liveMatches, liveTargets, missingNumbers, parseLiveQuery } from "@/pedidos/liveSearch";
 
@@ -58,6 +59,8 @@ export type LiveServices = {
   cancelJob: typeof cancelJob;
   cancelOrderLine: typeof cancelOrderLine;
   moveOrderLine: typeof moveOrderLine;
+  /** Transferir para número que já fechou hoje: só para avisar. */
+  findContasByNumber?: typeof findContasByNumber;
   /** Nome do cliente na comanda (Regras → Nome do cliente). */
   setComandaName: typeof setComandaName;
   /** Planta do Mapa (padrão: a do banco). */
@@ -120,6 +123,7 @@ export default function LiveComandas({
   const [searchErr, setSearchErr] = useState("");
   const [cancelFor, setCancelFor] = useState<{ comanda: Comanda; orders: ComandaOrder[] } | null>(null);
   const [lineAction, setLineAction] = useState<{ comanda: Comanda; order: ComandaOrder; line: OrderLine; mode: LineActionMode } | null>(null);
+  const [moveAllFor, setMoveAllFor] = useState<{ comanda: Comanda; orders: ComandaOrder[] } | null>(null);
   // Contas impressas, aguardando pagamento (só quem fecha conta)
   const [pendings, setPendings] = useState<PendingConta[]>([]);
   const { addAlert } = useAlert();
@@ -673,7 +677,8 @@ export default function LiveComandas({
             onCancel={billing?.canDiscount ? (orders) => setCancelFor({ comanda: c, orders }) : undefined}
             onLineAction={billing ? (order, line, mode) => setLineAction({ comanda: c, order, line, mode }) : undefined}
             lineActions={billing ? { cancel: billing.canDiscount, move: true } : undefined}
-            onMove={dragOn ? () => setMoveFor(c) : undefined} onSaveName={saveName(c)} />
+            onMove={dragOn ? () => setMoveFor(c) : undefined} onSaveName={saveName(c)}
+            onMoveAll={billing ? (orders) => setMoveAllFor({ comanda: c, orders }) : undefined} />
         )}
       </li>
       )}
@@ -1138,6 +1143,7 @@ export default function LiveComandas({
               onLineAction={billing ? (order, line, mode) => setLineAction({ comanda: c, order, line, mode }) : undefined}
               lineActions={billing ? { cancel: billing.canDiscount, move: true } : undefined}
               onMove={dragOn ? () => setMoveFor(c) : undefined}
+              onMoveAll={billing ? (orders) => setMoveAllFor({ comanda: c, orders }) : undefined}
               onSaveName={saveName(c)}
             />
           )}
@@ -1236,8 +1242,19 @@ export default function LiveComandas({
           open={comandas ?? []}
           sectorOrder={billing.sectors}
           byName={billing.myName}
-          services={{ subscribeClosingRules: billing.services.subscribeClosingRules, cancelOrderLine: services.cancelOrderLine, moveOrderLine: services.moveOrderLine }}
+          services={{ subscribeClosingRules: billing.services.subscribeClosingRules, cancelOrderLine: services.cancelOrderLine, moveOrderLine: services.moveOrderLine, findContasByNumber: services.findContasByNumber }}
           onClose={() => setLineAction(null)}
+        />
+      )}
+
+      {moveAllFor && billing && (
+        <MoveAllSheet
+          key={moveAllFor.comanda.id}
+          comanda={moveAllFor.comanda}
+          orders={moveAllFor.orders}
+          open={comandas ?? []}
+          services={{ moveOrderLine: services.moveOrderLine, findContasByNumber: services.findContasByNumber }}
+          onClose={() => setMoveAllFor(null)}
         />
       )}
 

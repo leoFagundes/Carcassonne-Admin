@@ -8,16 +8,18 @@ import { useEffect, useState } from "react";
 import { LuFlaskConical, LuLoaderCircle, LuTrash2, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import type { Conta } from "@/pedidos/contas";
-import { testCleanupPlan } from "@/pedidos/testContas";
+import { testCleanupPlan, type DeletedConta } from "@/pedidos/testContas";
 import { formatBRL } from "@/rental/money";
 import type {
   deleteTestContas,
+  loadDeletedContas,
   loadTestContas,
 } from "@/services/repositories/ContaRepository";
 
 export type TestContasServices = {
   loadTestContas: typeof loadTestContas;
   deleteTestContas: typeof deleteTestContas;
+  loadDeletedContas: typeof loadDeletedContas;
 };
 
 const when = (ms: number | null) =>
@@ -43,6 +45,9 @@ export default function TestContasPanel({
   const [failed, setFailed] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
+  // Registro das contas de teste já apagadas (as últimas)
+  const [deleted, setDeleted] = useState<DeletedConta[] | null>(null);
+  const [showDeleted, setShowDeleted] = useState(false);
 
   const load = () => {
     setFailed(false);
@@ -52,6 +57,13 @@ export default function TestContasPanel({
       .catch((e) => {
         console.error("Erro ao ler as comandas de teste:", e);
         setFailed(true);
+      });
+    services
+      .loadDeletedContas()
+      .then(setDeleted)
+      .catch((e) => {
+        console.error("Erro ao ler as contas de teste apagadas:", e);
+        setDeleted([]);
       });
   };
   useEffect(load, [services]);
@@ -67,7 +79,7 @@ export default function TestContasPanel({
           ? "Comanda de teste apagada."
           : `${list.length} contas de teste apagadas.`,
       );
-      setList([]);
+      load();
     } catch (e) {
       console.error("Erro ao apagar as comandas de teste:", e);
       addAlert(
@@ -160,7 +172,8 @@ export default function TestContasPanel({
             {list.length === 1
               ? "a conta de teste"
               : `as ${list.length} contas de teste`}
-            , as comandas e os pedidos delas. Não dá para desfazer.
+            , as comandas e os pedidos delas. Fica só um registro de cada uma
+            (número, valor, quem fechou e quem apagou). Não dá para desfazer.
           </p>
           <div className="flex justify-end gap-2">
             <button
@@ -198,6 +211,32 @@ export default function TestContasPanel({
               ? `Apagando ${progress} de ${list.length}…`
               : `Apagar todas (${list.length})`}
           </button>
+        </div>
+      )}
+      {deleted !== null && deleted.length > 0 && (
+        <div className="flex flex-col gap-1.5 border-t border-primary-gold/10 pt-2.5">
+          <button
+            type="button"
+            aria-expanded={showDeleted}
+            onClick={() => setShowDeleted((v) => !v)}
+            className="cursor-pointer self-start text-xs text-primary-gold/65 hover:text-primary-gold"
+          >
+            {showDeleted ? "Esconder" : "Ver"} as apagadas por último ({deleted.length})
+          </button>
+          {showDeleted && (
+            <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto text-xs">
+              {deleted.map((d) => (
+                <li key={d.id} className="flex justify-between gap-3 text-primary-gold/75">
+                  <span className="min-w-0">
+                    <span className="font-mono font-bold text-primary-gold/90">{d.numbers.join(" + ")}</span>
+                    {" "}· fechada {when(d.closedAt)} por {d.closedByName || "—"}
+                    {d.testeByName ? ` · teste por ${d.testeByName}` : ""} · apagada {when(d.deletedAt)} por {d.deletedByName || "—"}
+                  </span>
+                  <span className="shrink-0 tabular-nums">{formatBRL(d.totalCents)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </section>

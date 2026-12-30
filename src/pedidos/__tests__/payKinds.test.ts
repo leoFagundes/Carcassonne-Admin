@@ -21,6 +21,13 @@ describe("kindMethods (fechamento só com o tipo)", () => {
     expect(kindMethods([m("vale", "outro")]).map((x) => x.name)).toEqual(["Outros"]);
   });
 
+  it("segue a ordem das formas do Caixa (o tipo da primeira forma vem primeiro)", () => {
+    const at = (id: string, kind: CashMethod["kind"], order: number, active = true): CashMethod => ({ ...m(id, kind, active), order });
+    const out = kindMethods([at("din", "dinheiro", 3), at("pix", "pix", 0), at("visa", "credito", 2), at("elo-deb", "debito", 1), at("velho", "dinheiro", -1, false)]);
+    expect(out.map((x) => x.kind)).toEqual(["pix", "debito", "credito", "dinheiro"]);
+    expect(out.map((x) => x.order)).toEqual([0, 1, 2, 3]);
+  });
+
   it("reconhece o id de tipo", () => {
     expect(kindOfMethodId("tipo:debito")).toBe("debito");
     expect(kindOfMethodId("tipo:xyz")).toBeNull();

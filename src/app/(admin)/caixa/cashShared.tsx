@@ -12,6 +12,10 @@ import { monthLabel, shiftMonth, WEEKDAY_SHORT } from "@/caixa/dates";
 import type { CashDay, CashManagerBonus, CashMonth, CashSettings } from "@/caixa/types";
 import { formatBRL } from "@/rental/money";
 import { weekdayOf } from "@/rental/dates";
+import type { Conta } from "@/pedidos/contas";
+import { workdayDate } from "@/pedidos/workday";
+import { subscribeContasOfDay } from "@/services/repositories/ContaRepository";
+import { subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
 
 // Peças comuns das abas do Caixa: dados ao vivo do banco, cartões e seletor de mês.
 
@@ -112,6 +116,40 @@ export function useManagerBonusRule(): Live<CashManagerBonus | null> {
     [],
   );
   return state;
+}
+
+/**
+ * Contas de Pedidos de um dia de trabalho, ao vivo (Caixa → Fechar dia): para
+ * trazer os valores e conferir com o que foi salvo, em qualquer aparelho e
+ * qualquer dia. `open`: comandas desse dia ainda abertas. Sem permissão de ler
+ * as contas (Pedidos → Fechar conta ou Caixa → Lançar), fica null.
+ */
+export function usePedidosDay(date: string, enabled: boolean): Live<{ contas: Conta[]; open: number } | null> {
+  const [state, setState] = useState<{ date: string; contas: Conta[] | null; open: number; error: boolean }>({ date, contas: null, open: 0, error: false });
+  useEffect(() => {
+    if (!enabled) return;
+    setState({ date, contas: null, open: 0, error: false });
+    const offContas = subscribeContasOfDay(
+      date,
+      (contas) => setState((s) => (s.date === date ? { ...s, contas, error: false } : s)),
+      (e) => {
+        console.error("Erro ao ler as contas de Pedidos:", e);
+        setState((s) => (s.date === date ? { ...s, error: true } : s));
+      },
+    );
+    // Comandas abertas desse dia (o que elas vão pagar ainda não está nas contas)
+    const offOpen = subscribeOpenComandas(
+      (list) => setState((s) => (s.date === date ? { ...s, open: list.filter((c) => c.openedAt !== null && workdayDate(c.openedAt) === date).length } : s)),
+      (e) => console.warn("Sem as comandas abertas de Pedidos:", e),
+    );
+    return () => {
+      offContas();
+      offOpen();
+    };
+  }, [date, enabled]);
+  if (!enabled) return { data: null, loading: false, error: false };
+  const current = state.date === date;
+  return { data: current && state.contas ? { contas: state.contas, open: state.open } : null, loading: !current || (state.contas === null && !state.error), error: current && state.error };
 }
 
 export function useCashMonth(ym: string): Live<CashMonth> {

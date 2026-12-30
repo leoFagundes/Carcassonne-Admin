@@ -108,8 +108,18 @@ describe("transferir item", () => {
   it("o que impede: mesma comanda, comanda fechada, quantidade", () => {
     expect(moveLineProblem(o, "a", 1, dest)).toBeNull();
     expect(moveLineProblem(o, "a", 1, { ...dest, id: "c1", number: 1001 })).toBe("Escolha outra comanda.");
-    expect(moveLineProblem(o, "a", 1, null)).toBe("Essa comanda não está aberta. Só dá para transferir para uma comanda aberta.");
+    expect(moveLineProblem(o, "a", 1, null)).toBe("Digite a comanda que recebe o item.");
     expect(moveLineProblem(o, "a", 5, dest)).toBe("Só tem 2 de Chopp para transferir.");
+  });
+
+  it("comanda que não está aberta: abre na mesa informada (como no Lançar)", () => {
+    const opening = (number: number, table: number | null) => ({ opening: true as const, number, table });
+    expect(moveLineProblem(o, "a", 1, opening(1003, 7))).toBeNull();
+    expect(moveLineProblem(o, "a", 1, opening(1003, null))).toBe("A 1003 não está aberta: informe a mesa para abrir.");
+    expect(moveLineProblem(o, "a", 1, opening(1003, 0))).toBe("Mesa de 1 a 999.");
+    expect(moveLineProblem(o, "a", 1, opening(1001, 7))).toBe("Escolha outra comanda.");
+    expect(moveLineProblem(o, "a", 1, opening(0, 7))).toBe("Número de comanda inválido.");
+    expect(moveLineProblem(o, "a", 5, opening(1003, 7))).toBe("Só tem 2 de Chopp para transferir.");
   });
 
   it("marca a saída na origem e monta o envio na comanda de destino (sem imprimir)", () => {

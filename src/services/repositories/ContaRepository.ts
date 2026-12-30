@@ -1,4 +1,4 @@
-import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, query, runTransaction, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDocs, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { auth, db } from "@/services/firebaseConfig";
 import { CLOSING_RULES_DOC, sanitizeClosingRules, type ClosingRules } from "@/pedidos/closingRules";
 import { PEDIDOS_CONFIG_COLLECTION } from "@/pedidos/config";
@@ -10,7 +10,7 @@ import type { CashMethod } from "@/caixa/types";
 import CashRepository from "./CashRepository";
 import { COMANDA_PEDIDOS, COMANDAS, COMANDAS_ABERTAS, TREINO } from "./ComandaRepository";
 import { markPrepComandasCanceled } from "./PreparoRepository";
-import type { TestCleanup } from "@/pedidos/testContas";
+import { CONTAS_EXCLUIDAS, sanitizeDeletedConta, type DeletedConta, type TestCleanup } from "@/pedidos/testContas";
 import { staffMonthKey, staffMonthSummary } from "@/pedidos/staffPay";
 
 // Fechar a conta (Pedidos, etapa 3). As regras (firestore.rules) conferem quem
@@ -52,6 +52,8 @@ export async function closeConta(input: { comandas: Comanda[]; doc: Omit<ContaDo
       const now = snap.exists() ? sanitizeComanda(snap.id, snap.data()) : null;
       if (!now || now.status !== "aberta") throw new Error(`A comanda ${c.number} já foi fechada.`);
       if (now.orderCount !== c.orderCount) throw new Error(`Chegou pedido novo na comanda ${c.number}. Confira a conta antes de fechar.`);
+      // Item cancelado ou transferido não muda a contagem de envios: confere também o total
+      if (now.totalCents !== c.totalCents || now.itemCount !== c.itemCount) throw new Error(`A comanda ${c.number} mudou (item cancelado ou transferido). Confira a conta antes de fechar.`);
     }
     const ref = doc(collection(db, CONTAS));
     tx.set(ref, { ...plain(input.doc), treino: TREINO, closedAt: serverTimestamp(), closedBy: user.uid, closedByName: user.name });
@@ -122,14 +124,24 @@ export async function reopenConta(contaId: string): Promise<void> {
 
 // ── Comandas de teste (src/pedidos/testContas.ts) ──
 
-/** Marca ou desmarca uma conta fechada como teste (gerente). */
+/**
+ * Marca ou desmarca uma conta fechada como teste (gerente, no mesmo dia de
+ * trabalho; master em qualquer dia). Fica gravado quem mudou e quando.
+ */
 export async function setContaTeste(contaId: string, teste: boolean): Promise<void> {
-  await updateDoc(doc(db, CONTAS, contaId), { teste });
+  const user = me();
+  await updateDoc(doc(db, CONTAS, contaId), { teste, testeBy: user.uid, testeByName: user.name.slice(0, 60), testeAt: serverTimestamp() });
 }
 
 /** CPF na nota depois de fechada (só os 11 dígitos; vazio tira). */
 export async function setContaCpf(contaId: string, cpf: string): Promise<void> {
   await updateDoc(doc(db, CONTAS, contaId), { cpf });
+}
+
+/** As contas de teste apagadas por último (registro mínimo de cada uma), mais nova primeiro. */
+export async function loadDeletedContas(max = 30): Promise<DeletedConta[]> {
+  const snap = await getDocs(query(collection(db, CONTAS_EXCLUIDAS), orderBy("deletedAt", "desc"), limit(max)));
+  return snap.docs.map((d) => sanitizeDeletedConta(d.id, d.data()));
 }
 
 /** Todas as contas marcadas como teste, de qualquer dia (mais nova primeiro). */
@@ -140,11 +152,13 @@ export async function loadTestContas(max = 500): Promise<Conta[]> {
 
 /**
  * Apaga as contas de teste: primeiro os envios de cada comanda, depois a
- * comanda, por último a conta (as regras conferem pela conta marcada como
- * teste; se parar no meio, dá para rodar de novo). As impressões ficam na
+ * comanda, por último a conta, junto com o registro mínimo dela em
+ * contasExcluidas (as regras conferem pela conta marcada como teste e exigem
+ * o registro; se parar no meio, dá para rodar de novo). As impressões ficam na
  * fila do dia, como as outras.
  */
 export async function deleteTestContas(plan: TestCleanup[], onProgress?: (done: number) => void): Promise<void> {
+  const user = me();
   let done = 0;
   for (const item of plan) {
     for (const comandaId of item.comandaIds) {
@@ -155,7 +169,10 @@ export async function deleteTestContas(plan: TestCleanup[], onProgress?: (done: 
         if ((e as { code?: string }).code !== "permission-denied") throw e;
       });
     }
-    await deleteDoc(doc(db, CONTAS, item.contaId));
+    const batch = writeBatch(db);
+    batch.set(doc(db, CONTAS_EXCLUIDAS, item.contaId), { ...plain(item.record), deletedBy: user.uid, deletedByName: user.name.slice(0, 60), deletedAt: serverTimestamp() });
+    batch.delete(doc(db, CONTAS, item.contaId));
+    await batch.commit();
     onProgress?.(++done);
   }
 }
