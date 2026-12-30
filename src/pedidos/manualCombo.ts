@@ -5,8 +5,8 @@
  * cálculo automático) e, por compatibilidade, dos combos antigos de Regras de
  * fechamento. Sem banco e sem tela.
  */
-import type { Adjustment, BillComanda } from "./bill";
-import type { ComboSale, MenuSale } from "./catalog";
+import { entradasInCombo, type Adjustment, type BillComanda } from "./bill";
+import { isPassport, type ComboSale, type MenuSale } from "./catalog";
 import { entradaPriceFor, sanitizeCombo, slotFits, type AutoCombo, type AutoComboSlot, type ClosingRules } from "./closingRules";
 
 /** Uma parte preenchida: item (linha da conta) ou entrada (da comanda). */
@@ -24,8 +24,8 @@ export type ComboCatalog = {
 const norm = (s: string) => s.trim().toLowerCase();
 
 /**
- * Combos do fechamento: os do cadastro (parte sem itens = a entrada, ex.:
- * Passaporte; parte com qtd 2 vira duas partes) e depois os ativos de Regras de
+ * Combos do fechamento: os do cadastro (parte Passaporte = a entrada da
+ * comanda; parte com qtd 2 vira duas partes) e depois os ativos de Regras de
  * fechamento que não têm o mesmo nome de um do cadastro. `active` = junta sozinho.
  *
  * Os itens já foram servidos: não importa se hoje estão fora dos pedidos, sem
@@ -42,16 +42,17 @@ export function closingCombos(catalog: ComboCatalog, rules: ClosingRules | null)
     const sale = c.sale;
     if (!sale || sale.priceCents === null || !sale.slots.length || !(sale.active || sale.offByRange)) continue;
     const parts = sale.slots.map((s) => ({ s, refs: s.choices.map((ch) => `${ch.itemId}:${ch.optionId}`).filter((r) => codeOf.has(r)) }));
-    // Parte que tinha itens e nenhum existe mais: o combo não fecha
-    if (parts.some((p) => p.s.choices.length > 0 && !p.refs.length)) continue;
-    const slots: AutoComboSlot[] = parts.flatMap(({ s, refs }) => {
+    // Parte de itens sem nenhum (falta escolher, ou nenhum existe mais): o combo não fecha
+    if (parts.some((p) => !isPassport(p.s) && !p.refs.length)) continue;
+    const slots: AutoComboSlot[] = parts.flatMap(({ s, refs: all }) => {
+      const refs = isPassport(s) ? [] : all;
       const codes = [...new Set(refs.flatMap((r) => codeOf.get(r) ?? []))];
       return Array.from({ length: Math.max(1, s.qty) }, (_, k) => ({
         id: s.qty > 1 ? `${s.id}#${k}` : s.id,
         label: s.label || "Parte",
         codes,
         ...(refs.length ? { refs } : {}),
-        entrada: refs.length === 0,
+        entrada: isPassport(s),
       }));
     });
     out.push({ id: `menu:${c.id}`, name: c.name, priceCents: sale.priceCents, active: sale.auto === true, slots });
@@ -66,7 +67,8 @@ export type ChoiceEntrada = { comandaId: string; number: number; priceCents: num
 
 /**
  * O que ainda dá para pôr num combo montado na mão: unidades de cada linha sem
- * ajuste e fora dos combos já montados na mão; entradas sem ajuste e livres.
+ * ajuste e fora dos combos já montados na mão; entradas sem ajuste e livres
+ * (a que um combo lançado já cobre não conta).
  */
 export function manualComboChoices(
   comandas: BillComanda[],
@@ -75,6 +77,7 @@ export function manualComboChoices(
   manualCombos: ManualCombo[],
 ): ComboChoices {
   const picks = manualCombos.flatMap((m) => m.picks);
+  const covered = entradasInCombo(comandas, rules, adjustments);
   const lines: ChoiceLine[] = comandas.flatMap((c) =>
     c.lines
       .filter((l) => l.kind === "item")
@@ -88,6 +91,7 @@ export function manualComboChoices(
     .filter(
       (c) =>
         entradaPriceFor(rules, c.openedAt) > 0 &&
+        !covered.has(c.id) &&
         !adjustments.some((a) => a.target.kind === "entrada" && a.target.comandaId === c.id) &&
         !picks.some((p) => p.comandaId === c.id),
     )

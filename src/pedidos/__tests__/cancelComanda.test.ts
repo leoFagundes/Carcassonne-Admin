@@ -23,6 +23,12 @@ describe("cancelar comanda", () => {
     expect(doc.adjustments.every((a) => a.mode === "cancelar" && a.byName === "Gerente" && a.reason === "Comanda cancelada: Cliente desistiu")).toBe(true);
   });
 
+  it("combo com Passaporte: o combo e a entrada também ficam cancelados", () => {
+    const combo = { ...item("c", 900, "CarcaPromo", 7200), kind: "combo", parts: [{ slotId: "e", label: "Passaporte", qty: 1, itemId: null, optionId: null, name: "Passaporte", sector: null }] };
+    const doc = cancelComandaDoc({ comanda, orders: [order("o1", [combo])], rules: DEFAULT_CLOSING_RULES, reason: "Cliente desistiu", byName: "G", now: T });
+    expect(doc.rows.map((r) => [r.type, r.adjust, r.netCents])).toEqual([["item", "cancelar", 0], ["entrada", "cancelar", 0]]);
+  });
+
   it("a marca de cancelada volta igual do banco (e conta normal não tem)", () => {
     const doc = cancelComandaDoc({ comanda, orders: ORDERS, rules: DEFAULT_CLOSING_RULES, reason: "Aberta por engano", byName: "G", now: T });
     expect(sanitizeConta("x", JSON.parse(JSON.stringify(doc))).canceled).toEqual({ reason: "Aberta por engano" });

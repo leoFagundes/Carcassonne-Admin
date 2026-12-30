@@ -4,12 +4,15 @@
  * Pedidos → Cardápio de vendas: completa os itens e combos do cardápio com o
  * que os pedidos precisam (código, preço, setor). Grava só os dados de venda
  * de cada item; o cardápio do cliente não muda. Pode ser feito aos poucos.
+ * Duas abas: Itens (com os "Outros", fora do cardápio) e Combos. As duas ficam
+ * montadas (o que foi digitado não se perde ao trocar) e "Salvar tudo" vale para as duas.
+ * Itens tem o índice das Regras (ao lado, ou faixa de atalhos no celular): uma entrada por categoria.
  *
  * Teclado: "/" busca, Enter salva o item, Esc desfaz o item, Ctrl+S salva tudo
  * ("/" e Ctrl+S dá para trocar: ajuda "?").
  */
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { LuChevronDown, LuEye, LuEyeOff, LuSearch, LuSparkles, LuTextCursorInput } from "react-icons/lu";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from "react";
+import { LuChevronDown, LuEye, LuEyeOff, LuListOrdered, LuSearch, LuSparkles, LuTextCursorInput } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import {
   bulkActive,
@@ -28,13 +31,16 @@ import {
   type MenuSale,
   type SaleStatus,
 } from "@/pedidos/catalog";
+import type { PickableOption } from "@/pedidos/comboChoices";
 import { resolveSector, sectorLabel, type CodeRange, type PedidosConfig } from "@/pedidos/config";
 import { byItemOrder, moveInOrder } from "@/pedidos/itemOrder";
+import { INTERNAL_CATEGORY } from "@/pedidos/orders";
 import { saveCodeRange, saveComboSale, saveItemOrder, saveItemSale, type CategoryOrder, type SaleCombo, type SaleItem } from "@/services/repositories/SaleCatalogRepository";
+import { SettingsAnchor, SettingsLayout, type SettingsNavSection } from "../carcassonne/settings-layout";
 import InternalItems, { type ExtrasServices } from "./internalItems";
 import NumberCodes from "./numberCodes";
 import OptionLabelsPanel from "./optionLabelsPanel";
-import SaleComboRow, { type PickableOption } from "./saleComboRow";
+import SaleComboRow from "./saleComboRow";
 import { inputClass } from "./saleInputs";
 import SaleItemRow, { STATUS_LOOK } from "./saleItemRow";
 import { useShortcut, useShortcutLabel } from "./shortcuts";
@@ -42,6 +48,15 @@ import { useShortcut, useShortcutLabel } from "./shortcuts";
 export type Catalog = { items: SaleItem[]; combos: SaleCombo[]; categories: CategoryOrder[] };
 
 type Filter = SaleStatus | "todos" | "nao-salvo";
+type View = "itens" | "combos";
+/** Destinos do índice. */
+const TOP_ANCHOR = "vendas-itens";
+const OTHERS_ANCHOR = "vendas-outros";
+const catAnchor = (cat: string) => `cat:${cat}`;
+const VIEWS: { id: View; label: string }[] = [
+  { id: "itens", label: "Itens" },
+  { id: "combos", label: "Combos" },
+];
 
 const norm = (s: string) =>
   s
@@ -72,6 +87,8 @@ export default function SaleCatalog({
   seek?: { term: string; key: number } | null;
 }) {
   const { addAlert } = useAlert();
+  const [view, setView] = useState<View>("itens");
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   // Cartão do topo (filtros e ações em massa): começa fechado
   const [topOpen, setTopOpen] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, MenuSale>>({});
@@ -84,9 +101,13 @@ export default function SaleCatalog({
   const [category, setCategory] = useState("");
   const [filter, setFilter] = useState<Filter>("todos");
   const searchRef = useRef<HTMLInputElement>(null);
+  // Busca da aba Combos (separada: a dos itens não esconde combo)
+  const [comboQ, setComboQ] = useState("");
+  const comboSearchRef = useRef<HTMLInputElement>(null);
   // Setores → "Ver": mostra só esse item, sem filtro nem categoria escondendo
   useEffect(() => {
     if (!seek) return;
+    setView("itens");
     setQ(seek.term);
     setCategory("");
     setFilter("todos");
@@ -118,7 +139,7 @@ export default function SaleCatalog({
   const pickable = useMemo<PickableOption[]>(
     () =>
       rows.flatMap(({ item, sale }) =>
-        sale ? sale.options.map((o) => ({ itemId: item.id, optionId: o.id, name: saleItemName(item.name, o), category: item.type, code: o.code })) : [],
+        sale ? sale.options.map((o) => ({ itemId: item.id, optionId: o.id, name: saleItemName(item.name, o), item: item.name.trim(), label: o.label, category: item.type, code: o.code })) : [],
       ),
     [rows],
   );
@@ -129,6 +150,14 @@ export default function SaleCatalog({
     const problems = sale ? comboSaleProblems(sale, usage, optionExists) : [];
     return { combo, sale, problems, status: comboSaleStatus(sale, problems), dirty: combo.id in comboDrafts };
   });
+
+  const comboWords = norm(comboQ).split(/\s+/).filter(Boolean);
+  const visibleCombos = comboRows.filter(({ combo, sale }) => {
+    const hay = norm(`${combo.name} ${combo.description ?? ""} ${sale?.code ?? ""}`);
+    return comboWords.every((w) => hay.includes(w));
+  });
+  const comboReady = comboRows.filter((r) => r.status === "pronto").length;
+  const comboGoal = comboRows.filter((r) => r.status !== "fora").length;
 
   const counts = useMemo(() => {
     const c: Record<Filter, number> = { todos: rows.length, pronto: 0, faltando: 0, "nao-configurado": 0, fora: 0, "nao-salvo": 0 };
@@ -189,6 +218,27 @@ export default function SaleCatalog({
   const groups = categoryList
     .map((cat) => ({ cat, rows: visible.filter((r) => r.item.type === cat).sort(byListOrder(cat)) }))
     .filter((g) => g.rows.length);
+
+  // Índice: todas as categorias e "Outros"; ponto nas que têm mudança não salva
+  const nav: SettingsNavSection[] = [
+    {
+      id: TOP_ANCHOR,
+      title: "Categorias",
+      description: "",
+      icon: <LuListOrdered size={14} />,
+      items: [...categoryList.map((c) => ({ id: catAnchor(c), label: c })), { id: OTHERS_ANCHOR, label: INTERNAL_CATEGORY }],
+    },
+  ];
+  const navDirty: Record<string, boolean> = {};
+  for (const r of rows) if (r.dirty) navDirty[catAnchor(r.item.type)] = true;
+  for (const c of Object.keys(rangeDrafts)) navDirty[catAnchor(c)] = true;
+  /** Categoria que a busca ou o filtro escondeu: mostra tudo de novo antes de ir até ela. */
+  const showForNav = (id: string) => {
+    if (id === TOP_ANCHOR || id === OTHERS_ANCHOR || groups.some((g) => catAnchor(g.cat) === id)) return;
+    setQ("");
+    setCategory("");
+    setFilter("todos");
+  };
 
   // Numerar a categoria inteira (sem olhar busca/filtro), na ordem da lista
   const catItems = (cat: string) => rows.filter((r) => r.item.type === cat && r.sale).sort(byListOrder(cat));
@@ -362,7 +412,7 @@ export default function SaleCatalog({
 
   // Ctrl+S salva tudo; "/" vai para a busca; aviso ao sair com coisa não salva
   useShortcut("vendas.salvar", () => void saveAll(), active);
-  useShortcut("vendas.busca", () => searchRef.current?.focus(), active);
+  useShortcut("vendas.busca", () => (view === "combos" ? comboSearchRef : searchRef).current?.focus(), active);
   const saveKey = useShortcutLabel("vendas.salvar");
   const searchKey = useShortcutLabel("vendas.busca");
   useEffect(() => {
@@ -377,279 +427,355 @@ export default function SaleCatalog({
   const FILTERS: Filter[] = ["todos", "pronto", "faltando", "nao-configurado", "fora", ...(counts["nao-salvo"] ? (["nao-salvo"] as Filter[]) : [])];
   const filterLabel = (f: Filter) => (f === "todos" ? "Todos" : f === "nao-salvo" ? "Não salvos" : STATUS_LOOK[f].label);
 
+  const viewTotal: Record<View, number> = { itens: rows.length, combos: comboRows.length };
+  const viewDirty: Record<View, number> = { itens: Object.keys(drafts).length + Object.keys(rangeDrafts).length, combos: Object.keys(comboDrafts).length };
+  /** Setas, Home e End trocam de aba. */
+  const tabKeys = (e: KeyboardEvent, i: number) => {
+    const last = VIEWS.length - 1;
+    const next = e.key === "ArrowRight" ? (i === last ? 0 : i + 1) : e.key === "ArrowLeft" ? (i === 0 ? last : i - 1) : e.key === "Home" ? 0 : e.key === "End" ? last : null;
+    if (next === null) return;
+    e.preventDefault();
+    setView(VIEWS[next].id);
+    tabRefs.current[next]?.focus();
+  };
+
   return (
     <div className="flex flex-col gap-4">
-      <section className="flex flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-4 sm:p-5">
-        {/* Começa fechado: só o título, o progresso e o que está valendo (filtro, não salvos); abre para filtros e ações */}
-        <h2>
-          <button type="button" onClick={() => setTopOpen((v) => !v)} aria-expanded={topOpen} aria-controls="vendas-topo" className="flex w-full cursor-pointer items-center gap-3 rounded-lg text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-primary-gold/60">
-            <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="text-base font-semibold text-primary-gold">Cardápio de vendas</span>
-                {!topOpen && (
-                  <span className="text-xs font-normal text-primary-gold/60">
-                    <strong className="text-primary-gold">{counts.pronto}</strong> de {goal} prontos · {pct}%
+      <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-x-3 gap-y-2">
+        <div role="tablist" aria-label="Cardápio de vendas" className="flex rounded-xl border border-primary-gold/20 bg-secondary-black/50 p-0.5">
+          {VIEWS.map((v, i) => {
+            const on = view === v.id;
+            return (
+              <button
+                key={v.id}
+                ref={(el) => {
+                  tabRefs.current[i] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`vendas-tab-${v.id}`}
+                aria-selected={on}
+                aria-controls={`vendas-panel-${v.id}`}
+                tabIndex={on ? 0 : -1}
+                onClick={() => setView(v.id)}
+                onKeyDown={(e) => tabKeys(e, i)}
+                className={`flex h-10 cursor-pointer items-center gap-1.5 rounded-[10px] px-4 text-sm font-semibold transition-colors ${on ? "bg-primary-gold text-primary-black" : "text-primary-gold/65 hover:text-primary-gold"}`}
+              >
+                {v.label} <span className="text-xs font-normal opacity-70 tabular-nums">{viewTotal[v.id]}</span>
+                {viewDirty[v.id] > 0 && (
+                  <span title="Com mudanças não salvas" className={`h-2 w-2 rounded-full ${on ? "bg-sky-700" : "bg-sky-300"}`}>
+                    <span className="sr-only">com mudanças não salvas</span>
                   </span>
                 )}
-                {!topOpen && filter !== "todos" && <span className="rounded-full border border-primary-gold/40 px-2 py-px text-[11px] font-normal text-primary-gold/85">Mostrando: {filterLabel(filter)}</span>}
-                {!topOpen && dirtyCount > 0 && <span className="rounded-full bg-sky-400/15 px-2 py-px text-[11px] font-normal text-sky-200">{dirtyCount} não {dirtyCount === 1 ? "salvo" : "salvos"}</span>}
-              </span>
-              {!topOpen && (
-                <span className="block h-1 overflow-hidden rounded-full bg-primary-gold/10">
-                  <span className="block h-full rounded-full bg-emerald-400/80 transition-all" style={{ width: `${pct}%` }} />
-                </span>
-              )}
-            </span>
-            <LuChevronDown size={18} aria-hidden className={`shrink-0 text-primary-gold/60 transition-transform ${topOpen ? "rotate-180" : ""}`} />
-          </button>
-        </h2>
-        {topOpen && (
-        <div id="vendas-topo" className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <p className="text-sm leading-relaxed text-primary-gold/70">
-            Código, preço e setor de cada item para lançar os pedidos. Nada aqui muda o cardápio que o cliente vê, e item sem dados de venda continua no cardápio normalmente.
-          </p>
+              </button>
+            );
+          })}
         </div>
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-baseline justify-between text-xs text-primary-gold/60">
-            <span>
-              <strong className="text-primary-gold">{counts.pronto}</strong> de {goal} itens prontos para lançar
-            </span>
-            <span>{goal ? Math.round((counts.pronto / goal) * 100) : 0}%</span>
-          </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-primary-gold/10">
-            <div className="h-full rounded-full bg-emerald-400/80 transition-all" style={{ width: `${goal ? (counts.pronto / goal) * 100 : 0}%` }} />
-          </div>
-        </div>
-        <div role="radiogroup" aria-label="Mostrar" className="flex flex-wrap gap-1.5">
-          {FILTERS.map((f) => (
-            <button
-              key={f}
-              type="button"
-              role="radio"
-              aria-checked={filter === f}
-              onClick={() => setFilter(f)}
-              className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
-                filter === f ? "border-primary-gold bg-primary-gold font-semibold text-primary-black" : "border-primary-gold/20 text-primary-gold/65 hover:border-primary-gold/50"
-              }`}
-            >
-              {filterLabel(f)} <span className="opacity-60">{counts[f]}</span>
-            </button>
-          ))}
-        </div>
-        {canEdit && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-primary-gold/10 pt-3">
+        {canEdit && dirtyCount > 0 && (
+          <div className="ml-auto flex flex-wrap items-center gap-1">
             <button
               type="button"
-              onClick={suggestAll}
-              disabled={!unconfiguredShown}
-              className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/30 px-3 py-1.5 text-xs text-primary-gold/80 transition-colors hover:bg-primary-gold/10 disabled:cursor-default disabled:opacity-40"
-              title="Cria variações e preços a partir do texto do cardápio (sem salvar)"
+              onClick={() => {
+                setDrafts({});
+                setComboDrafts({});
+                setRangeDrafts({});
+              }}
+              disabled={!!bulk}
+              className="min-h-10 cursor-pointer rounded-lg px-2.5 text-xs text-primary-gold/70 hover:text-primary-gold disabled:opacity-40"
             >
-              <LuSparkles size={13} /> Preencher pelo cardápio ({unconfiguredShown} {unconfiguredShown === 1 ? "não configurado" : "não configurados"} na lista)
+              Descartar mudanças
             </button>
             <button
               type="button"
-              onClick={() => setShownActive(true)}
-              disabled={!offShown.length}
-              className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-400/30 px-3 py-1.5 text-xs text-emerald-200/90 transition-colors hover:bg-emerald-400/10 disabled:cursor-default disabled:opacity-40"
-              title="Marca “Aparece na hora de lançar” em todos os itens fora dos pedidos que a lista mostra (sem salvar)"
+              onClick={() => void saveAll()}
+              disabled={!!bulk}
+              title="Salva as mudanças dos itens e dos combos"
+              className="min-h-10 cursor-pointer rounded-lg bg-primary-gold px-3 text-xs font-semibold text-primary-black transition hover:brightness-105 disabled:opacity-60"
             >
-              <LuEye size={13} /> Pôr nos pedidos ({offShown.length} da lista)
+              {bulk ? `Salvando ${bulk.done} de ${bulk.total}…` : `Salvar tudo (${dirtyCount})`} <span className="font-normal opacity-60">{saveKey}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => (confirmOff ? setShownActive(false) : setConfirmOff(true))}
-              onBlur={() => setConfirmOff(false)}
-              disabled={!onShown.length}
-              className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors disabled:cursor-default disabled:opacity-40 ${
-                confirmOff ? "border-red-400/60 bg-red-400/10 text-red-200" : "border-primary-gold/20 text-primary-gold/60 hover:bg-primary-gold/10"
-              }`}
-              title="Desmarca “Aparece na hora de lançar” em todos os itens da lista (sem salvar)"
-            >
-              <LuEyeOff size={13} /> {confirmOff ? `Confirmar: tirar ${onShown.length} dos pedidos` : `Tirar dos pedidos (${onShown.length} da lista)`}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowLabels((v) => !v)}
-              aria-expanded={showLabels}
-              className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
-                showLabels ? "border-primary-gold/60 bg-primary-gold/10 text-primary-gold" : "border-primary-gold/20 text-primary-gold/60 hover:bg-primary-gold/10"
-              }`}
-              title="Troca o nome de uma opção (ex.: “Broto (4 pedaços)” → “Broto”) em todos os itens"
-            >
-              <LuTextCursorInput size={13} /> Nomes das opções
-            </button>
-            {dirtyCount > 0 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void saveAll()}
-                  disabled={!!bulk}
-                  className="cursor-pointer rounded-lg bg-primary-gold px-3 py-1.5 text-xs font-semibold text-primary-black transition hover:brightness-105 disabled:opacity-60"
-                >
-                  {bulk ? `Salvando ${bulk.done} de ${bulk.total}…` : `Salvar tudo (${dirtyCount})`} <span className="font-normal opacity-60">{saveKey}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDrafts({});
-                    setComboDrafts({});
-                    setRangeDrafts({});
-                  }}
-                  disabled={!!bulk}
-                  className="cursor-pointer rounded-lg px-2 py-1.5 text-xs text-primary-gold/70 hover:text-primary-gold disabled:opacity-40"
-                >
-                  Descartar mudanças
-                </button>
-              </>
-            )}
           </div>
         )}
-        </div>
-        )}
-      </section>
-
-      {canEdit && showLabels && (
-        <OptionLabelsPanel
-          items={labelItems}
-          onClose={() => setShowLabels(false)}
-          onApply={(changed, renamed) => {
-            const n = Object.keys(changed).length;
-            setDrafts((prev) => ({ ...prev, ...changed }));
-            setShowLabels(false);
-            if (n) setFilter("nao-salvo");
-            addAlert(n ? `${renamed} ${renamed === 1 ? "nome trocado" : "nomes trocados"} em ${n} ${n === 1 ? "item" : "itens"}. Falta salvar.` : "Nenhum item mudou.");
-          }}
-        />
-      )}
-
-      <div className="flex flex-wrap gap-2">
-        <div className="relative min-w-[12rem] flex-1">
-          <LuSearch size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-primary-gold/60" />
-          <input
-            ref={searchRef}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())}
-            placeholder={`Buscar por nome ou código ( ${searchKey} )`}
-            className={`${inputClass} w-full py-2 pl-9`}
-          />
-        </div>
-        <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${inputClass} py-2`} aria-label="Categoria">
-          <option value="">Todas as categorias</option>
-          {categoryList.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
       </div>
 
-      {groups.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/65">Nenhum item com esse filtro.</p>}
+      <div id="vendas-panel-itens" role="tabpanel" aria-labelledby="vendas-tab-itens" hidden={view !== "itens"}>
+        <SettingsLayout label="Categorias do cardápio de vendas" sections={nav} dirty={navDirty} onNavigate={showForNav} jumpItems>
+          <div className="flex flex-col gap-4">
+            <section data-settings-anchor={TOP_ANCHOR} className="flex scroll-mt-28 flex-col gap-3 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-4 sm:p-5">
+              {/* Começa fechado: só o título, o progresso e o que está valendo (filtro, não salvos); abre para filtros e ações */}
+              <h2>
+                <button type="button" onClick={() => setTopOpen((v) => !v)} aria-expanded={topOpen} aria-controls="vendas-topo" className="flex w-full cursor-pointer items-center gap-3 rounded-lg text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-primary-gold/60">
+                  <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <span className="text-base font-semibold text-primary-gold">Itens</span>
+                      {!topOpen && (
+                        <span className="text-xs font-normal text-primary-gold/60">
+                          <strong className="text-primary-gold">{counts.pronto}</strong> de {goal} prontos · {pct}%
+                        </span>
+                      )}
+                      {!topOpen && filter !== "todos" && <span className="rounded-full border border-primary-gold/40 px-2 py-px text-[11px] font-normal text-primary-gold/85">Mostrando: {filterLabel(filter)}</span>}
+                    </span>
+                    {!topOpen && (
+                      <span className="block h-1 overflow-hidden rounded-full bg-primary-gold/10">
+                        <span className="block h-full rounded-full bg-emerald-400/80 transition-all" style={{ width: `${pct}%` }} />
+                      </span>
+                    )}
+                  </span>
+                  <LuChevronDown size={18} aria-hidden className={`shrink-0 text-primary-gold/60 transition-transform ${topOpen ? "rotate-180" : ""}`} />
+                </button>
+              </h2>
+              {topOpen && (
+              <div id="vendas-topo" className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <p className="text-sm leading-relaxed text-primary-gold/70">
+                  Código, preço e setor de cada item para lançar os pedidos. Nada aqui muda o cardápio que o cliente vê, e item sem dados de venda continua no cardápio normalmente.
+                </p>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-baseline justify-between text-xs text-primary-gold/60">
+                  <span>
+                    <strong className="text-primary-gold">{counts.pronto}</strong> de {goal} itens prontos para lançar
+                  </span>
+                  <span>{goal ? Math.round((counts.pronto / goal) * 100) : 0}%</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-primary-gold/10">
+                  <div className="h-full rounded-full bg-emerald-400/80 transition-all" style={{ width: `${goal ? (counts.pronto / goal) * 100 : 0}%` }} />
+                </div>
+              </div>
+              <div role="radiogroup" aria-label="Mostrar" className="flex flex-wrap gap-1.5">
+                {FILTERS.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    role="radio"
+                    aria-checked={filter === f}
+                    onClick={() => setFilter(f)}
+                    className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                      filter === f ? "border-primary-gold bg-primary-gold font-semibold text-primary-black" : "border-primary-gold/20 text-primary-gold/65 hover:border-primary-gold/50"
+                    }`}
+                  >
+                    {filterLabel(f)} <span className="opacity-60">{counts[f]}</span>
+                  </button>
+                ))}
+              </div>
+              {canEdit && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-primary-gold/10 pt-3">
+                  <button
+                    type="button"
+                    onClick={suggestAll}
+                    disabled={!unconfiguredShown}
+                    className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/30 px-3 py-1.5 text-xs text-primary-gold/80 transition-colors hover:bg-primary-gold/10 disabled:cursor-default disabled:opacity-40"
+                    title="Cria variações e preços a partir do texto do cardápio (sem salvar)"
+                  >
+                    <LuSparkles size={13} /> Preencher pelo cardápio ({unconfiguredShown} {unconfiguredShown === 1 ? "não configurado" : "não configurados"} na lista)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShownActive(true)}
+                    disabled={!offShown.length}
+                    className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-emerald-400/30 px-3 py-1.5 text-xs text-emerald-200/90 transition-colors hover:bg-emerald-400/10 disabled:cursor-default disabled:opacity-40"
+                    title="Marca “Aparece na hora de lançar” em todos os itens fora dos pedidos que a lista mostra (sem salvar)"
+                  >
+                    <LuEye size={13} /> Pôr nos pedidos ({offShown.length} da lista)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => (confirmOff ? setShownActive(false) : setConfirmOff(true))}
+                    onBlur={() => setConfirmOff(false)}
+                    disabled={!onShown.length}
+                    className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors disabled:cursor-default disabled:opacity-40 ${
+                      confirmOff ? "border-red-400/60 bg-red-400/10 text-red-200" : "border-primary-gold/20 text-primary-gold/60 hover:bg-primary-gold/10"
+                    }`}
+                    title="Desmarca “Aparece na hora de lançar” em todos os itens da lista (sem salvar)"
+                  >
+                    <LuEyeOff size={13} /> {confirmOff ? `Confirmar: tirar ${onShown.length} dos pedidos` : `Tirar dos pedidos (${onShown.length} da lista)`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowLabels((v) => !v)}
+                    aria-expanded={showLabels}
+                    className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-colors ${
+                      showLabels ? "border-primary-gold/60 bg-primary-gold/10 text-primary-gold" : "border-primary-gold/20 text-primary-gold/60 hover:bg-primary-gold/10"
+                    }`}
+                    title="Troca o nome de uma opção (ex.: “Broto (4 pedaços)” → “Broto”) em todos os itens"
+                  >
+                    <LuTextCursorInput size={13} /> Nomes das opções
+                  </button>
+                </div>
+              )}
+              </div>
+              )}
+            </section>
 
-      {groups.map(({ cat, rows: list }) => {
-        const catSector = resolveSector(config.sectors, config.categorySectors[cat]);
-        return (
-          <section key={cat} className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
-              <span className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold text-primary-gold/85">{cat}</h3>
-                {canEdit &&
-                  (() => {
-                    const items = catItems(cat);
-                    const codes = items.flatMap((r) => r.sale?.options ?? []).flatMap((o) => (o.code === null ? [] : [o.code]));
-                    const firstCode = codes.length ? Math.min(...codes) : undefined;
-                    return (
-                      <NumberCodes
-                        key={cat}
-                        category={cat}
-                        total={optionCount(items)}
-                        itemCount={items.length}
-                        unconfigured={rows.filter((x) => x.item.type === cat && !x.sale).length}
-                        suggest={firstCode ?? codeStart.get(cat) ?? 1}
-                        range={ranges[cat] ?? null}
-                        conflict={(start, end) => rangeConflict(ranges, cat, start, end)}
-                        preview={(start, end) => rangeFor(cat, start, end).cleared}
-                        onApply={(start, end) => numberCategory(cat, start, end)}
-                      />
-                    );
-                  })()}
-              </span>
-              <button type="button" onClick={onGoToSectors} className="cursor-pointer text-[11px] text-primary-gold/60 hover:text-primary-gold hover:underline">
-                {catSector ? `Setor da categoria: ${sectorLabel(catSector)}` : "Categoria sem setor (definir em Setores)"}
-              </button>
-            </div>
-            <ul className="flex flex-col gap-1.5">
-              {list.map((r) => (
-                <SaleItemRow
-                  key={r.item.id}
-                  item={r.item}
-                  sale={r.sale}
-                  dirty={r.dirty}
-                  saving={saving.has(r.item.id)}
-                  problems={r.problems}
-                  status={r.status}
-                  categorySector={catSector}
-                  sectors={config.sectors}
-                  usage={usage}
-                  suggestFrom={ranges[cat]?.start ?? codeStart.get(cat)}
-                  canEdit={canEdit}
-                  onChange={(sale) => {
-                    const next = withRangeCodes(r.item.id, cat, r.sale, sale);
-                    setDrafts((prev) => ({ ...prev, [r.item.id]: next }));
-                  }}
-                  onSave={() => r.sale && void saveItem(r.item.id, r.sale)}
-                  onDiscard={() => dropDraft(r.item.id)}
-                  onRemove={() => void saveItem(r.item.id, null)}
-                  move={
-                    canEdit && r.sale
-                      ? (() => {
-                          const ids = catItems(cat).map((x) => x.item.id);
-                          const i = ids.indexOf(r.item.id);
-                          return { up: i > 0 ? () => moveItem(cat, r.item.id, -1) : null, down: i >= 0 && i < ids.length - 1 ? () => moveItem(cat, r.item.id, 1) : null };
-                        })()
-                      : undefined
-                  }
-                />
-              ))}
-            </ul>
-          </section>
-        );
-      })}
-
-      {catalog.combos.length > 0 && (
-        <section className="flex flex-col gap-2 border-t border-primary-gold/10 pt-4">
-          <div className="flex flex-col gap-0.5 px-1">
-            <h3 className="text-sm font-semibold text-primary-gold/85">Combos</h3>
-            <p className="text-[11px] leading-relaxed text-primary-gold/60">
-              Cada parte do combo é &ldquo;um destes itens&rdquo;: na hora do pedido, escolhe-se qual. Cada item sai na impressora do setor dele.
-            </p>
-          </div>
-          <ul className="flex flex-col gap-1.5">
-            {comboRows.map((r) => (
-              <SaleComboRow
-                key={r.combo.id}
-                combo={r.combo}
-                sale={r.sale}
-                dirty={r.dirty}
-                saving={saving.has(r.combo.id)}
-                problems={r.problems}
-                status={r.status}
-                usage={usage}
-                options={pickable}
-                canEdit={canEdit}
-                onChange={(sale) => setComboDrafts((prev) => ({ ...prev, [r.combo.id]: sale }))}
-                onSave={() => r.sale && void saveCombo(r.combo.id, r.sale)}
-                onDiscard={() => dropComboDraft(r.combo.id)}
-                onRemove={() => void saveCombo(r.combo.id, null)}
+            {canEdit && showLabels && (
+              <OptionLabelsPanel
+                items={labelItems}
+                onClose={() => setShowLabels(false)}
+                onApply={(changed, renamed) => {
+                  const n = Object.keys(changed).length;
+                  setDrafts((prev) => ({ ...prev, ...changed }));
+                  setShowLabels(false);
+                  if (n) setFilter("nao-salvo");
+                  addAlert(n ? `${renamed} ${renamed === 1 ? "nome trocado" : "nomes trocados"} em ${n} ${n === 1 ? "item" : "itens"}. Falta salvar.` : "Nenhum item mudou.");
+                }}
               />
-            ))}
-          </ul>
-        </section>
-      )}
+            )}
 
-      <InternalItems services={extrasServices} config={config} usage={usage} canEdit={canEdit} />
+            <div className="flex flex-wrap gap-2">
+              <div className="relative min-w-[12rem] flex-1">
+                <LuSearch size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-primary-gold/60" />
+                <input
+                  ref={searchRef}
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && (setQ(""), e.currentTarget.blur())}
+                  placeholder={`Buscar por nome ou código ( ${searchKey} )`}
+                  className={`${inputClass} w-full py-2 pl-9`}
+                />
+              </div>
+              <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${inputClass} py-2`} aria-label="Categoria">
+                <option value="">Todas as categorias</option>
+                {categoryList.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {groups.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/65">Nenhum item com esse filtro.</p>}
+
+            {groups.map(({ cat, rows: list }) => {
+              const catSector = resolveSector(config.sectors, config.categorySectors[cat]);
+              return (
+                <section key={cat} data-settings-anchor={catAnchor(cat)} className="flex scroll-mt-28 flex-col gap-2 @4xl/settings:scroll-mt-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-semibold text-primary-gold/85">{cat}</h3>
+                      {canEdit &&
+                        (() => {
+                          const items = catItems(cat);
+                          const codes = items.flatMap((r) => r.sale?.options ?? []).flatMap((o) => (o.code === null ? [] : [o.code]));
+                          const firstCode = codes.length ? Math.min(...codes) : undefined;
+                          return (
+                            <NumberCodes
+                              key={cat}
+                              category={cat}
+                              total={optionCount(items)}
+                              itemCount={items.length}
+                              unconfigured={rows.filter((x) => x.item.type === cat && !x.sale).length}
+                              suggest={firstCode ?? codeStart.get(cat) ?? 1}
+                              range={ranges[cat] ?? null}
+                              conflict={(start, end) => rangeConflict(ranges, cat, start, end)}
+                              preview={(start, end) => rangeFor(cat, start, end).cleared}
+                              onApply={(start, end) => numberCategory(cat, start, end)}
+                            />
+                          );
+                        })()}
+                    </span>
+                    <button type="button" onClick={onGoToSectors} className="cursor-pointer text-[11px] text-primary-gold/60 hover:text-primary-gold hover:underline">
+                      {catSector ? `Setor da categoria: ${sectorLabel(catSector)}` : "Categoria sem setor (definir em Setores)"}
+                    </button>
+                  </div>
+                  <ul className="flex flex-col gap-1.5">
+                    {list.map((r) => (
+                      <SaleItemRow
+                        key={r.item.id}
+                        item={r.item}
+                        sale={r.sale}
+                        dirty={r.dirty}
+                        saving={saving.has(r.item.id)}
+                        problems={r.problems}
+                        status={r.status}
+                        categorySector={catSector}
+                        sectors={config.sectors}
+                        usage={usage}
+                        suggestFrom={ranges[cat]?.start ?? codeStart.get(cat)}
+                        canEdit={canEdit}
+                        onChange={(sale) => {
+                          const next = withRangeCodes(r.item.id, cat, r.sale, sale);
+                          setDrafts((prev) => ({ ...prev, [r.item.id]: next }));
+                        }}
+                        onSave={() => r.sale && void saveItem(r.item.id, r.sale)}
+                        onDiscard={() => dropDraft(r.item.id)}
+                        onRemove={() => void saveItem(r.item.id, null)}
+                        move={
+                          canEdit && r.sale
+                            ? (() => {
+                                const ids = catItems(cat).map((x) => x.item.id);
+                                const i = ids.indexOf(r.item.id);
+                                return { up: i > 0 ? () => moveItem(cat, r.item.id, -1) : null, down: i >= 0 && i < ids.length - 1 ? () => moveItem(cat, r.item.id, 1) : null };
+                              })()
+                            : undefined
+                        }
+                      />
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+
+            <SettingsAnchor id={OTHERS_ANCHOR}>
+              <InternalItems services={extrasServices} config={config} usage={usage} canEdit={canEdit} />
+            </SettingsAnchor>
+          </div>
+        </SettingsLayout>
+      </div>
+
+      <section id="vendas-panel-combos" role="tabpanel" aria-labelledby="vendas-tab-combos" hidden={view !== "combos"} className="mx-auto flex w-full max-w-3xl flex-col gap-3">
+        <div className="flex flex-col gap-0.5 px-1">
+          <h2 className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className="text-base font-semibold text-primary-gold">Combos</span>
+            {comboGoal > 0 && (
+              <span className="text-xs font-normal text-primary-gold/60">
+                <strong className="text-primary-gold">{comboReady}</strong> de {comboGoal} prontos
+              </span>
+            )}
+          </h2>
+          <p className="text-xs leading-relaxed text-primary-gold/60">
+            Cada parte do combo é &ldquo;um destes itens&rdquo; (na hora do pedido, escolhe-se qual) ou o Passaporte, que é a entrada da comanda. Cada item sai na impressora do setor dele.
+          </p>
+        </div>
+        {comboRows.length > 0 && (
+          <div className="relative">
+            <LuSearch size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-primary-gold/60" />
+            <input
+              ref={comboSearchRef}
+              value={comboQ}
+              onChange={(e) => setComboQ(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && (setComboQ(""), e.currentTarget.blur())}
+              placeholder={`Buscar combo por nome ou código ( ${searchKey} )`}
+              aria-label="Buscar combo"
+              className={`${inputClass} w-full py-2 pl-9`}
+            />
+          </div>
+        )}
+        {visibleCombos.length === 0 && (
+          <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/65">
+            {comboRows.length ? "Nenhum combo com essa busca." : "Nenhum combo no Cardápio. Os combos criados lá aparecem aqui para configurar."}
+          </p>
+        )}
+        <ul className="flex flex-col gap-1.5">
+          {visibleCombos.map((r) => (
+            <SaleComboRow
+              key={r.combo.id}
+              combo={r.combo}
+              sale={r.sale}
+              dirty={r.dirty}
+              saving={saving.has(r.combo.id)}
+              problems={r.problems}
+              status={r.status}
+              usage={usage}
+              options={pickable}
+              canEdit={canEdit}
+              onChange={(sale) => setComboDrafts((prev) => ({ ...prev, [r.combo.id]: sale }))}
+              onSave={() => r.sale && void saveCombo(r.combo.id, r.sale)}
+              onDiscard={() => dropComboDraft(r.combo.id)}
+              onRemove={() => void saveCombo(r.combo.id, null)}
+            />
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }

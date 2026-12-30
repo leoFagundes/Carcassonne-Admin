@@ -422,8 +422,8 @@ function PedidosPage() {
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>
 
-      {/* Regras usam o layout dos Ajustes (índice ao lado): só essa aba alarga */}
-      <div className={`mx-auto flex w-full flex-col gap-4 pb-10 ${tab === "regras" ? "max-w-6xl" : "max-w-3xl"}`}>
+      {/* Regras e Cardápio de vendas usam o layout dos Ajustes (índice ao lado): só essas abas alargam */}
+      <div className={`mx-auto flex w-full flex-col gap-4 pb-10 ${tab === "regras" || tab === "vendas" ? "max-w-6xl" : "max-w-3xl"}`}>
         <div role="tablist" aria-label="Pedidos" onKeyDown={onTabKey} className="mx-auto flex w-full max-w-3xl flex-col gap-1.5 sm:flex-row sm:items-stretch sm:gap-2">
           {movimento.length > 0 && (
             <div role="none" className="flex flex-col gap-1 sm:shrink-0">

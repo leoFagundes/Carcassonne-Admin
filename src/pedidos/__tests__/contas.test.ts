@@ -372,3 +372,23 @@ describe("conta gravada: código dos itens e CPF na nota", () => {
     expect(sanitizeConta("c", { cpf: "abcdefghijk" }).cpf).toBe("");
   });
 });
+
+describe("entrada incluída no combo lançado", () => {
+  it("sai no papel com o motivo e continua marcada na conta gravada", async () => {
+    const { sanitizeConta } = await import("../contas");
+    const bill = computeBill(
+      [{ id: "a", number: 1001, table: 5, openedAt: Date.parse("2026-12-11T00:00:00Z"), lines: [{ id: "o:1", kind: "combo", code: 900, name: "CarcaPromo", detail: "Pizza · Passaporte", qty: 1, unitCents: 7200, passports: 1 }] }],
+      DEFAULT_CLOSING_RULES,
+      [],
+      { service: true, autoCombos: true },
+    );
+    const rows = billPrintRows(bill, { serviceOn: true });
+    expect(rows.slice(0, 3)).toEqual([
+      { left: "1x CarcaPromo", right: "72,00" },
+      { left: "1x Entrada", right: "25,00" },
+      { left: "incluída no combo CarcaPromo", right: "-25,00", sub: true },
+    ]);
+    expect(rows.at(-1)).toMatchObject({ left: "TOTAL", right: "R$ 79,20" });
+    expect(sanitizeConta("c", printableFromBill(bill)).rows[1].auto).toBe("combo");
+  });
+});

@@ -51,8 +51,15 @@ function backFromRange(sale: MenuSale): MenuSale {
   return { ...rest, active: true };
 }
 
-/** Parte do combo: escolhe um entre os itens listados (sem itens = só aparece na conta, ex.: Passaporte). */
-export type ComboSlot = { id: string; label: string; qty: number; choices: { itemId: string; optionId: string }[] };
+/**
+ * Parte do combo: um entre os itens listados ou o Passaporte (`entrada`: a entrada
+ * da comanda, que não é item do cardápio). Sem `entrada` gravado (combos de antes
+ * dessa escolha), parte sem itens é o Passaporte. Ver isPassport.
+ */
+export type ComboSlot = { id: string; label: string; qty: number; choices: { itemId: string; optionId: string }[]; entrada?: boolean };
+
+/** A parte é o Passaporte (a entrada da comanda). */
+export const isPassport = (slot: Pick<ComboSlot, "choices" | "entrada">) => slot.entrada ?? slot.choices.length === 0;
 
 export type ComboSale = {
   active: boolean;
@@ -119,7 +126,8 @@ export function sanitizeComboSale(raw: unknown): ComboSale | null {
       })
       .filter((c) => c.itemId && c.optionId);
     const qty = typeof x.qty === "number" && Number.isInteger(x.qty) && x.qty >= 1 && x.qty <= 20 ? x.qty : 1;
-    return { id: id(x.id, `s${i}`), label: text(x.label, 60), qty, choices };
+    const entrada = typeof x.entrada === "boolean" ? { entrada: x.entrada } : {};
+    return { id: id(x.id, `s${i}`), label: text(x.label, 60), qty, choices: x.entrada === true ? [] : choices, ...entrada };
   });
   const active = r.active !== false;
   return {
@@ -249,7 +257,7 @@ export function suggestMenuSale(item: MenuItemLike): MenuSale {
   };
 }
 
-/** "PIZZA BROTO + REFRI ou SUCO + PASSAPORTE" → uma parte para cada "+". */
+/** "PIZZA BROTO + REFRI ou SUCO + PASSAPORTE" → uma parte para cada "+" (a do Passaporte já marcada). */
 export function suggestComboSale(combo: { value?: string; description?: string }): ComboSale {
   const parts = (combo.description ?? "")
     .split("+")
@@ -257,7 +265,7 @@ export function suggestComboSale(combo: { value?: string; description?: string }
     .filter(Boolean)
     .slice(0, MAX_SLOTS);
   const price = parsePriceText(combo.value ?? "")[0]?.priceCents ?? null;
-  return { active: true, code: null, priceCents: price, slots: parts.map((label) => ({ id: newSaleId(), label, qty: 1, choices: [] })) };
+  return { active: true, code: null, priceCents: price, slots: parts.map((label) => ({ id: newSaleId(), label, qty: 1, choices: [], entrada: /passaporte|entrada/i.test(label) })) };
 }
 
 // ── Conferência (o que falta para lançar) ──
@@ -309,6 +317,7 @@ export function comboSaleProblems(sale: ComboSale, usage: Map<number, string[]>,
   if (!sale.slots.length) problems.push("Falta dizer o que vem no combo.");
   for (const slot of sale.slots) {
     if (!slot.label) problems.push("Uma parte do combo está sem nome.");
+    if (!slot.choices.length && !isPassport(slot)) problems.push(`${slot.label || "Uma parte"}: falta escolher os itens ou o Passaporte.`);
     if (slot.choices.some((c) => !itemExists(c.itemId, c.optionId))) problems.push(`${slot.label || "Uma parte"}: um item escolhido não existe mais.`);
   }
   return problems;

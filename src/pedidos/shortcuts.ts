@@ -60,7 +60,7 @@ export const SHORTCUTS = [
   { id: "fechar.pagamento", area: "fechar", label: "Forma de pagamento (depois, as setas escolhem)", default: "Alt+G" },
   { id: "fechar.imprimir", area: "fechar", label: "Imprimir a conta", default: "Alt+P" },
   { id: "vendas.salvar", area: "vendas", label: "Salvar tudo", default: "Ctrl+S" },
-  { id: "vendas.busca", area: "vendas", label: "Buscar item", default: "/" },
+  { id: "vendas.busca", area: "vendas", label: "Buscar item ou combo", default: "/" },
   { id: "contas.busca", area: "contas", label: "Procurar conta (comanda, mesa ou quem fechou)", default: "/" },
 ] as const satisfies readonly { id: string; area: ShortcutArea; label: string; default: string }[];
 

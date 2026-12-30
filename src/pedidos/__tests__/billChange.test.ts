@@ -94,3 +94,13 @@ describe("Fechar conta: o que mudou no total", () => {
     expect(billChange(b, a)?.reasons).toEqual(["comanda 1002 saiu"]);
   });
 });
+
+describe("Fechar conta: combo lançado que cobre a entrada", () => {
+  it("diz que a entrada entrou no combo e que voltou a ser cobrada", () => {
+    const carca: BillLine = { ...line(900, "CarcaPromo", 7200), kind: "combo", passports: 1 };
+    const sem = computeBill([comanda("a", 1001, [])], DEFAULT_CLOSING_RULES, [], ON);
+    const com = computeBill([comanda("a", 1001, [carca])], DEFAULT_CLOSING_RULES, [], ON);
+    expect(billChange(sem, com)!.reasons).toContain("entrada incluída no combo");
+    expect(billChange(com, sem)!.reasons).toContain("entrada fora do combo");
+  });
+});

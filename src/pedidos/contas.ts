@@ -157,7 +157,7 @@ export type ContaRow = {
   /** Pontos-base do desconto em % (para escrever "desconto 10%"). */
   adjustAmount: number;
   reason: string;
-  auto: "consumo" | "aniversariante" | null;
+  auto: "consumo" | "aniversariante" | "combo" | null;
   comandaId: string | null;
   /** Pizza meio a meio: os dois sabores. */
   halves?: [string, string];
@@ -272,6 +272,7 @@ export function billPrintRows(bill: PrintableBill, opts: { serviceOn: boolean; s
     if (r.adjust && r.discountCents > 0) rows.push({ left: adjustLabel(r), right: printMoney(-r.discountCents), sub: true });
     else if (r.auto === "consumo" && r.discountCents > 0) rows.push({ left: "desconto por consumo", right: printMoney(-r.discountCents), sub: true });
     else if (r.auto === "aniversariante" && r.discountCents > 0) rows.push({ left: "aniversariante", right: printMoney(-r.discountCents), sub: true });
+    else if (r.auto === "combo" && r.discountCents > 0) rows.push({ left: r.detail || "incluída no combo", right: printMoney(-r.discountCents), sub: true });
   }
 
   rows.push({ rule: true });
@@ -511,7 +512,7 @@ export function sanitizeConta(id: string, raw: unknown): Conta {
         adjust: mode(x.adjust),
         adjustAmount: cents(x.adjustAmount),
         reason: str(x.reason, 80),
-        auto: x.auto === "consumo" || x.auto === "aniversariante" ? x.auto : null,
+        auto: x.auto === "consumo" || x.auto === "aniversariante" || x.auto === "combo" ? x.auto : null,
         comandaId: str(x.comandaId, 64) || null,
         ...halvesOf(x.halves),
         ...(typeof x.code === "number" && Number.isInteger(x.code) && x.code >= 0 && x.code <= 99_999 ? { code: x.code } : {}),

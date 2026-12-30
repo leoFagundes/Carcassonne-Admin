@@ -19,6 +19,14 @@ function adjustReason(r: BillRow): string {
   return `desconto ${em(r)}`;
 }
 
+/** O desconto que a regra passou a dar (ou deixou de dar) na entrada. */
+function autoReason(from: BillRow["auto"], to: BillRow["auto"]): string {
+  if (to === "consumo") return "desconto por consumo";
+  if (to === "aniversariante") return "aniversariante";
+  if (to === "combo") return "entrada incluída no combo";
+  return from === "aniversariante" ? "aniversariante tirado" : from === "combo" ? "entrada fora do combo" : "desconto por consumo tirado";
+}
+
 export function billChange(prev: BillResult, next: BillResult): BillChange | null {
   const deltaCents = next.totalCents - prev.totalCents;
   if (!deltaCents) return null;
@@ -75,7 +83,7 @@ export function billChange(prev: BillResult, next: BillResult): BillChange | nul
     }
     if (p.netCents === r.netCents) continue;
     if (p.auto !== r.auto) {
-      reasons.push(r.auto === "consumo" ? "desconto por consumo" : r.auto === "aniversariante" ? "aniversariante" : p.auto === "aniversariante" ? "aniversariante tirado" : "desconto por consumo tirado");
+      reasons.push(autoReason(p.auto, r.auto));
       rowKeys.push(r.key);
     } else if (!combosMoved && r.qty !== p.qty && !(r.lineId && adjustedLines.has(r.lineId))) {
       items.push(`${r.label}: ${p.qty} → ${r.qty}`);

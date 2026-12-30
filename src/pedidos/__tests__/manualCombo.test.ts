@@ -53,6 +53,15 @@ describe("combos do cardápio no fechamento", () => {
     expect(list[1].slots.map((s) => s.codes)).toEqual([[101], [101]]);
   });
 
+  it("Passaporte marcado vira a entrada; parte que falta escolher deixa o combo de fora", () => {
+    const withLast = (entrada: boolean) => {
+      const c = catalog.combos[0];
+      return closingCombos({ ...catalog, combos: [{ ...c, sale: { ...c.sale, slots: c.sale.slots.map((s, i) => (i === 2 ? { ...s, entrada } : s)) } }] }, DEFAULT_CLOSING_RULES);
+    };
+    expect(withLast(true)[0].slots.map((s) => s.entrada)).toEqual([false, false, true]);
+    expect(withLast(false)).toEqual([]);
+  });
+
   it("junta os combos ativos de Regras de fechamento, sem repetir o nome do cardápio", () => {
     const rules: ClosingRules = {
       ...DEFAULT_CLOSING_RULES,
@@ -188,5 +197,13 @@ describe("aviso no botão Montar combo", () => {
 
   it("avisa o combo com entrada quando a conta tem pizza, bebida e entrada", () => {
     expect(ready([comanda("c1", 1001, [line(201, "Pizza de Rúcula", 4900), line(102, "Refri", 800)])])).toEqual(["CarcaPromo"]);
+  });
+});
+
+describe("entrada já coberta por combo lançado", () => {
+  it("não aparece para montar outro combo", () => {
+    const lancado: BillLine = { ...line(900, "CarcaPromo", 7200), kind: "combo", passports: 1 };
+    expect(manualComboChoices([comanda("c1", 1001, [lancado]), comanda("c2", 1002, [])], DEFAULT_CLOSING_RULES, [], []).entradas.map((e) => e.comandaId)).toEqual(["c2"]);
+    expect(manualComboChoices([comanda("c1", 1001, [{ ...lancado, passports: 2 }]), comanda("c2", 1002, [])], DEFAULT_CLOSING_RULES, [], []).entradas).toEqual([]);
   });
 });

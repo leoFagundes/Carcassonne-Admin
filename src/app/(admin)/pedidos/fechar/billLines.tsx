@@ -124,7 +124,8 @@ function Row({
 }) {
   const added = addedLineId(row.lineId) !== null;
   const canceled = row.adjustment?.mode === "cancelar";
-  const clickable = canAdjust && row.type !== "combo";
+  // Entrada que um combo lançado já cobre não tem o que ajustar (o ajuste é no combo)
+  const clickable = canAdjust && row.type !== "combo" && row.auto !== "combo";
   const body = (
     <>
       <span

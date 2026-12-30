@@ -7,6 +7,7 @@ import {
   shownAddons,
   codeUsage,
   comboSaleProblems,
+  isPassport,
   itemSector,
   menuSaleProblems,
   menuSaleStatus,
@@ -92,6 +93,8 @@ describe("sugestão de venda", () => {
     const c = suggestComboSale({ value: "R$ 72,00", description: "PIZZA BROTO( 4 pedaços) + REFRI ou SUCO ou Chopp lager 350ml + PASSAPORTE" });
     expect(c.priceCents).toBe(7200);
     expect(c.slots.map((s) => s.label)).toEqual(["PIZZA BROTO (4 pedaços)", "REFRI ou SUCO ou Chopp lager 350ml", "PASSAPORTE"]);
+    // Só o Passaporte já vem escolhido; o resto falta escolher
+    expect(c.slots.map((s) => s.entrada)).toEqual([false, false, true]);
   });
 });
 
@@ -186,6 +189,19 @@ describe("conferência", () => {
       "Falta o preço.",
       "Falta dizer o que vem no combo.",
     ]);
+  });
+  it("parte do combo: itens, Passaporte ou falta escolher", () => {
+    const usage = codeUsage([{ code: 7, ref: "x" }]);
+    const combo = (slot: object) => sanitizeComboSale({ code: 7, priceCents: 100, slots: [{ id: "s", label: "Parte", ...slot }] })!;
+    // Combo de antes da escolha: sem itens continua sendo o Passaporte
+    expect(isPassport(combo({}).slots[0])).toBe(true);
+    expect(comboSaleProblems(combo({}), usage, () => true)).toEqual([]);
+    expect(comboSaleProblems(combo({ entrada: true }), usage, () => true)).toEqual([]);
+    expect(comboSaleProblems(combo({ entrada: false }), usage, () => true)).toEqual(["Parte: falta escolher os itens ou o Passaporte."]);
+    // Passaporte não guarda itens; itens não são Passaporte
+    const choices = [{ itemId: "a", optionId: "o" }];
+    expect(combo({ entrada: true, choices }).slots[0].choices).toEqual([]);
+    expect(isPassport(combo({ choices }).slots[0])).toBe(false);
   });
   it("próximo código livre", () => {
     expect(nextFreeCode([1, 2, 4])).toBe(3);

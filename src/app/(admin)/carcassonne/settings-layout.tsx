@@ -71,6 +71,7 @@ export function SettingsLayout({
   onNavigate,
   stickyTop = "top-2",
   top,
+  jumpItems = false,
   children,
   className = "",
 }: {
@@ -85,9 +86,12 @@ export function SettingsLayout({
   stickyTop?: string;
   /** Acima dos blocos, na coluna do conteúdo (avisos, "também disponível em"). */
   top?: ReactNode;
+  /** Faixa de atalhos com os itens (ex.: as categorias do cardápio) em vez dos blocos. */
+  jumpItems?: boolean;
   children: ReactNode;
   className?: string;
 }) {
+  const strip = useRef<HTMLElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [reported, setReported] = useState<Record<string, boolean>>({});
   const allItems = useMemo(
@@ -175,8 +179,24 @@ export function SettingsLayout({
     };
   }, [itemKey]);
 
+  // Faixa com muitos itens: o que está em destaque fica à vista (rola só a faixa, não a página)
+  useEffect(() => {
+    const box = strip.current;
+    const on = jumpItems ? box?.querySelector<HTMLElement>('[aria-current="location"]') : null;
+    if (box && on) box.scrollTo({ left: on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
+  }, [active, jumpItems]);
+
   const unsaved = allItems.filter((item) => isDirty(item.id));
   const activeSection = allItems.find((item) => item.id === active)?.section;
+  const jumps: { id: string; title: string; icon?: ReactNode; on: boolean; dirty: string | null }[] = jumpItems
+    ? allItems.map((item) => ({ id: item.id, title: item.label, on: active === item.id, dirty: isDirty(item.id) ? "Alterações não salvas" : null }))
+    : sections.map((section) => ({
+        id: section.id,
+        title: section.title,
+        icon: section.icon,
+        on: activeSection === section.id,
+        dirty: section.items.some((item) => isDirty(item.id)) ? "Alterações não salvas neste bloco" : null,
+      }));
 
   return (
     <SettingsDirtyContext.Provider value={report}>
@@ -237,30 +257,27 @@ export function SettingsLayout({
             {/* Atalhos (sem espaço ao lado): pílula flutuante, no mesmo estilo das abas */}
             <div className={`sticky ${stickyTop} z-20 -mb-6 flex justify-center @4xl/settings:hidden`}>
               <nav
+                ref={strip}
                 aria-label={label}
-                className="settings-jump flex max-w-full gap-0.5 overflow-x-auto rounded-xl border border-primary-gold/20 bg-secondary-black/80 p-1 shadow-lg shadow-black/30 backdrop-blur-md [scrollbar-width:none]"
+                className="settings-jump relative flex max-w-full gap-0.5 overflow-x-auto rounded-xl border border-primary-gold/20 bg-secondary-black/80 p-1 shadow-lg shadow-black/30 backdrop-blur-md [scrollbar-width:none]"
               >
-                {sections.map((section) => {
-                  const sectionDirty = section.items.some((item) => isDirty(item.id));
-                  const on = activeSection === section.id;
-                  return (
-                    <button
-                      key={section.id}
-                      type="button"
-                      onClick={() => goTo(section.id)}
-                      aria-current={on ? "location" : undefined}
-                      className={`flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                        on
-                          ? "border-primary-gold/50 bg-primary-gold/15 text-primary-gold"
-                          : "border-transparent text-primary-gold/65 hover:text-primary-gold"
-                      }`}
-                    >
-                      {section.icon}
-                      {section.title}
-                      {sectionDirty && <DirtyDot label="Alterações não salvas neste bloco" />}
-                    </button>
-                  );
-                })}
+                {jumps.map((jump) => (
+                  <button
+                    key={jump.id}
+                    type="button"
+                    onClick={() => goTo(jump.id)}
+                    aria-current={jump.on ? "location" : undefined}
+                    className={`flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                      jump.on
+                        ? "border-primary-gold/50 bg-primary-gold/15 text-primary-gold"
+                        : "border-transparent text-primary-gold/65 hover:text-primary-gold"
+                    }`}
+                  >
+                    {jump.icon}
+                    {jump.title}
+                    {jump.dirty && <DirtyDot label={jump.dirty} />}
+                  </button>
+                ))}
               </nav>
             </div>
 

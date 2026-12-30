@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addedLineId, computeBill, splitEqual, splitByOwners, billLinesFromOrders, type AddedLine, type Adjustment, type BillComanda, type BillLine } from "../bill";
+import { addedLineId, computeBill, sanitizeAddedLines, splitEqual, splitByOwners, billLinesFromOrders, type AddedLine, type Adjustment, type BillComanda, type BillLine } from "../bill";
 import { DEFAULT_CLOSING_RULES, type ClosingRules } from "../closingRules";
 import type { ComandaOrder } from "../orders";
 
@@ -342,6 +342,12 @@ describe("conta: itens adicionados no fechamento", () => {
     expect(cut.rows.find((r) => r.label === "Refri")!.netCents).toBe(0);
   });
 
+  it("lido do banco, o item volta igual (a letra s não some)", () => {
+    const saved = added({ id: "as1", comandaId: "Kd9sXsq", name: "Batatas fritas", byName: "Jose" });
+    expect(sanitizeAddedLines([saved])).toEqual([saved]);
+    expect(sanitizeAddedLines([{ ...saved, name: "Batatas   fritas " }])[0].name).toBe("Batatas fritas");
+  });
+
   it("comanda que saiu da conta: o item adicionado nela vira aviso", () => {
     const bill = computeBill([comanda("a", 1001, [])], DEFAULT_CLOSING_RULES, [], { ...ON, addedLines: [added({ comandaId: "zz", detail: "lata" })] });
     expect(bill.rows.some((r) => r.label === "Refri")).toBe(false);
@@ -442,5 +448,94 @@ describe("conta: aniversariante (a entrada sai pela regra)", () => {
     expect(bill.rows.some((r) => r.type === "combo")).toBe(false);
     expect(bill.rows.find((r) => r.type === "entrada")).toMatchObject({ auto: "aniversariante", netCents: 0 });
     expect(bill.warnings.join(" ")).toContain("aniversariante");
+  });
+});
+
+describe("conta: combo lançado pelo código com Passaporte cobre a entrada", () => {
+  const CARCA = (qty = 1, passports = 1): BillLine => ({ ...line(900, "CarcaPromo", 7200, qty, "combo"), passports });
+  const entradas = (bill: ReturnType<typeof computeBill>) => bill.rows.filter((r) => r.type === "entrada").map((r) => [r.comandaId, r.auto, r.netCents]);
+
+  it("cobra só o combo: a entrada da comanda já está no preço dele", () => {
+    const bill = computeBill([comanda("a", 1001, [CARCA()])], DEFAULT_CLOSING_RULES, [], ON);
+    const e = bill.rows.find((r) => r.type === "entrada")!;
+    expect(e).toMatchObject({ auto: "combo", detail: "incluída no combo CarcaPromo", grossCents: 2500, discountCents: 2500, netCents: 0 });
+    expect([bill.subtotalCents, bill.serviceCents, bill.totalCents, bill.savingsCents]).toEqual([7200, 720, 7920, 2500]);
+    expect(bill.byComanda[0].totalCents).toBe(7920);
+  });
+
+  it("combo sem Passaporte não mexe na entrada", () => {
+    const bill = computeBill([comanda("a", 1001, [line(901, "Combo Dupla", 5000, 1, "combo")])], DEFAULT_CLOSING_RULES, [], ON);
+    expect(entradas(bill)).toEqual([["a", null, 2500]]);
+  });
+
+  it("comandas juntas: um Passaporte cobre a entrada da comanda dele; os que sobram cobrem as outras", () => {
+    const joined = (...lines: BillLine[]) => entradas(computeBill([comanda("a", 1001, [BATATA()]), comanda("b", 1002, lines), comanda("c", 1003, [])], DEFAULT_CLOSING_RULES, [], ON));
+    expect(joined(CARCA())).toEqual([["a", null, 2500], ["b", "combo", 0], ["c", null, 2500]]);
+    // 2 unidades ou um combo de casal: duas entradas; sobra não vira desconto
+    expect(joined(CARCA(2))).toEqual([["a", "combo", 0], ["b", "combo", 0], ["c", null, 2500]]);
+    expect(joined(CARCA(1, 2))).toEqual([["a", "combo", 0], ["b", "combo", 0], ["c", null, 2500]]);
+    expect(joined(CARCA(5))).toEqual([["a", "combo", 0], ["b", "combo", 0], ["c", "combo", 0]]);
+  });
+
+  it("cada comanda usa primeiro o Passaporte dela; a sobra pula aniversariante e entrada já de cortesia", () => {
+    const own = computeBill([comanda("a", 1001, [CARCA()]), comanda("b", 1002, [CARCA()])], DEFAULT_CLOSING_RULES, [], ON);
+    expect(entradas(own)).toEqual([["a", "combo", 0], ["b", "combo", 0]]);
+    const free = adj({ target: { kind: "entrada", comandaId: "b" }, mode: "cortesia", amount: 0, reason: "x" });
+    const bill = computeBill([{ ...comanda("a", 1001, [CARCA()]), aniversariante: true }, comanda("b", 1002, []), comanda("c", 1003, [])], DEFAULT_CLOSING_RULES, [free], ON);
+    expect(entradas(bill)).toEqual([["a", "aniversariante", 0], ["b", null, 0], ["c", "combo", 0]]);
+    expect(bill.warnings).toEqual([]);
+  });
+
+  it("combo cancelado não cobre; cancelar uma de duas unidades, sim", () => {
+    const one = CARCA();
+    const cancel = (lineId: string, qty: number) => adj({ target: { kind: "linha", lineId, qty }, mode: "cancelar", amount: 0, reason: "errado" });
+    expect(entradas(computeBill([comanda("a", 1001, [one])], DEFAULT_CLOSING_RULES, [cancel(one.id, 1)], ON))).toEqual([["a", null, 2500]]);
+    const two = CARCA(2);
+    expect(entradas(computeBill([comanda("a", 1001, [two])], DEFAULT_CLOSING_RULES, [cancel(two.id, 1)], ON))).toEqual([["a", "combo", 0]]);
+    expect(entradas(computeBill([comanda("a", 1001, [two])], DEFAULT_CLOSING_RULES, [cancel(two.id, 2)], ON))).toEqual([["a", null, 2500]]);
+  });
+
+  it("combo de cortesia ou com desconto continua cobrindo", () => {
+    for (const mode of ["cortesia", "percentual"] as const) {
+      const c = CARCA();
+      const bill = computeBill([comanda("a", 1001, [c])], DEFAULT_CLOSING_RULES, [adj({ target: { kind: "linha", lineId: c.id, qty: 1 }, mode, amount: 1000, reason: "x" })], ON);
+      expect(entradas(bill)).toEqual([["a", "combo", 0]]);
+    }
+  });
+
+  it("a entrada coberta não entra em outro combo nem no desconto por consumo; ajuste nela é ignorado com aviso", () => {
+    const bill = computeBill([comanda("a", 1001, [CARCA(), CHOPP(), PIZZA()])], PROMO, [adj({ target: { kind: "entrada", comandaId: "a" }, mode: "valor", amount: 500, reason: "x" })], ON);
+    expect(bill.rows.some((r) => r.type === "combo")).toBe(false);
+    expect(entradas(bill)).toEqual([["a", "combo", 0]]);
+    expect(bill.warnings.join(" ")).toContain("incluída no combo CarcaPromo");
+    const rules: ClosingRules = { ...DEFAULT_CLOSING_RULES, consumo: { ...DEFAULT_CLOSING_RULES.consumo, enabled: true, everyCents: 7000, mode: "valor", amount: 1000 } };
+    const two = computeBill([comanda("a", 1001, [CARCA()]), comanda("b", 1002, [])], rules, [], ON);
+    expect(entradas(two)).toEqual([["a", "combo", 0], ["b", "consumo", 1500]]);
+  });
+
+  it("aniversariante continua saindo pela regra dele", () => {
+    const bill = computeBill([{ ...comanda("a", 1001, [CARCA()]), aniversariante: true }], DEFAULT_CLOSING_RULES, [], ON);
+    expect(entradas(bill)).toEqual([["a", "aniversariante", 0]]);
+  });
+
+  it("combo montado na mão com a entrada já coberta é desfeito com aviso", () => {
+    const [chopp, pizza] = [CHOPP(), PIZZA()];
+    const picks = [
+      { slotId: "b", lineId: chopp.id, comandaId: null },
+      { slotId: "p", lineId: pizza.id, comandaId: null },
+      { slotId: "e", lineId: null, comandaId: "a" },
+    ];
+    const bill = computeBill([comanda("a", 1001, [CARCA(), chopp, pizza])], DEFAULT_CLOSING_RULES, [], { ...ON, manualCombos: [{ id: "m", combo: PROMO.combos[0], picks }] });
+    expect(bill.rows.some((r) => r.type === "combo")).toBe(false);
+    expect(bill.warnings.join(" ")).toContain("CarcaPromo desfeito");
+  });
+
+  it("os Passaportes vêm das partes sem item do combo lançado", () => {
+    const part = (slotId: string, itemId: string | null, qty = 1) => ({ slotId, label: slotId, qty, itemId, optionId: itemId && "o", name: slotId, sector: itemId && "Bar" });
+    const combo = (key: string, parts: unknown[]) => ({ key, kind: "combo", refId: "c", optionId: null, code: 900, name: "CarcaPromo", qty: 1, unitCents: 7200, addons: [], side: null, notes: "", sector: null, parts });
+    const order = { id: "o1", items: [combo("k1", [part("Pizza", "i1"), part("Passaporte", null)]), combo("k2", [part("Pizza", "i1")])] } as unknown as ComandaOrder;
+    const lines = billLinesFromOrders([order]);
+    expect(lines.map((l) => l.passports)).toEqual([1, undefined]);
+    expect(entradas(computeBill([comanda("a", 1001, lines.slice(0, 1))], DEFAULT_CLOSING_RULES, [], ON))).toEqual([["a", "combo", 0]]);
   });
 });
