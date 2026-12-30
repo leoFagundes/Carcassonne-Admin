@@ -14,8 +14,8 @@ import { resolveSector, type CodeRange, type PedidosConfig } from "./config";
  * `half`: pode ser meio a meio (só em pizza; divide com a mesma opção de outra pizza marcada).
  */
 export type SaleOption = { id: string; label: string; code: number | null; priceCents: number | null; half?: true };
-/** Adicional cobrado à parte ("Vodka" + R$ 5,00). */
-export type SaleAddon = { id: string; label: string; priceCents: number | null };
+/** Adicional cobrado à parte ("Vodka" + R$ 5,00). `listId`: a lista de opções dele (ex.: Molhos). */
+export type SaleAddon = { id: string; label: string; priceCents: number | null; listId?: string };
 
 export type MenuSale = {
   /** Aparece para lançar nos pedidos. */
@@ -101,7 +101,8 @@ export function sanitizeMenuSale(raw: unknown): MenuSale | null {
   });
   const addons = (Array.isArray(r.addons) ? r.addons : []).slice(0, MAX_ADDONS).map((a, i) => {
     const x = (a && typeof a === "object" ? a : {}) as Record<string, unknown>;
-    return { id: id(x.id, `a${i}`), label: text(x.label, 40), priceCents: cents(x.priceCents) };
+    const listId = text(x.listId, 24);
+    return { id: id(x.id, `a${i}`), label: text(x.label, 40), priceCents: cents(x.priceCents), ...(listId ? { listId } : {}) };
   });
   const sale: MenuSale = {
     active: r.active !== false,

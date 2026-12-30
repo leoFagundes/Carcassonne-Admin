@@ -219,6 +219,52 @@ describe("arrastar: gravação", () => {
   });
 });
 
+describe("arrastar: conta separada no grupo de uma conta junta", () => {
+  const paidAB = pend("pAB", ["a", "b"], { payments: [{ id: "x" }] as unknown as PendingConta["payments"] });
+  const sub = (item: DragItem, pendings = base, pendingId = "pAB") => drop(item, { kind: "sub", pendingId }, pendings);
+
+  it("comanda de fora: a conta junta fica como está e a comanda vira a outra conta do grupo", () => {
+    const r = ok(sub(com("c")));
+    expect(show(r.after)).toEqual([`${NEW_GRUPO}: a+b | c`]);
+    expect(show(r.before)).toEqual(["-: a+b | c"]);
+    expect(r.message).toBe("A 1003 ficou numa conta separada, no grupo da 1001 + 1002.");
+  });
+  it("conta impressa que não muda por dentro continua impressa", () => {
+    expect(ok(sub(com("c"), [pend("pAB", ["a", "b"], { printedAt: 1 }), g1, g2])).printed).toEqual([]);
+  });
+  it("com pagamento lançado também aceita (a conta paga não muda); entrar nela, não", () => {
+    expect(show(ok(sub(com("c"), [paidAB, g1, g2])).after)).toEqual([`${NEW_GRUPO}: a+b | c`]);
+    expect(drop(com("c"), { kind: "conta", pendingId: "pAB" }, [paidAB, g1, g2])).toMatchObject({ ok: false });
+    expect(sub(com("a"), [paidAB, g1, g2])).toMatchObject({ ok: false });
+  });
+  it("comanda da própria conta: cada uma na sua, no mesmo grupo", () => {
+    const r = ok(sub(com("b")));
+    expect(show(r.after)).toEqual([`${NEW_GRUPO}: a | b`]);
+    expect(r.message).toBe("A 1002 ficou numa conta separada, no grupo da 1001.");
+  });
+  it("uma conta junta sobre outra: as duas contas num grupo", () => {
+    const pDE = pend("pDE", ["d", "e"]);
+    expect(show(ok(sub({ kind: "conta", pendingId: "pDE" }, [pAB, pDE])).after)).toEqual([`${NEW_GRUPO}: a+b | d+e`]);
+    expect(sub({ kind: "conta", pendingId: "pAB" })).toMatchObject({ ok: false });
+  });
+  it("comanda que veio de um grupo de duas contas: o grupo de lá se desfaz", () => {
+    expect(show(ok(sub(com("f"))).after).sort()).toEqual(["-: g+h", `${NEW_GRUPO}: a+b | f`].sort());
+  });
+  it("conta que já é de um grupo: vira mais uma conta dele", () => {
+    expect(show(ok(sub(com("c"), base, "g2")).after)).toEqual(["G: f | g+h | c"]);
+  });
+  it("um grupo vai até 9 contas", () => {
+    const many = Array.from({ length: 9 }, (_, i) => `n${i}`);
+    const opened = [...open, ...many.map((id, i) => ({ id, number: 5000 + i, table: 9 }))];
+    const ps = many.map((id, i) => pend(id, [id], { grupo: "N", grupoN: i + 1 }));
+    expect(planDrop(com("c"), { kind: "nova", grupo: "N" }, { open: opened, pendings: ps })).toMatchObject({ ok: false, reason: "Um grupo vai até 9 contas." });
+  });
+  it("Mover para…: cada grupo aparece uma vez, com as comandas dele", () => {
+    const o = moveOptions("c", { open, pendings: base }).options.filter((x) => x.group === "grupo");
+    expect(o.map((x) => x.ids)).toEqual([["a", "b"], ["f", "g", "h"]]);
+  });
+});
+
 describe("arrastar: subconta dentro da conta", () => {
   const pABC = pend("pABC", ["a", "b", "c"]);
   it("comanda sobre outra da mesma conta (3+): as duas viram uma conta dentro do grupo, o resto continua junto", () => {
@@ -277,7 +323,7 @@ describe("arrastar: mesa sobre uma conta", () => {
 
 describe("mover para (sem arrastar)", () => {
   const opts = (id: string, pendings = base) => moveOptions(id, { open, pendings });
-  const labels = (r: ReturnType<typeof moveOptions>, group: "conta" | "juntar") => r.options.filter((o) => o.group === group).map((o) => o.label);
+  const labels = (r: ReturnType<typeof moveOptions>, group: "conta" | "juntar" | "grupo") => r.options.filter((o) => o.group === group).map((o) => o.label);
 
   it("comanda solta: só juntar, a mesma mesa primeiro", () => {
     const r = opts("c");
@@ -295,7 +341,7 @@ describe("mover para (sem arrastar)", () => {
 
   it("na conta junta: separar e juntar com as outras", () => {
     const r = opts("a");
-    expect(labels(r, "conta")).toEqual(["Separar da conta"]);
+    expect(labels(r, "conta")).toEqual(["Separar da conta", "Conta separada no grupo"]);
     expect(labels(r, "juntar")).toEqual(["Juntar com a 1003", "Juntar com a 2001", "Juntar com a 2002", "Passar para a Conta 1", "Passar para a Conta 2"]);
   });
 
@@ -307,7 +353,7 @@ describe("mover para (sem arrastar)", () => {
 
   it("conta com 3 ou mais: formar subconta com cada uma das outras", () => {
     const pABC = pend("pABC", ["a", "b", "c"]);
-    expect(labels(opts("a", [pABC, g1, g2]), "conta")).toEqual(["Separar da conta", "Formar uma conta com a 1002", "Formar uma conta com a 1003"]);
+    expect(labels(opts("a", [pABC, g1, g2]), "conta")).toEqual(["Separar da conta", "Conta separada no grupo", "Formar uma conta com a 1002", "Formar uma conta com a 1003"]);
   });
 
   it("conta com pagamento: nada a mover, com o motivo", () => {

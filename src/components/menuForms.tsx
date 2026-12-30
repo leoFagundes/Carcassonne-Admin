@@ -34,6 +34,7 @@ import {
 import { normalizeItemSides, type SideDish } from "@/utils/sideDishes";
 import { addonsFromObservations, addonsProblem, cleanAddons, fillFromRange, parseAddons, sanitizeMenuSale, suggestMenuSale, type MenuSale, type SaleAddon } from "@/pedidos/catalog";
 import { loadPedidosConfig, loadSaleCatalog, saveItemAddons, saveItemSale } from "@/services/repositories/SaleCatalogRepository";
+import type { AddonList } from "@/pedidos/config";
 import MenuAddonsEditor from "./menuAddonsEditor";
 
 interface MenuFormsType {
@@ -66,6 +67,11 @@ export default function MenuForms({
   // Extras (dados de venda do item): editados aqui, gravados só eles
   const [savedSale] = useState(() => sanitizeMenuSale(currentItem.sale));
   const [addons, setAddons] = useState<SaleAddon[]>(() => savedSale?.addons ?? []);
+  // Listas de opções dos extras (sem permissão de Pedidos: o campo não aparece)
+  const [addonLists, setAddonLists] = useState<AddonList[]>([]);
+  useEffect(() => {
+    if (savedSale) loadPedidosConfig().then((c) => setAddonLists(c.addonLists ?? []), () => {});
+  }, [savedSale]);
   const addonsIssue = addonsProblem(addons);
   const pricedObservations = parseAddons(localItem.observation).length;
   const moveObservations = () => {
@@ -484,6 +490,7 @@ export default function MenuForms({
           pricedObservations={pricedObservations}
           onMoveObservations={moveObservations}
           problem={addonsIssue}
+          lists={addonLists}
         />
       </div>
     </FormCard>

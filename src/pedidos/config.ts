@@ -19,7 +19,14 @@ export type PedidosConfig = {
   codeRanges: Record<string, CodeRange>;
   /** Categoria → ids dos itens na ordem escolhida (setas no Cardápio de vendas). */
   itemOrder?: ItemOrder;
+  /** Listas de opções dos extras (ex.: Molhos): cada extra do cardápio pode usar uma. */
+  addonLists?: AddonList[];
 };
+
+/** Lista de opções: cadastrada uma vez, usada por quantos extras for preciso. */
+export type AddonList = { id: string; name: string; options: string[] };
+export const MAX_ADDON_LISTS = 12;
+export const MAX_ADDON_OPTIONS = 30;
 
 export type CodeRange = { start: number; end: number };
 const MAX_RANGE_CODE = 99_999;
@@ -46,6 +53,26 @@ export function cleanSectorList(raw: unknown): string[] {
   return out.slice(0, MAX_SECTORS);
 }
 
+/** Opções sem repetir (maiúscula/minúscula não conta) e sem vazias. */
+export function cleanAddonOptions(raw: unknown): string[] {
+  const out: string[] = [];
+  for (const v of Array.isArray(raw) ? raw : []) {
+    const s = clean(v, 40);
+    if (s && !out.some((x) => x.toLowerCase() === s.toLowerCase())) out.push(s);
+  }
+  return out.slice(0, MAX_ADDON_OPTIONS);
+}
+
+export function sanitizeAddonLists(raw: unknown): AddonList[] {
+  const out: AddonList[] = [];
+  for (const v of Array.isArray(raw) ? raw.slice(0, MAX_ADDON_LISTS) : []) {
+    const x = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+    const id = clean(x.id, 24);
+    if (id && !out.some((l) => l.id === id)) out.push({ id, name: clean(x.name, 40) || "Lista", options: cleanAddonOptions(x.options) });
+  }
+  return out;
+}
+
 export function sanitizePedidosConfig(raw: unknown): PedidosConfig {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const sectors = cleanSectorList(r.sectors);
@@ -66,7 +93,8 @@ export function sanitizePedidosConfig(raw: unknown): PedidosConfig {
       if (category.trim() && ok(x.start) && ok(x.end) && x.end >= x.start) codeRanges[category.trim().slice(0, 60)] = { start: x.start, end: x.end };
     }
   }
-  return { sectors: list, categorySectors, codeRanges, itemOrder: sanitizeItemOrder(r.itemOrder) };
+  const addonLists = sanitizeAddonLists(r.addonLists);
+  return { sectors: list, categorySectors, codeRanges, itemOrder: sanitizeItemOrder(r.itemOrder), ...(addonLists.length ? { addonLists } : {}) };
 }
 
 /** Setor que existe na lista (com a grafia da lista), ou null. NO_PRINT não é setor: ver resolveSector. */

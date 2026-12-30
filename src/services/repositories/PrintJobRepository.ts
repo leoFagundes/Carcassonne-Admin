@@ -1,5 +1,6 @@
-import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, type QueryConstraint } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type QueryConstraint } from "firebase/firestore";
 import { auth, db } from "@/services/firebaseConfig";
+import { noticeItems } from "@/pedidos/notice";
 import {
   PRINT_AGENTS_COLLECTION,
   PRINT_JOBS_COLLECTION,
@@ -34,6 +35,27 @@ export async function sendTestJob(sector: string): Promise<string> {
   return ref.id;
 }
 
+/** Aviso escrito no site: um papel em cada setor escolhido (todos ou nenhum). */
+export async function sendNotice(text: string, sectors: string[]): Promise<void> {
+  const me = who();
+  const items = noticeItems(text);
+  if (items.length < 2 || !sectors.length) throw new Error("Aviso vazio.");
+  const batch = writeBatch(db);
+  for (const sector of sectors)
+    batch.set(doc(collection(db, PRINT_JOBS_COLLECTION)), {
+      kind: "comanda",
+      notice: true,
+      sector,
+      items,
+      status: "pendente",
+      attempts: 0,
+      createdAt: serverTimestamp(),
+      createdBy: me.uid,
+      createdByName: me.name,
+    });
+  await batch.commit();
+}
+
 const who = () => {
   const user = auth.currentUser;
   if (!user) throw new Error("Sem login");
@@ -66,6 +88,7 @@ export async function resendJob(job: PrintJob): Promise<string> {
     // Conta para o cliente: reenvia as linhas da conta junto
     ...(job.bill?.length ? { bill: job.bill } : {}),
     ...(job.contaId ? { contaId: job.contaId } : {}),
+    ...(job.notice ? { notice: true } : {}),
     status: "pendente",
     attempts: 0,
     createdAt: serverTimestamp(),

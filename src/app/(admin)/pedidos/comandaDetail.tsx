@@ -2,7 +2,7 @@
 
 /**
  * Uma comanda aberta, por dentro (aba Ao vivo): cada envio com hora, garçom,
- * mesa e itens, e a situação de cada impressão (com Reenviar e Cancelar).
+ * mesa e itens (com 2+ garçons, um filtro por quem lançou), e a situação de cada impressão (com Reenviar e Cancelar).
  * "Abrir conta" abre o fechamento (quem tem pedidos.fechar).
  */
 import { useEffect, useMemo, useState } from "react";
@@ -12,6 +12,8 @@ import { addonLabels, lineTotalCents, liveLines, liveQty, orderTotalCents, unpri
 import { canCancelJob, type PrintJob, type PrintJobStatus } from "@/pedidos/printJobs";
 import { formatBRL } from "@/rental/money";
 import LineTagChip from "../lancar/lineTag";
+import WaiterFilter from "../lancar/waiterFilter";
+import { ordersOf, waiterGroups } from "@/pedidos/whoLaunched";
 import CustomerNameField from "./customerNameField";
 import type { LineActionMode } from "./lineActionSheet";
 import type { LiveServices } from "./liveComandas";
@@ -105,6 +107,8 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
   const [orders, setOrders] = useState<ComandaOrder[] | null>(null);
   const [jobs, setJobs] = useState<PrintJob[]>([]);
   const [failed, setFailed] = useState(false);
+  // Quem lançou: só os envios deste garçom (null = todos)
+  const [waiter, setWaiter] = useState<string | null>(null);
 
   useEffect(
     () =>
@@ -136,14 +140,16 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
       ) : !orders ? (
         <div className="h-16 animate-pulse rounded-lg bg-primary-gold/5" />
       ) : (
+        <>
+        {waiterGroups(orders).length > 1 && <WaiterFilter orders={orders} value={waiter} onChange={setWaiter} />}
         <ol className="flex flex-col gap-2">
-          {orders.map((o, i) => (
+          {ordersOf(orders, waiter).map((o) => (
             <li key={o.id} className="flex flex-col gap-1.5 rounded-lg border border-primary-gold/10 bg-primary-black/30 px-3 py-2">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-[11px] text-primary-gold/65">
                 <span>
-                  <strong className="text-primary-gold/75">{i + 1}º envio</strong>
+                  <strong className="text-primary-gold/75">{orders.indexOf(o) + 1}º envio</strong>
                   {o.transfer && <span className="ml-1.5 rounded bg-sky-400/10 px-1.5 py-px font-semibold text-sky-200/85">veio da {o.transfer.fromNumber}</span>} · {hour(o.createdAt)} · mesa {o.table} ·{" "}
-                  {o.transfer ? `por ${o.waiterName}` : o.waiterName || "garçom"}
+                  <strong className="text-primary-gold/85">{o.transfer ? `por ${o.waiterName}` : o.waiterName || "garçom"}</strong>
                 </span>
                 <OrderTotal order={o} />
               </div>
@@ -204,6 +210,7 @@ export default function ComandaDetail({ comanda, services, onCloseBill, onCancel
             </li>
           ))}
         </ol>
+        </>
       )}
 
       {(onCloseBill || onCancel || onMove || onMoveAll) && (

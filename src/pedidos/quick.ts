@@ -5,6 +5,7 @@
  *   - "Pedir de novo": copia um envio da comanda com o cardápio de agora;
  *   - observações rápidas que ligam e desligam.
  */
+import { refreshAddons } from "./addons";
 import { newSaleId } from "./catalog";
 import { halfPartners, withHalf } from "./halfPizza";
 import { lineFromEntry, MAX_QTY, unavailableWord, type LaunchEntry, type OrderLine } from "./orders";
@@ -99,7 +100,7 @@ export function repeatOrder(old: OrderLine[], index: Map<number, LaunchEntry>): 
     }
     if (entry.kind === "item") {
       const side = l.side && entry.sides.includes(l.side) && !entry.sidesOut.includes(l.side) ? l.side : null;
-      const addons = l.addons.flatMap((a) => entry.addons.find((x) => x.id === a.id) ?? []);
+      const addons = refreshAddons(l.addons, entry.addons);
       const note = addons.length && l.addonNote ? { addonNote: l.addonNote } : {};
       const line: OrderLine = { ...lineFromEntry(entry, {}, side), qty: l.qty, notes: l.notes, addons, ...note };
       if (!l.half) {

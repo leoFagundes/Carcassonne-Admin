@@ -14,7 +14,7 @@ type MaxAge = number | null;
 export type QueuePeriod = "hoje" | "ontem" | "7dias";
 /** Situação na tela: "antigo" = não saiu e já passou de 6 h (o programa não imprime mais). */
 export type JobState = "aguardando" | "imprimindo" | "erro" | "antigo" | "impresso" | "cancelado";
-export type JobType = "pedido" | "conta" | "teste";
+export type JobType = "pedido" | "conta" | "aviso" | "teste";
 export type JobFilter = { state: JobState | ""; sector: string; type: JobType | ""; search: string };
 
 export function periodRange(period: QueuePeriod, now: number): { startMs: number; endMs: number | null } {
@@ -32,6 +32,7 @@ export function jobState(job: PrintJob, now: number, maxAgeMs: MaxAge = JOB_MAX_
 
 export function jobType(job: PrintJob): JobType {
   if (job.bill?.length) return "conta";
+  if (job.notice) return "aviso";
   if (job.orderId || job.kind === "comanda") return "pedido";
   return "teste";
 }

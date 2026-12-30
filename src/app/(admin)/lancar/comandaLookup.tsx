@@ -3,12 +3,13 @@
 /**
  * Consulta rápida da comanda (tela do garçom), só para ler: mesa, quem abriu,
  * a prévia da conta (mesmo cálculo do fechamento: entrada do dia, combos
- * automáticos, desconto por consumo e serviço) e os envios. Se não está aberta,
+ * automáticos, desconto por consumo e serviço) e, em "Quem lançou", os envios com
+ * filtro por garçom. Se não está aberta,
  * diz se fechou hoje. "Dividir na calculadora" abre a página Calculadora já com
  * esta comanda (ou a conta junta dela).
  * Enter = lançar nesta comanda; Esc fecha.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { LuCalculator, LuChevronDown, LuLink, LuPackage, LuPlus } from "react-icons/lu";
 import { workdayStartMs, type ClosingRules } from "@/pedidos/closingRules";
@@ -23,6 +24,8 @@ import type { subscribeClosingRules, subscribePendingForComanda } from "@/servic
 import { pendingChanges, type PendingConta } from "@/pedidos/pendingConta";
 import BottomSheet from "./bottomSheet";
 import LaunchedList from "./launchedList";
+import WaiterFilter from "./waiterFilter";
+import { ordersOf } from "@/pedidos/whoLaunched";
 import { isFromPreviousDay, staleComandaMessage } from "@/pedidos/workday";
 
 export type LookupServices = {
@@ -69,7 +72,10 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
   const [rules, setRules] = useState<ClosingRules | null>(null);
   const [closed, setClosed] = useState<Comanda | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);
-  const [showOrders, setShowOrders] = useState(false);
+  // "Conta" (a prévia) ou "Quem lançou" (os envios, com filtro por garçom)
+  const [tab, setTab] = useState<"conta" | "quem">("conta");
+  const [waiter, setWaiter] = useState<string | null>(null);
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const [showOwn, setShowOwn] = useState(false);
   // Conta impressa desta comanda (aguardando pagamento), se houver
   const [pending, setPending] = useState<PendingConta | null>(null);
@@ -186,11 +192,50 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
               {staleComandaMessage(open)}
             </p>
           )}
+          {open.customerName && (
+            <p className="text-sm text-primary-gold/85 [overflow-wrap:anywhere]">
+              Cliente: <strong className="text-primary-gold">{open.customerName}</strong>
+            </p>
+          )}
           <p className="text-[13px] text-primary-gold/80">
             Abriu: {open.openedByName || "garçom"}, {hour(open.openedAt)}
             {open.orderCount > 1 && ` · último pedido: ${open.lastWaiterName || "garçom"}, ${since(open.lastOrderAt, now)}`}
           </p>
 
+          {orders && orders.length > 0 && (
+            <div role="radiogroup" aria-label="O que mostrar" className="flex rounded-xl border border-primary-gold/25 bg-secondary-black/70 p-0.5">
+              {(["conta", "quem"] as const).map((t, i) => (
+                <button
+                  key={t}
+                  ref={(el) => {
+                    tabs.current[i] = el;
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={tab === t}
+                  tabIndex={tab === t ? 0 : -1}
+                  onClick={() => setTab(t)}
+                  onKeyDown={(e) => {
+                    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+                    e.preventDefault();
+                    setTab(i ? "conta" : "quem");
+                    tabs.current[1 - i]?.focus();
+                  }}
+                  className={`h-10 min-w-0 flex-1 cursor-pointer truncate rounded-[0.6rem] px-3 text-sm font-semibold transition-colors ${tab === t ? "bg-primary-gold/15 text-primary-gold" : "text-primary-gold/80 hover:text-primary-gold"}`}
+                >
+                  {t === "conta" ? "Conta" : "Quem lançou"}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {tab === "quem" && orders && orders.length > 0 ? (
+            <>
+              <WaiterFilter orders={orders} value={waiter} onChange={setWaiter} />
+              <LaunchedList orders={ordersOf(orders, waiter)} onRepeat={onRepeat} />
+            </>
+          ) : (
+          <>
           {joined && pending && <JoinedConta pending={pending} current={number} changed={pendingChanged} />}
 
           {joined && (
@@ -270,19 +315,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
             </Link>
           )}
 
-          {orders && orders.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={() => setShowOrders((v) => !v)}
-                aria-expanded={showOrders}
-                className="flex h-10 cursor-pointer items-center gap-1.5 self-start rounded-lg px-1 text-[13px] text-primary-gold/80 hover:text-primary-gold"
-              >
-                <LuChevronDown size={14} className={`transition-transform ${showOrders ? "rotate-180" : ""}`} />
-                {orders.length === 1 ? "1 envio" : `${orders.length} envios`} (quem lançou e quando)
-              </button>
-              {showOrders && <LaunchedList orders={orders} onRepeat={onRepeat} />}
-            </div>
+          </>
           )}
         </div>
       ) : null}

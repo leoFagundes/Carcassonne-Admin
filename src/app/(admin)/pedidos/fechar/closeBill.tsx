@@ -5,8 +5,9 @@
  * casca: as comandas (juntar, tirar), a mesa separada em contas e o que vale
  * para todas (imprimir todas, sair). Cada conta é um bloco (contaBlock.tsx) com
  * a conta, os ajustes, a divisão, os pagamentos, imprimir e fechar.
- * Mesa separada: um bloco por conta, um embaixo do outro; o escolhido (barra
- * dourada, Alt+1…Alt+9) mostra o pagamento à direita e o rodapé dele.
+ * Mesa separada (grupo): uma aba por conta no topo (contaTabs.tsx; Alt+1…Alt+9);
+ * aparece a escolhida, com o pagamento à direita e o rodapé dela. Ali também
+ * ficam imprimir e fechar todas de uma vez (closeAllSheet.tsx).
  * Teclado: Esc sai (duas vezes se já tem ajuste ou pagamento). Atalhos que dá
  * para trocar (ajuda: "?"): Alt+J juntar comanda; Alt+S serviço; Alt+C combos;
  * Alt+M montar combo; Alt+U desconto por consumo; Alt+O desconto na conta (Alt+D é do navegador); Alt+V valor do pagamento;
@@ -14,11 +15,12 @@
  * Desenho: docs/superpowers/specs/2026-12-15-contas-no-fechamento-design.md
  */
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { LuCheck, LuLoaderCircle, LuPlus, LuPrinter, LuReceiptText, LuUnlink, LuX } from "react-icons/lu";
+import { LuLoaderCircle, LuPlus, LuReceiptText, LuUnlink, LuX } from "react-icons/lu";
 import { useBackToClose } from "@/components/useBackToClose";
 import { useAlert } from "@/contexts/alertProvider";
 import type { Adjustment } from "@/pedidos/bill";
 import type { AutoCombo, ClosingRules } from "@/pedidos/closingRules";
+import type { CashMethod } from "@/caixa/types";
 import { initialContas, regroup, type ContaSlot } from "@/pedidos/closeGroups";
 import { dayLabel, sameWorkday, workdayDate } from "@/pedidos/workday";
 import { MAX_COMANDAS_PER_CONTA } from "@/pedidos/contas";
@@ -43,6 +45,8 @@ import type {
 import type { deleteTableSplit, subscribeTableSplits } from "@/services/repositories/TableSplitRepository";
 import type { MenuPick } from "./addToBill";
 import ContaBlock, { type ContaHandle, type ContaSummary } from "./contaBlock";
+import CloseAllSheet from "./closeAllSheet";
+import ContaTabs, { type ContaTab } from "./contaTabs";
 import ContasMesa from "../contasMesa";
 import { LayerContext, useLayerKeys } from "../../lancar/layers";
 import { useShortcut, useShortcutLabel } from "../shortcuts";
@@ -131,6 +135,8 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
   const [separating, setSeparating] = useState(false);
   const [printingAll, setPrintingAll] = useState(false);
   const [printAllWanted, setPrintAllWanted] = useState(false);
+  // Fechar todas: as formas de pagamento e se imprime (lidas das contas ao abrir)
+  const [closingAll, setClosingAll] = useState<{ methods: CashMethod[]; print: boolean } | null>(null);
   // Lugares da conta escolhida: avisos (topo), pagamento (direita), rodapé
   const [topEl, setTopEl] = useState<HTMLDivElement | null>(null);
   const [sideEl, setSideEl] = useState<HTMLDivElement | null>(null);
@@ -185,25 +191,46 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
   // Fechou todas: sai
   const allClosed = slots.length > 0 && slots.every((s) => s.closed);
   useEffect(() => {
-    if (allClosed) onClose();
-  }, [allClosed, onClose]);
+    if (allClosed && !closingAll) onClose();
+  }, [allClosed, closingAll, onClose]);
 
   const dirty = openSlots.some((s) => summaries[s.key]?.dirty);
 
-  // ── Juntar comanda: entra na conta escolhida ──
-  function addTo(c: Comanda) {
+  // ── Juntar comanda: entra na conta escolhida, ou no grupo com uma conta só dela ──
+  function addTo(c: Comanda, separate = false) {
     if (!active) return;
+    // Já numa conta com outras: vem a conta inteira (senão a comanda ficaria em duas)
+    const theirs = pendings.find((p) => p.comandaIds.includes(c.id)) ?? null;
+    const together = theirs ? theirs.comandaIds.filter((id) => byId.has(id)) : [c.id];
     const k = contaOf(c.id);
     if (k >= 0) return setJoinError(many ? `A comanda ${c.number} já está na conta ${k + 1}.` : `A comanda ${c.number} já está na conta.`);
+    if (separate) {
+      if (slots.length >= MAX_CONTAS) return setJoinError(`Um grupo vai até ${MAX_CONTAS} contas.`);
+      const key = theirs?.id ?? `nova-${++seq.current}`;
+      setSlots((list) => [...list, { key, ids: together, pending: theirs }]);
+      setActiveKey(key);
+      setJoin("");
+      setJoinError("");
+      return;
+    }
+    if (together.length > 1)
+      return setJoinError(`A comanda ${c.number} está numa conta com ${together.filter((id) => id !== c.id).map((id) => byId.get(id)!.number).join(", ")}. Separe no Ao vivo antes, ou use Conta separada para trazer a conta inteira.`);
     if (active.ids.length >= MAX_COMANDAS_PER_CONTA) return setJoinError(`No máximo ${MAX_COMANDAS_PER_CONTA} comandas numa conta.`);
     if (!sameWorkday([...comandasOf(active), c]) && c.openedAt !== null)
       return setJoinError(`A comanda ${c.number} é de ${dayLabel(workdayDate(c.openedAt))}: não junta com comandas de outro dia.`);
+    if (theirs) {
+      // A conta gravada só dela acaba aqui: os ajustes vêm junto; o que não dá para trazer pede conta separada
+      if (theirs.payments.length || theirs.options.addedLines?.length || theirs.options.manualCombos?.length)
+        return setJoinError(`A comanda ${c.number} já tem conta com pagamento, combo ou item posto no fechamento: use Conta separada.`);
+      if (theirs.adjustments.length) setIncoming((p) => ({ ...p, [active.key]: { nonce: ++nonce.current, adjustments: theirs.adjustments } }));
+      void services.deletePendingConta(theirs.id).catch((e) => console.error("Erro ao apagar a conta antiga da comanda:", e));
+    }
     setSlots((list) => list.map((s) => (s.key === active.key ? { ...s, ids: [...s.ids, c.id] } : s)));
     setJoin("");
     setJoinError("");
   }
 
-  function addComanda() {
+  function addComanda(separate = false) {
     const parsed = parseComandaInput(join);
     if (!parsed) return setJoinError("Digite o número da comanda.");
     const c = openComandas.find((x) => x.number === parsed.number);
@@ -213,7 +240,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
       setEmptyOffer(parsed.number);
       return setJoinError(`A comanda ${parsed.number} não está aberta (não pediu nada).`);
     }
-    addTo(c);
+    addTo(c, separate);
   }
 
   async function openEmpty(number: number) {
@@ -322,7 +349,20 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
     },
     { esc: false },
   );
-  useShortcut("fechar.juntar", () => joinRef.current?.focus(), !separating);
+  /** Fecha uma conta do Fechar todas. */
+  const settle = async (key: string, method: CashMethod | null, print: boolean) => (await handles.current[key]?.settle(method, print)) ?? null;
+  const openCloseAll = () => {
+    const h = openSlots.map((s) => handles.current[s.key]).find((x) => !!x);
+    if (h) setClosingAll({ methods: h.methods(), print: h.printOnClose() });
+  };
+  const tabs: ContaTab[] = slots.map((s, i) => ({ key: s.key, n: i + 1, numbers: s.closed?.numbers ?? comandasOf(s).map((c) => c.number), summary: summaries[s.key] ?? null, closed: s.closed ?? null }));
+  const free = !separating && !closingAll;
+  useShortcut("fechar.imprimirTodas", () => void printAll(), free && openSlots.length > 1 && allReady && toPrint.length > 0);
+  useShortcut("fechar.fecharTodas", openCloseAll, free && openSlots.length > 1 && allReady);
+  /** Número digitado de uma comanda aberta que ainda não está aqui: dá para escolher onde ela entra. */
+  const joinNum = parseComandaInput(join)?.number;
+  const joinable = openComandas.find((c) => c.number === joinNum && contaOf(c.id) < 0) ?? null;
+  useShortcut("fechar.juntar", () => joinRef.current?.focus(), free);
   const joinKey = useShortcutLabel("fechar.juntar");
   const mesaTotal = openSlots.reduce((s, x) => s + (summaries[x.key]?.totalCents ?? 0), 0);
   const locked = openSlots.filter((s) => summaries[s.key]?.hasPayments).flatMap((s) => s.ids);
@@ -351,29 +391,16 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
             Fechar conta
           </h1>
           {/* Celular: título e Sair na primeira linha; as comandas embaixo */}
-          <ul className="flex flex-wrap items-center gap-1.5 max-sm:order-2 max-sm:basis-full" aria-label={many ? "Comandas e a conta de cada uma" : "Comandas na conta"}>
-            {openSlots.flatMap((s) =>
+          <ul className="flex flex-wrap items-center gap-1.5 max-sm:order-2 max-sm:basis-full" aria-label={many ? `Comandas da conta ${activeIndex + 1}` : "Comandas na conta"}>
+            {(active ? [active] : []).flatMap((s) =>
               comandasOf(s).map((c) => {
-                const n = slots.indexOf(s) + 1;
-                const isActive = s.key === active?.key;
                 const lastPaid = s.ids.length === 1 && !!summaries[s.key]?.hasPayments;
                 return (
                   <li
                     key={c.id}
-                    className={`flex h-9 items-center gap-1.5 rounded-lg border bg-secondary-black/70 pl-1.5 pr-1 text-sm ${many && isActive ? "border-primary-gold/70" : "border-primary-gold/25"}`}
+                    className={`flex h-9 items-center gap-1.5 rounded-lg border bg-secondary-black/70 border-primary-gold/25 pl-1.5 pr-1 text-sm`}
                   >
-                    {many && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveKey(s.key)}
-                        title={`Conta ${n}`}
-                        aria-label={`Comanda ${c.number}: conta ${n}`}
-                        className={`flex h-6 min-w-6 cursor-pointer items-center justify-center rounded-md px-1 text-xs font-bold tabular-nums ${isActive ? "bg-primary-gold text-primary-black" : "bg-primary-gold/15 text-primary-gold"}`}
-                      >
-                        {n}
-                      </button>
-                    )}
-                    <span className={`font-mono font-bold text-primary-gold ${many ? "" : "pl-1"}`}>{c.number}</span>
+                    <span className="pl-1 font-mono font-bold text-primary-gold">{c.number}</span>
                     <span className="text-xs text-primary-gold/65">mesa {c.table}</span>
                     {allOpen.length > 1 && !lastPaid ? (
                       <button
@@ -408,6 +435,11 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
                 setJoinError("");
                 setEmptyOffer(null);
               }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || !e.shiftKey || e.ctrlKey) return;
+                e.preventDefault();
+                addComanda(true);
+              }}
               inputMode="numeric"
               autoComplete="off"
               placeholder={many && activeIndex >= 0 ? `Juntar na conta ${activeIndex + 1}` : "Juntar comanda"}
@@ -436,6 +468,32 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
             {confirmExit ? "Sair sem fechar?" : "Sair"} <kbd className="hidden rounded border border-current/30 px-1 text-[10px] opacity-60 sm:inline">Esc</kbd>
           </button>
         </div>
+        {joinable && active && (
+          <div className="mx-auto mt-2 flex max-w-6xl flex-wrap items-center gap-1.5 text-xs text-primary-gold/75">
+            <span className="mr-1">
+              Comanda <strong className="font-mono text-primary-gold">{joinable.number}</strong> (mesa {joinable.table}):
+            </span>
+            <button type="button" onClick={() => addTo(joinable)} className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-primary-gold px-3 font-bold text-primary-black hover:brightness-105">
+              Entrar {many ? `na Conta ${activeIndex + 1}` : "nesta conta"} <kbd className="font-normal opacity-65 max-sm:hidden">Enter</kbd>
+            </button>
+            <button type="button" onClick={() => addTo(joinable, true)} className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/45 px-3 font-semibold text-primary-gold hover:border-primary-gold">
+              Conta separada <kbd className="font-normal opacity-65 max-sm:hidden">Shift+Enter</kbd>
+            </button>
+          </div>
+        )}
+        {many && (
+          <ContaTabs
+            tabs={tabs}
+            activeKey={active?.key ?? null}
+            onPick={setActiveKey}
+            openTotal={mesaTotal}
+            printing={printingAll}
+            toPrint={toPrint.length}
+            ready={allReady}
+            onPrintAll={() => void printAll()}
+            onCloseAll={openCloseAll}
+          />
+        )}
         <div ref={setTopEl} />
         {(joinError || notice) && (
           <div role="alert" className="mx-auto mt-1.5 flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-orange-300">
@@ -465,17 +523,9 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
           </div>
         ) : (
           <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-4 p-3 sm:p-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-            <div className={`flex min-w-0 flex-col ${many ? "gap-6" : "gap-3"}`}>
+            <div className="flex min-w-0 flex-col gap-3">
               {slots.map((s, i) =>
-                s.closed ? (
-                  <p key={s.key} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl border border-emerald-300/25 bg-emerald-300/[0.05] px-3 py-2.5 text-sm text-emerald-200">
-                    <LuCheck size={16} aria-hidden />
-                    <span className="font-semibold">Conta {i + 1}</span>
-                    <span className="font-mono text-emerald-200/75">· {s.closed.numbers.join(" + ")}</span>
-                    <span className="text-emerald-200/75">fechada</span>
-                    <span className="ml-auto font-bold tabular-nums">{formatBRL(s.closed.totalCents)}</span>
-                  </p>
-                ) : (
+                s.closed ? null : (
                   <ContaBlock
                     key={s.key}
                     ref={(h) => {
@@ -486,7 +536,6 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
                     count={slots.length}
                     grupo={grupo}
                     active={s.key === active?.key}
-                    onActivate={() => setActiveKey(s.key)}
                     openComandas={openComandas}
                     sectors={sectors}
                     services={services}
@@ -514,26 +563,24 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
 
       {openSlots.length > 0 && (
         <footer className="shrink-0 border-t border-primary-gold/15 bg-[#120f0c] px-3 pt-2.5 sm:px-5" style={{ paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" }}>
-          {many && (
-            <div className="mx-auto mb-2 flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-primary-gold/10 pb-2 text-xs text-primary-gold/65">
-              <span>
-                Mesa: <span className="font-semibold text-primary-gold tabular-nums">{formatBRL(mesaTotal)}</span> em {openSlots.length} {openSlots.length === 1 ? "conta aberta" : "contas abertas"}
-              </span>
-              <button
-                type="button"
-                onClick={() => void printAll()}
-                disabled={printingAll || !toPrint.length || !allReady}
-                className="ml-auto flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-primary-gold/30 px-3 text-xs font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold disabled:opacity-40"
-              >
-                {printingAll ? <LuLoaderCircle size={13} className="animate-spin" /> : <LuPrinter size={13} />}
-                {!toPrint.length ? "Todas já impressas" : toPrint.length === openSlots.length ? `Imprimir as ${toPrint.length} contas` : toPrint.length === 1 ? "Imprimir a conta que falta" : `Imprimir as ${toPrint.length} que faltam`}
-              </button>
-            </div>
-          )}
           <div ref={setFootEl} className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2" />
         </footer>
       )}
 
+      {closingAll && (
+        <CloseAllSheet
+          contas={tabs}
+          methods={closingAll.methods}
+          printDefault={closingAll.print}
+          onSettle={settle}
+          onOpen={(key) => {
+            setActiveKey(key);
+            setClosingAll(null);
+          }}
+          onDone={(n, cents) => addAlert(`${n === 1 ? "1 conta fechada" : `${n} contas fechadas`}: ${formatBRL(cents)}.`)}
+          onClose={() => setClosingAll(null)}
+        />
+      )}
       {separating && (
         <ContasMesa
           title={many ? "Mudar as contas" : "Separar em contas"}

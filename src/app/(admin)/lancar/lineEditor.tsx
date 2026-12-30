@@ -10,9 +10,11 @@
  * Pizza que divide: "Meio a meio" escolhe a outra metade (código ou sabor + Enter).
  * Pedida pelo "½", ela espera a outra metade: sem escolher (ou tocar em "Fazer
  * inteira"), a comanda não é enviada.
+ * Mesa: em cima, as comandas que têm o item; tocar
+ * troca de uma para a outra e "Igual para todas" muda o mesmo em todas.
  */
-import { useRef, useState } from "react";
-import { LuCheck, LuMinus, LuPlus, LuTrash2 } from "react-icons/lu";
+import { useEffect, useRef, useState } from "react";
+import { LuArrowRight, LuCheck, LuMinus, LuPlus, LuTrash2 } from "react-icons/lu";
 import {
   flavorOf,
   halfChoices,
@@ -24,13 +26,13 @@ import {
   lineProblem,
   lineTotalCents,
   matchesSearch,
-  MAX_ADDON_NOTE,
   type LaunchEntry,
   type LaunchItem,
   type OrderLine,
 } from "@/pedidos/orders";
 import { hasNote, toggleNote } from "@/pedidos/quick";
 import { formatBRL } from "@/rental/money";
+import AddonPicker from "./addonPicker";
 import BottomSheet from "./bottomSheet";
 
 const MAX_QTY = 99;
@@ -51,7 +53,74 @@ type Props = {
   /** Mesa: as outras comandas para onde a linha pode passar. */
   moveTargets?: number[];
   onMove?: (to: number) => void;
+  /** Mesa: de quem é este item e as outras comandas com ele (trocar sem fechar). */
+  mesa?: MesaLines;
+  /** "Pronto" (ou o acompanhamento, quando só falta ele): vai para o próximo que falta. Sem: fecha. */
+  onDone?: () => void;
+  /** Ainda tem item para completar depois deste: o que vai no botão ("Próxima: 1002"). */
+  next?: string;
 };
+
+/** As comandas da mesa com este item. */
+export type MesaLines = {
+  tabs: { id: string; number: number; name: string; note: string; done: boolean; current: boolean }[];
+  /** Quantos itens da mesa ainda faltam completar (contando os outros itens). */
+  left: number;
+  onPick: (id: string) => void;
+  /** "Igual para todas": quantas comandas têm este mesmo item na lista (só com 2 ou mais). */
+  same: { count: number; on: boolean; onToggle: () => void } | null;
+};
+
+/** Faixa das comandas: cada ficha é uma comanda; tocar troca de uma para a outra. */
+function MesaStrip({ mesa }: { mesa: MesaLines }) {
+  const all = !!mesa.same?.on;
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-primary-gold/20 bg-primary-gold/[0.04] p-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <span className="text-[13px] text-primary-gold/85" aria-live="polite">
+          {all ? <>Para as <strong className="text-primary-gold">{mesa.same!.count}</strong></> : mesa.left ? <>Falta completar <strong className="text-orange-200">{mesa.left}</strong></> : "Tudo completo"}
+        </span>
+        {mesa.same && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={mesa.same.on}
+            onClick={mesa.same.onToggle}
+            className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-1 text-[13px] font-semibold text-primary-gold/90 hover:text-primary-gold"
+          >
+            Igual para todas
+            <span aria-hidden className={`flex h-5 w-9 items-center rounded-full border p-0.5 transition-colors ${mesa.same.on ? "justify-end border-primary-gold bg-primary-gold" : "border-primary-gold/40"}`}>
+              <span className={`h-3.5 w-3.5 rounded-full ${mesa.same.on ? "bg-primary-black" : "bg-primary-gold/60"}`} />
+            </span>
+          </button>
+        )}
+      </div>
+      <div role="group" aria-label="Comandas" className="flex flex-wrap gap-1.5">
+        {mesa.tabs.map((t) => {
+          const on = t.current || all;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => mesa.onPick(t.id)}
+              aria-label={`Comanda ${t.number}, ${t.name}: ${t.note}`}
+              className={`flex min-h-12 min-w-[5.5rem] max-w-full cursor-pointer flex-col items-start justify-center rounded-xl border px-2.5 py-1 text-left leading-tight transition-colors ${
+                on ? "border-primary-gold bg-primary-gold/15 text-primary-gold" : t.done ? "border-primary-gold/20 text-primary-gold/80 hover:border-primary-gold/50" : "border-orange-300/45 text-primary-gold/85 hover:border-orange-300/80"
+              }`}
+            >
+              <span className="flex items-center gap-1 font-mono text-base font-bold">
+                {t.number}
+                {t.done && <LuCheck size={13} strokeWidth={3} className="text-emerald-300" aria-hidden />}
+              </span>
+              <span className={`max-w-40 truncate text-[13px] ${t.done ? "text-primary-gold/70" : "font-semibold text-orange-300"}`}>{t.note}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function Section({
   title,
@@ -85,6 +154,9 @@ export default function LineEditor({
   quickNotes = QUICK_NOTES,
   moveTargets = [],
   onMove,
+  mesa,
+  onDone,
+  next,
 }: Props) {
   const entry = index.get(line.code);
   const sides = entry?.kind === "item" ? entry.sides : [];
@@ -93,25 +165,30 @@ export default function LineEditor({
   const problem = lineProblem(line, index);
   const set = (patch: Partial<OrderLine>) => onChange({ ...line, ...patch });
   // Só falta o acompanhamento: escolher já fecha
-  const quickPick = !!justAdded && addons.length === 0 && !line.needsHalf;
+  const done = onDone ?? onClose;
+  const missingSide = sides.length > 0 && !line.side;
+  const quickPick = (!!justAdded || (!!onDone && missingSide)) && addons.length === 0 && !line.needsHalf;
   const pickSide = (s: string) => {
     if (sidesOut.includes(s)) return;
     set({ side: s });
-    if (quickPick) onClose();
+    if (quickPick) done();
   };
-  const toggleAddon = (a: (typeof addons)[number]) => {
-    const on = line.addons.some((x) => x.id === a.id);
-    const next = on
-      ? line.addons.filter((x) => x.id !== a.id)
-      : [...line.addons, a];
-    // Sem extra marcado, o detalhe some junto
-    if (next.length) set({ addons: next });
-    else set({ addons: next, addonNote: "" });
-  };
+  // Trocou de comanda (ou de item) com os detalhes abertos: volta para o começo, no que falta
+  const body = useRef<HTMLDivElement>(null);
+  const shownKey = useRef(line.key);
+  useEffect(() => {
+    if (shownKey.current === line.key) return;
+    shownKey.current = line.key;
+    setHalfTerm("");
+    const el = body.current;
+    el?.parentElement?.scrollTo({ top: 0 });
+    const box = el?.closest<HTMLElement>('[role="dialog"]');
+    (box?.querySelector<HTMLElement>("[data-half-first]") ?? (missingSide ? box?.querySelector<HTMLElement>("[data-side]") : null) ?? box?.querySelector<HTMLElement>("[data-done]"))?.focus({ preventScroll: true });
+  }, [line.key]);
   const closeOnEnter = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
-      onClose();
+      done();
     }
   };
   // Pizza meio a meio
@@ -139,7 +216,18 @@ export default function LineEditor({
 
   return (
     <BottomSheet
-      title={line.name}
+      title={
+        mesa ? (
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="rounded-lg bg-primary-gold px-2 py-0.5 text-[15px] font-bold text-primary-black">
+              {mesa.same?.on ? `${mesa.same.count} comandas` : <span className="font-mono">{mesa.tabs.find((t) => t.current)?.number}</span>}
+            </span>
+            {line.name}
+          </span>
+        ) : (
+          line.name
+        )
+      }
       subtitle={
         <span className="tabular-nums">
           Código {line.code} · {formatBRL(line.unitCents)}
@@ -167,18 +255,27 @@ export default function LineEditor({
           <button
             type="button"
             data-done
-            onClick={onClose}
-            className="ml-auto flex h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary-gold px-4 text-base font-bold text-primary-black transition hover:brightness-105"
+            onClick={done}
+            className="ml-auto flex h-12 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary-gold px-4 text-base font-bold text-primary-black transition hover:brightness-105"
           >
-            <LuCheck size={18} strokeWidth={3} /> Pronto ·{" "}
-            <span className="tabular-nums">
-              {formatBRL(lineTotalCents(line))}
-            </span>
+            {next ? (
+              <>
+                <span className="min-w-0 truncate">{next}</span> <LuArrowRight size={18} strokeWidth={3} className="shrink-0" aria-hidden />
+              </>
+            ) : (
+              <>
+                <LuCheck size={18} strokeWidth={3} /> Pronto ·{" "}
+                <span className="tabular-nums">
+                  {formatBRL(lineTotalCents(line))}
+                </span>
+              </>
+            )}
           </button>
         </div>
       }
     >
-      <div className="flex flex-col gap-5 pb-1">
+      <div ref={body} className="flex flex-col gap-5 pb-1">
+        {mesa && (mesa.tabs.length > 1 || !!mesa.same) && <MesaStrip mesa={mesa} />}
         {askHalf && halfEntry && (
           <div role="status" className="rounded-xl border border-sky-300/40 bg-sky-300/10 px-3.5 py-3">
             <p className="text-base font-bold text-sky-100">Escolha a outra metade</p>
@@ -294,7 +391,7 @@ export default function LineEditor({
                   return;
                 e.preventDefault();
                 const t = halfTerm.trim();
-                if (!t) return onClose();
+                if (!t) return done();
                 const exact = /^\d+$/.test(t)
                   ? shownOpen.find((p) => String(p.code) === t)
                   : undefined;
@@ -423,49 +520,15 @@ export default function LineEditor({
 
         {addons.length > 0 && (
           <Section title="Extras (cobrados à parte)">
-            <div className="flex flex-col gap-2">
-              {addons.map((a) => {
-                const on = line.addons.some((x) => x.id === a.id);
-                return (
-                  <button
-                    key={a.id}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={on}
-                    onClick={() => toggleAddon(a)}
-                    className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 text-left text-sm transition-colors ${
-                      on
-                        ? "border-primary-gold/70 bg-primary-gold/10 text-primary-gold"
-                        : "border-primary-gold/20 text-primary-gold/85 hover:border-primary-gold/50"
-                    }`}
-                  >
-                    <span
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${on ? "border-primary-gold bg-primary-gold text-primary-black" : "border-primary-gold/40"}`}
-                    >
-                      {on && <LuCheck size={13} strokeWidth={3} />}
-                    </span>
-                    <span className="flex-1">{a.label}</span>
-                    <span className="text-primary-gold/80 tabular-nums">
-                      + {formatBRL(a.priceCents)}
-                    </span>
-                  </button>
-                );
-              })}
-              {line.addons.length > 0 && (
-                <input
-                  value={line.addonNote ?? ""}
-                  onChange={(e) =>
-                    set({ addonNote: e.target.value.slice(0, MAX_ADDON_NOTE) })
-                  }
-                  onKeyDown={closeOnEnter}
-                  enterKeyHint="done"
-                  maxLength={MAX_ADDON_NOTE}
-                  placeholder="Detalhe do extra (ex.: molho barbecue)"
-                  aria-label="Detalhe do extra"
-                  className="h-12 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/55 focus:border-primary-gold sm:text-sm"
-                />
-              )}
-            </div>
+            <AddonPicker
+              offered={addons}
+              picked={line.addons}
+              note={line.addonNote ?? ""}
+              // Sem extra marcado, o detalhe some junto
+              onChange={(next) => set(next.length ? { addons: next } : { addons: next, addonNote: "" })}
+              onNote={(addonNote) => set({ addonNote })}
+              onEnter={closeOnEnter}
+            />
           </Section>
         )}
 

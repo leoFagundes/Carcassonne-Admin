@@ -141,3 +141,53 @@ describe("papel da mesa com mesas juntas", () => {
     expect(sanitizeRoundPrint({ printJobIds: [], jobs: [], orderIds: [] })?.tableLabel).toBeUndefined();
   });
 });
+
+import { applyChange, changeLines, copyChoices, nextPending, pendingRefs, sameItemRefs } from "../tableLaunch";
+import type { LaunchEntry } from "../orders";
+
+describe("completar os detalhes comanda por comanda", () => {
+  const entry = (code: number, sides: string[]) =>
+    ({ kind: "item", code, refId: `r${code}`, optionId: "o", name: `Item ${code}`, priceCents: 100, soldOut: false, sides, sidesOut: [], addons: [] }) as unknown as LaunchEntry;
+  const index = new Map<number, LaunchEntry>([[1, entry(1, ["Batata", "Arroz"])], [2, entry(2, ["Mandioca"])]]);
+  const l = (key: string, code: number, side: string | null = null): OrderLine => ({ ...item(`Item ${code}`, "Cozinha"), key, code, side });
+  const groups = () => [
+    { number: 1001, lines: [l("a", 1), l("b", 2)] },
+    { number: 1002, lines: [l("c", 1, "Batata")] },
+    { number: 1003, lines: [l("d", 1)] },
+  ];
+  it("junta o mesmo item de todas as comandas, na ordem", () => {
+    expect(pendingRefs(groups(), index)).toEqual([{ number: 1001, key: "a" }, { number: 1003, key: "d" }, { number: 1001, key: "b" }]);
+    expect(sameItemRefs(groups(), groups()[1].lines[0]).map((r) => r.number)).toEqual([1001, 1002, 1003]);
+  });
+  it("muda só uma, ou o mesmo em todas (o resto de cada linha fica)", () => {
+    const refs = [{ number: 1001, key: "a" }, { number: 1003, key: "d" }];
+    const one = changeLines(groups(), refs[0], { ...groups()[0].lines[0], side: "Arroz" });
+    expect(one.map((g) => g.lines[0].side)).toEqual(["Arroz", "Batata", null]);
+    const gs = groups();
+    gs[2].lines[0].notes = "sem sal";
+    const all = changeLines(gs, refs[0], { ...gs[0].lines[0], side: "Arroz" }, refs);
+    expect(all.map((g) => [g.lines[0].key, g.lines[0].side, g.lines[0].notes])).toEqual([["a", "Arroz", ""], ["c", "Batata", ""], ["d", "Arroz", "sem sal"]]);
+  });
+  it("campo que saiu também sai nas outras", () => {
+    const a = { ...l("a", 1), addonNote: "alho" } as OrderLine;
+    const { addonNote: _n, ...b } = a;
+    void _n;
+    expect(applyChange({ ...a, key: "z" }, a, b as OrderLine)).not.toHaveProperty("addonNote");
+  });
+  it("ligar Igual para todas copia a escolha, e cada uma fica com a sua quantidade", () => {
+    const gs = groups();
+    gs[0].lines[0].side = "Arroz";
+    gs[2].lines[0].qty = 3;
+    const out = copyChoices(gs, { number: 1001, key: "a" }, [{ number: 1001, key: "a" }, { number: 1003, key: "d" }]);
+    expect(out.map((g) => [g.lines[0].key, g.lines[0].side, g.lines[0].qty])).toEqual([["a", "Arroz", 1], ["c", "Batata", 1], ["d", "Arroz", 3]]);
+  });
+  it("vai para a próxima que falta e dá a volta", () => {
+    let gs = groups();
+    const refs = pendingRefs(gs, index);
+    expect(nextPending(gs, refs, 0, index)).toBe(1);
+    gs = changeLines(gs, refs[1], { ...gs[2].lines[0], side: "Batata" });
+    gs = changeLines(gs, refs[2], { ...gs[0].lines[1], side: "Mandioca" });
+    expect(nextPending(gs, refs, 2, index)).toBe(0);
+    expect(nextPending(gs, refs, 0, index)).toBeNull();
+  });
+});

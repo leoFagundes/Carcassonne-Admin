@@ -57,7 +57,7 @@ export type ItemDetail = {
   /** Tamanhos (ou o item/combo único), cada um lançável. */
   options: { entry: LaunchEntry; label: string; code: number; priceCents: number; unavailable: string | null }[];
   sides: { label: string; out: boolean }[];
-  addons: { label: string; priceCents: number }[];
+  addons: { label: string; priceCents: number; choices?: string[] }[];
   /** Combo: o que vem em cada parte. */
   parts: { label: string; choices: string[] }[];
 };
@@ -95,7 +95,7 @@ export function itemDetail(target: DetailTarget, index: InfoIndex): ItemDetail {
     tags: info ? [info.category, info.subtype, ...(info.vegan ? ["Vegano"] : [])].filter(Boolean) : [],
     options: g.options.map((o) => ({ entry: o, label: short(o.name), code: o.code, priceCents: o.priceCents, unavailable: o.soldOut ? unavailableWord(o) : null })),
     sides: sides.map((label) => ({ label, out: (first?.sidesOut ?? []).includes(label) })),
-    addons: (first?.addons ?? []).map((a) => ({ label: a.label, priceCents: a.priceCents })),
+    addons: (first?.addons ?? []).map((a) => ({ label: a.label, priceCents: a.priceCents, ...(a.choices ? { choices: a.choices.filter((c) => !a.choicesOut?.includes(c)) } : {}) })),
     parts: [],
   };
 }

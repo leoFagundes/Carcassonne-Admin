@@ -7,7 +7,7 @@
  * que tem em cada uma. Só mostra: nada muda na planta.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuCake, LuChevronDown, LuClock, LuLayers, LuList, LuMapPinOff, LuReceiptText, LuUserRound, LuX } from "react-icons/lu";
+import { LuArrowRightLeft, LuCake, LuChevronDown, LuClock, LuLayers, LuList, LuMapPinOff, LuReceiptText, LuUserRound, LuX } from "react-icons/lu";
 import PlanCanvas from "@/components/floorplan/planCanvas";
 import type { TableTint } from "@/components/floorplan/shapes2d";
 import { applyDay, emptyDay } from "@/floorplan/day";
@@ -16,6 +16,7 @@ import { SEED_PLAN } from "@/floorplan/seed";
 import type { DayPlan, FloorPlan } from "@/floorplan/types";
 import { idleLabel, idleMinutes } from "@/pedidos/idle";
 import { itemSummary, liveMapView, MAP_STATE_META, shortBRL, tableNumberOf, type MapTableInfo, type MapTableState } from "@/pedidos/liveMap";
+import { liveValueText, type LiveValue } from "@/pedidos/liveTotal";
 import type { Comanda, ComandaOrder } from "@/pedidos/orders";
 import { workdayDate } from "@/pedidos/workday";
 import { formatBRL } from "@/rental/money";
@@ -44,18 +45,22 @@ type Props = {
   /** Acabou de receber pedido. */
   fresh: (c: Comanda) => boolean;
   idleOn: boolean;
+  /** O valor mostrado (entrada ou consumo), o mesmo da Lista. */
+  valueOf: (list: Comanda[]) => LiveValue;
   /** Mesa escolhida de fora (Enter na busca). */
   focus: { table: number; key: number } | null;
   /** Fechar a conta desta comanda (quem fecha contas). */
   onClose?: (c: Comanda) => void;
   /** Mesa com 2+ comandas: Contas da mesa. */
   onMesa?: (list: Comanda[], table: number) => void;
+  /** A mesa inteira muda de lugar (pergunta a mesa nova). */
+  onMoveMesa?: (table: number) => void;
   onShowInList: (c: Comanda) => void;
   /** Tudo da comanda (envios, impressões, cancelar, transferir…), o mesmo da Lista. */
   detail: (c: Comanda) => React.ReactNode;
 };
 
-export default function LiveMapView({ comandas, services, now, printed, idle, fresh, idleOn, focus, onClose, onMesa, onShowInList, detail }: Props) {
+export default function LiveMapView({ comandas, services, now, printed, idle, fresh, idleOn, valueOf, focus, onClose, onMesa, onMoveMesa, onShowInList, detail }: Props) {
   const [plan, setPlan] = useState<FloorPlan | null>(null);
   const date = workdayDate(now);
   const [day, setDay] = useState<DayPlan>(() => emptyDay(date));
@@ -110,7 +115,7 @@ export default function LiveMapView({ comandas, services, now, printed, idle, fr
     return m;
   }, [view]);
   const badges = useMemo(() => new Map([...view.byElement].map(([id, info]) => [id, info.comandas.length])), [view]);
-  const notes = useMemo(() => new Map([...view.byElement].map(([id, info]) => [id, shortBRL(info.totalCents)])), [view]);
+  const notes = useMemo(() => new Map([...view.byElement].map(([id, info]) => [id, shortBRL(valueOf(info.comandas).cents)])), [view, valueOf]);
   const rings = useMemo(() => new Set([...view.byElement].filter(([, info]) => info.fresh).map(([id]) => id)), [view]);
   const selectedIds = useMemo(() => new Set(sel === null ? [] : view.elementsOf.get(sel) ?? []), [sel, view]);
 
@@ -121,7 +126,7 @@ export default function LiveMapView({ comandas, services, now, printed, idle, fr
   ];
 
   const busy = [...view.byTable.values()].sort((a, b) => a.table - b.table);
-  const total = comandas.reduce((s, c) => s + c.totalCents, 0);
+  const total = valueOf(comandas);
   const selInfo = sel === null ? null : view.byTable.get(sel) ?? null;
   const selOnMap = sel !== null && view.elementsOf.has(sel);
 
@@ -151,7 +156,7 @@ export default function LiveMapView({ comandas, services, now, printed, idle, fr
             </div>
           )}
           <p className="text-xs text-primary-gold/70">
-            {busy.length} {busy.length === 1 ? "mesa" : "mesas"} com comanda · {comandas.length} {comandas.length === 1 ? "comanda" : "comandas"} · {formatBRL(total)}
+            {busy.length} {busy.length === 1 ? "mesa" : "mesas"} com comanda · {comandas.length} {comandas.length === 1 ? "comanda" : "comandas"} · {liveValueText(total)}
             {view.offMap.length > 0 && <span className="text-orange-200"> · {view.offMap.length} fora do mapa</span>}
           </p>
         </div>
@@ -198,7 +203,7 @@ export default function LiveMapView({ comandas, services, now, printed, idle, fr
         className="flex min-w-0 scroll-mt-3 flex-col gap-2.5 rounded-2xl border border-primary-gold/15 bg-secondary-black/40 p-3 lg:max-h-[calc(100dvh-12.5rem)] lg:overflow-y-auto"
       >
         {sel === null ? (
-          <TableList busy={busy} offMap={view.offMap} onPick={choose} />
+          <TableList valueOf={valueOf} busy={busy} offMap={view.offMap} onPick={choose} />
         ) : (
           <>
             <header className="flex items-start gap-2">
@@ -210,7 +215,7 @@ export default function LiveMapView({ comandas, services, now, printed, idle, fr
                 </h3>
                 {selInfo && (
                   <p className="text-xs text-primary-gold/70">
-                    {selInfo.comandas.length} {selInfo.comandas.length === 1 ? "comanda" : "comandas"} · {formatBRL(selInfo.totalCents)}
+                    {selInfo.comandas.length} {selInfo.comandas.length === 1 ? "comanda" : "comandas"} · {liveValueText(valueOf(selInfo.comandas))}
                   </p>
                 )}
                 {!selOnMap && <p className="mt-0.5 flex items-center gap-1 text-[11px] text-orange-200/90"><LuMapPinOff size={12} aria-hidden /> Esta mesa não está desenhada no Mapa (ou tem outro nome lá).</p>}
@@ -238,11 +243,22 @@ export default function LiveMapView({ comandas, services, now, printed, idle, fr
                     <LuReceiptText size={14} aria-hidden /> Contas da mesa ({selInfo.comandas.length} comandas)
                   </button>
                 )}
+                {onMoveMesa && (
+                  <button
+                    type="button"
+                    onClick={() => onMoveMesa(selInfo.table)}
+                    title="Todas as comandas daqui passam para outra mesa"
+                    className="flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary-gold/20 text-xs font-semibold text-primary-gold/75 hover:border-primary-gold hover:text-primary-gold"
+                  >
+                    <LuArrowRightLeft size={14} aria-hidden /> Mudar a mesa de lugar
+                  </button>
+                )}
                 <ul className="flex flex-col gap-2">
                   {selInfo.comandas.map((c) => (
                     <ComandaCard
                       key={c.id}
                       comanda={c}
+                      value={valueOf([c])}
                       services={services}
                       now={now}
                       printed={printed(c)}
@@ -272,8 +288,18 @@ function StateChip({ state }: { state: MapTableState }) {
   );
 }
 
+/** O valor, com "entrada" ou "consumo" embaixo. */
+function ValueTag({ value, size }: { value: LiveValue; size: string }) {
+  return (
+    <span className="flex shrink-0 flex-col items-end leading-tight">
+      <span className={`${size} text-primary-gold tabular-nums`}>{formatBRL(value.cents)}</span>
+      {value.label && <span className="text-[11px] text-primary-gold/60">{value.label}</span>}
+    </span>
+  );
+}
+
 /** Sem mesa escolhida: as mesas com comanda, para escolher pelo teclado ou pelo toque. */
-function TableList({ busy, offMap, onPick }: { busy: MapTableInfo<Comanda>[]; offMap: MapTableInfo<Comanda>[]; onPick: (t: number) => void }) {
+function TableList({ valueOf, busy, offMap, onPick }: { valueOf: Props["valueOf"]; busy: MapTableInfo<Comanda>[]; offMap: MapTableInfo<Comanda>[]; onPick: (t: number) => void }) {
   const off = new Set(offMap.map((m) => m.table));
   const row = (info: MapTableInfo<Comanda>) => (
     <li key={info.table}>
@@ -288,7 +314,7 @@ function TableList({ busy, offMap, onPick }: { busy: MapTableInfo<Comanda>[]; of
           {info.comandas.length} {info.comandas.length === 1 ? "comanda" : "comandas"} · {info.comandas.map((c) => c.number).join(", ")}
           <span className="sr-only"> · {info.state === "esquecida" ? "esquecida" : MAP_STATE_META[info.state].label}</span>
         </span>
-        <span className="shrink-0 text-sm font-semibold text-primary-gold tabular-nums">{formatBRL(info.totalCents)}</span>
+        <ValueTag value={valueOf(info.comandas)} size="text-sm font-semibold" />
       </button>
     </li>
   );
@@ -315,6 +341,7 @@ function TableList({ busy, offMap, onPick }: { busy: MapTableInfo<Comanda>[]; of
 /** Uma comanda da mesa: número, cliente, total, situação e o que tem nela. */
 function ComandaCard({
   comanda: c,
+  value,
   services,
   now,
   printed,
@@ -325,6 +352,7 @@ function ComandaCard({
   detail,
 }: {
   comanda: Comanda;
+  value: LiveValue;
   services: LiveServices;
   now: number;
   printed: boolean;
@@ -366,11 +394,12 @@ function ComandaCard({
               )}
             </span>
             <span className="text-[11px] text-primary-gold/65">
-              aberta {since(c.openedAt, now)} · último envio {since(c.lastOrderAt, now)}
-              {c.lastWaiterName && ` · ${c.lastWaiterName}`}
+              {c.orderCount === 0
+                ? `sem pedido ainda · entregue ${since(c.openedAt, now)}${c.openedByName ? ` · ${c.openedByName}` : ""}`
+                : `aberta ${since(c.openedAt, now)} · último envio ${since(c.lastOrderAt, now)}${c.lastWaiterName ? ` · ${c.lastWaiterName}` : ""}`}
             </span>
           </span>
-          <span className="shrink-0 text-base font-bold text-primary-gold tabular-nums">{formatBRL(c.totalCents)}</span>
+          <ValueTag value={value} size="text-base font-bold" />
         </div>
         {(fresh || printed || idle) && (
           <span className="flex flex-wrap gap-1.5 text-[11px]">

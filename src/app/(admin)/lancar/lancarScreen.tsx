@@ -19,7 +19,7 @@
  */
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LuArrowLeft, LuChevronUp, LuHistory, LuMessageSquareText, LuPlus, LuReceiptText, LuSearch, LuSend, LuSmartphone, LuStar, LuTrash2 } from "react-icons/lu";
+import { LuArrowLeft, LuChevronUp, LuHistory, LuMessageSquareText, LuPlus, LuReceiptText, LuSearch, LuSend, LuSmartphone, LuStar, LuTicket, LuTrash2 } from "react-icons/lu";
 import { favoriteEntries, toggleFavorite } from "@/pedidos/favorites";
 import { buildInfoIndex } from "@/pedidos/itemDetail";
 import AdminNameEditor from "@/components/adminNameEditor";
@@ -50,7 +50,7 @@ import {
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import { formatBRL } from "@/rental/money";
 import AdminRepository from "@/services/repositories/AdminRepository";
-import { TREINO, type launchOrder, type newOrderId, type orderExists, type setComandaName, type subscribeOpenComanda } from "@/services/repositories/ComandaRepository";
+import { type openEmptyComanda, TREINO, type launchOrder, type newOrderId, type orderExists, type setComandaName, type subscribeOpenComanda } from "@/services/repositories/ComandaRepository";
 import { dequeue, enqueue, isNetworkError, SEND_TIMEOUT_MS, sendErrorMessage, withTimeout, type QueuedOrder } from "@/pedidos/sendQueue";
 import type { loadSaleCatalog, subscribeExtras, subscribePedidosConfig, subscribeSoldOutItems } from "@/services/repositories/SaleCatalogRepository";
 import type { InternalItem } from "@/pedidos/extras";
@@ -66,6 +66,7 @@ import { parseMesaInput, parseTablesInput, type MesaGroup } from "@/pedidos/tabl
 import { buzz } from "@/pedidos/vibrate";
 import MesaScreen, { type MesaServices } from "./mesaScreen";
 import PrintStatusPill, { usePrintStatus, type PrintStatusServices } from "../pedidos/printStatusPill";
+import HandOutSheet from "../pedidos/handOutSheet";
 import ShortcutsHelp, { useShortcut, useShortcutLabel } from "../pedidos/shortcuts";
 import { sectorWarning } from "@/pedidos/printStatus";
 import type { subscribeSideDishes } from "@/services/repositories/SideDishRepository";
@@ -105,6 +106,8 @@ export type LancarServices = LookupServices & MesaServices & {
   launchOrder: typeof launchOrder;
   /** Nome do cliente numa comanda já aberta (Regras → Nome do cliente). */
   setComandaName: typeof setComandaName;
+  /** Entregar comandas (Regras → Entrega de comandas). */
+  openEmptyComanda?: typeof openEmptyComanda;
   /** Id do pedido escolhido antes de enviar (sem internet, a fila reenvia com o mesmo). */
   newOrderId: typeof newOrderId;
   /** O pedido já está no banco? (rascunho de um envio que não respondeu antes de a tela fechar) */
@@ -295,7 +298,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
 
   // ── Itens ──
   const [lines, setLines] = useState<OrderLine[]>([]);
-  const [editing, setEditing] = useState<{ key: string; justAdded: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ key: string; justAdded: boolean; /** Completando o que falta, um depois do outro (ao enviar). */ chain?: boolean } | null>(null);
   // Item tirado pelo − da lista (Desfazer)
   const [removed, setRemoved] = useState<Removed | null>(null);
   const [picker, setPicker] = useState<LaunchCombo | null>(null);
@@ -320,6 +323,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
   );
   const [confirmClear, setConfirmClear] = useState(false);
   const [askName, setAskName] = useState(false);
+  const [handOut, setHandOut] = useState(false);
   // Mesa (modo Mesa no campo, ou "m42"): várias comandas num envio (a tela fica em mesaScreen.tsx)
   const [mesa, setMesa] = useState<{ tables: number[]; initial?: MesaGroup[]; key: number } | null>(null);
   // Mesa deixada com itens não enviados (Voltar): espera no começo da tela
@@ -348,6 +352,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
     return m;
   }, [lines]);
   const editingLine = editing ? lines.find((l) => l.key === editing.key) ?? null : null;
+  const nextBad = editing?.chain ? lines.find((l) => l.key !== editing.key && lineProblem(l, index)) : undefined;
   const freeLine = free?.key ? lines.find((l) => l.key === free.key) ?? null : null;
 
   const later = (fn: () => void) => setTimeout(fn, 0);
@@ -683,10 +688,10 @@ export default function LancarScreen({ services }: { services: LancarServices })
 
   async function send() {
     if (sending || !target || !lines.length || !uid) return;
-    const bad = lines.find((l) => lineProblem(l, index));
-    if (bad) {
-      setSendErr(`${bad.name}: ${lineProblem(bad, index)}`);
-      setEditing({ key: bad.key, justAdded: false });
+    const bad = lines.filter((l) => lineProblem(l, index));
+    if (bad.length) {
+      setSendErr(bad.length === 1 ? `${bad[0].name}: ${lineProblem(bad[0], index)}` : `Falta completar ${bad.length} itens antes de enviar.`);
+      setEditing({ key: bad[0].key, justAdded: false, chain: true });
       return;
     }
     if (!me.name) {
@@ -878,7 +883,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
       <span className="text-primary-gold/80">
         mesa <strong>{table}</strong>
         {target.table !== null && target.table !== open.table && <span className="font-semibold text-orange-200"> (antes na {open.table})</span>}
-        <span className="text-primary-gold/80"> · já tem {formatBRL(open.totalCents)}</span>
+        <span className="text-primary-gold/80"> · {open.orderCount === 0 ? "sem pedido ainda" : `já tem ${formatBRL(open.totalCents)}`}</span>
       </span>
     );
   })();
@@ -997,6 +1002,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
             printWarningFor={(sectors) => sectorWarning(print.status, sectors)}
             onSent={setSent}
             onNeedName={() => setAskName(true)}
+            onMoved={(table) => setMesa((m) => m && { ...m, tables: [table] })}
             favorites={favMenu}
             info={info}
             onLeave={(groups) => {
@@ -1171,7 +1177,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
               <span className="text-[13px] text-primary-gold/80">Conferindo a comanda {pending.number}…</span>
             ) : (
               fieldMode === "comanda" && rules.favorites && recentsOn && recents.length > 0 ? (
-                // Uma linha só, no lugar da dica: as que não couberem não aparecem
+                // Uma linha só: as que não couberem não aparecem
                 <div role="group" aria-label="Comandas recentes" className="flex h-10 items-center gap-1.5">
                   <LuHistory size={16} className="shrink-0 text-primary-gold/80" aria-hidden />
                   <span className="flex h-10 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden">
@@ -1190,16 +1196,17 @@ export default function LancarScreen({ services }: { services: LancarServices })
                     ))}
                   </span>
                 </div>
-              ) : fieldMode === "mesa" ? (
-                <span className="text-[13px] text-primary-gold/80">
-                  Abre as comandas da mesa para lançar em várias de uma vez. Mesas juntas: <strong className="font-mono text-primary-gold/85">1,2</strong>.
-                </span>
-              ) : (
-                <span className="text-[13px] text-primary-gold/80">
-                  Comanda nova precisa da mesa. Depois, só a comanda já usa a última mesa. Para lançar em várias comandas da mesma mesa: <strong className="text-primary-gold/85">Mesa</strong>, em cima. Para só olhar a comanda: <LuSearch size={11} className="inline" /> Consultar
-                  <span className="hidden lg:inline"> (Shift+Enter)</span>.
-                </span>
-              )
+              ) : null
+            )}
+            {rules.handOut && services.openEmptyComanda && (
+              <button
+                type="button"
+                onClick={() => setHandOut(true)}
+                disabled={sending}
+                className="mt-1 flex h-11 cursor-pointer items-center justify-center gap-2 self-start rounded-xl border border-primary-gold/25 px-3.5 text-sm font-semibold text-primary-gold/85 transition-colors hover:border-primary-gold/60 hover:text-primary-gold disabled:opacity-50"
+              >
+                <LuTicket size={16} aria-hidden /> Entregar comandas
+              </button>
             )}
             {catalog && index.size === 0 && (
               <div className="mt-2 rounded-xl border border-dashed border-primary-gold/25 px-3 py-2.5 text-[13px] leading-relaxed text-primary-gold/80">
@@ -1405,6 +1412,8 @@ export default function LancarScreen({ services }: { services: LancarServices })
             setEditing(null);
           }}
           onClose={() => setEditing(null)}
+          onDone={editing?.chain ? () => (nextBad ? setEditing({ ...editing, key: nextBad.key }) : setEditing(null)) : undefined}
+          next={editing?.chain && nextBad && !lineProblem(editingLine, index) ? `Próximo: ${nextBad.name}` : undefined}
         />
       )}
 
@@ -1457,11 +1466,19 @@ export default function LancarScreen({ services }: { services: LancarServices })
       )}
       {lookup !== null && <ComandaLookup number={lookup} services={services} catalog={catalog} onLaunch={launchFromLookup} onRepeat={(o) => repeat(lookup, o)} onClose={() => setLookup(null)} />}
 
+      {handOut && services.openEmptyComanda && (
+        <HandOutSheet
+          services={{ subscribeOpenComandas: services.subscribeOpenComandas, openEmptyComanda: services.openEmptyComanda }}
+          byName={me.name ?? undefined}
+          onClose={() => setHandOut(false)}
+        />
+      )}
+
       {askName && uid && (
-        <BottomSheet title="Nome na comanda" subtitle="Sai impresso como o garçom que lançou. Dá para trocar depois no menu lateral." onClose={() => setAskName(false)} autoFocus="input">
+        <BottomSheet title="Nome do garçom" subtitle="Sai impresso em cada pedido, como quem lançou. Dá para trocar depois no menu lateral." onClose={() => setAskName(false)} autoFocus="input">
           <AdminNameEditor
             initial=""
-            label="Nome na comanda"
+            label="Nome do garçom"
             onSave={async (name) => {
               await AdminRepository.setName(uid, name);
               addAlert(`Nome salvo: ${name}. Agora é só enviar.`);

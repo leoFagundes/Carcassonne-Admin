@@ -59,6 +59,8 @@ export const SHORTCUTS = [
   { id: "fechar.valor", area: "fechar", label: "Valor do pagamento", default: "Alt+V" },
   { id: "fechar.pagamento", area: "fechar", label: "Forma de pagamento (depois, as setas escolhem)", default: "Alt+G" },
   { id: "fechar.imprimir", area: "fechar", label: "Imprimir a conta", default: "Alt+P" },
+  { id: "fechar.imprimirTodas", area: "fechar", label: "Grupo: imprimir todas as contas", default: "Alt+Shift+P" },
+  { id: "fechar.fecharTodas", area: "fechar", label: "Grupo: receber e fechar todas as contas", default: "Ctrl+Shift+Enter" },
   { id: "vendas.salvar", area: "vendas", label: "Salvar tudo", default: "Ctrl+S" },
   { id: "vendas.busca", area: "vendas", label: "Buscar item ou combo", default: "/" },
   { id: "contas.busca", area: "contas", label: "Procurar conta (comanda, mesa ou quem fechou)", default: "/" },

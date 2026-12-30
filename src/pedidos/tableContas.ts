@@ -21,6 +21,17 @@ export function initialAssign(ids: string[], pendings: PendingConta[]): number[]
   });
 }
 
+/**
+ * As comandas que vêm junto com estas: as da mesma conta e as das outras contas
+ * do mesmo grupo (mexer só numa parte deixaria a mesma comanda em duas contas).
+ */
+export function withContaMates(ids: string[], pendings: PendingConta[]): string[] {
+  const touching = pendings.filter((p) => p.comandaIds.some((id) => ids.includes(id)));
+  const grupos = new Set(touching.flatMap((p) => (p.grupo ? [p.grupo] : [])));
+  const all = pendings.filter((p) => touching.includes(p) || (p.grupo && grupos.has(p.grupo)));
+  return [...new Set([...ids, ...all.flatMap((p) => p.comandaIds)])];
+}
+
 /** Renumera as contas na ordem em que aparecem (0, 1, 2…), sem buracos. */
 export function normalizeAssign(assign: number[]): number[] {
   const seen: number[] = [];

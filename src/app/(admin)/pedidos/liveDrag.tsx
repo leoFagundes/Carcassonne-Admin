@@ -11,6 +11,7 @@ import { createContext, useCallback, useContext, useId, useMemo, useState, type 
 import {
   DndContext,
   DragOverlay,
+  MeasuringStrategy,
   MouseSensor,
   TouchSensor,
   pointerWithin,
@@ -22,7 +23,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { LuGripVertical } from "react-icons/lu";
+import { LuGripVertical, LuLink, LuPlus } from "react-icons/lu";
 import { planDrop, type DragItem, type DropPlan, type DropTarget, type OpenComanda } from "@/pedidos/dragContas";
 import type { PendingConta } from "@/pedidos/pendingConta";
 
@@ -41,6 +42,9 @@ const innermost: CollisionDetection = (args) => {
   };
   return [...hits].sort((a, b) => area(a.id) - area(b.id)).slice(0, 1);
 };
+
+/** A tela pode mudar no meio do arrastar (chega comanda, o cabeçalho encolhe): os alvos são medidos de novo enquanto o ponteiro anda. */
+const MEASURING = { droppable: { strategy: MeasuringStrategy.WhileDragging, frequency: 120 } };
 
 /** Depois de arrastar, o clique que o navegador solta no fim não abre nada. */
 function swallowNextClick() {
@@ -86,6 +90,8 @@ export function LiveDnd({
   const value = useMemo(() => ({ active, over, plan, enabled }), [active, over, plan, enabled]);
   const overPlan = overTarget ? plan(overTarget) : null;
   const overLabel = overPlan?.ok ? overPlan.label : "";
+  // Em cima das escolhas da conta, a área já diz o que acontece: a etiqueta só a cobriria
+  const onChoice = !!over && /#(entrar|separada)$/.test(over);
 
   const nameOf = (i: DragItem | undefined) => {
     if (!i) return "";
@@ -120,6 +126,7 @@ export function LiveDnd({
       <DndContext
         sensors={sensors}
         collisionDetection={innermost}
+        measuring={MEASURING}
         onDragStart={start}
         onDragOver={(e) => {
           setOver(e.over ? String(e.over.id) : null);
@@ -146,7 +153,7 @@ export function LiveDnd({
           {active ? (
             // O que vai acontecer fica em cima do que está sendo arrastado (o dedo cobre o alvo)
             <div className="pointer-events-none flex cursor-grabbing flex-col items-start gap-1.5">
-              <span className={`max-w-[85vw] truncate rounded-full px-2.5 py-1 text-xs font-bold shadow-lg ${overLabel ? "bg-primary-gold text-primary-black" : "border border-primary-gold/30 bg-secondary-black/95 text-primary-gold/75"}`}>
+              <span className={`${onChoice ? "invisible " : ""}max-w-[85vw] truncate rounded-full px-2.5 py-1 text-xs font-bold shadow-lg ${overLabel ? "bg-primary-gold text-primary-black" : "border border-primary-gold/30 bg-secondary-black/95 text-primary-gold/75"}`}>
                 {overLabel || (active.kind !== "mesa" && outside && !over ? outside.label : "Solte sobre uma comanda, conta ou mesa")}
               </span>
               <div className="rotate-[-2deg] drop-shadow-2xl">{overlay(active)}</div>
@@ -235,10 +242,48 @@ export function SeparateZone() {
   );
 }
 
-/** "+ Nova conta" dentro da mesa separada, só enquanto arrasta. */
-export function NewContaZone({ grupo }: { grupo: string }) {
+/**
+ * De fora, em cima de uma conta: as escolhas cobrem a conta inteira (alvo grande
+ * para o dedo) sem mexer no resto da tela. Conta junta: entrar nela ou ficar
+ * no mesmo grupo com a conta separada. Conta de um grupo (`joinOnly`): só
+ * entrar (a conta nova tem a faixa dela, embaixo).
+ */
+export function JoinChoice({ pendingId, ids, name, joinOnly = false, compact = false }: { pendingId: string; ids: string[]; name: string; joinOnly?: boolean; compact?: boolean }) {
+  const { active, over } = useContext(DragCtx);
+  const inside = active?.kind === "comanda" ? ids.includes(active.id) : active?.kind === "conta" && active.pendingId === pendingId;
+  const join = useDropTarget({ kind: "conta", pendingId }, inside, "#entrar");
+  const sub = useDropTarget({ kind: "sub", pendingId }, inside || joinOnly, "#separada");
+  if (!active || inside || (!join.valid && !sub.valid)) return null;
+  const on = join.isOver || sub.isOver || over === keyOf({ kind: "conta", pendingId });
+  const half = (s: typeof join, icon: ReactNode, title: string, hint: string) =>
+    s.valid && (
+      <div
+        ref={s.ref}
+        className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border-2 px-1.5 text-center transition-colors ${
+          s.isOver ? "border-primary-gold bg-primary-gold text-primary-black" : "border-dashed border-primary-gold/55 text-primary-gold"
+        }`}
+      >
+        <span className={`flex items-center gap-1.5 font-bold leading-tight ${compact ? "text-[11px]" : "text-sm"}`}>
+          <span className={compact ? "max-sm:hidden" : ""}>{icon}</span> {title}
+        </span>
+        {!compact && <span className={`text-[11px] leading-tight ${s.isOver ? "text-primary-black/75" : "text-primary-gold/70"}`}>{hint}</span>}
+      </div>
+    );
+  return (
+    <div
+      aria-hidden
+      className={`absolute inset-0 z-10 grid auto-cols-fr grid-flow-col rounded-[inherit] bg-primary-black/90 backdrop-blur-[2px] transition-opacity motion-reduce:transition-none ${compact ? "gap-1 p-1" : "gap-2 p-2"} ${on ? "opacity-100" : "opacity-0"}`}
+    >
+      {half(join, <LuLink size={14} />, joinOnly ? `Entrar na ${name}` : "Entrar nesta conta", "todas pagam juntas")}
+      {half(sub, <LuPlus size={14} />, "Conta separada", "no mesmo grupo, paga à parte")}
+    </div>
+  );
+}
+
+/** "+ Conta separada" dentro do grupo (ou, com `from`, da conta junta que vira grupo: só para as comandas dela), só enquanto arrasta. */
+export function NewContaZone({ target, from }: { target: Extract<DropTarget, { kind: "nova" | "sub" }>; from?: string[] }) {
   const { active } = useContext(DragCtx);
-  const s = useDropTarget({ kind: "nova", grupo }, false, "#zona");
+  const s = useDropTarget(target, !!from && !(active?.kind === "comanda" && from.includes(active.id)), "#zona");
   if (!active || !s.valid) return null;
   return (
     <div
@@ -247,7 +292,7 @@ export function NewContaZone({ grupo }: { grupo: string }) {
         s.isOver ? "border-primary-gold bg-primary-gold/15 text-primary-gold" : "border-primary-gold/40 text-primary-gold/70"
       }`}
     >
-      + Nova conta
+      + Conta separada neste grupo
     </div>
   );
 }
@@ -255,8 +300,12 @@ export function NewContaZone({ grupo }: { grupo: string }) {
 type DragDropState = ReturnType<typeof useDragItem> & { drop: ReturnType<typeof useDropTarget> };
 
 /** Arrastável e/ou alvo, para usar dentro de listas (os hooks ficam num componente). */
-export function DragDrop({ item, target, dragDisabled, children }: { item?: DragItem; target?: DropTarget; dragDisabled?: boolean; children: (s: DragDropState) => ReactNode }) {
+export function DragDrop({ item, target, dragDisabled, only, children }: { item?: DragItem; target?: DropTarget; dragDisabled?: boolean; /** Só recebe comanda desta lista (a comanda de fora solta na conta em volta). */ only?: string[]; children: (s: DragDropState) => ReactNode }) {
   const drag = useDragItem(item ?? null, dragDisabled);
-  const drop = useDropTarget(target ?? null);
+  const { active, plan } = useContext(DragCtx);
+  const own = useDropTarget(target ?? null, !!only && !!active && !(active.kind === "comanda" && only.includes(active.id)));
+  // Conta com pagamento não recebe, mas aceita outra conta no grupo: não apaga
+  const subOk = own.invalid && target?.kind === "conta" && !!plan({ kind: "sub", pendingId: target.pendingId })?.ok;
+  const drop = subOk ? { ...own, invalid: false, valid: true } : own;
   return <>{children({ ...drag, drop })}</>;
 }

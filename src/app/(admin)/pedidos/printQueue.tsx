@@ -250,7 +250,7 @@ function AgentsCard({
   );
 }
 
-const TYPE_LABEL: Record<JobType, string> = { pedido: " · comanda", conta: " · conta da comanda", teste: " · teste" };
+const TYPE_LABEL: Record<JobType, string> = { pedido: " · comanda", conta: " · conta da comanda", aviso: " · aviso", teste: " · teste" };
 
 const actionClass =
   "flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:cursor-default disabled:opacity-40";
@@ -624,6 +624,7 @@ export default function PrintQueue({
             <option value="">Comandas, contas e testes</option>
             <option value="pedido">Só comandas</option>
             <option value="conta">Só contas</option>
+            <option value="aviso">Só avisos</option>
             <option value="teste">Só testes</option>
           </select>
           <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-primary-gold/25 bg-secondary-black/70 px-2.5 focus-within:border-primary-gold sm:max-w-56">

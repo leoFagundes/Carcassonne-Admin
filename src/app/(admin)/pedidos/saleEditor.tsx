@@ -15,7 +15,8 @@
 import { LuCheck, LuCircleAlert, LuPlus, LuPrinter, LuX } from "react-icons/lu";
 import { formatBRL } from "@/rental/money";
 import { MAX_ADDONS, MAX_OPTIONS, newSaleId, nextFreeCode, offersHalf, salePreview, usedCodes, withActive, type MenuSale, type SaleAddon, type SaleOption } from "@/pedidos/catalog";
-import { NO_PRINT, sectorLabel } from "@/pedidos/config";
+import { NO_PRINT, sectorLabel, type AddonList } from "@/pedidos/config";
+import AddonListSelect from "./addonListSelect";
 import { CodeInput, inputClass, MoneyInput } from "./saleInputs";
 
 export type SaleEditorProps = {
@@ -34,6 +35,8 @@ export type SaleEditorProps = {
   problems: string[];
   /** De onde começar a procurar código livre (ex.: os códigos da mesma categoria). */
   suggestFrom?: number;
+  /** Listas de opções dos extras (ex.: Molhos). */
+  addonLists?: AddonList[];
   disabled?: boolean;
 };
 
@@ -52,7 +55,7 @@ function Step({ n, title, hint, children }: { n: number; title: string; hint?: s
   );
 }
 
-export default function SaleEditor({ itemName, menuPrice, sale, onChange, sectors, categorySector, usage, problems, suggestFrom = 1, disabled }: SaleEditorProps) {
+export default function SaleEditor({ itemName, menuPrice, sale, onChange, sectors, categorySector, usage, problems, suggestFrom = 1, addonLists = [], disabled }: SaleEditorProps) {
   const update = (patch: Partial<MenuSale>) => onChange({ ...sale, ...patch });
   const setOption = (i: number, patch: Partial<SaleOption>) => update({ options: sale.options.map((o, j) => (j === i ? { ...o, ...patch } : o)) });
   const setAddon = (i: number, patch: Partial<SaleAddon>) => update({ addons: sale.addons.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
@@ -193,15 +196,16 @@ export default function SaleEditor({ itemName, menuPrice, sale, onChange, sector
         <Step n={3} title="Extras cobrados à parte" hint="opcional">
           <div className="flex flex-col gap-1.5">
             {sale.addons.map((a, i) => (
-              <div key={a.id} className="flex items-center gap-2">
+              <div key={a.id} className={`flex items-center gap-2 ${addonLists.length ? "flex-wrap" : ""}`}>
                 <span className="text-xs text-primary-gold/60">+</span>
                 <input
                   value={a.label}
                   onChange={(e) => setAddon(i, { label: e.target.value.slice(0, 40) })}
                   placeholder="Ex.: Bacon"
                   aria-label="Nome do extra"
-                  className={`${inputClass} min-w-0 flex-1`}
+                  className={`${inputClass} min-w-0 flex-1 ${addonLists.length ? "basis-32" : ""}`}
                 />
+                <AddonListSelect addon={a} lists={addonLists} onChange={(next) => update({ addons: sale.addons.map((x, j) => (j === i ? next : x)) })} />
                 <MoneyInput value={a.priceCents} onChange={(priceCents) => setAddon(i, { priceCents })} aria-label={`Preço do extra ${a.label}`} />
                 <button
                   type="button"

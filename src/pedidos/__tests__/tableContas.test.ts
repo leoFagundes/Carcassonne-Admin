@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BillResult } from "../bill";
 import type { PendingConta } from "../pendingConta";
-import { carryIn, groupIds, hasExtras, initialAssign, lockedIds, normalizeAssign, planGroups, ruleNotes, trimState, withCortesias } from "../tableContas";
+import { carryIn, groupIds, hasExtras, initialAssign, lockedIds, normalizeAssign, planGroups, ruleNotes, trimState, withContaMates, withCortesias } from "../tableContas";
 
 const pend = (id: string, comandaIds: string[], extra: Partial<PendingConta> = {}): PendingConta => ({
   id,
@@ -30,6 +30,15 @@ describe("contas da mesa: como começa", () => {
   });
   it("conta de uma comanda só (impressa sozinha) fica sozinha", () => {
     expect(initialAssign(IDS, [pend("p1", ["e"], { printedAt: 1 })])).toEqual([0, 0, 0, 0, 1]);
+  });
+});
+
+describe("organizar: quem vem junto", () => {
+  it("as da mesma conta e as outras contas do grupo; conta de fora não", () => {
+    const list = [pend("p1", ["a", "b"], { grupo: "G", grupoN: 1 }), pend("p2", ["c"], { grupo: "G", grupoN: 2 }), pend("p3", ["d", "e"])];
+    expect(withContaMates(["b"], list)).toEqual(["b", "a", "c"]);
+    expect(withContaMates(["d"], list)).toEqual(["d", "e"]);
+    expect(withContaMates(["x"], list)).toEqual(["x"]);
   });
 });
 

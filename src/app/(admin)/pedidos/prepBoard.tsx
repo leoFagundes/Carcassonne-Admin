@@ -6,7 +6,7 @@
  * em Regras), filtro por setor, mais antigos ou mais novos primeiro, tela cheia.
  * Pronto, prioridade e itens riscados valem em todos os aparelhos (documento do
  * dia em `preparo/`), sem fechar nem mudar a comanda; "Desfazer" e a lista de
- * Prontos trazem de volta. Pelas Regras: totais do que falta, tamanho da letra
+ * Prontos trazem de volta. Conta fechada sai da fila sozinha. Pelas Regras: totais do que falta, tamanho da letra
  * e som de pedido novo. O aparelho guarda só o setor, a ordem e se a tela
  * estava aberta. Esc sai.
  */
@@ -158,7 +158,8 @@ export default function PrepBoard({ sectors, rule, services, onClose }: Props) {
   );
   const { done, priority, checked, canceled } = shared ?? EMPTY;
   const subOpen = services.subscribeOpenComandas;
-  const [openTables, setOpenTables] = useState<Record<string, number>>({});
+  // null = ainda não chegou (não dá para saber o que já fechou)
+  const [openTables, setOpenTables] = useState<Record<string, number> | null>(null);
   useEffect(
     () =>
       subOpen(
@@ -250,7 +251,7 @@ export default function PrepBoard({ sectors, rule, services, onClose }: Props) {
   const cards = useMemo(
     () => {
       if (!shared) return [];
-      const list = prepCards(ofToday, { sectorOrder: sectors, sector: activeSector, done, canceledComandas: canceled, currentTables: openTables });
+      const list = prepCards(ofToday, { sectorOrder: sectors, sector: activeSector, done, canceledComandas: canceled, currentTables: openTables ?? {}, hideClosed: openTables !== null });
       // Comanda cancelada vai para o topo, junto das priorizadas: a cozinha precisa ver
       const first: Record<string, number> = { ...priority };
       for (const c of list) if (c.comandaCanceled) first[c.orderId] = 0;
@@ -267,9 +268,9 @@ export default function PrepBoard({ sectors, rule, services, onClose }: Props) {
   }, [cards, now, rule]);
   // Prontos de hoje (para trazer de volta), o mais recente primeiro
   const doneList = useMemo(() => {
-    const all = prepCards(ofToday, { sectorOrder: sectors, sector: null, done: {}, currentTables: openTables });
+    const all = prepCards(ofToday, { sectorOrder: sectors, sector: null, done: {}, currentTables: openTables ?? {} });
     return all
-      .flatMap((c) => c.sectors.filter((s) => s.doneKey in done).map((s) => ({ card: c, sector: s.sector, key: s.doneKey, at: done[s.doneKey] })))
+      .flatMap((c) => c.sectors.filter((s) => s.doneKey in done).map((s) => ({ card: c, sector: s.sector, key: s.doneKey, at: done[s.doneKey], closed: openTables !== null && !(c.comandaId in openTables) })))
       .sort((a, b) => b.at - a.at);
   }, [ofToday, sectors, done, openTables]);
   const avg = useMemo(() => avgPrepMinutes(doneList.map((d) => ({ createdAt: d.card.createdAt, at: d.at }))), [doneList]);
@@ -527,13 +528,17 @@ export default function PrepBoard({ sectors, rule, services, onClose }: Props) {
                         {d.sector} · pedido às {clock(d.card.createdAt)} · pronto às {clock(d.at)} ({elapsed(d.card.createdAt, d.at)})
                       </span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => restore([d.key])}
-                      className="flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-primary-gold/20 px-2.5 text-xs font-medium text-primary-gold/80 hover:border-primary-gold/50 hover:text-primary-gold"
-                    >
-                      <LuUndo2 size={13} aria-hidden /> Voltar para a fila
-                    </button>
+                    {d.closed ? (
+                      <span className="shrink-0 text-xs text-primary-gold/60">conta fechada</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => restore([d.key])}
+                        className="flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-primary-gold/20 px-2.5 text-xs font-medium text-primary-gold/80 hover:border-primary-gold/50 hover:text-primary-gold"
+                      >
+                        <LuUndo2 size={13} aria-hidden /> Voltar para a fila
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

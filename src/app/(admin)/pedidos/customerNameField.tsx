@@ -61,7 +61,7 @@ export default function CustomerNameField({ name, onSave, note, disabled }: Prop
           <LuUserRound size={13} aria-hidden className="shrink-0" />
           {name ? (
             <>
-              <span className="truncate">{name}</span>
+              <span className="truncate"><span className="font-normal text-primary-gold/75">Cliente:</span> {name}</span>
               <LuPencil size={11} aria-hidden className="shrink-0 text-primary-gold/55" />
             </>
           ) : (

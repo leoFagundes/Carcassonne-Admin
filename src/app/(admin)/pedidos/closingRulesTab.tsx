@@ -368,13 +368,14 @@ const NAV: (SettingsNavSection & {
     id: "regras-lancar",
     title: "Lançar",
     description:
-      "A tela do garçom: observações rápidas, vibração, favoritos, nome do cliente, o papel da mesa e a fila de impressão.",
+      "A tela do garçom: observações rápidas, vibração, favoritos, nome do cliente, entrega de comandas, o papel da mesa e a fila de impressão.",
     icon: <LuSmartphone size={14} />,
     items: [
       { id: "quickNotes", label: "Observações rápidas" },
       { id: "vibrate", label: "Vibração" },
       { id: "favorites", label: "Favoritos" },
       { id: "customerName", label: "Nome do cliente" },
+      { id: "handOut", label: "Entrega de comandas" },
       { id: "tablePaper", label: "Papel da mesa" },
       { id: "printQueue", label: "Fila de impressão" },
     ],
@@ -1148,6 +1149,7 @@ const FIELDS: Record<RuleKey, (keyof ClosingRules)[]> = {
   liveSound: ["liveSound"],
   liveMap: ["liveMap"],
   customerName: ["customerName"],
+  handOut: ["handOut"],
   staffCharge: ["staffCharge"],
   preparo: ["preparo"],
   printQueue: ["printQueueHours"],
@@ -1717,6 +1719,22 @@ export default function ClosingRulesTab({
             />
             <p className="text-xs leading-relaxed text-primary-gold/60">
               Ligado, aparece o botão <strong className="text-primary-gold/75">Nome do cliente (opcional)</strong> no Lançar (embaixo do número da comanda) e dentro da comanda no Ao vivo. O nome aparece na Lista e no Mapa do Ao vivo. Desligar só esconde o botão: os nomes já postos continuam aparecendo.
+            </p>
+          </Rule>
+          <Rule
+            k="handOut"
+            title="Entrega de comandas"
+            icon={<LuTicket size={16} />}
+            hint="Registrar a mesa de cada comanda na hora em que ela é entregue, antes do primeiro pedido. Mostra desde a chegada onde está cada comanda, já com a entrada."
+          >
+            <Toggle
+              on={draft.handOut}
+              onChange={(handOut) => set({ handOut })}
+              label="Entregar comandas"
+              disabled={disabled}
+            />
+            <p className="text-xs leading-relaxed text-primary-gold/60">
+              Ligado, aparece o botão <strong className="text-primary-gold/75">Entregar comandas</strong> no começo do Lançar e no Ao vivo: a mesa e os números (1001-1006 põe o bloco inteiro; 1001,1004, só as digitadas), e todas abrem de uma vez. É opcional: comanda que não passou por aqui abre no primeiro pedido, como sempre.
             </p>
           </Rule>
           <Rule

@@ -7,6 +7,8 @@
  */
 import { LuArrowDownToLine, LuPlus, LuX } from "react-icons/lu";
 import { MAX_ADDONS, newSaleId, type SaleAddon } from "@/pedidos/catalog";
+import AddonListSelect from "@/app/(admin)/pedidos/addonListSelect";
+import type { AddonList } from "@/pedidos/config";
 import { inputClass, MoneyInput } from "@/app/(admin)/pedidos/saleInputs";
 
 type Props = {
@@ -18,9 +20,11 @@ type Props = {
   pricedObservations: number;
   onMoveObservations: () => void;
   problem: string | null;
+  /** Listas de opções (Pedidos → Cardápio de vendas → Opções dos extras). */
+  lists?: AddonList[];
 };
 
-export default function MenuAddonsEditor({ addons, setAddons, hasSale, pricedObservations, onMoveObservations, problem }: Props) {
+export default function MenuAddonsEditor({ addons, setAddons, hasSale, pricedObservations, onMoveObservations, problem, lists = [] }: Props) {
   const set = (i: number, patch: Partial<SaleAddon>) => setAddons(addons.map((a, j) => (j === i ? { ...a, ...patch } : a)));
 
   return (
@@ -38,15 +42,16 @@ export default function MenuAddonsEditor({ addons, setAddons, hasSale, pricedObs
       ) : (
         <>
           {addons.map((a, i) => (
-            <div key={a.id} className="flex items-center gap-2">
+            <div key={a.id} className={`flex items-center gap-2 ${lists.length ? "flex-wrap" : ""}`}>
               <span className="text-xs text-primary-gold/40">+</span>
               <input
                 value={a.label}
                 onChange={(e) => set(i, { label: e.target.value.slice(0, 40) })}
                 placeholder="Ex.: Molho extra"
                 aria-label="Nome do extra"
-                className={`${inputClass} min-w-0 flex-1`}
+                className={`${inputClass} min-w-0 flex-1 ${lists.length ? "basis-32" : ""}`}
               />
+              <AddonListSelect addon={a} lists={lists} onChange={(next) => setAddons(addons.map((x, j) => (j === i ? next : x)))} />
               <MoneyInput value={a.priceCents} onChange={(priceCents) => set(i, { priceCents })} aria-label={`Preço do extra ${a.label}`} />
               <button
                 type="button"

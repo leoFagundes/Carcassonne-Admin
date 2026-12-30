@@ -40,7 +40,8 @@ export const doneKey = (orderId: string, sector: string) => `${orderId}|${sector
 
 const canceledQty = (o: ComandaOrder, key: string) => (o.canceled[key] ?? []).reduce((s, e) => s + e.qty, 0);
 
-function sectorsOf(o: ComandaOrder, sectorOrder: string[], tableOf: (orderId: string) => number | undefined): PrepSector[] {
+/** `onlyTo` (comanda já fechada): fica só o que passou para uma comanda ainda aberta. */
+function sectorsOf(o: ComandaOrder, sectorOrder: string[], tableOf: (orderId: string) => number | undefined, onlyTo: ((orderId: string) => boolean) | null): PrepSector[] {
   const active: OrderLine[] = [];
   const gone: OrderLine[] = [];
   const away: { line: OrderLine; to: string }[] = [];
@@ -52,9 +53,11 @@ function sectorsOf(o: ComandaOrder, sectorOrder: string[], tableOf: (orderId: st
       const q = Math.min(left, e.qty);
       if (q <= 0) break;
       left -= q;
+      if (onlyTo && !(e.toOrderId && onlyTo(e.toOrderId))) continue;
       const table = e.toOrderId ? tableOf(e.toOrderId) : undefined;
       away.push({ line: { ...l, qty: q }, to: `comanda ${e.toNumber ?? "?"}${table !== undefined ? ` · mesa ${table}` : ""}` });
     }
+    if (onlyTo) continue;
     if (left > 0) active.push(left === l.qty ? l : { ...l, qty: left });
     if (out > 0) gone.push({ ...l, qty: out });
   }
@@ -83,16 +86,26 @@ export function prepCards(
     canceledComandas?: Record<string, CanceledComanda>;
     /** Mesa de agora de cada comanda aberta (pelo id). */
     currentTables?: Record<string, number>;
+    /** Conta fechada sai da fila (com `currentTables`: o que não está lá já fechou). */
+    hideClosed?: boolean;
   },
 ): PrepCard[] {
   const want = opts.sector?.toLowerCase() ?? null;
   const tables = new Map(orders.map((o) => [o.id, opts.currentTables?.[o.comandaId] ?? o.table]));
   const tableOf = (id: string) => tables.get(id);
+  const isOpen = (comandaId: string) => !!opts.currentTables && comandaId in opts.currentTables;
+  const comandaOf = new Map(orders.map((o) => [o.id, o.comandaId]));
+  const openOrder = (id: string) => {
+    const c = comandaOf.get(id);
+    return !!c && isOpen(c);
+  };
   const cards: PrepCard[] = [];
   for (const o of orders) {
     // Transferência: o item já foi pedido (e feito) pela comanda de origem
     if (o.treino || o.transfer || o.createdAt === null) continue;
-    const all = sectorsOf(o, opts.sectorOrder, tableOf);
+    // Cancelada continua na tela (a cozinha precisa ver o aviso); fechada, sai
+    const closed = !!opts.hideClosed && !isOpen(o.comandaId) && !opts.canceledComandas?.[o.comandaId];
+    const all = sectorsOf(o, opts.sectorOrder, tableOf, closed ? openOrder : null);
     const sectors = all.filter((s) => (want === null || s.sector.toLowerCase() === want) && !(s.doneKey in opts.done));
     if (!sectors.length) continue;
     const real = all.flatMap((s) => s.items).filter((i) => !i.obs);

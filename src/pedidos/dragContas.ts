@@ -20,6 +20,8 @@ export type DropTarget =
   | { kind: "conta"; pendingId: string }
   | { kind: "mesa"; table: number; tables?: number[]; ids?: string[] }
   | { kind: "nova"; grupo: string }
+  /** Conta junta: ela e o que foi solto ficam no mesmo grupo, cada um na sua conta. */
+  | { kind: "sub"; pendingId: string }
   | { kind: "sozinha" };
 /** Contas de um mesmo grupo (mesa separada) ou, com `grupo: null`, contas e comandas soltas. */
 export type Scope = { grupo: string | null; groups: string[][] };
@@ -48,9 +50,16 @@ export const NEW_GRUPO = "__novo__";
 const SEPARADA = "Mesa separada em contas: arraste cada comanda para a conta certa.";
 const PAGO = "Conta com pagamento lançado: mudar no fechamento.";
 const MESMA = "Já está nesta conta.";
+/** O fechamento numera as contas do grupo de 1 a 9. */
+export const MAX_CONTAS_GRUPO = 9;
 
 export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenComanda[]; pendings: PendingConta[] }): DropPlan {
   const byId = new Map(ctx.open.map((c) => [c.id, c]));
+  // Conta que já é de um grupo: a conta separada entra no grupo dela
+  if (target.kind === "sub") {
+    const g = ctx.pendings.find((x) => x.id === target.pendingId)?.grupo;
+    if (g) return planDrop(item, { kind: "nova", grupo: g }, ctx);
+  }
   // Conta inteira no cartão de uma mesa só: as comandas dela passam para a mesa (a conta fica)
   if (item.kind === "conta" && target.kind === "mesa" && !(target.tables && target.tables.length > 1)) {
     const p = ctx.pendings.find((x) => x.id === item.pendingId);
@@ -112,6 +121,12 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
   } else if (target.kind === "nova") {
     if (!pendings.some((p) => p.grupo === target.grupo)) return { ok: false, reason: "Essa mesa não está mais separada." };
   }
+  // Conta junta que vira grupo: ela não muda por dentro (só se a comanda saiu dela)
+  const base = target.kind === "sub" ? pendings.find((x) => x.id === target.pendingId) : undefined;
+  if (target.kind === "sub") {
+    if (!base) return { ok: false, reason: "Essa conta não existe mais." };
+    if (openIds(base).every((id) => dragged.includes(id))) return { ok: false, reason: MESMA };
+  }
 
   // Contas envolvidas (a mesa separada entra inteira) e o arranjo de antes
   const touched = new Set<PendingConta>();
@@ -119,6 +134,7 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
     const p = pendingOf(id);
     if (p) touched.add(p);
   }
+  if (base) touched.add(base);
   const grupos = new Set([...touched].flatMap((p) => (p.grupo ? [p.grupo] : [])));
   if (target.kind === "nova") grupos.add(target.grupo);
   for (const p of pendings) if (p.grupo && grupos.has(p.grupo)) touched.add(p);
@@ -191,6 +207,8 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
   } else if (target.kind === "sozinha") {
     label = source!.grupo ? "Separar do grupo" : "Separar da conta";
     message = source!.grupo ? `${who} ${many ? "saíram" : "saiu"} do grupo.` : `A ${dn} saiu da conta.`;
+  } else if (target.kind === "sub") {
+    label = "Conta separada no grupo";
   } else {
     label = "Nova conta";
   }
@@ -221,6 +239,11 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
   } else if (target.kind === "nova") {
     receiver = { grupo: target.grupo, ids: [...dragged], pending: null };
     insertAfterGrupo(target.grupo, receiver, receiver);
+  } else if (target.kind === "sub") {
+    const first = afterOf(entries.find((e) => e.pending === base)!);
+    first.grupo = NEW_GRUPO;
+    receiver = { grupo: NEW_GRUPO, ids: [...dragged], pending: null };
+    after.splice(after.indexOf(first) + 1, 0, receiver);
   } else if (undoJoin) {
     // Cada comanda numa conta só dela (no lugar da conta junta)
     const singles = dragged.map((id) => ({ grupo: null, ids: [id], pending: null }));
@@ -233,7 +256,9 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
   }
   if (receiver.ids.length > MAX_COMANDAS_PER_CONTA) return { ok: false, reason: `Uma conta vai até ${MAX_COMANDAS_PER_CONTA} comandas.` };
   after = after.filter((e) => e.ids.length > 0);
+  if (receiver.grupo && after.filter((e) => e.grupo === receiver.grupo).length > MAX_CONTAS_GRUPO) return { ok: false, reason: `Um grupo vai até ${MAX_CONTAS_GRUPO} contas.` };
   if (target.kind === "nova") message = `${who} ${many ? "viraram" : "virou"} a Conta ${after.filter((x) => x.grupo === target.grupo).indexOf(receiver) + 1}.`;
+  if (target.kind === "sub") message = `${who} ${many ? "ficaram" : "ficou"} numa conta separada, no grupo da ${nums(openIds(base!).filter((id) => !dragged.includes(id)))}.`;
   if (split) message = `${dn} e ${num(targetIds[0])} viraram a Conta ${after.filter((x) => x.grupo === receiver.grupo).indexOf(receiver) + 1}.`;
   // Mesa separada que ficou com uma conta só deixa de ser separada
   for (const g of grupos) if (after.filter((e) => e.grupo === g).length < 2) after = after.map((e) => (e.grupo === g ? { ...e, grupo: null } : e));
@@ -308,8 +333,8 @@ export function scopeCalls(scopes: Scope[], pendings: PendingConta[]): { calls: 
 
 export type MoveOption = {
   key: string;
-  /** "conta": muda dentro da própria conta/grupo; "juntar": vai para outra conta. */
-  group: "conta" | "juntar";
+  /** "conta": muda dentro da própria conta/grupo; "juntar": vai para outra conta; "grupo": entra no grupo de outra conta, com a conta dela. */
+  group: "conta" | "juntar" | "grupo";
   target: DropTarget;
   label: string;
   /** Comandas abertas do destino (para mostrar mesa e total). */
@@ -341,6 +366,7 @@ export function moveOptions(id: string, ctx: { open: OpenComanda[]; pendings: Pe
   // Na própria conta
   add("conta", "sozinha", { kind: "sozinha" }, [id]);
   if (mine?.grupo) add("conta", "nova", { kind: "nova", grupo: mine.grupo }, [id]);
+  else if (mine) add("conta", "nova", { kind: "sub", pendingId: mine.id }, [id]);
   if (mine && openIds(mine).length >= 3)
     for (const other of openIds(mine).filter((x) => x !== id).sort((a, b) => byId.get(a)!.number - byId.get(b)!.number)) add("conta", `sub-${other}`, { kind: "comanda", id: other }, [other]);
 
@@ -357,5 +383,15 @@ export function moveOptions(id: string, ctx: { open: OpenComanda[]; pendings: Pe
     return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
   });
   for (const d of dests) add("juntar", d.key, d.target, d.ids);
+  // Grupo de outra conta: entra com a conta separada (cada grupo aparece uma vez)
+  const seen = new Set<string>();
+  for (const d of dests) {
+    const p = d.target.kind === "conta" ? pendings.find((x) => x.id === (d.target as { pendingId: string }).pendingId) : undefined;
+    if (!p || (p.grupo && (p.grupo === mine?.grupo || seen.has(p.grupo)))) continue;
+    if (p.grupo) seen.add(p.grupo);
+    const ids = p.grupo ? pendings.filter((x) => x.grupo === p.grupo).flatMap(openIds) : d.ids;
+    // Conta gravada com uma comanda só ainda não é conta junta
+    if (ids.length > 1) add("grupo", `grupo-${p.id}`, { kind: "sub", pendingId: p.id }, ids);
+  }
   return { blocked: null, options };
 }

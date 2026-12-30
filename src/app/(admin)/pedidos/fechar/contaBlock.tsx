@@ -4,8 +4,9 @@
  * Uma conta dentro do Fechar conta: a conta já com entrada, combos automáticos,
  * desconto por consumo e serviço; ajustes do gerente; dividir; pagamentos;
  * imprimir e fechar. A casca (closeBill.tsx) decide as comandas de cada conta;
- * com a mesa separada, há um bloco por conta, um embaixo do outro, e o bloco
- * escolhido manda o pagamento, os avisos e o rodapé para os lugares da casca.
+ * com a mesa separada, há um bloco por conta (só o da aba escolhida aparece; os
+ * outros seguem montados, para imprimir e fechar todas), e o bloco escolhido
+ * manda o pagamento, os avisos e o rodapé para os lugares da casca.
  * Divisão levada da Calculadora (garçom na mesa): aviso "Divisão da mesa…
  * Usar", que preenche a divisão e os pagamentos; ao fechar, ela é apagada.
  */
@@ -42,8 +43,9 @@ import { formatBRL } from "@/rental/money";
 import { cleanMoves, movesToList, splitByComanda, type ComandaMoves } from "@/pedidos/comandaSplit";
 import { ownersToList, pendingDocFrom, splitSourceFrom } from "@/pedidos/pendingConta";
 import { importTableSplit, type TableSplit } from "@/pedidos/tableSplit";
+import { fillPayments } from "@/pedidos/closeAll";
 import { kindMethods } from "@/pedidos/payKinds";
-import { withStaffMethod } from "@/pedidos/staffPay";
+import { STAFF_METHOD_ID, withStaffMethod } from "@/pedidos/staffPay";
 import { CASH_KINDS } from "@/caixa/types";
 import { applyTemplate, freeUnits as looseUnits, isFromTemplate, templateScope, type DiscountTemplate } from "@/pedidos/discountTemplates";
 import AddToBill, { type MenuPick } from "./addToBill";
@@ -79,6 +81,11 @@ export type ContaHandle = {
   take: (comandaId: string) => Adjustment[];
   /** A conta some (ficou sem comanda): apaga a conta gravada. */
   discard: () => Promise<void>;
+  /** As formas para receber de uma vez (sem Descontar do repique, que pede a pessoa). */
+  methods: () => CashMethod[];
+  printOnClose: () => boolean;
+  /** Fechar todas: lança o que falta nesta forma e fecha. Devolve o motivo se não fechou (nada muda na conta). */
+  settle: (method: CashMethod | null, print: boolean) => Promise<string | null>;
 };
 
 export type ContaTargets = { top: HTMLElement | null; side: HTMLElement | null; foot: HTMLElement | null };
@@ -91,7 +98,6 @@ type Props = {
   /** Mesa separada: grupo das contas (cada uma grava o grupo e o número dela). */
   grupo: string | null;
   active: boolean;
-  onActivate: () => void;
   openComandas: Comanda[];
   sectors: string[];
   services: CloseServices;
@@ -146,7 +152,6 @@ export default function ContaBlock({
   count,
   grupo,
   active,
-  onActivate,
   openComandas,
   sectors,
   services,
@@ -382,10 +387,14 @@ export default function ContaBlock({
     !options.autoCombos ||
     options.consumo === false;
   const dirty = !pendingId && hasChanges;
-  const addLine = (l: Omit<AddedLine, "id">) => {
-    if ((options.addedLines?.length ?? 0) >= MAX_ADDED_LINES) return addAlert(`No máximo ${MAX_ADDED_LINES} itens postos no fechamento.`);
-    setOptions((o) => ({ ...o, addedLines: [...(o.addedLines ?? []), { ...l, id: newId() }] }));
-  };
+  const addLines = (lines: Omit<AddedLine, "id">[]) =>
+    setOptions((o) => ({ ...o, addedLines: [...(o.addedLines ?? []), ...lines.map((l) => ({ ...l, id: newId() }))].slice(0, MAX_ADDED_LINES) }));
+  // O que já está na conta, do mais pedido ao menos (Pôr na conta começa por aqui)
+  const inBill = useMemo(() => {
+    const n = new Map<number, number>();
+    for (const l of billComandas.flatMap((c) => c.lines)) if (l.kind === "item" && l.code > 0) n.set(l.code, (n.get(l.code) ?? 0) + l.qty);
+    return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([code]) => code);
+  }, [billComandas]);
   const templates = useMemo(
     () => (rules?.discounts ?? []).filter((t) => t.active).map((t) => ({ t, applied: adjustments.filter((a) => isFromTemplate(a, t)).length })),
     [rules, adjustments],
@@ -424,8 +433,8 @@ export default function ContaBlock({
   const printSector = findSector(sectors, rules?.billSector) ?? sectors[0] ?? "Bar";
   const numberOf = (comandaId: string | null) => (multi && comandaId ? (selected.find((c) => c.id === comandaId)?.number ?? null) : null);
 
-  const printRows = (withPayments: boolean) =>
-    bill ? billPrintRows(printableFromBill(bill), { serviceOn: options.service, shares: mode === "livre" ? undefined : shares, payments: withPayments ? payments : undefined }) : [];
+  const printRows = (paidWith?: { payments: Payment[]; shares: SplitShare[] }) =>
+    bill ? billPrintRows(printableFromBill(bill), { serviceOn: options.service, shares: mode === "livre" ? undefined : (paidWith?.shares ?? shares), payments: paidWith?.payments }) : [];
 
   // ── Conta impressa: salva ao imprimir; depois, cada mudança grava sozinha ──
   const grupoFields = () => (grupo ? { grupo, grupoN } : { grupo: "", grupoN: 0 });
@@ -576,7 +585,7 @@ export default function ContaBlock({
         console.error("Erro ao salvar a conta impressa:", e);
         addAlert("A conta vai para a impressora, mas não ficou salva como impressa (confira a internet).");
       }
-      await services.printConta({ sector: printSector, numbers: selected.map((c) => c.number), tables: selected.map((c) => c.table), rows: printRows(false) });
+      await services.printConta({ sector: printSector, numbers: selected.map((c) => c.number), tables: selected.map((c) => c.table), rows: printRows() });
       addAlert(`${many ? `${label} enviada` : "Conta enviada"} para a impressora (${printSector}). Fica salva aguardando o pagamento.`);
     } catch (e) {
       console.error("Erro ao imprimir a conta:", e);
@@ -586,17 +595,26 @@ export default function ContaBlock({
     }
   }
 
-  async function finish() {
-    if (!bill || !rules || busy) return;
-    if (loading) return setError("Ainda carregando os pedidos.");
-    if (overpaid > 0) return setError(`Os pagamentos passam do total em ${formatBRL(overpaid)}. Tire um pagamento.`);
-    if (remaining > 0) return setError(`Falta registrar ${formatBRL(remaining)} em pagamentos.`);
-    if (!online) return setError("Sem internet: a conta só fecha com a conexão de volta. Nada foi gravado.");
-    if (lateDay && !chosenDay) return setError(`Comanda de ${dayLabel(lateDay.comandaDay)}: escolha em que dia o pagamento entrou.`);
+  /** Fecha a conta; devolve o motivo se não fechou. `all`: vindo do Fechar todas (a forma do que falta, e sem um aviso por conta). */
+  async function finish(all?: { method: CashMethod | null; print: boolean }): Promise<string | null> {
+    const fail = (text: string) => {
+      setError(text);
+      return text;
+    };
+    if (!bill || !rules || loading) return fail("Ainda carregando os pedidos.");
+    if (busy) return "A conta está ocupada. Tente de novo.";
+    if (overpaid > 0) return fail(`Os pagamentos passam do total em ${formatBRL(overpaid)}. Tire um pagamento.`);
+    // Fechar todas: o que falta entra agora, na forma escolhida (só fica se a conta fechar)
+    const pays = all?.method ? [...payments, ...fillPayments(remaining, shares, payments, all.method, newId)] : payments;
+    const paidShares = all?.method ? adjustSharesForPayments(baseShares, pays, mode).shares : shares;
+    const left = Math.max(0, total - paidCents(pays));
+    if (left > 0) return fail(`Falta registrar ${formatBRL(left)} em pagamentos.`);
+    if (!online) return fail("Sem internet: a conta só fecha com a conexão de volta. Nada foi gravado.");
+    if (lateDay && !chosenDay) return fail(`Comanda de ${dayLabel(lateDay.comandaDay)}: escolha em que dia o pagamento entrou.`);
     const cpfBad = cpfProblem(cpf);
     if (cpfBad) {
       setCpfError(cpfBad);
-      return setError(`CPF na nota: ${cpfBad.toLowerCase()}. Corrija ou apague.`);
+      return fail(`CPF na nota: ${cpfBad.toLowerCase()}. Corrija ou apague.`);
     }
     setBusy("close");
     setError("");
@@ -615,36 +633,40 @@ export default function ContaBlock({
         options,
         rules: billRules ?? rules,
         adjustments,
-        split: { mode, shares: mode === "livre" ? [] : shares },
-        payments,
+        split: { mode, shares: mode === "livre" ? [] : paidShares },
+        payments: pays,
         closedBy: "",
         closedByName: "",
       });
       const contaId = await services.closeConta({ comandas: selected.map((c) => ({ ...c, orderCount: orders[c.id]?.length ?? c.orderCount })), doc, pendingId });
       // A divisão da mesa destas comandas já não serve (se falhar, só fica sobrando)
       for (const t of tableSplits) void services.deleteTableSplit(t.id).catch((e) => console.error("Erro ao apagar a divisão da mesa:", e));
-      if (printOnClose) {
+      if (all ? all.print : printOnClose) {
         await services
-          .printConta({ sector: printSector, numbers: selected.map((c) => c.number), tables: selected.map((c) => c.table), rows: printRows(true), contaId })
+          .printConta({ sector: printSector, numbers: selected.map((c) => c.number), tables: selected.map((c) => c.table), rows: printRows({ payments: pays, shares: paidShares }), contaId })
           .catch((e) => {
             console.error("Erro ao imprimir a conta fechada:", e);
             addAlert("A conta fechou, mas a impressão falhou. Dá para reimprimir na aba Contas.");
           });
       }
       const what = many ? `${label} fechada` : "Conta fechada";
-      addAlert(canDiscount && teste ? `${many ? `${label}: conta` : "Conta"} de teste fechada: ${formatBRL(bill.totalCents)} (fora das estatísticas).` : `${what}: ${formatBRL(bill.totalCents)}.`);
+      if (!all) addAlert(canDiscount && teste ? `${many ? `${label}: conta` : "Conta"} de teste fechada: ${formatBRL(bill.totalCents)} (fora das estatísticas).` : `${what}: ${formatBRL(bill.totalCents)}.`);
       onClosed(slot.key, { totalCents: bill.totalCents, numbers: selected.map((c) => c.number) });
+      return null;
     } catch (e) {
       console.error("Erro ao fechar a conta:", e);
       closing.current = false;
       onClosing(slot.key, false);
-      setError(errorText(e));
       setBusy(null);
+      return fail(errorText(e));
     }
   }
 
   useImperativeHandle(ref, () => ({
     print,
+    methods: () => (payMethods ?? []).filter((m) => m.id !== STAFF_METHOD_ID),
+    printOnClose: () => printOnClose,
+    settle: (method: CashMethod | null, printAfter: boolean) => finish({ method, print: printAfter }),
     take: (comandaId: string) => {
       const lineIds = new Set(billLinesFromOrders(orders[comandaId] ?? []).map((l) => l.id));
       const mine = (a: Adjustment) => (a.target.kind === "entrada" && a.target.comandaId === comandaId) || (a.target.kind === "linha" && lineIds.has(a.target.lineId));
@@ -1022,26 +1044,16 @@ export default function ContaBlock({
       {many ? (
         <section
           aria-label={`${label}: comandas ${selected.map((c) => c.number).join(", ")}`}
-          onPointerDownCapture={() => !active && onActivate()}
-          onFocusCapture={() => !active && onActivate()}
-          className={`flex flex-col gap-3 rounded-2xl border-l-4 py-1 pl-3 transition-colors sm:pl-4 ${active ? "border-primary-gold" : "border-primary-gold/15 opacity-80 hover:opacity-100"}`}
+          hidden={!active}
+          className={active ? "flex flex-col gap-3" : "hidden"}
         >
-          <button
-            type="button"
-            onClick={onActivate}
-            aria-pressed={active}
-            className="flex cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl text-left"
-          >
-            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-base font-bold tabular-nums ${active ? "bg-primary-gold text-primary-black" : "bg-primary-gold/15 text-primary-gold"}`}>
-              {index + 1}
-            </span>
+          <h2 className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span className="text-base font-semibold text-primary-gold">
               {label} <span className="font-mono text-primary-gold/70">· {selected.map((c) => c.number).join(" + ") || "sem comanda"}</span>
             </span>
             {statusTag && <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${statusTag.tone}`}>{statusTag.text}</span>}
             {paid > 0 && <span className="rounded bg-emerald-300/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200">{remaining === 0 ? "pago" : `pago ${formatBRL(paid)}`}</span>}
-            <span className="ml-auto text-lg font-bold text-primary-gold tabular-nums">{bill ? formatBRL(total) : "…"}</span>
-          </button>
+          </h2>
           {(ordersFailed || rulesFailed) && (
             <p className="rounded-xl border border-orange-300/30 px-3 py-2 text-xs text-orange-200">
               {rulesFailed ? "Não foi possível ler as regras do fechamento." : "Não foi possível ler os pedidos."} Confira a internet e se as regras do banco foram publicadas.
@@ -1068,7 +1080,7 @@ export default function ContaBlock({
       {active && teste && createPortal(<TestAura />, document.body)}
 
       {adding && (
-        <AddToBill menu={menu} comandas={selected.map((c) => ({ id: c.id, number: c.number }))} byName={myName} onAdd={addLine} onClose={() => setAdding(false)} />
+        <AddToBill menu={menu} codeCategory={codeCategory} inBill={inBill} room={MAX_ADDED_LINES - (options.addedLines?.length ?? 0)} comandas={selected.map((c) => ({ id: c.id, number: c.number }))} byName={myName} onAdd={addLines} onClose={() => setAdding(false)} />
       )}
       {building && bill && (
         <ComboBuilder combos={combos} choices={comboChoices} multi={multi} onApply={buildCombo} onClose={() => setBuilding(false)} />

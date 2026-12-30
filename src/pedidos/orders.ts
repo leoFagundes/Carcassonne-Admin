@@ -21,6 +21,7 @@ import {
 } from "./catalog";
 import { byItemOrder, type ItemOrder } from "./itemOrder";
 import { NO_PRINT, resolveSector, type PedidosConfig } from "./config";
+import { addonLabels, addonOut, addonsCents, listOptions, MAX_ADDON_QTY, MAX_LINE_ADDONS, type Addon, type LaunchAddon } from "./addons";
 import { extraProblems, type InternalItem } from "./extras";
 import { paperText, type PrintJobItem } from "./printJobs";
 import { availableSides, itemSoldOutBySides, type SideDish } from "@/utils/sideDishes";
@@ -65,7 +66,7 @@ export function tableChoice(open: { table: number } | null, typed: number | null
 
 // ── Código → o que lançar ──
 
-type Addon = { id: string; label: string; priceCents: number };
+export { addonLabels, type Addon, type LaunchAddon };
 export type LaunchItem = {
   kind: "item";
   code: number;
@@ -74,7 +75,7 @@ export type LaunchItem = {
   name: string;
   priceCents: number;
   sector: string;
-  addons: Addon[];
+  addons: LaunchAddon[];
   /** Acompanhamentos para escolher um (só quando há 2 ou mais; ex.: molho, sabor da borda). */
   sides: string[];
   /** Dos sides, os que estão em falta agora (aparecem desabilitados). */
@@ -132,7 +133,15 @@ export function buildLaunchIndex(
     const problems = menuSaleProblems(sale, item.type, config, usage);
     const sector = itemSector(sale, item.type, config);
     if (menuSaleStatus(sale, problems) !== "pronto" || !sector) continue;
-    const addons = sale.addons.filter((a): a is Addon => a.priceCents !== null);
+    const addons = sale.addons.flatMap((a): LaunchAddon[] => {
+      if (a.priceCents === null) return [];
+      const base = { id: a.id, label: a.label, priceCents: a.priceCents };
+      const choices = listOptions(config.addonLists, a.listId);
+      if (!choices.length) return [base];
+      const inStock = availableSides(choices, sideCatalog);
+      const choicesOut = choices.filter((x) => !inStock.includes(x));
+      return [{ ...base, choices, ...(choicesOut.length ? { choicesOut } : {}) }];
+    });
     const sides = sideChoices(item.sideDish);
     const open = availableSides(sides, sideCatalog);
     const sidesOut = sides.filter((x) => !open.includes(x));
@@ -224,17 +233,6 @@ export type HalfRef = { refId: string; optionId: string; code: number; names: [s
 export type LineTag = "avulso" | "obs";
 export const MAX_ADDON_NOTE = 60;
 
-/**
- * Extras como saem no papel e na conta. Um extra: "+ Molho extra (barbecue)";
- * mais de um: o detalhe vem à parte ("extras: …"), sem parecer que é só do último.
- */
-export function addonLabels(l: Pick<OrderLine, "addons" | "addonNote">): string[] {
-  const out = l.addons.map((a) => `+ ${a.label}`);
-  const note = l.addonNote?.trim();
-  if (!note || !out.length) return out;
-  if (out.length === 1) return [`${out[0]} (${note})`];
-  return [...out, `extras: ${note}`];
-}
 /** Setor da observação que vai para todos os setores do pedido. */
 export const ALL_SECTORS = "*";
 export const MAX_AVULSO_CENTS = 10_000_00;
@@ -296,6 +294,8 @@ export function lineProblem(line: OrderLine, index: Map<number, LaunchEntry>): s
   if (entry?.kind === "item" && line.side && entry.sidesOut.includes(line.side)) return `${line.side} em falta: escolha outro.`;
   if (line.needsHalf && !line.half) return "Falta a outra metade.";
   if (entry?.kind === "item" && entry.sides.length > 0 && !line.side) return "Escolha o acompanhamento.";
+  const out = entry?.kind === "item" ? addonOut(line.addons, entry.addons) : null;
+  if (out) return `${out} em falta: troque o extra.`;
   if (line.half) {
     const other = index.get(line.half.code);
     if (other?.kind !== "item" || other.refId !== line.half.refId || other.optionId !== line.half.optionId || !other.half) return "Outra metade saiu do cardápio: escolha outra.";
@@ -307,7 +307,7 @@ export function lineProblem(line: OrderLine, index: Map<number, LaunchEntry>): s
 /** Por que não dá para lançar agora ("indisponível" = invisível no cardápio). */
 export const unavailableWord = (e: LaunchEntry) => (e.kind === "item" && e.offMenu ? "indisponível" : "em falta");
 
-export const lineTotalCents = (l: OrderLine) => l.qty * (l.unitCents + l.addons.reduce((s, a) => s + a.priceCents, 0));
+export const lineTotalCents = (l: OrderLine) => l.qty * (l.unitCents + addonsCents(l.addons));
 export const orderTotalCents = (lines: OrderLine[]) => lines.reduce((s, l) => s + lineTotalCents(l), 0);
 export const itemCount = (lines: OrderLine[]) => lines.reduce((s, l) => s + (l.tag === "obs" ? 0 : l.qty), 0);
 
@@ -453,9 +453,11 @@ export function sanitizeComanda(id: string, raw: unknown): Comanda {
 
 function sanitizeLine(raw: unknown): OrderLine {
   const r = obj(raw);
-  const addons = (Array.isArray(r.addons) ? r.addons : []).slice(0, 20).map((a) => {
+  const addons = (Array.isArray(r.addons) ? r.addons : []).slice(0, MAX_LINE_ADDONS).map((a): Addon => {
     const x = obj(a);
-    return { id: str(x.id, 24), label: str(x.label, 40), priceCents: int(x.priceCents, 0, 100_000_00) ?? 0 };
+    const qty = int(x.qty, 2, MAX_ADDON_QTY);
+    const choice = str(x.choice, 40);
+    return { id: str(x.id, 24), label: str(x.label, 40), priceCents: int(x.priceCents, 0, 100_000_00) ?? 0, ...(qty !== null ? { qty } : {}), ...(choice ? { choice } : {}) };
   });
   const parts = (Array.isArray(r.parts) ? r.parts : []).slice(0, 8).map((p): OrderPart => {
     const x = obj(p);
@@ -597,7 +599,7 @@ export function buildLaunchMenu(
   return { categories: result, combos };
 }
 
-const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 /** Busca da tela de lançar: nome sem acento, ou o começo do código. */
 export function matchesSearch(name: string, code: number, term: string): boolean {

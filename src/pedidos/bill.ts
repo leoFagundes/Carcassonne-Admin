@@ -16,6 +16,7 @@
 import { splitByShares } from "@/caixa/calc";
 import { consumoRuleFor, entradaPriceFor, slotFits, type AutoCombo, type ClosingRules } from "./closingRules";
 import type { ManualCombo } from "./manualCombo";
+import { addonsCents } from "./addons";
 import { addonLabels, liveLines, type ComandaOrder, type OrderLine } from "./orders";
 
 /**
@@ -161,7 +162,7 @@ export function billLinesFromOrders(orders: ComandaOrder[]): BillLine[] {
         .filter(Boolean)
         .join(" · "),
       qty: l.qty,
-      unitCents: l.unitCents + l.addons.reduce((s, a) => s + a.priceCents, 0),
+      unitCents: l.unitCents + addonsCents(l.addons),
       ...(l.kind === "item" && !l.tag && l.refId ? { ref: `${l.refId}:${l.optionId ?? ""}` } : {}),
       ...(l.kind === "item" && l.half ? { half: { code: l.half.code, ref: `${l.half.refId}:${l.half.optionId}`, names: l.half.names } } : {}),
       ...passportsOf(l),

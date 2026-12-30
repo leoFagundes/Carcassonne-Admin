@@ -10,13 +10,14 @@
  * Backspace (vazio) tira a última; nos outros campos, Enter salva e Esc desfaz.
  */
 import { useEffect, useState } from "react";
-import { LuPlus, LuTrash2, LuX } from "react-icons/lu";
+import { LuPlus, LuTrash2 } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { newSaleId } from "@/pedidos/catalog";
 import { NO_PRINT, type PedidosConfig } from "@/pedidos/config";
 import { cleanChoices, extraProblems, MAX_EXTRA_CHOICES, MAX_EXTRAS, type InternalItem } from "@/pedidos/extras";
 import { INTERNAL_CATEGORY } from "@/pedidos/orders";
 import type { saveExtras, subscribeExtras } from "@/services/repositories/SaleCatalogRepository";
+import ChoicesInput from "./choicesInput";
 import { CodeInput, inputClass, MoneyInput } from "./saleInputs";
 
 export type ExtrasServices = { subscribeExtras: typeof subscribeExtras; saveExtras: typeof saveExtras };
@@ -30,52 +31,6 @@ type Props = {
 };
 
 const same = (a: InternalItem[], b: InternalItem[]) => JSON.stringify(a) === JSON.stringify(b);
-
-/** Opções do item: etiquetas com "x" e um campo para acrescentar. */
-function ChoicesInput({ item, disabled, onChange }: { item: InternalItem; disabled: boolean; onChange: (choices: string[]) => void }) {
-  const [text, setText] = useState("");
-  const add = () => {
-    const next = cleanChoices([...item.choices, text]);
-    if (next.length !== item.choices.length) onChange(next);
-    setText("");
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="text-[11px] text-primary-gold/65">Opções:</span>
-      {item.choices.map((c) => (
-        <span key={c} className="flex items-center gap-0.5 rounded-full border border-primary-gold/25 py-0.5 pl-2.5 pr-1 text-xs text-primary-gold/85">
-          {c}
-          {!disabled && (
-            <button type="button" onClick={() => onChange(item.choices.filter((x) => x !== c))} aria-label={`Tirar a opção ${c}`} className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-primary-gold/60 hover:text-invalid-color">
-              <LuX size={11} />
-            </button>
-          )}
-        </span>
-      ))}
-      {!disabled && item.choices.length < MAX_EXTRA_CHOICES && (
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value.slice(0, 40))}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === ",") {
-              e.preventDefault();
-              e.stopPropagation();
-              add();
-            } else if (e.key === "Backspace" && !text && item.choices.length) {
-              onChange(item.choices.slice(0, -1));
-            }
-          }}
-          onBlur={() => text.trim() && add()}
-          placeholder={item.choices.length ? "outra opção" : "ex.: Coca (Enter)"}
-          aria-label={`Acrescentar opção em ${item.name || "item sem nome"}`}
-          className="h-7 w-32 rounded-full border border-dashed border-primary-gold/25 bg-transparent px-2.5 text-base text-primary-gold outline-none placeholder:text-primary-gold/45 focus:border-primary-gold sm:text-xs"
-        />
-      )}
-      {item.choices.length === 1 && <span className="text-[11px] text-orange-200/80">Uma opção só não é escolha: acrescente outra.</span>}
-      {item.choices.length === 0 && !disabled && <span className="text-[11px] text-primary-gold/60">(sem opções: lança direto)</span>}
-    </div>
-  );
-}
 
 export default function InternalItems({ services, config, usage, canEdit }: Props) {
   const { addAlert } = useAlert();
@@ -232,7 +187,18 @@ export default function InternalItems({ services, config, usage, canEdit }: Prop
                     ))}
                   </span>
                 </div>
-                <ChoicesInput item={x} disabled={!canEdit || saving} onChange={(choices) => edit(x.id, { choices })} />
+                <ChoicesInput
+                  choices={x.choices}
+                  onChange={(choices) => edit(x.id, { choices })}
+                  clean={cleanChoices}
+                  max={MAX_EXTRA_CHOICES}
+                  disabled={!canEdit || saving}
+                  owner={x.name || "item sem nome"}
+                  placeholder="ex.: Coca (Enter)"
+                >
+                  {x.choices.length === 1 && <span className="text-[11px] text-orange-200/80">Uma opção só não é escolha: acrescente outra.</span>}
+                  {x.choices.length === 0 && canEdit && <span className="text-[11px] text-primary-gold/60">(sem opções: lança direto)</span>}
+                </ChoicesInput>
                 <p className="flex flex-wrap gap-x-2 text-[11px]">
                   <span className={`font-semibold ${state.cls}`}>{state.label}</span>
                   {x.active && problems.length > 0 && <span className="text-orange-300/80">{problems.join(" ")}</span>}

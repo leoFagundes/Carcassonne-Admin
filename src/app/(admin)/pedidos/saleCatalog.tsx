@@ -35,8 +35,10 @@ import type { PickableOption } from "@/pedidos/comboChoices";
 import { resolveSector, sectorLabel, type CodeRange, type PedidosConfig } from "@/pedidos/config";
 import { byItemOrder, moveInOrder } from "@/pedidos/itemOrder";
 import { INTERNAL_CATEGORY } from "@/pedidos/orders";
-import { saveCodeRange, saveComboSale, saveItemOrder, saveItemSale, type CategoryOrder, type SaleCombo, type SaleItem } from "@/services/repositories/SaleCatalogRepository";
+import { linkAddonList } from "@/pedidos/addons";
+import { saveAddonLists, saveCodeRange, saveComboSale, saveItemOrder, saveItemSale, type CategoryOrder, type SaleCombo, type SaleItem } from "@/services/repositories/SaleCatalogRepository";
 import { SettingsAnchor, SettingsLayout, type SettingsNavSection } from "../carcassonne/settings-layout";
+import AddonLists from "./addonLists";
 import InternalItems, { type ExtrasServices } from "./internalItems";
 import NumberCodes from "./numberCodes";
 import OptionLabelsPanel from "./optionLabelsPanel";
@@ -52,6 +54,7 @@ type View = "itens" | "combos";
 /** Destinos do índice. */
 const TOP_ANCHOR = "vendas-itens";
 const OTHERS_ANCHOR = "vendas-outros";
+const LISTS_ANCHOR = "vendas-opcoes";
 const catAnchor = (cat: string) => `cat:${cat}`;
 const VIEWS: { id: View; label: string }[] = [
   { id: "itens", label: "Itens" },
@@ -226,7 +229,7 @@ export default function SaleCatalog({
       title: "Categorias",
       description: "",
       icon: <LuListOrdered size={14} />,
-      items: [...categoryList.map((c) => ({ id: catAnchor(c), label: c })), { id: OTHERS_ANCHOR, label: INTERNAL_CATEGORY }],
+      items: [...categoryList.map((c) => ({ id: catAnchor(c), label: c })), { id: OTHERS_ANCHOR, label: INTERNAL_CATEGORY }, { id: LISTS_ANCHOR, label: "Opções dos extras" }],
     },
   ];
   const navDirty: Record<string, boolean> = {};
@@ -234,7 +237,7 @@ export default function SaleCatalog({
   for (const c of Object.keys(rangeDrafts)) navDirty[catAnchor(c)] = true;
   /** Categoria que a busca ou o filtro escondeu: mostra tudo de novo antes de ir até ela. */
   const showForNav = (id: string) => {
-    if (id === TOP_ANCHOR || id === OTHERS_ANCHOR || groups.some((g) => catAnchor(g.cat) === id)) return;
+    if (id === TOP_ANCHOR || id === OTHERS_ANCHOR || id === LISTS_ANCHOR || groups.some((g) => catAnchor(g.cat) === id)) return;
     setQ("");
     setCategory("");
     setFilter("todos");
@@ -392,6 +395,8 @@ export default function SaleCatalog({
   const [confirmOff, setConfirmOff] = useState(false);
   // Nomes das opções em massa (com as mudanças não salvas)
   const [showLabels, setShowLabels] = useState(false);
+  // Acompanhamentos do cardápio, para sugerir nas listas dos extras (molhos já escritos em algum item)
+  const sideNames = useMemo(() => [...new Set(catalog.items.flatMap((it) => it.sideDish.map((s) => s.trim())))].filter(Boolean).sort((a, b) => a.localeCompare(b, "pt-BR")), [catalog]);
   const labelItems = useMemo(() => catalog.items.map((it) => ({ id: it.id, sale: drafts[it.id] ?? it.sale })), [catalog, drafts]);
   useEffect(() => setConfirmOff(false), [filter, q, category]);
   const setShownActive = (on: boolean) => {
@@ -690,6 +695,7 @@ export default function SaleCatalog({
                         categorySector={catSector}
                         sectors={config.sectors}
                         usage={usage}
+                        addonLists={config.addonLists}
                         suggestFrom={ranges[cat]?.start ?? codeStart.get(cat)}
                         canEdit={canEdit}
                         onChange={(sale) => {
@@ -717,6 +723,22 @@ export default function SaleCatalog({
 
             <SettingsAnchor id={OTHERS_ANCHOR}>
               <InternalItems services={extrasServices} config={config} usage={usage} canEdit={canEdit} />
+            </SettingsAnchor>
+            <SettingsAnchor id={LISTS_ANCHOR}>
+              <AddonLists
+                lists={config.addonLists ?? []}
+                items={labelItems}
+                suggestions={sideNames}
+                canEdit={canEdit}
+                onSave={saveAddonLists}
+                onLink={(label, list, on) => {
+                  const changed = linkAddonList(labelItems, label, list.id, on);
+                  const n = Object.keys(changed).length;
+                  if (!n) return;
+                  setDrafts((prev) => ({ ...prev, ...changed }));
+                  addAlert(`${label}: ${on ? "ligado a" : "desligado de"} ${list.name} em ${n === 1 ? "1 item" : `${n} itens`}. Falta salvar (Salvar tudo).`);
+                }}
+              />
             </SettingsAnchor>
           </div>
         </SettingsLayout>

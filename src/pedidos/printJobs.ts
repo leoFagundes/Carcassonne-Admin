@@ -58,6 +58,8 @@ export type PrintJob = {
   resentFrom?: string;
   /** Papel da mesa (Lançar → mesa, "um papel por setor"): MESA em cima e as comandas embaixo. Programa v0.5.3 em diante. */
   round?: boolean;
+  /** Aviso escrito no site (Ao vivo → Aviso): o texto vem nos itens, como observação, e sai em letra grande. */
+  notice?: boolean;
   /** Conta para o cliente (fechar conta): sai no lugar dos itens. Programa v0.3.0 em diante. */
   bill?: BillPrintRow[];
   contaId?: string;
@@ -123,6 +125,7 @@ export function sanitizePrintJob(id: string, raw: unknown): PrintJob {
     ...opt("printer"),
     ...opt("resentFrom"),
     ...(r.round === true ? { round: true } : {}),
+    ...(r.notice === true ? { notice: true } : {}),
     ...opt("orderId"),
     ...opt("contaId"),
     ...(bill ? { bill } : {}),
@@ -364,8 +367,9 @@ export function ticketLayout(job: PrintJob, cols: number, now = Date.now(), styl
   if (style.showTime) add(timeSP(job.createdAt ?? now));
   lines.push({ kind: "rule" });
 
-  const itemCols = style.bigItems ? big : cols;
-  const itemOpts: TextOpts = style.bigItems ? { bold: true, big: true } : { bold: true };
+  const bigItems = style.bigItems || job.notice === true;
+  const itemCols = bigItems ? big : cols;
+  const itemOpts: TextOpts = bigItems ? { bold: true, big: true } : { bold: true };
   job.items.forEach((item, i) => {
     if (i > 0 && style.itemGap > 0) lines.push({ kind: "feed", lines: style.itemGap });
     if (item.obs) {

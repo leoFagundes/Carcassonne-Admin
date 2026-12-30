@@ -206,6 +206,7 @@ export default function ItemInfoSheet({ target, info, counts, disabled, onLaunch
               {d.addons.map((a) => (
                 <li key={a.label} className="rounded-lg border border-primary-gold/20 px-2 py-1 text-[13px] text-primary-gold/90">
                   {a.label} <span className="text-primary-gold/80 tabular-nums">+{formatBRL(a.priceCents)}</span>
+                  {!!a.choices?.length && <span className="block text-primary-gold/75">{a.choices.join(", ")}</span>}
                 </li>
               ))}
             </ul>

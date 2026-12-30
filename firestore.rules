@@ -480,6 +480,18 @@ service cloud.firestore {
         && request.resource.data.attempts == 0
         && request.resource.data.sector is string && request.resource.data.sector.size() <= 40
         && request.resource.data.items is list && request.resource.data.items.size() <= 60;
+      // Aviso escrito no site (Ao vivo → Aviso, e "Mudar de mesa" também no Lançar):
+      // só observações, sem comanda nem conta.
+      allow create: if canAny(['pedidos.aovivo', 'pedidos.fechar', 'pedidos.lancar'])
+        && request.resource.data.keys().hasOnly(['kind', 'notice', 'sector', 'items', 'status', 'attempts', 'createdAt', 'createdBy', 'createdByName'])
+        && request.resource.data.kind == 'comanda'
+        && request.resource.data.notice == true
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.attempts == 0
+        && request.resource.data.sector is string && request.resource.data.sector.size() <= 40
+        && request.resource.data.items is list && request.resource.data.items.size() <= 20;
       // O programa só mexe no andamento da impressão (nunca no conteúdo do pedido).
       // Pedido cancelado no site não volta para a fila.
       allow update: if can('pedidos.imprimir')
@@ -568,8 +580,9 @@ service cloud.firestore {
         && request.resource.data.itemCount is int && request.resource.data.itemCount >= 0
         && request.resource.data.orderCount == 1
         && validCustomerName(request.resource.data);
-      // Abrir sem pedido (quem fecha conta): a pessoa não pediu nada, só paga a entrada
-      allow create: if can('pedidos.fechar')
+      // Abrir sem pedido: a pessoa não pediu nada, só paga a entrada (quem fecha
+      // conta), ou a comanda foi entregue na chegada (quem lança também)
+      allow create: if canAny(['pedidos.fechar', 'pedidos.lancar'])
         && request.resource.data.treino == false
         && request.resource.data.status == 'aberta'
         && request.resource.data.number is int
@@ -613,8 +626,9 @@ service cloud.firestore {
         && request.resource.data.totalCents is int && request.resource.data.totalCents >= resource.data.totalCents
         && request.resource.data.itemCount is int && request.resource.data.itemCount >= resource.data.itemCount
         && request.resource.data.orderCount == resource.data.orderCount + 1;
-      // Mudar de mesa (Ao vivo, quem fecha conta): só a mesa, com quem e quando
-      allow update: if can('pedidos.fechar')
+      // Mudar de mesa (Ao vivo, quem fecha conta; Lançar → Mesa, quem lança): só a
+      // mesa, com quem e quando
+      allow update: if canAny(['pedidos.fechar', 'pedidos.lancar'])
         && resource.data.status == 'aberta'
         && changes().hasOnly(['table', 'tableMovedAt', 'tableMovedBy', 'tableMovedByName'])
         && validTable(request.resource.data.table)

@@ -2,7 +2,7 @@ import { collection, deleteField, doc, FieldPath, getDoc, getDocs, onSnapshot, s
 import { notifyPublicChange } from "@/services/publicData";
 import { db } from "@/services/firebaseConfig";
 import { sanitizeComboSale, sanitizeMenuSale, type ComboSale, type MenuSale, type SaleAddon } from "@/pedidos/catalog";
-import { PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC, sanitizePedidosConfig, type CodeRange, type PedidosConfig } from "@/pedidos/config";
+import { PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC, sanitizeAddonLists, sanitizePedidosConfig, type AddonList, type CodeRange, type PedidosConfig } from "@/pedidos/config";
 import { EXTRAS_DOC, sanitizeExtras, type InternalItem } from "@/pedidos/extras";
 import { SOLD_OUT_DOC, sanitizeSoldOut, type SoldOutDoc } from "@/pedidos/soldOutItems";
 
@@ -107,6 +107,11 @@ export function subscribePedidosConfig(onData: (config: PedidosConfig) => void, 
 export async function savePedidosConfig(config: PedidosConfig): Promise<void> {
   const { sectors, categorySectors } = sanitizePedidosConfig(config);
   await setDoc(doc(db, PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC), { sectors, categorySectors }, { mergeFields: ["sectors", "categorySectors"] });
+}
+
+/** Grava as listas de opções dos extras (ex.: Molhos). Só esse campo muda. */
+export async function saveAddonLists(lists: AddonList[]): Promise<void> {
+  await setDoc(doc(db, PEDIDOS_CONFIG_COLLECTION, PEDIDOS_CONFIG_DOC), { addonLists: sanitizeAddonLists(lists) }, { mergeFields: ["addonLists"] });
 }
 
 /** Lê a configuração uma vez (formulário do Cardápio: faixa de códigos da categoria). */

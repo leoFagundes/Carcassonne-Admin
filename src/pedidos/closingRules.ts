@@ -72,6 +72,8 @@ export type ClosingRules = {
   liveMap: boolean;
   /** Lançar e Ao vivo: nome do cliente na comanda, opcional (ex.: 1001 · João). Padrão: desligado. */
   customerName: boolean;
+  /** Lançar e Ao vivo: "Entregar comandas" (mesa e números; abrem antes do primeiro pedido, já com a entrada). Padrão: desligado. */
+  handOut: boolean;
   /** Fechar conta: forma "Descontar do repique" (consumo de alguém da equipe do Caixa, sai do repique no fim do mês). Padrão: desligado. */
   staffCharge: boolean;
   /** Impressão: por quantas horas o pedido sem impressora ainda sai sozinho (null = sem limite). Programa 0.6.0. Padrão: 6. */
@@ -140,6 +142,7 @@ export const DEFAULT_CLOSING_RULES: ClosingRules = {
   liveSound: "nenhum",
   liveMap: false,
   customerName: false,
+  handOut: false,
   staffCharge: false,
   printQueueHours: DEFAULT_PRINT_QUEUE_HOURS,
 };
@@ -282,6 +285,7 @@ export function sanitizeClosingRules(raw: unknown): ClosingRules {
     liveSound: soundOf(r.liveSound),
     liveMap: r.liveMap === true,
     customerName: r.customerName === true,
+    handOut: r.handOut === true,
     staffCharge: r.staffCharge === true,
     tablePaper: r.tablePaper === "mesa" ? "mesa" : "comanda",
     printQueueHours: printQueueHoursOf(r),

@@ -9,20 +9,22 @@
 import { useMemo, useRef, useState } from "react";
 import { LuArrowRight } from "react-icons/lu";
 import { moveOptions, planTableMove, type DropPlan, type MoveOption } from "@/pedidos/dragContas";
+import { liveValueText, type LiveValue } from "@/pedidos/liveTotal";
 import type { Comanda } from "@/pedidos/orders";
 import type { PendingConta } from "@/pedidos/pendingConta";
-import { formatBRL } from "@/rental/money";
 import BottomSheet from "../lancar/bottomSheet";
 
 type Props = {
   comanda: Comanda;
   open: Comanda[];
   pendings: PendingConta[];
+  /** O valor mostrado (entrada ou consumo), o mesmo da Lista. */
+  valueOf: (list: Comanda[]) => LiveValue;
   onPick: (plan: Extract<DropPlan, { ok: true }>) => void;
   onClose: () => void;
 };
 
-export default function MoveSheet({ comanda, open, pendings, onPick, onClose }: Props) {
+export default function MoveSheet({ comanda, open, pendings, valueOf, onPick, onClose }: Props) {
   const [q, setQ] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const { blocked, options } = useMemo(() => moveOptions(comanda.id, { open, pendings }), [comanda.id, open, pendings]);
@@ -73,7 +75,7 @@ export default function MoveSheet({ comanda, open, pendings, onPick, onClose }: 
     if (o.group === "conta" && (o.key === "sozinha" || o.key === "nova")) return null;
     const cs = o.ids.map((id) => byId.get(id)).filter((c): c is Comanda => !!c);
     const tables = [...new Set(cs.map((c) => c.table))];
-    return `${cs.map((c) => c.number).join(" + ")} · ${tables.length > 1 ? `mesas ${tables.join(" + ")}` : `mesa ${tables[0]}`} · ${formatBRL(cs.reduce((t, c) => t + c.totalCents, 0))}`;
+    return `${cs.map((c) => c.number).join(" + ")} · ${tables.length > 1 ? `mesas ${tables.join(" + ")}` : `mesa ${tables[0]}`} · ${liveValueText(valueOf(cs))}`;
   };
   const row = (o: MoveOption) => {
     const d = detail(o);
@@ -97,9 +99,10 @@ export default function MoveSheet({ comanda, open, pendings, onPick, onClose }: 
   const mesa = shown.filter((o) => o.key.startsWith("mesa-"));
   const here = shown.filter((o) => o.group === "conta" && !o.key.startsWith("mesa-"));
   const join = shown.filter((o) => o.group === "juntar");
+  const groups = shown.filter((o) => o.group === "grupo");
 
   return (
-    <BottomSheet title={`Mover a ${comanda.number}`} subtitle={`mesa ${comanda.table} · ${formatBRL(comanda.totalCents)}`} onClose={onClose} autoFocus={blocked ? undefined : "input"}>
+    <BottomSheet title={`Mover a ${comanda.number}`} subtitle={`mesa ${comanda.table} · ${liveValueText(valueOf([comanda]))}`} onClose={onClose} autoFocus={blocked ? undefined : "input"}>
       <div className="flex flex-col gap-3 pb-1">
         {blocked ? (
           <p className="rounded-xl border border-orange-300/30 bg-orange-300/[0.06] px-3 py-3 text-sm text-orange-100">{blocked}</p>
@@ -139,6 +142,12 @@ export default function MoveSheet({ comanda, open, pendings, onPick, onClose }: 
                   {join.map(row)}
                 </section>
               )}
+              {groups.length > 0 && (
+                <section aria-label="Entrar num grupo com a conta separada" className="flex flex-col gap-1.5">
+                  <h4 className="px-1 text-[11px] font-semibold uppercase tracking-widest text-primary-gold/60">No grupo de outra conta, pagando à parte</h4>
+                  {groups.map(row)}
+                </section>
+              )}
               {!shown.length && (
                 <p className="px-1 py-2 text-sm text-primary-gold/70">{q ? `Nada aberto com ${q}.` : "Não há outra conta aberta para juntar."}</p>
               )}
@@ -155,7 +164,7 @@ export default function MoveSheet({ comanda, open, pendings, onPick, onClose }: 
  * para qual mesa ela vai. Não junta conta (as mesmas regras do "Passar para a
  * mesa"). Enter confirma.
  */
-export function TableSheet({ comandas, open, pendings, onPick, onClose }: Omit<Props, "comanda"> & { comandas: Comanda[] }) {
+export function TableSheet({ comandas, open, pendings, valueOf, onPick, onClose }: Omit<Props, "comanda"> & { comandas: Comanda[] }) {
   const [value, setValue] = useState("");
   const n = Number(value);
   const ids = comandas.map((c) => c.id);
@@ -168,7 +177,7 @@ export function TableSheet({ comandas, open, pendings, onPick, onClose }: Omit<P
   return (
     <BottomSheet
       title={many ? `Mudar a conta ${nums} de mesa` : `Mudar a ${nums} de mesa`}
-      subtitle={`hoje ${tables.length > 1 ? `nas mesas ${tables.join(" + ")}` : `na mesa ${tables[0]}`} · ${formatBRL(comandas.reduce((t, c) => t + c.totalCents, 0))}`}
+      subtitle={`hoje ${tables.length > 1 ? `nas mesas ${tables.join(" + ")}` : `na mesa ${tables[0]}`} · ${liveValueText(valueOf(comandas))}`}
       onClose={onClose}
       autoFocus="input"
     >

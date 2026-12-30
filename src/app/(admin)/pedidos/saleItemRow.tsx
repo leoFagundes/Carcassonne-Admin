@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { LuArrowDown, LuArrowUp, LuChevronDown, LuEyeOff, LuPencil, LuPrinter, LuTrash2 } from "react-icons/lu";
 import { formatBRL } from "@/rental/money";
 import { suggestMenuSale, type MenuSale, type SaleStatus } from "@/pedidos/catalog";
-import { NO_PRINT, sectorLabel } from "@/pedidos/config";
+import { NO_PRINT, sectorLabel, type AddonList } from "@/pedidos/config";
 import type { SaleItem } from "@/services/repositories/SaleCatalogRepository";
 import SaleEditor from "./saleEditor";
 
@@ -43,6 +43,7 @@ type Props = {
   usage: Map<number, string[]>;
   /** De onde sugerir código livre (ex.: depois dos códigos da categoria). */
   suggestFrom?: number;
+  addonLists?: AddonList[];
   canEdit: boolean;
   onChange: (sale: MenuSale) => void;
   onSave: () => void;
@@ -71,7 +72,7 @@ function Summary({ sale, printsAt }: { sale: MenuSale; printsAt: string | null }
   );
 }
 
-export default function SaleItemRow({ item, sale, dirty, saving, problems, status, categorySector, sectors, usage, suggestFrom, canEdit, onChange, onSave, onDiscard, onRemove, move }: Props) {
+export default function SaleItemRow({ item, sale, dirty, saving, problems, status, categorySector, sectors, usage, suggestFrom, addonLists, canEdit, onChange, onSave, onDiscard, onRemove, move }: Props) {
   const box = useRef<HTMLFormElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const focusFirst = useRef(false);
@@ -213,6 +214,7 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
         </div>
 
         <SaleEditor
+          addonLists={addonLists}
           itemName={item.name}
           menuPrice={item.value}
           sale={sale}

@@ -7,7 +7,7 @@
  */
 import { sanitizePrintJob, type PrintJobItem } from "./printJobs";
 import { newSaleId } from "./catalog";
-import { MAX_QTY, MAX_TABLE, splitBySector, type OrderLine } from "./orders";
+import { lineProblem, MAX_QTY, MAX_TABLE, splitBySector, type LaunchEntry, type OrderLine } from "./orders";
 
 /** Até quantas comandas numa mesa (o mesmo limite de juntar no fechamento). */
 export const MAX_MESA_COMANDAS = 10;
@@ -73,6 +73,72 @@ export function copyLine(groups: MesaGroup[], from: number, key: string, to: num
   const line = groups.find((g) => g.number === from)?.lines.find((l) => l.key === key);
   if (!line) return groups;
   return groups.map((g) => (g.number !== from && to.includes(g.number) ? { ...g, lines: [...g.lines, { ...line, key: newSaleId() }] } : g));
+}
+
+// ── Completar os detalhes (acompanhamento, extras…) comanda por comanda ──
+
+/** Uma linha de uma comanda da mesa. */
+export type LineRef = { number: number; key: string };
+export const findLine = (groups: MesaGroup[], r: LineRef) => groups.find((g) => g.number === r.number)?.lines.find((l) => l.key === r.key) ?? null;
+
+/** Tudo que falta completar na mesa: item por item (o mesmo item de todas as comandas junto). */
+export function pendingRefs(groups: MesaGroup[], index: Map<number, LaunchEntry>): LineRef[] {
+  const out: { ref: LineRef; code: number }[] = [];
+  for (const g of groups) for (const l of g.lines) if (lineProblem(l, index)) out.push({ ref: { number: g.number, key: l.key }, code: l.code });
+  const order = [...new Set(out.map((x) => x.code))];
+  return out.sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code)).map((x) => x.ref);
+}
+
+/** O mesmo item nas comandas da mesa (para trocar de uma para a outra com os detalhes abertos). */
+export function sameItemRefs(groups: MesaGroup[], line: OrderLine): LineRef[] {
+  if (line.tag) return [];
+  return groups.flatMap((g) => g.lines.filter((l) => !l.tag && l.kind === line.kind && l.code === line.code).map((l) => ({ number: g.number, key: l.key })));
+}
+
+/** Põe em `to` só o que mudou de `before` para `after` (o resto da linha fica como está). */
+export function applyChange(to: OrderLine, before: OrderLine, after: OrderLine): OrderLine {
+  const out = { ...to } as Record<string, unknown>;
+  const a = before as unknown as Record<string, unknown>;
+  const b = after as unknown as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (k === "key" || a[k] === b[k]) continue;
+    if (k in b) out[k] = b[k];
+    else delete out[k];
+  }
+  return out as unknown as OrderLine;
+}
+
+/** Muda uma linha; com `also`, a mesma mudança nas outras do mesmo item. */
+export function changeLines(groups: MesaGroup[], ref: LineRef, after: OrderLine, also: LineRef[] = []): MesaGroup[] {
+  const before = findLine(groups, ref);
+  if (!before) return groups;
+  return groups.map((g) => ({
+    ...g,
+    lines: g.lines.map((l) => {
+      if (g.number === ref.number && l.key === ref.key) return after;
+      return l.code === before.code && also.some((r) => r.number === g.number && r.key === l.key) ? applyChange(l, before, after) : l;
+    }),
+  }));
+}
+
+/** Ligou "Igual para todas": o que já foi escolhido nesta vai para as outras do mesmo item (a quantidade de cada uma fica). */
+export function copyChoices(groups: MesaGroup[], ref: LineRef, also: LineRef[]): MesaGroup[] {
+  const from = findLine(groups, ref);
+  if (!from) return groups;
+  return groups.map((g) => ({
+    ...g,
+    lines: g.lines.map((l) => (l.key !== from.key && l.code === from.code && also.some((r) => r.number === g.number && r.key === l.key) ? { ...from, key: l.key, qty: l.qty } : l)),
+  }));
+}
+
+/** A próxima da lista que ainda falta completar, depois desta (dá a volta). Null: tudo certo. */
+export function nextPending(groups: MesaGroup[], refs: LineRef[], at: number, index: Map<number, LaunchEntry>): number | null {
+  for (let i = 1; i < refs.length; i++) {
+    const j = (at + i) % refs.length;
+    const l = findLine(groups, refs[j]);
+    if (l && lineProblem(l, index)) return j;
+  }
+  return null;
 }
 
 /** Mesma linha tirando a chave e a quantidade (para juntar ao passar de comanda). */

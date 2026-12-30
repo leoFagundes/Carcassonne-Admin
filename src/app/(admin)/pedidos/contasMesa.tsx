@@ -23,7 +23,8 @@ import { findSector } from "@/pedidos/config";
 import { MAX_COMANDAS_PER_CONTA } from "@/pedidos/contas";
 import type { Comanda, ComandaOrder } from "@/pedidos/orders";
 import { pendingFor, type PendingConta } from "@/pedidos/pendingConta";
-import { groupIds, initialAssign, lockedIds, normalizeAssign, planGroups, ruleNotes } from "@/pedidos/tableContas";
+import { sameWorkday } from "@/pedidos/workday";
+import { groupIds, initialAssign, lockedIds, normalizeAssign, planGroups, ruleNotes, withContaMates } from "@/pedidos/tableContas";
 import { formatBRL } from "@/rental/money";
 import BottomSheet from "../lancar/bottomSheet";
 import { LayerKeydown, isTypingTarget } from "../lancar/layers";
@@ -58,11 +59,9 @@ const newGrupo = () => Math.random().toString(36).slice(2, 12);
 export default function ContasMesa({ title, start, open, pendings, rules, billing, onOpen, initial, locked: lockedList, onApply, onClose }: Props) {
   const { addAlert } = useAlert();
   // As comandas da tela: as do começo e as das contas juntas que tocam nelas
-  const [ids] = useState<string[]>(() => {
+  const [ids, setIds] = useState<string[]>(() => {
     if (initial) return initial.flat().filter((id) => open.some((c) => c.id === id));
-    const startIds = start.map((c) => c.id);
-    const extra = pendings.filter((p) => p.comandaIds.some((id) => startIds.includes(id))).flatMap((p) => p.comandaIds);
-    return [...new Set([...startIds, ...extra])].filter((id) => open.some((c) => c.id === id));
+    return withContaMates(start.map((c) => c.id), pendings).filter((id) => open.some((c) => c.id === id));
   });
   const byId = useMemo(() => new Map(open.map((c) => [c.id, c])), [open]);
   const relevant = useMemo(() => pendings.filter((p) => p.comandaIds.some((id) => ids.includes(id))), [pendings, ids]);
@@ -83,6 +82,9 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
     onClose();
   };
   const [failed, setFailed] = useState<string>("");
+  // Pôr outra comanda no grupo (número)
+  const [other, setOther] = useState("");
+  const [otherError, setOtherError] = useState("");
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
   // A comanda que o teclado mexe (marcada na lista)
   const [rowAt, setRowAt] = useState(0);
@@ -159,6 +161,24 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
       shownIdx.forEach((k, x) => (next[k] = norm[x]));
       return next;
     });
+  }
+
+  /** Comanda de fora: entra com a conta dela (se já tinha, vem a conta inteira); depois é só tocar no número. */
+  function addOther() {
+    const n = Number(other);
+    const c = open.find((x) => x.number === n);
+    if (!other || !c) return setOtherError(other ? `A comanda ${n} não está aberta.` : "Digite o número da comanda.");
+    if (shownIds.includes(c.id)) return setOtherError(`A ${n} já está aqui.`);
+    const fresh = withContaMates([c.id], pendings).filter((id) => byId.has(id) && !ids.includes(id));
+    if (!sameWorkday([...shownIds, ...fresh].map((id) => byId.get(id)!))) return setOtherError(`A ${n} é de outro dia: não entra neste grupo.`);
+    const more = initialAssign(fresh, pendings);
+    if (count + new Set(more).size > MAX_CONTAS) return setOtherError(`Um grupo vai até ${MAX_CONTAS} contas.`);
+    const base = Math.max(-1, ...assign) + 1;
+    setIds((list) => [...list, ...fresh]);
+    setAssign((a) => [...a, ...more.map((k) => base + k)]);
+    setRowAt(shownIds.length);
+    setOther("");
+    setOtherError("");
   }
 
   const focusRow = (j: number) => rowRefs.current[j]?.querySelector<HTMLButtonElement>('[role="radio"][aria-checked="true"]')?.focus();
@@ -385,6 +405,34 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
             );
           })}
         </ul>
+
+        {!onApply && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              addOther();
+            }}
+            className="-mt-3 flex flex-wrap items-center gap-2"
+          >
+            <input
+              value={other}
+              onChange={(e) => {
+                setOther(e.target.value.replace(/\D/g, "").slice(0, 5));
+                setOtherError("");
+              }}
+              inputMode="numeric"
+              autoComplete="off"
+              enterKeyHint="done"
+              placeholder="Pôr outra comanda"
+              aria-label="Pôr outra comanda neste grupo (número)"
+              className="h-10 min-w-0 flex-[1_1_10rem] rounded-lg border border-dashed border-primary-gold/35 bg-primary-black/50 px-3 text-sm text-primary-gold outline-none placeholder:text-primary-gold/55 focus:border-solid focus:border-primary-gold sm:max-w-56"
+            />
+            <button type="submit" disabled={!!busy || !other} className="flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/35 px-3 text-sm font-semibold text-primary-gold/85 hover:border-primary-gold hover:text-primary-gold disabled:cursor-default disabled:opacity-40">
+              <LuPlus size={14} aria-hidden /> Pôr
+            </button>
+            {otherError && <span role="alert" className="text-xs text-orange-200">{otherError}</span>}
+          </form>
+        )}
 
         {/* Resumo: cada conta com o total pelas regras */}
         <section aria-label="Resumo das contas" className="flex flex-col gap-2">

@@ -49,7 +49,7 @@ import {
   subscribePendingContas,
   updatePendingConta,
 } from "@/services/repositories/ContaRepository";
-import { cancelJob, resendJob, sendTestJob, subscribeAgents, subscribeOpenJobs } from "@/services/repositories/PrintJobRepository";
+import { cancelJob, resendJob, sendNotice, sendTestJob, subscribeAgents, subscribeOpenJobs } from "@/services/repositories/PrintJobRepository";
 import NightCloseModal, { type NightCloseServices } from "./nightCloseModal";
 import ClosingRulesTab from "./closingRulesTab";
 import { AlsoInNote } from "../carcassonne/settings-ui";
@@ -71,7 +71,7 @@ import { setSideDishAvailable, subscribeSideDishes } from "@/services/repositori
 const SOLD_OUT_SERVICES: SoldOutServices = { subscribeSideDishes, setSideDishAvailable, subscribeSoldOutItems, saveSoldOutItems };
 const EXTRAS_SERVICES = { subscribeExtras, saveExtras };
 
-const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, resendJob, cancelJob, cancelOrderLine, moveOrderLine, findContasByNumber, setComandaName, setComandaTable, subscribeClosingRules, subscribeOrdersSince, subscribePrepState, setPrepMarks };
+const LIVE_SERVICES: LiveServices = { subscribeOpenComandas, subscribeComandaOrders, subscribeJobs, resendJob, cancelJob, sendNotice, openEmptyComanda, cancelOrderLine, moveOrderLine, findContasByNumber, setComandaName, setComandaTable, subscribeClosingRules, subscribeOrdersSince, subscribePrepState, setPrepMarks };
 const CLOSE_SERVICES: CloseServices = {
   subscribeComandaOrders,
   subscribeClosingRules,

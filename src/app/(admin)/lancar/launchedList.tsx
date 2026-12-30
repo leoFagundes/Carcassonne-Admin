@@ -18,7 +18,8 @@ export default function LaunchedList({ orders, onRepeat }: { orders: ComandaOrde
           <li key={o.id} className="rounded-lg border border-primary-gold/10 bg-primary-black/30 px-2.5 py-2">
             <div className="flex items-baseline justify-between gap-2 text-[13px] text-primary-gold/80">
               <span>
-                {hour(o.createdAt)} · mesa {o.table} · {o.transfer ? `veio da ${o.transfer.fromNumber}` : o.waiterName || "garçom"}
+                <strong className="text-sm text-primary-gold">{o.transfer ? `Veio da ${o.transfer.fromNumber}` : o.waiterName || "Garçom"}</strong> · {hour(o.createdAt)} · mesa {o.table}
+                {o.transfer && o.waiterName ? ` · passado por ${o.waiterName}` : ""}
               </span>
               <span className="tabular-nums">{formatBRL(orderTotalCents(liveLines(o)))}</span>
             </div>

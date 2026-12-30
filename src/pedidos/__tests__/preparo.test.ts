@@ -331,3 +331,27 @@ describe("tela de preparo: estado compartilhado entre os aparelhos", () => {
     });
   });
 });
+
+describe("conta fechada sai da tela de preparo", () => {
+  const opts = { sectorOrder: SECTORS, sector: null, done: {}, hideClosed: true };
+  it("some quando a comanda não está mais aberta; antes de a lista chegar, nada some", () => {
+    const os = [order("1", T0, [line("a", "Chopp", 1, "Bar")]), order("2", T0, [line("b", "Suco", 1, "Bar")])];
+    expect(prepCards(os, { ...opts, currentTables: { "c-1": 5 } }).map((c) => c.orderId)).toEqual(["1"]);
+    expect(prepCards(os, { ...opts, hideClosed: false, currentTables: {} })).toHaveLength(2);
+  });
+  it("comanda cancelada continua, com o aviso", () => {
+    const os = [order("1", T0, [line("a", "Chopp", 1, "Bar")])];
+    const [c] = prepCards(os, { ...opts, currentTables: {}, canceledComandas: { "c-1": { at: T0, reason: "engano" } } });
+    expect(c.comandaCanceled?.reason).toBe("engano");
+  });
+  it("o que passou para uma comanda ainda aberta continua para fazer", () => {
+    const os = [
+      order("1", T0, [line("a", "Chopp", 1, "Bar"), line("b", "Batata", 2, "Cozinha")], { moved: { b: [{ qty: 1, byName: "X", at: T0, toNumber: 1005, toOrderId: "t" }] } }),
+      order("t", T0, [line("b", "Batata", 1, "Cozinha")], { transfer: { fromNumber: 1001, fromOrderId: "1" }, number: 1005 }),
+    ];
+    const [c, ...rest] = prepCards(os, { ...opts, currentTables: { "c-t": 8 } });
+    expect(rest).toEqual([]);
+    expect(c.sectors.flatMap((s) => s.items)).toEqual([{ qty: 1, name: "Batata", movedTo: "comanda 1005 · mesa 8" }]);
+    expect(prepCards(os, { ...opts, currentTables: {} })).toEqual([]);
+  });
+});

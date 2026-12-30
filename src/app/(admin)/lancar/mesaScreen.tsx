@@ -5,8 +5,9 @@
  * (ou de mesas juntas, "1,2") num envio só. Comanda nova nasce na primeira mesa. As comandas abertas na mesa já aparecem; "+ comanda" põe outra
  * (nova nasce na mesa; aberta em outra mesa muda para esta). Os botões das
  * comandas ligam e desligam ("Todas" marca todas, Alt+T); tocar num item põe 1
- * em cada marcada. Detalhes (acompanhamento, extras, ½, combo) escolhidos uma
- * vez valem para todas as marcadas. Na conferência, tocar num item muda, tira
+ * em cada marcada. Detalhes (acompanhamento, extras, ½): "Igual para todas" ou
+ * uma comanda por vez, com a faixa das comandas em cima. O que ficou sem
+ * completar abre em sequência ao enviar, dizendo de qual comanda é. Na conferência, tocar num item muda, tira
  * ou passa para outra comanda da mesa.
  * Envio: um pedido por comanda (a conta é por comanda), um depois do outro. Com a
  * regra "um papel por setor para a mesa", o último pedido cria os papéis da mesa
@@ -14,9 +15,10 @@
  * Desenho: docs/superpowers/specs/2026-12-15-mesa-regras-pedidos-design.md
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LuCheck, LuChevronUp, LuEraser, LuArrowLeft, LuMessageSquareText, LuPlus, LuSend, LuX } from "react-icons/lu";
+import { LuArrowRight, LuArrowRightLeft, LuCheck, LuChevronUp, LuEraser, LuArrowLeft, LuMessageSquareText, LuPlus, LuSend, LuTriangleAlert, LuX } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import { quickNotesFor, type ClosingRules } from "@/pedidos/closingRules";
+import { newSaleId } from "@/pedidos/catalog";
 import type { PedidosConfig } from "@/pedidos/config";
 import { addHalf, halfPendingLine, resolveHalf, halfName } from "@/pedidos/halfPizza";
 import { clearMesaDraft, writeMesaDraft } from "@/pedidos/launchDraft";
@@ -41,12 +43,32 @@ import {
   type OrderLine,
 } from "@/pedidos/orders";
 import { enqueue, isNetworkError, SEND_TIMEOUT_MS, sendErrorMessage, withTimeout, dequeue, type QueuedOrder } from "@/pedidos/sendQueue";
-import { addToSelected, copyLine, MAX_MESA_COMANDAS, moveLine, roundJobs, roundTableLabel, type MesaGroup, type RoundJob, type RoundPrint } from "@/pedidos/tableLaunch";
+import {
+  addToSelected,
+  changeLines,
+  copyChoices,
+  findLine,
+  MAX_MESA_COMANDAS,
+  moveLine,
+  nextPending,
+  pendingRefs,
+  roundJobs,
+  roundTableLabel,
+  sameItemRefs,
+  type LineRef,
+  type MesaGroup,
+  type RoundJob,
+  type RoundPrint,
+} from "@/pedidos/tableLaunch";
 import { buzz } from "@/pedidos/vibrate";
 import { isFromPreviousDay, staleComandaMessage } from "@/pedidos/workday";
 import { formatBRL } from "@/rental/money";
 import { useBackToClose } from "@/components/useBackToClose";
-import type { createRoundJobs, launchOrder, newOrderId, newPrintJobId, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
+import type { createRoundJobs, launchOrder, newOrderId, newPrintJobId, setComandaTable, subscribeOpenComandas } from "@/services/repositories/ComandaRepository";
+import type { sendNotice } from "@/services/repositories/PrintJobRepository";
+import { moveNotice } from "@/pedidos/notice";
+import { moveFailText, runMoves, type MesaMovePlan } from "@/pedidos/mesaMove";
+import MesaMoveSheet from "../pedidos/mesaMoveSheet";
 import { useShortcut, useShortcutLabel } from "../pedidos/shortcuts";
 import BottomSheet from "./bottomSheet";
 import ComandaLines from "./comandaLines";
@@ -66,6 +88,9 @@ export type MesaServices = {
   newOrderId: typeof newOrderId;
   newPrintJobId: typeof newPrintJobId;
   createRoundJobs: typeof createRoundJobs;
+  /** A mesa mudou de lugar: todas as comandas dela, e o aviso no papel. */
+  setComandaTable?: typeof setComandaTable;
+  sendNotice?: typeof sendNotice;
 };
 
 type Props = {
@@ -92,6 +117,8 @@ type Props = {
   /** Botão dos atalhos (computador). */
   help?: React.ReactNode;
   onNeedName: () => void;
+  /** A mesa mudou de lugar: a tela continua na mesa nova. */
+  onMoved: (table: number) => void;
   /** Favoritos da conta (categoria no cardápio). */
   favorites?: { groups: LaunchGroup[]; combos: LaunchCombo[] };
   /** Foto e descrição dos itens (segurar o item no cardápio). */
@@ -100,10 +127,14 @@ type Props = {
 
 const wantsDetails = (e: LaunchItem) => e.sides.length > 0 || e.addons.length > 0;
 
-/** Detalhes abertos: a linha numa comanda; ao fechar, vai igual para `copyTo`. */
-type Editing = { number: number; key: string; justAdded: boolean; copyTo: number[] };
+/**
+ * Detalhes abertos: as linhas por onde dá para andar (o item que acabou de
+ * entrar em cada comanda, ou tudo que falta completar) e a que está na tela.
+ * `same`: o que mudar vale para todas do mesmo item.
+ */
+type Editing = { refs: LineRef[]; at: number; justAdded: boolean; same: boolean };
 
-export default function MesaScreen({ tables, index, menu, config, rules, services, uid, waiterName, initial, printWarningFor, onSent, onExit, onLeave, onLaunched, help, onNeedName, favorites, info }: Props) {
+export default function MesaScreen({ tables, index, menu, config, rules, services, uid, waiterName, initial, printWarningFor, onSent, onExit, onLeave, onLaunched, help, onNeedName, onMoved, favorites, info }: Props) {
   const { addAlert } = useAlert();
   const [groups, setGroups] = useState<MesaGroup[]>(initial ?? []);
   const [selected, setSelected] = useState<number[]>([]);
@@ -122,6 +153,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
   const searchInput = useRef<HTMLInputElement>(null);
   const addInput = useRef<HTMLInputElement>(null);
   const vib = rules.vibrate;
+  const [moving, setMoving] = useState(false);
   // Esvaziou: o que estava, para o Desfazer (aparece na conferência)
   const [cleared, setCleared] = useState<{ text: string; before: MesaGroup[] } | null>(null);
   // Item tirado pelo − da lista (Desfazer)
@@ -290,11 +322,14 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
     buzz("add", vib);
   }
 
-  /** Item com detalhes: entra na primeira marcada e abre; ao fechar, vai igual para as outras. */
+  /** Item com detalhes: entra em todas as marcadas e abre já "Igual para todas" (dá para escolher uma por uma). */
   function withDetails(line: OrderLine) {
-    const [first, ...rest] = sel;
-    setGroups((gs) => addToSelected(gs, [first], (ls) => [...ls, line]));
-    setEditing({ number: first, key: line.key, justAdded: true, copyTo: rest });
+    const refs = sel.map((number, i) => ({ number, key: i === 0 ? line.key : newSaleId() }));
+    setGroups((gs) => gs.map((g) => {
+      const ref = refs.find((r) => r.number === g.number);
+      return ref ? { ...g, lines: [...g.lines, { ...line, key: ref.key }] } : g;
+    }));
+    setEditing({ refs, at: 0, justAdded: true, same: refs.length > 1 });
     setErr("");
     buzz("add", vib);
   }
@@ -359,7 +394,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
   }
 
   // ── Mudar o que já está ──
-  const lineOf = (n: number, key: string) => groups.find((g) => g.number === n)?.lines.find((l) => l.key === key) ?? null;
+  const lineOf = (n: number, key: string) => findLine(groups, { number: n, key });
   const setLine = (n: number, line: OrderLine) => setGroups((gs) => gs.map((g) => (g.number === n ? { ...g, lines: g.lines.map((l) => (l.key === line.key ? line : l)) } : g)));
   const dropLine = (n: number, key: string) => setGroups((gs) => gs.map((g) => (g.number === n ? { ...g, lines: g.lines.filter((l) => l.key !== key) } : g)));
 
@@ -378,20 +413,66 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
   function editLine(n: number, key: string) {
     const line = lineOf(n, key);
     if (!line) return;
-    if (line.tag) setFree({ tag: line.tag, number: n, key });
-    else setEditing({ number: n, key, justAdded: false, copyTo: [] });
+    if (line.tag) return setFree({ tag: line.tag, number: n, key });
+    // Falta completar: anda por tudo que falta na mesa. Completo: pelas comandas que têm este item
+    const refs = lineProblem(line, index) ? pendingRefs(groups, index) : sameItemRefs(groups, line);
+    setEditing({ refs, at: Math.max(0, refs.findIndex((r) => r.number === n && r.key === key)), justAdded: false, same: false });
+  }
+
+  /** Abre o primeiro que falta completar e vai de um em um. */
+  function completeAll() {
+    const refs = pendingRefs(groups, index);
+    if (refs.length) setEditing({ refs, at: 0, justAdded: false, same: false });
   }
 
   function closeEditor() {
-    if (editing?.copyTo.length) {
-      const { number, key, copyTo } = editing;
-      setGroups((gs) => copyLine(gs, number, key, copyTo));
-    }
     setEditing(null);
     setTimeout(() => searchInput.current?.focus({ preventScroll: true }), 0);
   }
 
-  const editingLine = editing ? lineOf(editing.number, editing.key) : null;
+  const editingRef = editing ? editing.refs[editing.at] : null;
+  const editingLine = editingRef ? findLine(groups, editingRef) : null;
+  /** As da lista com o mesmo item da que está na tela (com "Igual para todas", mudam juntas). */
+  const editingSame = editing && editingLine ? editing.refs.filter((r) => findLine(groups, r)?.code === editingLine.code) : [];
+  const nextAt = editing && editingLine ? nextPending(groups, editing.refs, editing.at, index) : null;
+  const changeEditing = (l: OrderLine) => editing && editingRef && setGroups((gs) => changeLines(gs, editingRef, l, editing.same ? editingSame : []));
+  /** Pronto: o próximo que falta, ou fecha. (Os dados novos já chegaram: a lista vem do estado mais recente.) */
+  const groupsNow = useRef(groups);
+  groupsNow.current = groups;
+  function editorDone() {
+    // O acompanhamento acabou de ser escolhido neste toque: espera a mudança entrar
+    const e = editing;
+    setTimeout(() => {
+      const at = e ? nextPending(groupsNow.current, e.refs, e.at, index) : null;
+      if (!e || at === null) closeEditor();
+      else setEditing({ ...e, at, same: false });
+    }, 0);
+  }
+  const dropEditing = () => {
+    if (!editing || !editingRef) return;
+    const gone = editing.same ? editingSame : [editingRef];
+    setGroups((gs) => gs.map((g) => ({ ...g, lines: g.lines.filter((l) => !gone.some((r) => r.number === g.number && r.key === l.key)) })));
+    const refs = editing.refs.filter((r) => !gone.includes(r));
+    const left = refs.findIndex((r) => {
+      const l = findLine(groups, r);
+      return !!l && !!lineProblem(l, index);
+    });
+    // Desistiu de uma: continua nas outras que ainda faltam
+    if (left >= 0) setEditing({ ...editing, refs, at: left, same: false });
+    else closeEditor();
+  };
+  /** "Igual para todas": o que esta já tem escolhido vai na hora para as outras. */
+  function toggleSame() {
+    if (!editing || !editingRef || !editingLine) return;
+    if (!editing.same && !lineProblem(editingLine, index)) setGroups((gs) => copyChoices(gs, editingRef, editingSame));
+    setEditing({ ...editing, same: !editing.same });
+  }
+  const nextLabel = (() => {
+    if (!editing || !editingLine || nextAt === null || lineProblem(editingLine, index)) return undefined;
+    const l = findLine(groups, editing.refs[nextAt]);
+    return l?.code === editingLine.code ? `Próxima: ${editing.refs[nextAt].number}` : `Próximo: ${l?.name}`;
+  })();
+  const refId = (r: LineRef) => `${r.number}:${r.key}`;
   const freeLine = free?.number != null && free.key ? lineOf(free.number, free.key) : null;
   const categoryOf = (l: OrderLine) => {
     const e = index.get(l.code);
@@ -403,14 +484,13 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
     if (sending) return;
     const toSend = groups.filter((g) => g.lines.length);
     if (!toSend.length) return;
-    for (const g of toSend) {
-      const bad = g.lines.find((l) => lineProblem(l, index));
-      if (bad) {
-        fail(`${g.number} · ${bad.name}: ${lineProblem(bad, index)}`);
-        return editLine(g.number, bad.key);
-      }
-      if (stale(g.number)) return fail(staleComandaMessage(openBy.get(g.number)!));
+    const bad = pendingRefs(toSend, index);
+    if (bad.length) {
+      const l = findLine(toSend, bad[0])!;
+      fail(bad.length === 1 ? `${bad[0].number} · ${l.name}: ${lineProblem(l, index)}` : `Falta completar ${bad.length} itens antes de enviar.`);
+      return completeAll();
     }
+    for (const g of toSend) if (stale(g.number)) return fail(staleComandaMessage(openBy.get(g.number)!));
     if (!waiterName) return onNeedName();
     setSending(true);
     setErr("");
@@ -538,7 +618,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
   }
 
   // ── Atalhos ──
-  const bare = !editingLine && !free && !picker && !review;
+  const bare = !editingLine && !free && !picker && !review && !moving;
   useShortcut("lancar.enviar", () => void send(), !sending);
   useShortcut("lancar.todas", toggleAll, bare);
   useShortcut("lancar.busca", () => searchInput.current?.focus(), bare);
@@ -546,6 +626,31 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
   useShortcut("lancar.avulso", () => openFree("avulso"), bare);
   useShortcut("lancar.obs", () => openFree("obs"), bare);
   const keys = { todas: useShortcutLabel("lancar.todas"), send: useShortcutLabel("lancar.enviar") };
+
+  // ── A mesa mudou de lugar ──
+  const hereNow = (openList ?? []).filter((c) => tables.includes(c.table) && !stale(c.number));
+  async function moveMesa(plan: Extract<MesaMovePlan, { ok: true }>, notice: string[]) {
+    if (!services.setComandaTable) return;
+    const r = await runMoves(plan.moves, services.setComandaTable);
+    setMoving(false);
+    if (r.failed.length) {
+      console.error("Erro ao mudar a mesa de lugar:", r.error);
+      addAlert(moveFailText(r));
+    }
+    if (!r.done.length) return;
+    // Alguma ficou para trás: a tela continua onde está
+    if (!r.failed.length) onMoved(r.done[0].to);
+    let text = plan.message;
+    if (notice.length && services.sendNotice)
+      try {
+        await services.sendNotice(moveNotice(plan.from, r.done[0].to, r.done.map((m) => m.number)), notice);
+        text = `${plan.message} Aviso enviado para ${notice.join(" e ")}.`;
+      } catch (e) {
+        console.error("Erro ao imprimir o aviso da mudança:", e);
+        text = `${plan.message} O aviso não foi para a impressora.`;
+      }
+    if (!r.failed.length) addAlert(text);
+  }
 
   // ── Peças da tela ──
   const allOn = groups.length > 0 && groups.filter((g) => !stale(g.number)).every((g) => selected.includes(g.number));
@@ -555,10 +660,12 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
     if (!c) return multi ? `nova · mesa ${tables[0]}` : "nova";
     if (isFromPreviousDay(c, Date.now())) return "dia anterior";
     if (!tables.includes(c.table)) return `era mesa ${c.table}`;
-    return multi ? `mesa ${c.table} · ${formatBRL(c.totalCents)}` : formatBRL(c.totalCents);
+    const has = c.orderCount === 0 ? "sem pedido" : formatBRL(c.totalCents);
+    return multi ? `mesa ${c.table} · ${has}` : has;
   };
 
-  const unfinished = withLines.some((g) => g.lines.some((l) => lineProblem(l, index)));
+  const unfinishedCount = pendingRefs(withLines, index).length;
+  const unfinished = unfinishedCount > 0;
   const groupList = (
     <div className="flex flex-col gap-4">
       {cleared && (
@@ -584,6 +691,18 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
             setRemoved(null);
           }}
         />
+      )}
+      {unfinished && (
+        <button
+          type="button"
+          onClick={completeAll}
+          disabled={sending}
+          className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-orange-300/45 bg-orange-300/[0.08] px-3 py-2 text-left text-sm font-semibold text-orange-200 transition-colors hover:border-orange-300 disabled:opacity-50"
+        >
+          <LuTriangleAlert size={16} className="shrink-0" aria-hidden />
+          <span className="min-w-0 flex-1">{unfinishedCount === 1 ? "Completar 1 item" : `Completar ${unfinishedCount} itens, um por um`}</span>
+          <LuArrowRight size={16} className="shrink-0" aria-hidden />
+        </button>
       )}
       {withLines.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-8 text-center text-sm text-primary-gold/80">Marque as comandas e toque nos itens do cardápio.</p>}
       {withLines.length > 1 && (
@@ -659,6 +778,18 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
             <span className="text-xs font-semibold uppercase tracking-wider text-primary-gold/80">{multi ? "Mesas juntas" : "Mesa"}</span>
             <span className="font-mono text-2xl font-bold leading-tight text-primary-gold max-md:truncate max-md:text-xl">{tables.join(" + ")}</span>
           </span>
+          {services.setComandaTable && hereNow.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setMoving(true)}
+              title="A mesa mudou de lugar: todas as comandas passam para a mesa nova"
+              aria-label="Mudar a mesa de lugar"
+              disabled={sending}
+              className="flex h-10 min-w-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary-gold/20 px-2.5 text-[13px] font-semibold text-primary-gold/85 hover:border-primary-gold/50 hover:text-primary-gold disabled:opacity-50"
+            >
+              <LuArrowRightLeft size={15} aria-hidden /> <span className="hidden sm:inline">Mudar de mesa</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={leave}
@@ -892,21 +1023,40 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
         </BottomSheet>
       )}
 
-      {editing && editingLine && (
+      {moving && hereNow.length > 0 && (
+        <MesaMoveSheet comandas={hereNow} open={openList ?? []} sectors={services.sendNotice ? config.sectors : []} onMove={moveMesa} onClose={() => setMoving(false)} />
+      )}
+
+      {editing && editingRef && editingLine && (
         <LineEditor
           line={editingLine}
           index={index}
           justAdded={editing.justAdded}
           quickNotes={quickNotesFor(rules.quickNotes, categoryOf(editingLine))}
-          onChange={(l) => setLine(editing.number, l)}
-          onRemove={() => {
-            dropLine(editing.number, editing.key);
-            setEditing(null);
-          }}
+          onChange={changeEditing}
+          onRemove={dropEditing}
           onClose={closeEditor}
-          moveTargets={editing.justAdded ? [] : groups.map((g) => g.number).filter((n) => n !== editing.number && !stale(n))}
+          onDone={editorDone}
+          next={nextLabel}
+          mesa={{
+            // Só as comandas com este item; os outros itens que faltam vêm depois, pelo botão de baixo
+            tabs: editingSame.flatMap((r) => {
+              const l = findLine(groups, r);
+              if (!l) return [];
+              const p = lineProblem(l, index);
+              return [{ id: refId(r), number: r.number, name: l.name, note: p ? (/^Escolha o acomp/.test(p) ? "falta escolher" : p.replace(/\.$/, "")) : l.side || (l.half ? l.half.names.join(" + ") : "") || (l.qty > 1 ? `${l.qty}x` : "completo"), done: !p, current: r === editingRef }];
+            }),
+            left: editing.refs.filter((r) => {
+              const l = findLine(groups, r);
+              return !!l && !!lineProblem(l, index);
+            }).length,
+            // Tocar numa comanda: passa a ser só ela
+            onPick: (id) => setEditing({ ...editing, at: editing.refs.findIndex((r) => refId(r) === id), same: false }),
+            same: editingSame.length > 1 ? { count: editingSame.length, on: editing.same, onToggle: toggleSame } : null,
+          }}
+          moveTargets={editing.justAdded || editing.same ? [] : groups.map((g) => g.number).filter((n) => n !== editingRef.number && !stale(n))}
           onMove={(to) => {
-            setGroups((gs) => moveLine(gs, editing.number, editing.key, to));
+            setGroups((gs) => moveLine(gs, editingRef.number, editingRef.key, to));
             setEditing(null);
             addAlert(`Passou para a comanda ${to}.`);
           }}

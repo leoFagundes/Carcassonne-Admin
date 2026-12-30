@@ -112,12 +112,12 @@ export function subscribeOpenComanda(key: string, onData: (c: Comanda | null) =>
  * paga a entrada. A comanda nasce aberta e vazia, e o fechamento cobra só a
  * entrada. Se já estiver aberta, devolve a mesma. Devolve o id.
  */
-export async function openEmptyComanda(input: { number: number; table: number }): Promise<string> {
+export async function openEmptyComanda(input: { number: number; table: number; /** Quem entregou (padrão: o nome da conta). */ byName?: string }): Promise<string> {
   const user = me();
   if (!Number.isInteger(input.number) || input.number < 1 || input.number > 99999) throw new Error("Número de comanda inválido.");
   if (!Number.isInteger(input.table) || input.table < 1 || input.table > 999) throw new Error("Informe a mesa (1 a 999).");
   const key = comandaKey(input.number, TREINO);
-  const byName = user.displayName || user.email || "Admin";
+  const byName = (input.byName || user.displayName || user.email || "Admin").slice(0, 60);
   return runTransaction(db, async (tx) => {
     const pointerRef = doc(db, COMANDAS_ABERTAS, key);
     const pointer = await tx.get(pointerRef);
