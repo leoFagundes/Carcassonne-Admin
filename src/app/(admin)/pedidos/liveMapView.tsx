@@ -16,7 +16,7 @@ import { SEED_PLAN } from "@/floorplan/seed";
 import type { DayPlan, FloorPlan } from "@/floorplan/types";
 import { idleLabel, idleMinutes } from "@/pedidos/idle";
 import { itemSummary, liveMapView, MAP_STATE_META, shortBRL, tableNumberOf, type MapTableInfo, type MapTableState } from "@/pedidos/liveMap";
-import { liveValueText, type LiveValue } from "@/pedidos/liveTotal";
+import { liveValueParts, liveValueText, type LiveValue } from "@/pedidos/liveTotal";
 import type { Comanda, ComandaOrder } from "@/pedidos/orders";
 import { workdayDate } from "@/pedidos/workday";
 import { formatBRL } from "@/rental/money";
@@ -238,7 +238,7 @@ export default function LiveMapView({ comandas, services, now, printed, idle, fr
                   <button
                     type="button"
                     onClick={() => onMesa(selInfo.comandas, selInfo.table)}
-                    className="flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary-gold/35 text-xs font-semibold text-primary-gold/85 hover:border-primary-gold hover:text-primary-gold"
+                    className="flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary-gold/35 text-xs font-semibold text-primary-gold/85 hover:border-primary-gold hover:text-primary-gold"
                   >
                     <LuReceiptText size={14} aria-hidden /> Contas da mesa ({selInfo.comandas.length} comandas)
                   </button>
@@ -248,7 +248,7 @@ export default function LiveMapView({ comandas, services, now, printed, idle, fr
                     type="button"
                     onClick={() => onMoveMesa(selInfo.table)}
                     title="Todas as comandas daqui passam para outra mesa"
-                    className="flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary-gold/20 text-xs font-semibold text-primary-gold/75 hover:border-primary-gold hover:text-primary-gold"
+                    className="flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary-gold/20 text-xs font-semibold text-primary-gold/75 hover:border-primary-gold hover:text-primary-gold"
                   >
                     <LuArrowRightLeft size={14} aria-hidden /> Mudar a mesa de lugar
                   </button>
@@ -288,12 +288,12 @@ function StateChip({ state }: { state: MapTableState }) {
   );
 }
 
-/** O valor, com "entrada" ou "consumo" embaixo. */
-function ValueTag({ value, size }: { value: LiveValue; size: string }) {
+/** O valor, com o consumo e a entrada embaixo (`brief`, na lista estreita: só "com entrada"). */
+function ValueTag({ value, size, brief }: { value: LiveValue; size: string; brief?: boolean }) {
   return (
     <span className="flex shrink-0 flex-col items-end leading-tight">
       <span className={`${size} text-primary-gold tabular-nums`}>{formatBRL(value.cents)}</span>
-      {value.label && <span className="text-[11px] text-primary-gold/60">{value.label}</span>}
+      {value.kind && <span className="max-w-32 text-right text-[11px] text-primary-gold/60 tabular-nums sm:max-w-none">{brief && value.kind === "soma" ? "com entrada" : liveValueParts(value)}</span>}
     </span>
   );
 }
@@ -314,7 +314,7 @@ function TableList({ valueOf, busy, offMap, onPick }: { valueOf: Props["valueOf"
           {info.comandas.length} {info.comandas.length === 1 ? "comanda" : "comandas"} · {info.comandas.map((c) => c.number).join(", ")}
           <span className="sr-only"> · {info.state === "esquecida" ? "esquecida" : MAP_STATE_META[info.state].label}</span>
         </span>
-        <ValueTag value={valueOf(info.comandas)} size="text-sm font-semibold" />
+        <ValueTag value={valueOf(info.comandas)} size="text-sm font-semibold" brief />
       </button>
     </li>
   );

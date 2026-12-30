@@ -25,6 +25,7 @@ import type { Comanda, ComandaOrder } from "@/pedidos/orders";
 import { pendingFor, type PendingConta } from "@/pedidos/pendingConta";
 import { sameWorkday } from "@/pedidos/workday";
 import { groupIds, initialAssign, lockedIds, normalizeAssign, planGroups, ruleNotes, withContaMates } from "@/pedidos/tableContas";
+import { coveredEntradas, liveValue, liveValueText } from "@/pedidos/liveTotal";
 import { formatBRL } from "@/rental/money";
 import BottomSheet from "../lancar/bottomSheet";
 import { LayerKeydown, isTypingTarget } from "../lancar/layers";
@@ -120,6 +121,8 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
     [loading, rules, JSON.stringify(groups), relevant, orders, byId, billing.combos, cortesias],
   );
   const bills = results?.map((r) => r.bill) ?? null;
+  // Entradas que o Passaporte de um combo já cobre, nas contas como estão agora nesta janela
+  const covered = new Set(plans.flatMap((p) => [...coveredEntradas(p.ids.map((id) => byId.get(id)!), Object.fromEntries(p.ids.map((id) => [id, billLinesFromOrders(orders[id] ?? [])])), [{ comandaIds: p.ids, adjustments: p.pending?.adjustments ?? [] }], rules, 0)]));
   const lineIdsOf = (id: string) => new Set(billLinesFromOrders(orders[id] ?? []).map((l) => l.id));
   /** As cortesias de itens da comanda, como a conta dela está agora. */
   const cortesiasOf = (id: string): Adjustment[] => {
@@ -313,15 +316,15 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                 onPointerDownCapture={() => setRowAt(j)}
                 className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border bg-secondary-black/50 px-3 py-2 ${on ? "border-primary-gold/60" : "border-primary-gold/15"}`}
               >
-                <span className="flex min-w-[6.5rem] flex-col leading-tight">
+                <span className="flex min-w-0 flex-1 flex-col leading-tight sm:min-w-[6.5rem] sm:flex-none">
                   <span className="font-mono text-lg font-bold text-primary-gold">{c.number}</span>
                   <span className="text-[11px] text-primary-gold/65 tabular-nums">
-                    mesa {c.table} · {formatBRL(c.totalCents)}
+                    mesa {c.table} · {liveValueText(liveValue([c], rules, c.openedAt ?? 0, covered))}
                     {st && <span className={`ml-1 ${st.tone}`}>· {st.text}</span>}
                   </span>
                 </span>
-                {/* No celular, os botões ficam embaixo; o número da conta, ao lado da comanda */}
-                <span className="order-last flex basis-full flex-wrap items-center gap-1.5 empty:hidden sm:order-none sm:basis-auto">
+                {/* No celular, só os ícones ao lado da comanda; os números das contas na linha de baixo */}
+                <span className="flex shrink-0 items-center gap-1.5 empty:hidden">
                   {billing.services.setComandaAniversariante && (
                     <button
                       type="button"
@@ -330,12 +333,13 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                       aria-checked={c.aniversariante}
                       disabled={!!anivBusy || !!busy}
                       onClick={() => void toggleAniv(c)}
+                      aria-label={`Aniversariante na comanda ${c.number}`}
                       title={c.aniversariante ? "Aniversariante: a entrada sai pela regra (tocar tira)" : "Marcar como aniversariante: a entrada sai pela regra"}
-                      className={`flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                      className={`flex h-10 min-w-10 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-colors disabled:opacity-60 sm:h-8 ${
                         c.aniversariante ? "border-pink-300/50 bg-pink-300/15 text-pink-100" : "border-primary-gold/20 text-primary-gold/65 hover:border-primary-gold/50 hover:text-primary-gold"
                       }`}
                     >
-                      {anivBusy === c.id ? <LuLoaderCircle size={13} className="animate-spin" aria-hidden /> : <LuCake size={13} aria-hidden />} Aniversariante
+                      {anivBusy === c.id ? <LuLoaderCircle size={13} className="animate-spin" aria-hidden /> : <LuCake size={13} aria-hidden className="max-sm:size-4" />} <span className="max-sm:hidden">Aniversariante</span>
                     </button>
                   )}
                   {billing.canDiscount && !onApply && (() => {
@@ -346,12 +350,14 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                         tabIndex={-1}
                         disabled={!!busy || !orders[id] || isLocked}
                         onClick={() => setCortesiaFor(id)}
+                        aria-label={`Cortesia na comanda ${c.number}${n ? `: ${n}` : ""}`}
                         title={isLocked ? "Tem pagamento lançado: mudar no fechamento" : "Escolher itens por conta da casa"}
-                        className={`flex h-8 cursor-pointer items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                        className={`flex h-10 min-w-10 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-colors disabled:opacity-50 sm:h-8 ${
                           n ? "border-pink-300/50 bg-pink-300/15 text-pink-100" : "border-primary-gold/20 text-primary-gold/65 hover:border-primary-gold/50 hover:text-primary-gold"
                         }`}
                       >
-                        <LuGift size={13} aria-hidden /> {n ? `Cortesia (${n})` : "Cortesia…"}
+                        <LuGift size={13} aria-hidden className="max-sm:size-4" /> <span className="max-sm:hidden">{n ? `Cortesia (${n})` : "Cortesia…"}</span>
+                        {n > 0 && <span className="sm:hidden">{n}</span>}
                       </button>
                     );
                   })()}
@@ -362,7 +368,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                   }}
                   role="radiogroup"
                   aria-label={`Conta da comanda ${c.number}`}
-                  className="ml-auto flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1.5 sm:flex-initial"
+                  className="flex min-w-0 basis-full flex-wrap items-center gap-1.5 sm:ml-auto sm:basis-auto sm:justify-end"
                 >
                   {isLocked && <LuLock size={13} className="text-orange-200/70" aria-label="Tem pagamento: mudar no fechamento" />}
                   {Array.from({ length: count }, (_, n) => {

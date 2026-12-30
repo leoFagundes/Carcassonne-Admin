@@ -2,8 +2,8 @@
 
 /**
  * Pagamento da conta, num quadro só:
- *   1. Total, pago e o que falta (sempre à vista).
- *   2. Dividir? Não (um ou vários pagamentos com o valor que quiser), igual,
+ *   1. Título e, com pagamento lançado, o que já entrou e o que falta.
+ *   2. Dividir (abre no botão): Não (um ou vários pagamentos com o valor que quiser), igual,
  *      por comanda ou por item (cada linha marca quem divide).
  *   3. Dividida: cada parte é um cartão; a escolhida é quem paga agora (o valor
  *      já vem com o que ela deve). Ao registrar, passa para a próxima que deve.
@@ -11,7 +11,8 @@
  * Teclado: o atalho (Alt+V, dá para trocar) vai para o valor; Enter registra.
  */
 import { forwardRef, useEffect, useMemo, useState, useRef } from "react";
-import { LuCheck, LuTrash2 } from "react-icons/lu";
+import { LuCheck, LuTrash2, LuUsers } from "react-icons/lu";
+import { Key } from "./quiet";
 import { amountToInput, parseAmountExpr } from "@/caixa/amounts";
 import type { CashMethod } from "@/caixa/types";
 import type { BillResult } from "@/pedidos/bill";
@@ -32,6 +33,8 @@ const MODES: { id: SplitMode; label: string }[] = [
 ];
 
 type Props = {
+  /** "Pagamento" ou "Pagamento da Conta 2". */
+  title?: string;
   bill: BillResult;
   methods: CashMethod[];
   /** Equipe do Caixa, para "Descontar do repique" (quem consumiu). */
@@ -93,10 +96,9 @@ function StaffMonthNote({ name, month, info, thisConta }: { name: string; month:
     </p>
   );
 }
-const label = "text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70";
 
 const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
-  { bill, methods, staff = [], staffMonth, teste = false, mode, onMode, people, onPeople, owners, onOwners, comandas, moves, onMoves, shares, baseShares = shares, over = [], absorbedBy = [], payments, remaining, comandaCount, onAdd, onRemove, shortcutsOn = false, serviceOn = false, onStaffMethod },
+  { title = "Pagamento", bill, methods, staff = [], staffMonth, teste = false, mode, onMode, people, onPeople, owners, onOwners, comandas, moves, onMoves, shares, baseShares = shares, over = [], absorbedBy = [], payments, remaining, comandaCount, onAdd, onRemove, shortcutsOn = false, serviceOn = false, onStaffMethod },
   amountRef,
 ) {
   const valueKey = useShortcutLabel("fechar.valor");
@@ -105,6 +107,8 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
   const methodsRef = useRef<HTMLDivElement>(null);
   useShortcut("fechar.pagamento", () => methodsRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus(), shortcutsOn && remaining > 0);
   const divided = mode !== "livre";
+  const [askSplit, setAskSplit] = useState(false);
+  const splitOpen = divided || askSplit;
   const parts = useMemo(() => partStatus(shares, payments), [shares, payments]);
   const overBy = useMemo(() => new Map(over.map((o) => [o.label, o.cents])), [over]);
   const note = overpayNote(over, absorbedBy, mode, parts.filter((p) => p.leftCents > 0).length);
@@ -207,32 +211,29 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
   const openParts = parts.filter((p) => p.leftCents > 0).map((p) => p.label);
 
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-primary-gold/15 bg-secondary-black/50 p-3" aria-labelledby="pay-title">
-      {/* 1. Situação */}
-      <div className="flex flex-col gap-2">
-        <h2 id="pay-title" className={label}>
-          Pagamento
+    <section className="flex flex-col gap-3 rounded-2xl border border-primary-gold/12 bg-secondary-black/40 p-3 sm:p-4" aria-labelledby="pay-title">
+      {/* 1. Título, dividir e, com pagamento lançado, o que falta */}
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="pay-title" className="text-base font-semibold text-primary-gold">
+          {title}
         </h2>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-primary-black/40 px-2 py-2">
-            <span className="block text-[11px] text-primary-gold/65">Total</span>
-            <span className="text-base font-bold tabular-nums text-primary-gold">{formatBRL(bill.totalCents)}</span>
-          </div>
-          <div className="rounded-xl bg-primary-black/40 px-2 py-2">
-            <span className="block text-[11px] text-primary-gold/65">Pago</span>
-            <span className="text-base font-bold tabular-nums text-primary-gold/85">{formatBRL(paid)}</span>
-          </div>
-          <div className={`rounded-xl px-2 py-2 ${remaining === 0 ? "bg-emerald-400/10" : "bg-orange-300/10"}`}>
-            <span className="block text-[11px] text-primary-gold/65">Falta</span>
-            <span className={`text-base font-bold tabular-nums ${remaining === 0 ? "text-emerald-300" : "text-orange-200"}`}>{formatBRL(remaining)}</span>
-          </div>
-        </div>
+        {!divided && (
+          <button type="button" aria-expanded={splitOpen} onClick={() => setAskSplit((v) => !v)} className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm text-primary-gold/75 hover:bg-primary-gold/10 hover:text-primary-gold">
+            <LuUsers size={14} aria-hidden /> {splitOpen ? "Não dividir" : "Dividir"}
+          </button>
+        )}
       </div>
+      {paid > 0 && remaining > 0 && (
+        <p className="flex items-baseline justify-between gap-2 text-sm text-primary-gold/75">
+          <span className="tabular-nums">Pago {formatBRL(paid)}</span>
+          <strong className="tabular-nums text-orange-200">Falta {formatBRL(remaining)}</strong>
+        </p>
+      )}
 
-      {/* 2. Dividir? */}
-      <div className="flex flex-col gap-2">
-        <span id="split-title" className="text-sm text-primary-gold/80">
-          Dividir a conta?
+      {/* 2. Dividir */}
+      <div className={splitOpen ? "flex flex-col gap-2" : "hidden"}>
+        <span id="split-title" className="sr-only">
+          Dividir a conta
         </span>
         <div
           role="radiogroup"
@@ -327,16 +328,12 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
             e.preventDefault();
             add();
           }}
-          className="flex flex-col gap-2.5 rounded-xl border border-primary-gold/20 bg-primary-black/30 p-3"
+          className="flex flex-col gap-3"
           aria-label={part ? `Pagamento ${ofPart(part.label)}` : "Novo pagamento"}
         >
-          <span className="flex items-center justify-between gap-2 text-sm font-semibold text-primary-gold">
-            {part ? `Pagamento ${ofPart(part.label)}` : "Novo pagamento"}
-            <span className="hidden text-[11px] font-normal text-primary-gold/60 lg:inline">
-              Forma <kbd className="rounded border border-primary-gold/20 px-1 text-[9px] text-primary-gold/60">{methodKey}</kbd> e setas
-            </span>
-          </span>
-          <div ref={methodsRef} role="radiogroup" aria-label="Forma de pagamento" onKeyDown={(e) => method && arrowKeys(e, methods.map((m) => m.id), method.id, setMethodId)} className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+          {part && <span className="text-sm font-semibold text-primary-gold">{`Pagamento ${ofPart(part.label)}`}</span>}
+          <div ref={methodsRef} role="radiogroup" aria-label="Forma de pagamento" onKeyDown={(e) => method && arrowKeys(e, methods.map((m) => m.id), method.id, setMethodId)} className={`relative grid grid-cols-2 gap-1.5 ${methods.length % 3 === 0 || methods.length > 4 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+            <Key>{methodKey}</Key>
             {methods.map((m) => {
               const on = m.id === method?.id;
               return (
@@ -354,10 +351,11 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
               );
             })}
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1">
+          <div className="grid auto-cols-fr grid-flow-col gap-2">
+            <label className="relative flex flex-col gap-1">
               <span className="text-[11px] text-primary-gold/65">
-                Valor <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[9px] text-primary-gold/60 lg:inline">{valueKey}</kbd>
+                Valor
+                <Key>{valueKey}</Key>
               </span>
               <input
                 ref={amountRef}
@@ -407,7 +405,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                   ))}
                 </select>
               </label>
-            ) : !part ? (
+            ) : !part && ((!!cents && cents < due) || !!person) ? (
               <label className="flex flex-col gap-1">
                 <span className="text-[11px] text-primary-gold/65">De quem (opcional)</span>
                 <input
@@ -448,23 +446,22 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
               {error}
             </p>
           )}
-          <button type="submit" className="h-12 cursor-pointer rounded-lg bg-primary-gold/90 text-sm font-bold text-primary-black transition hover:bg-primary-gold">
-            Registrar {cents && cents > 0 ? formatBRL(cents) : ""} {method ? `em ${method.name}` : ""} <span className="hidden font-normal opacity-60 sm:inline">Enter</span>
+          <button type="submit" className="h-12 cursor-pointer rounded-xl bg-primary-gold/90 text-sm font-bold text-primary-black transition hover:bg-primary-gold">
+            Registrar pagamento
           </button>
         </form>
       ) : (
         <p className="flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/[0.06] px-3 py-2.5 text-sm font-semibold text-emerald-300">
-          <LuCheck size={16} /> Tudo pago. Agora é só fechar a conta.
+          <LuCheck size={16} /> Tudo pago. Falta só fechar.
         </p>
       )}
 
       {/* Registrados */}
       {payments.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <span className={label}>Registrados</span>
           <ul className="flex flex-col gap-1">
             {payments.map((p) => (
-              <li key={p.id} className="flex items-center gap-2 rounded-lg border border-primary-gold/10 px-2.5 py-1.5 text-sm">
+              <li key={p.id} className="flex items-center gap-2 border-t border-primary-gold/10 pl-1 pt-1 text-sm">
                 <span className="flex min-w-0 flex-1 flex-col leading-tight">
                   <span className="text-primary-gold/90">
                     {p.methodName}

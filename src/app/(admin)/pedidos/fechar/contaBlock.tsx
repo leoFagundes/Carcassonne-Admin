@@ -12,7 +12,8 @@
  */
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
-import { LuCheck, LuFlaskConical, LuLoaderCircle, LuPrinter } from "react-icons/lu";
+import { LuCake, LuEllipsis, LuFlaskConical, LuIdCard, LuLoaderCircle, LuPrinter } from "react-icons/lu";
+import { Key, MenuCheck, QuietMenu } from "./quiet";
 import { useAlert } from "@/contexts/alertProvider";
 import { DEFAULT_METHODS } from "@/caixa/defaults";
 import type { CashMethod } from "@/caixa/types";
@@ -72,6 +73,8 @@ export type ContaSummary = {
   ready: boolean;
   /** Tem ajuste ou pagamento que ainda não ficou gravado (sair pede confirmação). */
   dirty: boolean;
+  /** Marcada como conta de teste. */
+  teste: boolean;
 };
 
 export type ContaHandle = {
@@ -209,6 +212,8 @@ export default function ContaBlock({
   // CPF na nota (opcional): vai junto com a conta para o Resumo do dia
   const [cpf, setCpf] = useState("");
   const [cpfError, setCpfError] = useState("");
+  const [cpfOpen, setCpfOpen] = useState(false);
+  const [birthOpen, setBirthOpen] = useState(false);
   // Começa como as regras mandam (uma vez; depois quem fecha decide)
   const printDefaultSet = useRef(false);
   useEffect(() => {
@@ -545,6 +550,7 @@ export default function ContaBlock({
     changed,
     ready: !!bill && !loading,
     dirty,
+    teste: canDiscount && teste,
   };
   const summaryJson = JSON.stringify(summary);
   useEffect(() => {
@@ -734,29 +740,22 @@ export default function ContaBlock({
 
   const freeUnits = (lineId: string | null) => (bill?.rows ?? []).filter((r) => r.lineId === lineId && !r.adjustment).reduce((s, r) => s + r.qty, 0);
 
-  const statusTag = !printed
-    ? pendingId
-      ? { text: "em montagem", tone: "bg-sky-300/15 text-sky-200" }
-      : null
-    : changed
-      ? { text: "impressa · muda", tone: "bg-orange-300/15 text-orange-200" }
-      : { text: "impressa", tone: "bg-amber-300/15 text-amber-200" };
-
   // ── Avisos do topo (conta escolhida) ──
   const top = (
     <>
       {printed && (
         <div className="mx-auto mt-2 flex max-w-6xl flex-col gap-1.5">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-primary-gold/70">
-            <span className="rounded bg-amber-300/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-amber-200">{many ? `${label} impressa` : "Conta impressa"}</span>
-            {printed.at ? `às ${new Date(printed.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}
-            {printed.byName && ` por ${printed.byName}`} · aguardando pagamento ({formatBRL(printed.totalCents)}). Mudanças aqui ficam salvas.
+            <span className="text-amber-200">
+              Impressa{printed.at ? ` às ${new Date(printed.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : ""}
+              {printed.byName && ` por ${printed.byName}`}
+            </span>
             <button
               type="button"
               onClick={() => void undoPrinted()}
               className={`cursor-pointer rounded px-1.5 py-0.5 underline-offset-2 hover:underline ${undoAsk ? "bg-invalid-color/15 font-semibold text-invalid-color" : "text-primary-gold/65"}`}
             >
-              {undoAsk ? "Desfazer mesmo? (as comandas continuam abertas)" : "Desfazer conta impressa"}
+              {undoAsk ? "Desfazer mesmo? (as comandas continuam abertas)" : "Desfazer"}
             </button>
           </p>
           {changed && (
@@ -780,14 +779,6 @@ export default function ContaBlock({
   // ── Pagamento (coluna da direita, conta escolhida) ──
   const side = (
     <>
-      {many && (
-        <p className="flex items-baseline justify-between gap-2 rounded-xl border border-primary-gold/40 bg-primary-gold/[0.07] px-3.5 py-2 text-sm font-semibold text-primary-gold">
-          <span>
-            Pagamento da {label} <span className="font-mono font-normal text-primary-gold/60">· {selected.map((c) => c.number).join(" + ")}</span>
-          </span>
-          <span className="tabular-nums">{formatBRL(total)}</span>
-        </p>
-      )}
       {tableSplits.length > 0 && (
         <TableSplitBanner
           splits={tableSplits}
@@ -803,6 +794,7 @@ export default function ContaBlock({
       {bill && payMethods ? (
         <PaymentArea
           ref={amountRef}
+          title={many ? `Pagamento da ${label}` : "Pagamento"}
           shortcutsOn={free}
           bill={bill}
           methods={payMethods}
@@ -838,32 +830,51 @@ export default function ContaBlock({
       ) : (
         <div className="h-40 animate-pulse rounded-2xl bg-primary-gold/5" />
       )}
-      {services.setComandaAniversariante && bill && (bill.rows.some((r) => r.type === "entrada") || selected.some((c) => c.aniversariante)) && (
-        <Aniversariantes comandas={selected} onToggle={(c, on) => services.setComandaAniversariante!(c.id, on)} />
-      )}
-      <div className="flex flex-col gap-1.5 rounded-2xl border border-primary-gold/12 bg-secondary-black/40 px-3.5 py-3">
-        <label htmlFor={`close-cpf-${slot.key}`} className="flex items-baseline justify-between gap-2 text-sm font-semibold text-primary-gold/85">
-          CPF na nota <span className="text-[11px] font-normal text-primary-gold/60">opcional</span>
-        </label>
-        <input
-          id={`close-cpf-${slot.key}`}
-          value={cpf}
-          inputMode="numeric"
-          autoComplete="off"
-          placeholder="000.000.000-00"
-          aria-invalid={!!cpfError}
-          aria-describedby={`close-cpf-hint-${slot.key}`}
-          onChange={(e) => {
-            setCpf(maskCpf(e.target.value));
-            setCpfError("");
-          }}
-          onBlur={() => setCpfError(cpfProblem(cpf) ?? "")}
-          className={`h-10 rounded-lg border bg-secondary-black px-3 font-mono text-base tabular-nums text-primary-gold outline-none placeholder:text-primary-gold/45 sm:text-sm ${cpfError ? "border-orange-300/70" : "border-primary-gold/25 focus:border-primary-gold"}`}
-        />
-        <p id={`close-cpf-hint-${slot.key}`} className={`text-[11px] ${cpfError ? "text-orange-300" : cpf && !cpfProblem(cpf) ? "text-emerald-300/80" : "text-primary-gold/60"}`}>
-          {cpfError || (cpf && !cpfProblem(cpf) ? "CPF certo. Sai no Resumo do dia (aba Contas)." : "Se o cliente pedir. Dá para pôr depois, na aba Contas.")}
-        </p>
-      </div>
+      {(() => {
+        const birth = !!services.setComandaAniversariante && !!bill && (bill.rows.some((r) => r.type === "entrada") || selected.some((c) => c.aniversariante));
+        const marked = selected.filter((c) => c.aniversariante);
+        const showCpf = cpfOpen || !!cpfError;
+        const small = "flex h-10 flex-auto cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-sm transition-colors";
+        const off = "border-primary-gold/15 text-primary-gold/75 hover:border-primary-gold/45 hover:text-primary-gold";
+        return (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap gap-2">
+              <button type="button" aria-expanded={showCpf} onClick={() => setCpfOpen((v) => !v)} className={`${small} ${cpf || showCpf ? "border-primary-gold/45 text-primary-gold" : off}`}>
+                <LuIdCard size={15} aria-hidden /> {cpf && !showCpf ? <span className="font-mono tabular-nums">{cpf}</span> : "CPF na nota"}
+              </button>
+              {birth && (
+                <button type="button" aria-expanded={birthOpen} onClick={() => setBirthOpen((v) => !v)} className={`${small} ${marked.length ? "border-pink-300/45 text-pink-100" : birthOpen ? "border-primary-gold/45 text-primary-gold" : off}`}>
+                  <LuCake size={15} aria-hidden /> Aniversariante{marked.length > 0 && multi && <span className="font-mono">{marked.map((c) => c.number).join(", ")}</span>}
+                </button>
+              )}
+            </div>
+            {birth && birthOpen && <Aniversariantes comandas={selected} onToggle={(c, on) => services.setComandaAniversariante!(c.id, on)} />}
+            {showCpf && (
+              <div className="flex flex-col gap-1.5">
+                <input
+                  autoFocus
+                  value={cpf}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="000.000.000-00"
+                  aria-label="CPF na nota (opcional)"
+                  aria-invalid={!!cpfError}
+                  aria-describedby={`close-cpf-hint-${slot.key}`}
+                  onChange={(e) => {
+                    setCpf(maskCpf(e.target.value));
+                    setCpfError("");
+                  }}
+                  onBlur={() => setCpfError(cpfProblem(cpf) ?? "")}
+                  className={`h-11 rounded-lg border bg-secondary-black px-3 font-mono text-base tabular-nums text-primary-gold outline-none placeholder:text-primary-gold/45 ${cpfError ? "border-orange-300/70" : "border-primary-gold/25 focus:border-primary-gold"}`}
+                />
+                <p id={`close-cpf-hint-${slot.key}`} className={`text-[11px] ${cpfError ? "text-orange-300" : cpf && !cpfProblem(cpf) ? "text-emerald-300/80" : "text-primary-gold/60"}`}>
+                  {cpfError || (cpf && !cpfProblem(cpf) ? "CPF certo." : "Dá para pôr depois, na aba Contas.")}
+                </p>
+              </div>
+            )}
+          </div>
+        );
+      })()}
       {lateDay && (
         <fieldset className="flex flex-col gap-2 rounded-2xl border border-orange-300/35 bg-orange-300/[0.05] px-3.5 py-3">
           <legend className="sr-only">Em que dia o pagamento entrou</legend>
@@ -912,11 +923,11 @@ export default function ContaBlock({
       )}
       <div className="flex flex-col leading-tight">
         <span className="text-xl font-bold text-primary-gold tabular-nums">
-          {many && <span className="mr-1.5 text-xs font-semibold uppercase tracking-wider text-primary-gold/60">{label}</span>}
+          {many && <span className="mr-1.5 text-xs font-semibold uppercase tracking-wider text-primary-gold/60 max-sm:block max-sm:text-[10px]">{label}</span>}
           {formatBRL(total)}
         </span>
-        <span className={`text-xs tabular-nums ${overpaid ? "text-orange-300" : remaining === 0 ? "text-emerald-300" : "text-primary-gold/70"}`}>
-          {overpaid ? `Pago a mais: ${formatBRL(overpaid)}` : remaining === 0 ? "Tudo pago" : `Falta ${formatBRL(remaining)}`}
+        <span className={`text-xs tabular-nums empty:hidden ${overpaid ? "text-orange-300" : remaining === 0 ? "text-emerald-300" : "text-primary-gold/70"}`}>
+          {overpaid ? `Pago a mais: ${formatBRL(overpaid)}` : remaining === 0 ? "Tudo pago" : paid > 0 ? `Falta ${formatBRL(remaining)}` : ""}
         </span>
       </div>
       {error && (
@@ -924,65 +935,38 @@ export default function ContaBlock({
           {error}
         </p>
       )}
-      {/* Celular e tablet: total e "Fechar conta" na primeira linha; imprimir embaixo */}
-      <div className="order-2 flex basis-full flex-wrap items-center gap-2 lg:order-none lg:ml-auto lg:basis-auto">
+      <div className="ml-auto flex items-center gap-2">
+        <QuietMenu label="Mais opções" className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border transition-colors ${teste ? "border-violet-300/60 text-violet-200" : "border-primary-gold/15 text-primary-gold/75 hover:border-primary-gold/45"}`} button={<LuEllipsis size={18} aria-hidden />}>
+          {() => (
+            <>
+              <MenuCheck on={printOnClose} label="Imprimir ao fechar" hint="A via com os pagamentos" onToggle={() => setPrintOnClose((v) => !v)} />
+              {canDiscount && <MenuCheck on={teste} label="Conta de teste" hint="Fica fora das vendas e do total do dia" onToggle={() => setTeste((v) => !v)} />}
+            </>
+          )}
+        </QuietMenu>
         <button
           type="button"
           disabled={!bill || loading || busy !== null}
           onClick={() => void print()}
-          className="flex h-11 flex-auto cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-primary-gold/30 px-2.5 text-sm sm:px-3 lg:flex-none text-primary-gold/85 transition-colors hover:border-primary-gold disabled:opacity-40"
+          aria-label={many ? `Imprimir a ${label}` : "Imprimir a conta"}
+          title={printed ? "Imprimir de novo" : "Imprimir a conta"}
+          className="relative flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-primary-gold/25 text-sm text-primary-gold/85 transition-colors hover:border-primary-gold disabled:opacity-40 sm:px-4"
         >
-          {busy === "print" ? <LuLoaderCircle size={15} className="animate-spin" /> : <LuPrinter size={15} />}{" "}
-          <span className="sm:hidden">{printed ? "Reimprimir" : "Imprimir"}</span>
-          <span className="hidden sm:inline">{printed ? (many ? `Imprimir a ${label} de novo` : "Imprimir de novo") : many ? `Imprimir a ${label}` : "Imprimir conta"}</span>
-          <kbd className="hidden rounded border border-primary-gold/20 px-1 text-[10px] text-primary-gold/60 lg:inline">{printKey}</kbd>
+          {busy === "print" ? <LuLoaderCircle size={16} className="animate-spin" /> : <LuPrinter size={16} />}
+          <span className="max-sm:hidden">{printed ? "Imprimir de novo" : "Imprimir"}</span>
+          <Key>{printKey}</Key>
         </button>
-        <label
-          className={`flex h-11 flex-auto cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-2.5 text-xs sm:px-3 lg:flex-none font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary-gold/60 ${
-            printOnClose
-              ? "border-primary-gold/50 bg-primary-gold/[0.09] text-primary-gold"
-              : "border-primary-gold/15 text-primary-gold/60 hover:border-primary-gold/35 hover:text-primary-gold/85"
-          }`}
-        >
-          <input type="checkbox" checked={printOnClose} onChange={(e) => setPrintOnClose(e.target.checked)} className="sr-only" />
-          <span
-            aria-hidden
-            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${printOnClose ? "border-primary-gold bg-primary-gold text-primary-black" : "border-primary-gold/40"}`}
-          >
-            {printOnClose && <LuCheck size={11} strokeWidth={3} />}
-          </span>
-          <LuPrinter size={13} aria-hidden className="opacity-80 max-sm:hidden" />
-          Imprimir ao fechar
-        </label>
-        {canDiscount && (
-          <label
-            title="Fica fora das estatísticas e do total do dia; dá para apagar depois na aba Contas"
-            className={`flex h-11 flex-auto cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-dashed px-2.5 text-xs sm:px-3 lg:flex-none font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet-300/60 ${
-              teste
-                ? "border-violet-300/70 bg-[repeating-linear-gradient(135deg,rgba(196,181,253,0.16)_0_7px,transparent_7px_14px)] text-violet-100"
-                : "border-violet-300/30 text-violet-200/55 hover:border-violet-300/55 hover:text-violet-100/85"
-            }`}
-          >
-            <input type="checkbox" checked={teste} onChange={(e) => setTeste(e.target.checked)} className="sr-only" />
-            <span
-              aria-hidden
-              className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] border transition-colors ${teste ? "border-violet-300 bg-violet-300 text-[#1b1530]" : "border-violet-300/45"}`}
-            >
-              {teste && <LuCheck size={11} strokeWidth={3} />}
-            </span>
-            <LuFlaskConical size={13} aria-hidden className="opacity-80 max-sm:hidden" />
-            Teste
-          </label>
-        )}
       </div>
       <button
         type="button"
         disabled={!canFinish}
         onClick={() => void finish()}
-        className="order-1 ml-auto flex h-11 cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-b from-[#f0d382] to-primary-gold px-5 text-sm font-semibold text-primary-black shadow-[0_10px_26px_-12px_rgba(230,197,107,0.6)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40 lg:order-none lg:ml-0"
+        aria-label={many ? `Fechar a ${label}` : "Fechar conta"}
+        className="relative flex h-11 cursor-pointer items-center gap-2 rounded-xl bg-primary-gold px-4 text-sm font-bold text-primary-black transition hover:brightness-105 disabled:cursor-not-allowed disabled:bg-primary-gold/15 disabled:text-primary-gold/55 sm:px-5"
       >
         {busy === "close" ? <LuLoaderCircle size={15} className="animate-spin" /> : null}
-        {many ? `Fechar a ${label}` : "Fechar conta"} <span className="hidden font-normal opacity-60 lg:inline">{finishKey}</span>
+        Fechar<span className="-ml-1 max-sm:hidden">{many ? `a ${label}` : "a conta"}</span>
+        <Key>{finishKey}</Key>
       </button>
     </>
   );
@@ -1047,13 +1031,6 @@ export default function ContaBlock({
           hidden={!active}
           className={active ? "flex flex-col gap-3" : "hidden"}
         >
-          <h2 className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="text-base font-semibold text-primary-gold">
-              {label} <span className="font-mono text-primary-gold/70">· {selected.map((c) => c.number).join(" + ") || "sem comanda"}</span>
-            </span>
-            {statusTag && <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${statusTag.tone}`}>{statusTag.text}</span>}
-            {paid > 0 && <span className="rounded bg-emerald-300/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200">{remaining === 0 ? "pago" : `pago ${formatBRL(paid)}`}</span>}
-          </h2>
           {(ordersFailed || rulesFailed) && (
             <p className="rounded-xl border border-orange-300/30 px-3 py-2 text-xs text-orange-200">
               {rulesFailed ? "Não foi possível ler as regras do fechamento." : "Não foi possível ler os pedidos."} Confira a internet e se as regras do banco foram publicadas.

@@ -43,7 +43,8 @@ import type { MenuPick } from "./fechar/addToBill";
 import { useShortcut } from "./shortcuts";
 import type { AutoCombo, ClosingRules } from "@/pedidos/closingRules";
 import { idleLabel, idleMinutes, isIdle } from "@/pedidos/idle";
-import { liveValue, liveValueText } from "@/pedidos/liveTotal";
+import { coveredEntradas, liveValue, liveValueParts, liveValueText } from "@/pedidos/liveTotal";
+import { useComboPassports } from "./useComboPassports";
 import { groupByTable, linkTables, onlyShown } from "@/pedidos/tables";
 import { isFromPreviousDay } from "@/pedidos/workday";
 import type { findContasByNumber, subscribeClosingRules } from "@/services/repositories/ContaRepository";
@@ -384,8 +385,10 @@ export default function LiveComandas({
   // Mapa: mesa escolhida pela busca (Enter)
   const [mapFocus, setMapFocus] = useState<{ table: number; key: number } | null>(null);
   const isPrinted = useCallback((c: Comanda) => { const p = pendingFor(pendings, c.id); return !!p && p.printedAt !== null; }, [pendings]);
-  /** O valor na tela: a entrada enquanto não há consumo; depois, o consumo. */
-  const valueOf = useCallback((list: Comanda[]) => liveValue(list, rules, now), [rules, now]);
+  /** O valor na tela: consumo + entrada (sem a do aniversariante e a que o Passaporte do combo cobre). */
+  const combos = useComboPassports(comandas, services.subscribeComandaOrders, !!rules?.entrada.enabled);
+  const covered = useMemo(() => coveredEntradas(comandas ?? [], combos, pendings, rules, now), [comandas, combos, pendings, rules, now]);
+  const valueOf = useCallback((list: Comanda[]) => liveValue(list, rules, now, covered), [rules, now, covered]);
   const isIdleNow = useCallback((c: Comanda) => isIdle(c, rules?.idleAlert.enabled ? rules.idleAlert : null, now), [rules, now]);
   const isFreshNow = useCallback((c: Comanda) => c.id in fresh, [fresh]);
   const saveName = (c: Comanda) => (rules?.customerName ? (name: string) => services.setComandaName(c.id, name) : undefined);
@@ -801,7 +804,13 @@ export default function LiveComandas({
           </span>
           <span className="ml-auto flex shrink-0 flex-col items-end leading-tight sm:ml-0">
             <span className="text-base font-bold text-primary-gold tabular-nums">{formatBRL(value.cents)}</span>
-            {value.label && <span className="text-[11px] text-primary-gold/60">{value.label}</span>}
+            {value.kind && (
+              <span className="max-w-20 text-right text-[11px] text-primary-gold/60 tabular-nums sm:max-w-none">
+                {/* No celular não cabem as duas partes ao lado do número */}
+                {value.kind === "soma" && <span className="sm:hidden">com entrada</span>}
+                <span className={value.kind === "soma" ? "max-sm:hidden" : ""}>{liveValueParts(value)}</span>
+              </span>
+            )}
           </span>
           <LuChevronDown size={15} className={`shrink-0 text-primary-gold/60 transition-transform ${expanded ? "rotate-180" : ""}`} />
         </button>
@@ -864,7 +873,7 @@ export default function LiveComandas({
             <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${draft ? "bg-sky-300/15 text-sky-200" : "bg-amber-300/15 text-amber-200"}`}>
               {draft ? "em montagem" : `impressa ${since(p.printedAt, now)} · ${formatBRL(p.printed.totalCents)}`}
             </span>
-            <span className="text-xs text-primary-gold/70 tabular-nums">{total.label || "consumo"} {formatBRL(total.cents)}</span>
+            <span className="text-xs text-primary-gold/70 tabular-nums">{liveValueText(total)}</span>
             <span className="ml-auto flex flex-wrap items-center gap-1.5">
             {!inMesa && organizeButton(g.comandas)}
             {billing && (
@@ -931,7 +940,7 @@ export default function LiveComandas({
             <span className="flex items-center gap-1.5 text-sm font-semibold text-primary-gold">
               <LuLayers size={14} aria-hidden /> Grupo · {tables.length > 1 ? `mesas ${tables.join(" + ")}` : `mesa ${tables[0]}`} · {g.contas.length} contas
             </span>
-            <span className="text-xs text-primary-gold/70 tabular-nums">{total.label || "consumo"} {formatBRL(total.cents)}</span>
+            <span className="text-xs text-primary-gold/70 tabular-nums">{liveValueText(total)}</span>
             <span className="ml-auto flex flex-wrap items-center gap-1.5">
             {organizeButton(all)}
             {billing && printMesaButton(g)}
@@ -965,8 +974,8 @@ export default function LiveComandas({
           {comandas === null ? "Carregando…" : (
             <span>
               <strong className="text-primary-gold">{comandas.length}</strong> {comandas.length === 1 ? "comanda aberta" : "comandas abertas"} ·{" "}
-              <strong className="text-primary-gold tabular-nums">{formatBRL(total.cents)}</strong>
-              {total.label && ` de ${total.label}`}
+              <strong className="text-primary-gold tabular-nums" title={liveValueParts(total) || undefined}>{formatBRL(total.cents)}</strong>
+              {total.kind === "entrada" ? " de entrada" : total.kind === "soma" ? " com entrada" : ""}
             </span>
           )}
         </span>
@@ -1178,7 +1187,7 @@ export default function LiveComandas({
                   </span>
                   <span className="text-right leading-tight">
                     <span className="block text-base font-bold whitespace-nowrap text-primary-gold tabular-nums">
-                      {tValue.label && <span className="mr-1 text-[11px] font-normal text-primary-gold/60">{tValue.label}</span>}
+                      {(tValue.kind === "entrada" || tValue.kind === "soma") && <span className="mr-1 text-[11px] font-normal text-primary-gold/60">{tValue.kind === "soma" ? "com entrada" : "entrada"}</span>}
                       {formatBRL(tValue.cents)}
                     </span>
                     <span className="block text-[11px] text-primary-gold/60">
@@ -1232,9 +1241,9 @@ export default function LiveComandas({
                           </span>
                           {/* Nunca quebra linha: a ficha que não cabe vai inteira para a linha de baixo */}
                           <span className="ml-auto flex min-w-0 flex-col items-end text-right text-[10px] leading-tight text-primary-gold/70 [&>span]:max-w-full [&>span]:truncate">
-                            <span className="tabular-nums">
+                            <span className="tabular-nums" title={liveValueParts(value) || undefined}>
                               {joined && <span className="font-semibold text-primary-gold/80">mesa {c.table} · </span>}
-                              {value.label === "entrada" && "entrada "}
+                              {value.kind === "entrada" && "entrada "}
                               {formatBRL(value.cents)}
                             </span>
                             {idle ? (
