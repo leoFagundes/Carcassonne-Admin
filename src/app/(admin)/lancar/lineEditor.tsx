@@ -8,6 +8,8 @@
  * Item que acabou de entrar e só pede o acompanhamento: um toque (ou o número
  * no teclado) escolhe e fecha.
  * Pizza que divide: "Meio a meio" escolhe a outra metade (código ou sabor + Enter).
+ * Pedida pelo "½", ela espera a outra metade: sem escolher (ou tocar em "Fazer
+ * inteira"), a comanda não é enviada.
  */
 import { useRef, useState } from "react";
 import { LuCheck, LuMinus, LuPlus, LuTrash2 } from "react-icons/lu";
@@ -27,10 +29,12 @@ import {
   type LaunchItem,
   type OrderLine,
 } from "@/pedidos/orders";
+import { hasNote, toggleNote } from "@/pedidos/quick";
 import { formatBRL } from "@/rental/money";
 import BottomSheet from "./bottomSheet";
 
 const MAX_QTY = 99;
+const MAX_NOTES = 120;
 /** Observações de um toque quando as Regras ainda não chegaram (as Regras mandam: Pedidos → Regras → Lançar). */
 const QUICK_NOTES = ["sem gelo", "sem cebola", "para viagem", "sem açúcar"];
 
@@ -39,8 +43,6 @@ type Props = {
   index: Map<number, LaunchEntry>;
   /** Acabou de entrar na comanda (muda o texto do botão de tirar). */
   justAdded?: boolean;
-  /** Veio do "½": abre na escolha da outra metade (a gaveta fica aberta até o Pronto). */
-  halfFirst?: boolean;
   onChange: (line: OrderLine) => void;
   onRemove: () => void;
   onClose: () => void;
@@ -63,7 +65,7 @@ function Section({
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-primary-gold/80">
           {title}
         </h3>
         {hint}
@@ -77,7 +79,6 @@ export default function LineEditor({
   line,
   index,
   justAdded,
-  halfFirst,
   onChange,
   onRemove,
   onClose,
@@ -92,7 +93,7 @@ export default function LineEditor({
   const problem = lineProblem(line, index);
   const set = (patch: Partial<OrderLine>) => onChange({ ...line, ...patch });
   // Só falta o acompanhamento: escolher já fecha
-  const quickPick = !!justAdded && addons.length === 0;
+  const quickPick = !!justAdded && addons.length === 0 && !line.needsHalf;
   const pickSide = (s: string) => {
     if (sidesOut.includes(s)) return;
     set({ side: s });
@@ -120,7 +121,7 @@ export default function LineEditor({
   const [halfTerm, setHalfTerm] = useState("");
   const halfInput = useRef<HTMLInputElement>(null);
   // Veio do "½" e a outra metade ainda não foi escolhida: a tela pede isso primeiro
-  const askHalf = !!halfFirst && !!halfEntry && !line.half && choices.length > 0;
+  const askHalf = !!line.needsHalf && !!halfEntry && !line.half;
   const shownChoices = choices.filter((c) =>
     matchesSearch(
       `${flavorOf(c.entry)} ${c.entry.name}`,
@@ -135,14 +136,6 @@ export default function LineEditor({
     // Fica aberto: ainda dá para pôr observação; Pronto (ou Enter na busca vazia) fecha
     setHalfTerm("");
   };
-  const addNote = (note: string) =>
-    set({
-      notes: line.notes
-        ? line.notes.toLowerCase().includes(note.toLowerCase())
-          ? line.notes
-          : `${line.notes}, ${note}`
-        : note,
-    });
 
   return (
     <BottomSheet
@@ -156,7 +149,7 @@ export default function LineEditor({
       }
       onClose={onClose}
       autoFocus={
-        halfFirst && !line.half
+        askHalf
           ? "[data-half-first]"
           : sides.length && !line.side
             ? "[data-side]"
@@ -167,7 +160,7 @@ export default function LineEditor({
           <button
             type="button"
             onClick={onRemove}
-            className="flex h-12 cursor-pointer items-center gap-1.5 rounded-xl border border-primary-gold/15 px-3.5 text-sm text-primary-gold/60 transition-colors hover:border-invalid-color/40 hover:text-invalid-color"
+            className="flex h-12 cursor-pointer items-center gap-1.5 rounded-xl border border-primary-gold/15 px-3.5 text-sm text-primary-gold/80 transition-colors hover:border-invalid-color/40 hover:text-invalid-color"
           >
             <LuTrash2 size={16} /> {justAdded ? "Desistir" : "Tirar"}
           </button>
@@ -191,8 +184,15 @@ export default function LineEditor({
             <p className="text-base font-bold text-sky-100">Escolha a outra metade</p>
             <p className="mt-0.5 text-sm text-sky-100/75">
               ½ {flavorOf(halfEntry)} + ½ <span className="font-semibold text-sky-200">?</span>
-              <span className="text-sky-100/50"> · toque no sabor ou digite o código</span>
+              <span className="text-sky-100/80"> · toque no sabor ou digite o código</span>
             </p>
+            <button
+              type="button"
+              onClick={() => onChange(withoutHalf(line, halfEntry))}
+              className="mt-2.5 h-10 cursor-pointer rounded-lg border border-sky-300/40 px-3 text-sm font-semibold text-sky-100 transition-colors hover:border-sky-300 hover:bg-sky-300/10"
+            >
+              Fazer inteira
+            </button>
           </div>
         )}
         {sides.length > 0 && (
@@ -202,7 +202,7 @@ export default function LineEditor({
             }
             hint={
               !line.side && (
-                <span className="text-[11px] font-semibold text-orange-300">
+                <span className="text-[13px] font-semibold text-orange-300">
                   escolha um
                 </span>
               )
@@ -252,13 +252,13 @@ export default function LineEditor({
                     } disabled:cursor-default disabled:opacity-40`}
                   >
                     {i < 9 && (
-                      <span className="mr-1.5 hidden font-mono text-[11px] opacity-50 lg:inline">
+                      <span className="mr-1.5 hidden font-mono text-[13px] opacity-50 lg:inline">
                         {i + 1}
                       </span>
                     )}
                     {s}
                     {out && (
-                      <span className="block text-[11px] font-semibold text-orange-300">
+                      <span className="block text-[13px] font-semibold text-orange-300">
                         em falta
                       </span>
                     )}
@@ -269,17 +269,17 @@ export default function LineEditor({
           </Section>
         )}
 
-        {halfEntry && (choices.length > 0 || line.half) && (
+        {halfEntry && (choices.length > 0 || line.half || askHalf) && (
           <Section
             title={askHalf ? "Outra metade" : "Meio a meio"}
             hint={
               !line.half &&
               (askHalf ? (
-                <span className="text-[11px] font-semibold text-orange-300">
+                <span className="text-[13px] font-semibold text-orange-300">
                   escolha uma
                 </span>
               ) : (
-                <span className="text-[11px] text-primary-gold/60">
+                <span className="text-[13px] text-primary-gold/80">
                   opcional
                 </span>
               ))
@@ -305,7 +305,7 @@ export default function LineEditor({
               autoComplete="off"
               placeholder="Outra metade: código ou sabor"
               aria-label="Outra metade: código ou sabor"
-              className="h-11 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/45 focus:border-primary-gold sm:text-sm"
+              className="h-11 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/55 focus:border-primary-gold sm:text-sm"
             />
             <div
               role="radiogroup"
@@ -317,7 +317,7 @@ export default function LineEditor({
                 setHalfTerm((t) => (t + e.key).slice(0, 40));
                 halfInput.current?.focus();
               }}
-              className="grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5"
+              className={`grid grid-cols-2 gap-1.5 pr-0.5 ${askHalf ? "" : "max-h-52 overflow-y-auto"}`}
             >
               {!halfTerm.trim() && !askHalf && (
                 <button
@@ -358,19 +358,19 @@ export default function LineEditor({
                           ? "border-orange-300 bg-orange-300/15 font-semibold text-orange-200"
                           : "border-primary-gold bg-primary-gold font-semibold text-primary-black"
                         : out
-                          ? "border-primary-gold/10 text-primary-gold/60"
+                          ? "border-primary-gold/10 text-primary-gold/80"
                           : "border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/60"
                     }`}
                   >
                     <span
-                      className={`shrink-0 font-mono text-[11px] ${on ? "opacity-70" : "opacity-50"}`}
+                      className={`shrink-0 font-mono text-[13px] ${on ? "opacity-70" : "opacity-50"}`}
                     >
                       {p.code}
                     </span>
                     <span className="min-w-0">
                       ½ {flavorOf(p)}
                       {out && (
-                        <span className="block text-[11px] font-semibold text-orange-300/80">
+                        <span className="block text-[13px] font-semibold text-orange-300/80">
                           {out}
                         </span>
                       )}
@@ -378,8 +378,11 @@ export default function LineEditor({
                   </button>
                 );
               })}
+              {!halfTerm.trim() && choices.length === 0 && (
+                <p className="col-span-2 py-2 text-[13px] text-primary-gold/80">Nenhuma outra pizza divide com esta agora.</p>
+              )}
               {halfTerm.trim() && shownChoices.length === 0 && (
-                <p className="col-span-2 py-2 text-xs text-primary-gold/60">
+                <p className="col-span-2 py-2 text-[13px] text-primary-gold/80">
                   Nenhuma pizza que divide com “{halfTerm.trim()}”.
                 </p>
               )}
@@ -433,7 +436,7 @@ export default function LineEditor({
                     className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 text-left text-sm transition-colors ${
                       on
                         ? "border-primary-gold/70 bg-primary-gold/10 text-primary-gold"
-                        : "border-primary-gold/20 text-primary-gold/75 hover:border-primary-gold/50"
+                        : "border-primary-gold/20 text-primary-gold/85 hover:border-primary-gold/50"
                     }`}
                   >
                     <span
@@ -442,7 +445,7 @@ export default function LineEditor({
                       {on && <LuCheck size={13} strokeWidth={3} />}
                     </span>
                     <span className="flex-1">{a.label}</span>
-                    <span className="text-primary-gold/60 tabular-nums">
+                    <span className="text-primary-gold/80 tabular-nums">
                       + {formatBRL(a.priceCents)}
                     </span>
                   </button>
@@ -459,7 +462,7 @@ export default function LineEditor({
                   maxLength={MAX_ADDON_NOTE}
                   placeholder="Detalhe do extra (ex.: molho barbecue)"
                   aria-label="Detalhe do extra"
-                  className="h-12 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/45 focus:border-primary-gold sm:text-sm"
+                  className="h-12 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/55 focus:border-primary-gold sm:text-sm"
                 />
               )}
             </div>
@@ -469,23 +472,26 @@ export default function LineEditor({
         <Section title="Observação">
           <textarea
             value={line.notes}
-            onChange={(e) => set({ notes: e.target.value.slice(0, 120) })}
+            onChange={(e) => set({ notes: e.target.value.slice(0, MAX_NOTES) })}
             onKeyDown={closeOnEnter}
             rows={2}
             enterKeyHint="done"
             placeholder="Ex.: sem cebola, molho à parte"
             aria-label="Observação"
-            className="w-full resize-none rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 py-2.5 text-base text-primary-gold outline-none placeholder:text-primary-gold/45 focus:border-primary-gold sm:text-sm"
+            className="w-full resize-none rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 py-2.5 text-base text-primary-gold outline-none placeholder:text-primary-gold/55 focus:border-primary-gold sm:text-sm"
           />
           <div className="flex flex-wrap gap-1.5">
             {quickNotes.map((n) => (
               <button
                 key={n}
                 type="button"
-                onClick={() => addNote(n)}
-                className="h-9 cursor-pointer rounded-full border border-primary-gold/15 px-3 text-xs text-primary-gold/60 transition-colors hover:border-primary-gold/45 hover:text-primary-gold"
+                aria-pressed={hasNote(line.notes, n)}
+                onClick={() => set({ notes: toggleNote(line.notes, n, MAX_NOTES) })}
+                className={`flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors ${
+                  hasNote(line.notes, n) ? "border-primary-gold bg-primary-gold font-semibold text-primary-black" : "border-primary-gold/25 text-primary-gold/85 hover:border-primary-gold/60 hover:text-primary-gold"
+                }`}
               >
-                + {n}
+                {hasNote(line.notes, n) ? <LuCheck size={14} strokeWidth={3} aria-hidden /> : <LuPlus size={14} aria-hidden />} {n}
               </button>
             ))}
           </div>
@@ -509,7 +515,7 @@ export default function LineEditor({
         )}
 
         {problem && (
-          <p className="rounded-lg bg-orange-300/10 px-3 py-2 text-xs text-orange-200">
+          <p className="rounded-lg bg-orange-300/10 px-3 py-2 text-[13px] text-orange-200">
             {problem} Sem isso a comanda não é enviada.
           </p>
         )}

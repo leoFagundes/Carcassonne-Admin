@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { LuCheck, LuCircleCheck, LuEye, LuRotateCcw, LuX } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import type { SiteThemeId, SiteThemeStyle } from "@/types";
 import { SITE_THEMES, SITE_THEME_STYLE_LABELS, type SiteThemeParts } from "@/utils/siteThemes";
 import type { DraftChange } from "@/utils/siteThemeDraft";
@@ -123,6 +124,7 @@ export function PreviewOverlay({
   onClose: () => void;
 }) {
   const [size, setSize] = useState({ w: 0, h: 0 });
+  useBackToClose(true, onClose, { esc: false });
   useEffect(() => {
     const measure = () => setSize({ w: window.innerWidth, h: window.innerHeight });
     measure();

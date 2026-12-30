@@ -214,6 +214,8 @@ export type OrderLine = {
   tag?: LineTag;
   /** Pizza meio a meio: a outra metade (o item da linha é a primeira). */
   half?: HalfRef;
+  /** Pedida como meio a meio ("½"), mas a outra metade ainda não foi escolhida: não envia até escolher uma, ou "Inteira". */
+  needsHalf?: true;
 };
 
 /** A outra metade da pizza e os nomes inteiros dos dois sabores (para as estatísticas). */
@@ -280,7 +282,7 @@ export function addEntry(lines: OrderLine[], entry: LaunchEntry, picks?: Record<
   const n = Math.min(Math.max(1, Math.round(qty) || 1), MAX_QTY);
   const line = { ...lineFromEntry(entry, picks, side), qty: n };
   if (entry.kind === "item") {
-    const same = lines.findIndex((l) => l.kind === "item" && !l.tag && !l.half && l.code === entry.code && l.side === line.side && !l.notes && !l.addons.length && !l.addonNote && l.qty < MAX_QTY);
+    const same = lines.findIndex((l) => l.kind === "item" && !l.tag && !l.half && !l.needsHalf && l.code === entry.code && l.side === line.side && !l.notes && !l.addons.length && !l.addonNote && l.qty < MAX_QTY);
     if (same >= 0) return lines.map((l, i) => (i === same ? { ...l, qty: Math.min(MAX_QTY, l.qty + n) } : l));
   }
   return [...lines, line];
@@ -292,6 +294,7 @@ export function lineProblem(line: OrderLine, index: Map<number, LaunchEntry>): s
   if (entry?.kind === "item" && entry.offMenu) return "Indisponível no cardápio.";
   if (entry?.soldOut) return "Em falta agora.";
   if (entry?.kind === "item" && line.side && entry.sidesOut.includes(line.side)) return `${line.side} em falta: escolha outro.`;
+  if (line.needsHalf && !line.half) return "Falta a outra metade.";
   if (entry?.kind === "item" && entry.sides.length > 0 && !line.side) return "Escolha o acompanhamento.";
   if (line.half) {
     const other = index.get(line.half.code);
@@ -477,6 +480,7 @@ function sanitizeLine(raw: unknown): OrderLine {
     parts,
     ...(r.tag === "avulso" || r.tag === "obs" ? { tag: r.tag } : {}),
     ...sanitizeHalf(r.half),
+    ...(r.needsHalf === true && !sanitizeHalf(r.half).half ? { needsHalf: true as const } : {}),
   };
 }
 

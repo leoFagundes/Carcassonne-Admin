@@ -12,6 +12,7 @@ import {
   LuUsers,
   LuX,
 } from "react-icons/lu";
+import { BackToClose } from "@/components/useBackToClose";
 import { FreelancerType, FreelancerBookingType } from "@/types";
 import FreelancerRepository from "@/services/repositories/FreelancerRepository";
 import FreelancerBookingRepository from "@/services/repositories/FreelancerBookingRepository";
@@ -332,6 +333,7 @@ export default function FreelancerAdminPage() {
           className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm px-4"
           onClick={() => setConfirmModal(null)}
         >
+          <BackToClose onBack={() => setConfirmModal(null)} />
           <div
             className="bg-secondary-black border border-primary-gold/20 rounded-2xl w-full max-w-[380px] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}

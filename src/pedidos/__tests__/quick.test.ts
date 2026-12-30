@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ComboSale, MenuSale } from "../catalog";
 import type { PedidosConfig } from "../config";
 import { addEntry, avulsoLine, buildLaunchIndex, lineFromEntry, obsLine, type LaunchItem } from "../orders";
-import { bumpFavorites, favoriteEntries, parseQtyTerm, repeatOrder, sanitizeFavorites } from "../quick";
+import { bumpFavorites, favoriteEntries, hasNote, parseQtyTerm, repeatOrder, sanitizeFavorites, toggleNote } from "../quick";
 import type { SideDish } from "@/utils/sideDishes";
 
 const config: PedidosConfig = { sectors: ["Bar", "Cozinha"], categorySectors: { Bebidas: "Bar", Porções: "Cozinha" }, codeRanges: {} };
@@ -120,5 +120,22 @@ describe("pedir de novo (um envio da comanda)", () => {
     const fake = { ...(index.get(101) as LaunchItem), code: 900 };
     const { skipped } = repeatOrder([lineFromEntry(fake)], index);
     expect(skipped).toEqual(["Chopp (saiu do cardápio)"]);
+  });
+});
+
+describe("observação rápida liga e desliga", () => {
+  it("põe, reconhece e tira só ela", () => {
+    const a = toggleNote("", "sem gelo", 120);
+    const b = toggleNote(a, "para viagem", 120);
+    expect(b).toBe("sem gelo, para viagem");
+    expect(hasNote(b, "Sem Gelo")).toBe(true);
+    expect(toggleNote(b, "sem gelo", 120)).toBe("para viagem");
+  });
+  it("não mexe no que foi digitado, nem confunde pedaço de texto", () => {
+    expect(hasNote("sem gelo e limão", "sem gelo")).toBe(false);
+    expect(toggleNote("bem passada, sem gelo", "sem gelo", 120)).toBe("bem passada");
+  });
+  it("sem espaço, fica como estava", () => {
+    expect(toggleNote("bem passada", "sem cebola", 15)).toBe("bem passada");
   });
 });

@@ -16,6 +16,7 @@ import {
   LuUserX,
   LuX,
 } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import LoaderFullscreen from "@/components/loaderFullscreen";
 import { useAlert } from "@/contexts/alertProvider";
 import { NO_ACCESS, type PermissionProfile } from "@/permissions/catalog";
@@ -70,6 +71,7 @@ function PromoteDialog({
   const [known, setKnown] = useState(false);
   const look = accessLook(profileId, profiles);
 
+  useBackToClose(true, onCancel, { esc: false });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onCancel();
     window.addEventListener("keydown", onKey);
@@ -191,6 +193,7 @@ function DeleteDialog({ account, onCancel, onConfirm }: { account: AccountRow; o
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useBackToClose(true, () => (working ? false : onCancel()), { esc: false });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !working && onCancel();
     window.addEventListener("keydown", onKey);

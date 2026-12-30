@@ -33,9 +33,11 @@ export interface Me {
   achievements: Achievement[];
   /** Favoritos do Lançar desta conta (chaves de @/pedidos/favorites). */
   launchFavorites: string[];
+  /** Lançar: mostrar as comandas recentes (Meus favoritos). */
+  launchRecents: boolean;
 }
 
-const NO_ME: Me = { name: null, email: null, photoUrl: null, photoSource: null, sessionsRevokedAt: null, achievements: [], launchFavorites: [] };
+const NO_ME: Me = { name: null, email: null, photoUrl: null, photoSource: null, sessionsRevokedAt: null, achievements: [], launchFavorites: [], launchRecents: false };
 
 /** Só o que tem cara de conquista: id em texto e data em ms (0 se faltar). */
 function cleanAchievements(raw: unknown): Achievement[] {
@@ -124,6 +126,7 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
       sessionsRevokedAt: typeof admin.sessionsRevokedAt === "number" ? admin.sessionsRevokedAt : null,
       achievements: cleanAchievements(admin.achievements),
       launchFavorites: sanitizeFavorites(admin.launchFavorites),
+      launchRecents: admin.launchRecents === true,
     };
     return { ready: true, uid, me, access, can, canAny: (ps) => ps.some(can) };
   }, [uid, admin, profile]);

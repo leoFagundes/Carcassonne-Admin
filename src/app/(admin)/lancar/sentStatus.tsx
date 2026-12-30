@@ -18,7 +18,7 @@ const LOOK: Record<PrintJobStatus, { label: string; cls: string; icon: React.Rea
   imprimindo: { label: "imprimindo", cls: "border-sky-300/35 bg-sky-300/[0.07] text-sky-200", icon: <LuPrinter size={13} /> },
   impresso: { label: "saiu", cls: "border-emerald-300/35 bg-emerald-300/[0.07] text-emerald-200", icon: <LuCheck size={13} /> },
   erro: { label: "erro, tentando de novo", cls: "border-orange-300/40 bg-orange-300/10 text-orange-200", icon: <LuTriangleAlert size={13} /> },
-  cancelado: { label: "cancelado", cls: "border-primary-gold/20 text-primary-gold/60", icon: <LuX size={13} /> },
+  cancelado: { label: "cancelado", cls: "border-primary-gold/20 text-primary-gold/80", icon: <LuX size={13} /> },
 };
 
 export default function SentStatus({ sent, onClose }: { sent: SentOrder; onClose: () => void }) {
@@ -52,34 +52,34 @@ export default function SentStatus({ sent, onClose }: { sent: SentOrder; onClose
             · <strong className="whitespace-nowrap text-primary-gold tabular-nums">{formatBRL(sent.totalCents)}</strong>
           </span>
         </div>
-        <button type="button" onClick={onClose} aria-label="Fechar aviso" className="-mr-1 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-primary-gold/60 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold">
+        <button type="button" onClick={onClose} aria-label="Fechar aviso" className="-mr-1 flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-primary-gold/80 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold">
           <LuX size={16} />
         </button>
       </div>
       {sent.printJobIds.length === 0 ? (
-        <span className="text-xs text-primary-gold/70">Nada para imprimir neste pedido{sent.unprinted.length ? `: o garçom pega (${sent.unprinted.join(", ")})` : "."}</span>
+        <span className="text-[13px] text-primary-gold/80">Nada para imprimir neste pedido{sent.unprinted.length ? `: o garçom pega (${sent.unprinted.join(", ")})` : "."}</span>
       ) : (
         <ul className="flex flex-wrap gap-1.5" aria-label="Impressão">
           {(jobs ?? []).map((job) => {
             const look = LOOK[job.status];
             return (
-              <li key={job.id} className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${look.cls}`}>
+              <li key={job.id} className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[13px] ${look.cls}`}>
                 {look.icon}
                 <span className="font-semibold">{job.sector}</span>
                 <span className="opacity-80">{look.label}</span>
               </li>
             );
           })}
-          {jobs === null && <li className="py-1 text-xs text-primary-gold/60">Conferindo a impressão…</li>}
+          {jobs === null && <li className="py-1 text-[13px] text-primary-gold/80">Conferindo a impressão…</li>}
         </ul>
       )}
       {sent.printJobIds.length > 0 && sent.printWarning && (
-        <span className="flex items-start gap-2 rounded-lg border border-orange-300/25 bg-orange-300/[0.08] px-2.5 py-2 text-xs leading-snug text-orange-100">
+        <span className="flex items-start gap-2 rounded-lg border border-orange-300/25 bg-orange-300/[0.08] px-2.5 py-2 text-[13px] leading-snug text-orange-100">
           <LuTriangleAlert size={14} className="mt-px shrink-0 text-orange-300" />
           {sent.printWarning}
         </span>
       )}
-      {sent.printJobIds.length > 0 && sent.unprinted.length > 0 && <span className="text-xs text-primary-gold/70">Sem papel, o garçom pega: {sent.unprinted.join(", ")}</span>}
+      {sent.printJobIds.length > 0 && sent.unprinted.length > 0 && <span className="text-[13px] text-primary-gold/80">Sem papel, o garçom pega: {sent.unprinted.join(", ")}</span>}
     </div>
   );
 }

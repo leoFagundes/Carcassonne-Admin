@@ -1,5 +1,6 @@
 import React, { ReactNode } from "react";
 import { FiSkipBack } from "react-icons/fi";
+import { useBackToClose } from "./useBackToClose";
 
 interface ModalProps {
   isOpen: boolean;
@@ -10,6 +11,8 @@ interface ModalProps {
   backgroundTransparent?: boolean;
   zIndex?: number;
   noPadding?: boolean;
+  /** O Esc também fecha (sem isso, só o "voltar" do celular e os botões). */
+  esc?: boolean;
 }
 
 export default function Modal({
@@ -21,7 +24,9 @@ export default function Modal({
   backgroundTransparent = false,
   zIndex = 50,
   noPadding = false,
+  esc = false,
 }: ModalProps) {
+  useBackToClose(isOpen, onClose, { esc });
   return (
     <>
       {isOpen && (

@@ -85,6 +85,7 @@ export default function ItemInfoSheet({ target, info, counts, disabled, onLaunch
       title={d.title}
       subtitle={subtitle || undefined}
       onClose={close}
+      onBack={onClose}
       autoFocus={single && !single.unavailable && !disabled ? "#item-info-lancar" : undefined}
       footer={
         <div className="flex gap-2">
@@ -133,7 +134,7 @@ export default function ItemInfoSheet({ target, info, counts, disabled, onLaunch
             className={`pointer-events-none h-full w-full select-none object-cover [-webkit-touch-callout:none] ${d.photo && !broken ? "" : "opacity-60"}`}
           />
           {vegan && (
-            <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold text-emerald-300 backdrop-blur-sm">
+            <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-black/70 px-2 py-0.5 text-[13px] font-semibold text-emerald-300 backdrop-blur-sm">
               <LuLeaf size={13} aria-hidden /> Vegano
             </span>
           )}
@@ -157,7 +158,7 @@ export default function ItemInfoSheet({ target, info, counts, disabled, onLaunch
 
         {d.description && <p className="whitespace-pre-line text-sm leading-relaxed text-primary-gold/90">{d.description}</p>}
         {d.notes.length > 0 && (
-          <ul className="flex flex-col gap-1 text-[13px] text-primary-gold/75">
+          <ul className="flex flex-col gap-1 text-[13px] text-primary-gold/85">
             {d.notes.map((n) => (
               <li key={n} className="flex gap-2">
                 <span aria-hidden className="text-primary-gold/50">
@@ -168,16 +169,16 @@ export default function ItemInfoSheet({ target, info, counts, disabled, onLaunch
             ))}
           </ul>
         )}
-        {nothing && <p className="text-sm text-primary-gold/60">Sem descrição no cardápio.</p>}
+        {nothing && <p className="text-sm text-primary-gold/80">Sem descrição no cardápio.</p>}
 
         {d.parts.length > 0 && (
           <section className="flex flex-col gap-1.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-primary-gold/65">Vem no combo</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-primary-gold/80">Vem no combo</h3>
             <ul className="flex flex-col gap-1 text-sm text-primary-gold/90">
               {d.parts.map((p, i) => (
                 <li key={i}>
                   <span className="font-semibold">{p.label}</span>
-                  {p.choices.length > 0 && !(p.choices.length === 1 && p.choices[0] === p.label) && <span className="text-primary-gold/70">: {p.choices.join(" ou ")}</span>}
+                  {p.choices.length > 0 && !(p.choices.length === 1 && p.choices[0] === p.label) && <span className="text-primary-gold/80">: {p.choices.join(" ou ")}</span>}
                 </li>
               ))}
             </ul>
@@ -186,12 +187,12 @@ export default function ItemInfoSheet({ target, info, counts, disabled, onLaunch
 
         {d.sides.length > 0 && (
           <section className="flex flex-col gap-1.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-primary-gold/65">Acompanha (escolher um)</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-primary-gold/80">Acompanha (escolher um)</h3>
             <ul className="flex flex-wrap gap-1.5">
               {d.sides.map((s) => (
                 <li key={s.label} className={`rounded-lg border px-2 py-1 text-[13px] ${s.out ? "border-orange-300/30 text-orange-200" : "border-primary-gold/20 text-primary-gold/90"}`}>
                   {s.label}
-                  {s.out && <span className="ml-1 text-xs font-semibold">(em falta)</span>}
+                  {s.out && <span className="ml-1 text-[13px] font-semibold">(em falta)</span>}
                 </li>
               ))}
             </ul>
@@ -200,11 +201,11 @@ export default function ItemInfoSheet({ target, info, counts, disabled, onLaunch
 
         {d.addons.length > 0 && (
           <section className="flex flex-col gap-1.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-primary-gold/65">Extras</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-primary-gold/80">Extras</h3>
             <ul className="flex flex-wrap gap-1.5">
               {d.addons.map((a) => (
                 <li key={a.label} className="rounded-lg border border-primary-gold/20 px-2 py-1 text-[13px] text-primary-gold/90">
-                  {a.label} <span className="text-primary-gold/65 tabular-nums">+{formatBRL(a.priceCents)}</span>
+                  {a.label} <span className="text-primary-gold/80 tabular-nums">+{formatBRL(a.priceCents)}</span>
                 </li>
               ))}
             </ul>
@@ -213,7 +214,7 @@ export default function ItemInfoSheet({ target, info, counts, disabled, onLaunch
 
         {!single && (
           <section className="flex flex-col gap-1.5">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-primary-gold/65">Tamanhos</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-primary-gold/80">Tamanhos</h3>
             <ul className="flex flex-col gap-1.5">
               {d.options.map((o) => {
                 const n = counts.get(o.code);
@@ -221,13 +222,13 @@ export default function ItemInfoSheet({ target, info, counts, disabled, onLaunch
                   <li key={o.code} className="flex items-center gap-3 rounded-xl border border-primary-gold/15 px-3 py-2">
                     <span className="flex min-w-0 flex-1 flex-col leading-tight">
                       <span className="text-sm font-medium text-primary-gold/95">{o.label}</span>
-                      <span className="text-xs text-primary-gold/60 tabular-nums">
+                      <span className="text-[13px] text-primary-gold/80 tabular-nums">
                         <span className="font-mono">{o.code}</span> · {formatBRL(o.priceCents)}
                         {n ? <span className="text-primary-gold/80"> · {n} na comanda</span> : null}
                       </span>
                     </span>
                     {o.unavailable ? (
-                      <span className="text-xs font-semibold text-orange-300">{cap(o.unavailable)}</span>
+                      <span className="text-[13px] font-semibold text-orange-300">{cap(o.unavailable)}</span>
                     ) : (
                       <button
                         type="button"

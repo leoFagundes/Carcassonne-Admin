@@ -52,7 +52,7 @@ export default function TableMoveAsk({ ask, buttons, onChoose, onCancel }: Props
           className={`${base} border border-primary-gold/40 bg-secondary-black/80 text-primary-gold hover:border-primary-gold/70 focus-visible:outline-primary-gold`}
         >
           <span className="text-base font-bold">Manter na {from}</span>
-          <span className="text-[11px] text-primary-gold/65">só lança os itens</span>
+          <span className="text-[13px] text-primary-gold/80">só lança os itens</span>
         </button>
         <button
           type="button"
@@ -65,7 +65,7 @@ export default function TableMoveAsk({ ask, buttons, onChoose, onCancel }: Props
           <span className="flex items-center gap-1 text-base font-bold">
             Mudar <span className="font-mono">{from}</span> <LuArrowRight size={15} aria-hidden /> <span className="font-mono">{to}</span>
           </span>
-          <span className="text-[11px] font-semibold text-primary-black/70">a comanda vai para a mesa {to}</span>
+          <span className="text-[13px] font-semibold text-primary-black/70">a comanda vai para a mesa {to}</span>
         </button>
       </div>
     </div>

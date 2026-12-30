@@ -12,6 +12,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuArrowDownUp, LuArrowRight, LuBan, LuCheck, LuChefHat, LuFlag, LuHistory, LuMaximize, LuMinimize, LuTriangleAlert, LuUndo2, LuVolume2, LuVolumeX, LuX } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import BottomSheet from "../lancar/bottomSheet";
 import { LayerContext, useLayerKeys, useNewLayer } from "../lancar/layers";
 import { useAlert } from "@/contexts/alertProvider";
@@ -82,6 +83,7 @@ export default function PrepBoard({ sectors, rule, services, onClose }: Props) {
   const layer = useNewLayer();
   const [showDone, setShowDone] = useState(false);
   useLayerKeys(layer, box, () => (showDone ? setShowDone(false) : onClose()));
+  useBackToClose(true, onClose, { esc: false });
   const { addAlert } = useAlert();
 
   const [orders, setOrders] = useState<ComandaOrder[] | null>(null);

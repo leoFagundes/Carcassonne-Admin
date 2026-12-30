@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { LuExternalLink, LuPencilLine, LuReceipt, LuX } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import type { CashStaffCharge, StaffChargeOrigin } from "@/caixa/types";
 import { brl, dayLabel, stampLabel } from "./cashShared";
@@ -75,6 +76,7 @@ export default function StaffChargeDetail({ title, entries, onClose }: { title: 
   const { can } = usePermissions();
   // A aba Contas de Pedidos é de quem acompanha e fecha as comandas
   const canOpen = can("pedidos.aovivo") && can("pedidos.fechar");
+  useBackToClose(true, onClose, { esc: false });
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeRef.current?.focus();

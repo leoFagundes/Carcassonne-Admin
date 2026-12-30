@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LuCamera, LuImage, LuImagePlus, LuRefreshCw, LuTrash2, LuX } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import type { ShelfPhoto } from "@/floorplan/shelves";
 
 /**
@@ -47,6 +48,7 @@ export default function ReferencePhoto({
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open]);
+  useBackToClose(open && !!photo, () => setOpen(false), { esc: false });
   useEffect(() => setLoaded(false), [photo?.url]);
 
   const pick = () => fileRef.current?.click();

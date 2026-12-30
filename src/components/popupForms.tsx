@@ -15,6 +15,7 @@ import {
   LuTrash,
   LuX,
 } from "react-icons/lu";
+import { BackToClose } from "@/components/useBackToClose";
 import { useAlert } from "@/contexts/alertProvider";
 import LoaderFullscreen from "./loaderFullscreen";
 import Loader from "./loader";
@@ -682,6 +683,7 @@ export default function PopupForms({ closeForms }: PopupFormsProps) {
           className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm px-4"
           onClick={() => setConfirmDeletePopup(null)}
         >
+          <BackToClose onBack={() => setConfirmDeletePopup(null)} />
           <div
             className="bg-secondary-black border border-primary-gold/20 rounded-2xl w-full max-w-[380px] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
@@ -729,6 +731,7 @@ export default function PopupForms({ closeForms }: PopupFormsProps) {
           className="fixed inset-0 z-[9999] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setFullscreenSrc(null)}
         >
+          <BackToClose onBack={() => setFullscreenSrc(null)} />
           <button
             type="button"
             onClick={(e) => {

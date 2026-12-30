@@ -17,6 +17,7 @@ import { directHalf, parseHalfTerm } from "@/pedidos/halfPizza";
 import { parseQtyTerm } from "@/pedidos/quick";
 import { formatBRL } from "@/rental/money";
 import type { DetailTarget, InfoIndex } from "@/pedidos/itemDetail";
+import { useBackToClose } from "@/components/useBackToClose";
 import ItemInfoSheet from "./itemInfoSheet";
 import { useHold } from "./useHold";
 
@@ -87,11 +88,11 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled, onInfo, vibrate }: { 
           aria-describedby={hint}
           aria-label={single.soldOut ? `${group.name}: ${unavailableWord(single)}` : undefined}
           onClick={() => !single.soldOut && onAdd(single)}
-          className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] active:bg-primary-gold/10 hover:border-primary-gold/35 disabled:cursor-default disabled:opacity-40 aria-disabled:cursor-default aria-disabled:opacity-40"
+          className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] active:bg-primary-gold/10 hover:border-primary-gold/35 disabled:cursor-default disabled:opacity-40 aria-disabled:cursor-default aria-disabled:opacity-60"
         >
           <span className="flex min-w-0 flex-1 flex-col leading-tight">
             <span className="text-[15px] font-medium text-primary-gold/95">{group.name}</span>
-            <span className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] text-primary-gold/60">
+            <span className="mt-0.5 flex flex-wrap gap-x-2 text-[13px] text-primary-gold/80">
               <span className="font-mono">{single.code}</span>
               {group.subtype && <span>{group.subtype}</span>}
               {single.soldOut ? <span className="font-semibold text-orange-300">{single.offMenu ? "Indisponível" : "em falta"}</span> : extrasHint(single) && <span className="text-sky-200">{extrasHint(single)}</span>}
@@ -114,7 +115,7 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled, onInfo, vibrate }: { 
       <span className="flex items-start gap-2">
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="text-[15px] font-medium text-primary-gold/95">{group.name}</span>
-          <span className="mt-0.5 text-[11px] text-primary-gold/60">{halfArmed ? <span className="text-sky-200/80">Meio a meio: toque no tamanho</span> : group.subtype}</span>
+          <span className="mt-0.5 text-[13px] text-primary-gold/80">{halfArmed ? <span className="text-sky-200/80">Meio a meio: toque no tamanho</span> : group.subtype}</span>
         </span>
         {canHalf && (
           <button
@@ -126,7 +127,7 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled, onInfo, vibrate }: { 
             title={direct ? `Meio a meio (${direct.name})` : "Meio a meio"}
             className={`${halfBtn} h-9 gap-1 px-2.5 ${halfArmed ? "border-sky-300 bg-sky-300/20 text-sky-100" : ""}`}
           >
-            ½ <span className="text-xs font-semibold">{halfArmed ? "Cancelar" : "Meio a meio"}</span>
+            ½ <span className="text-[13px] font-semibold">{halfArmed ? "Cancelar" : "Meio a meio"}</span>
           </button>
         )}
       </span>
@@ -149,7 +150,7 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled, onInfo, vibrate }: { 
                   onHalf?.(o);
                 } else onAdd(o);
               }}
-              className={`relative flex min-h-12 cursor-pointer flex-col items-start justify-center rounded-lg border px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] disabled:cursor-default disabled:opacity-40 aria-disabled:cursor-default aria-disabled:opacity-40 ${
+              className={`relative flex min-h-12 cursor-pointer flex-col items-start justify-center rounded-lg border px-2.5 py-1.5 text-left transition-colors active:scale-[0.98] disabled:cursor-default disabled:opacity-40 aria-disabled:cursor-default aria-disabled:opacity-60 ${
                 asHalf ? "border-sky-300/60 bg-sky-300/10 active:bg-sky-300/20" : "border-primary-gold/25 hover:border-primary-gold/60 active:bg-primary-gold/10"
               }`}
             >
@@ -157,8 +158,8 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled, onInfo, vibrate }: { 
                 {asHalf && <span className="mr-1 text-sky-200">½</span>}
                 {label}
               </span>
-              <span className="text-xs text-primary-gold/60 tabular-nums">
-                <span className="font-mono text-primary-gold/60">{o.code}</span> · {o.soldOut ? <span className="font-semibold text-orange-300">{o.offMenu ? "Indisponível" : "em falta"}</span> : formatBRL(o.priceCents)}
+              <span className="text-[13px] text-primary-gold/80 tabular-nums">
+                <span className="font-mono text-primary-gold/80">{o.code}</span> · {o.soldOut ? <span className="font-semibold text-orange-300">{o.offMenu ? "Indisponível" : "em falta"}</span> : formatBRL(o.priceCents)}
               </span>
               {!!counts.get(o.code) && (
                 <span className="absolute -right-1.5 -top-1.5">
@@ -184,12 +185,12 @@ function ComboRow({ combo, count, onAdd, disabled, onInfo, vibrate }: { combo: L
         aria-describedby={onInfo ? HOLD_HINT : undefined}
         aria-label={combo.soldOut ? `${combo.name}: em falta` : undefined}
         onClick={() => !combo.soldOut && onAdd()}
-        className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] active:bg-primary-gold/10 hover:border-primary-gold/35 disabled:cursor-default disabled:opacity-40 aria-disabled:cursor-default aria-disabled:opacity-40"
+        className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-primary-gold/12 bg-secondary-black/50 px-3.5 py-2.5 text-left transition-colors active:scale-[0.99] active:bg-primary-gold/10 hover:border-primary-gold/35 disabled:cursor-default disabled:opacity-40 aria-disabled:cursor-default aria-disabled:opacity-60"
       >
-        <LuPackage size={18} className="shrink-0 text-primary-gold/60" />
+        <LuPackage size={18} className="shrink-0 text-primary-gold/80" />
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="text-[15px] font-medium text-primary-gold/95">{combo.name}</span>
-          <span className="mt-0.5 text-[11px] text-primary-gold/60">
+          <span className="mt-0.5 text-[13px] text-primary-gold/80">
             <span className="font-mono">{combo.code}</span> · {combo.soldOut ? <span className="font-semibold text-orange-300">em falta</span> : combo.slots.map((s) => (s.qty > 1 ? `${s.qty}x ${s.label}` : s.label)).join(" + ")}
           </span>
         </span>
@@ -223,10 +224,22 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
   const pair = onSubmitHalf ? parseHalfTerm(term) : null;
   const half = pair && halfPreview ? halfPreview(pair[0], pair[1]) : null;
 
+  // "Voltar" do celular: limpa a busca; depois, volta para as categorias
+  useBackToClose(!!active, () => setChosen(null), { esc: false });
+  useBackToClose(
+    rawTerm.length > 0,
+    () => {
+      setTerm("");
+      setError("");
+    },
+    { esc: false },
+  );
+
   // Abrir/fechar categoria: volta ao começo da lista (a busca fica à vista)
   useEffect(() => {
     const el = top.current;
-    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" });
+    // A folga (scroll-mt) é a altura da barra presa no alto no celular
+    if (el && el.getBoundingClientRect().top < parseFloat(getComputedStyle(el).scrollMarginTop)) el.scrollIntoView({ block: "start" });
   }, [active]);
 
   // Busca: grupos de todas as categorias com alguma variação que bate
@@ -253,9 +266,9 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
   const size = (t: string) => (t === COMBOS ? menu.combos.length : t === FAVS ? favCount : (menu.categories.find((c) => c.name === t)?.groups.length ?? 0));
 
   return (
-    <div ref={top} className="flex scroll-mt-2 flex-col gap-3">
+    <div ref={top} className="flex scroll-mt-2 flex-col gap-3 max-md:scroll-mt-[60px]">
       {/* Busca (e a categoria aberta), presas no alto ao rolar. Sem faixa de fundo: o cenário do tema aparece; só os controles têm fundo próprio */}
-      <div className="pointer-events-none sticky top-0 z-20 flex flex-col gap-2 pb-2 pt-1 [&>*]:pointer-events-auto">
+      <div className="pointer-events-none sticky top-0 z-20 flex flex-col gap-2 pb-2 pt-1 max-md:top-[60px] [&>*]:pointer-events-auto">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -282,7 +295,7 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
           className="flex flex-col gap-1"
         >
           <label className="flex h-12 items-center gap-2 rounded-xl border border-primary-gold/30 bg-secondary-black/90 px-3 shadow-[0_4px_14px_rgba(0,0,0,0.35)] backdrop-blur-md focus-within:border-primary-gold">
-            <LuSearch size={17} className="shrink-0 text-primary-gold/60" />
+            <LuSearch size={17} className="shrink-0 text-primary-gold/80" />
             <input
               ref={searchRef}
               id="lancar-busca"
@@ -305,9 +318,9 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
               enterKeyHint="search"
               placeholder="Buscar item ou código"
               aria-label="Buscar item ou código"
-              className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/45"
+              className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/55"
             />
-            {qty > 1 && searching && <span className="shrink-0 rounded-md bg-primary-gold/15 px-1.5 py-0.5 text-xs font-bold text-primary-gold tabular-nums">{qty}×</span>}
+            {qty > 1 && searching && <span className="shrink-0 rounded-md bg-primary-gold/15 px-1.5 py-0.5 text-[13px] font-bold text-primary-gold tabular-nums">{qty}×</span>}
             {rawTerm && (
               <button
                 type="button"
@@ -316,17 +329,17 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
                   setError("");
                 }}
                 aria-label="Limpar a busca"
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-primary-gold/60 hover:text-primary-gold"
+                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-primary-gold/80 hover:text-primary-gold"
               >
                 <LuX size={16} />
               </button>
             )}
           </label>
           {error ? (
-            <span className="self-start rounded-md bg-secondary-black/90 px-2 py-0.5 text-xs text-orange-300 backdrop-blur-md">{error}</span>
+            <span className="self-start rounded-md bg-secondary-black/90 px-2 py-0.5 text-[13px] text-orange-300 backdrop-blur-md">{error}</span>
           ) : (
             half && (
-              <span className={`self-start rounded-md bg-secondary-black/90 px-2 py-0.5 text-xs backdrop-blur-md ${half.ok ? "text-primary-gold/70" : "text-orange-300"}`} aria-live="polite">
+              <span className={`self-start rounded-md bg-secondary-black/90 px-2 py-0.5 text-[13px] backdrop-blur-md ${half.ok ? "text-primary-gold/80" : "text-orange-300"}`} aria-live="polite">
                 {half.ok ? (
                   <>
                     Enter lança <strong className="font-semibold text-primary-gold">{half.name}</strong>
@@ -355,7 +368,7 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
 
       {pair ? null : found ? (
         found.groups.length + found.combos.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/65">Nada encontrado para “{term.trim()}”.</p>
+          <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/80">Nada encontrado para “{term.trim()}”.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {found.groups.map((g) => (
@@ -395,12 +408,12 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
               return (
                 <button key={t} type="button" onClick={() => setChosen(t)} className={tileClass}>
                   <span className="flex w-full items-center gap-1.5">
-                    {t === COMBOS && <LuPackage size={15} className="shrink-0 text-primary-gold/65" />}
+                    {t === COMBOS && <LuPackage size={15} className="shrink-0 text-primary-gold/80" />}
                     {t === FAVS && <LuStar size={15} aria-hidden className="shrink-0 fill-primary-gold text-primary-gold" />}
                     <span className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-primary-gold/95">{label(t)}</span>
-                    <LuChevronRight size={15} className="shrink-0 text-primary-gold/60" />
+                    <LuChevronRight size={15} className="shrink-0 text-primary-gold/80" />
                   </span>
-                  <span className="text-[11px] text-primary-gold/60">
+                  <span className="text-[13px] text-primary-gold/80">
                     {size(t)} {size(t) === 1 ? "item" : "itens"}
                   </span>
                   {n > 0 && (
@@ -412,7 +425,7 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
               );
             })}
           </nav>
-          {tabs.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/65">Cardápio vazio.</p>}
+          {tabs.length === 0 && <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/80">Cardápio vazio.</p>}
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
         </div>
       )}

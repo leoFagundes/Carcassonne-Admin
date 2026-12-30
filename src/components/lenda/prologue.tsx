@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useBackToClose } from "@/components/useBackToClose";
 import { AnimatePresence, motion } from "framer-motion";
 import { STARTED_KEY } from "@/lenda/core";
 import RichText from "./richText";
@@ -22,6 +23,7 @@ const DOOR = "A porta está atrás do seu nome. Entre, e procure o selo.";
 
 export default function Prologue({ open, onClose }: { open: boolean; onClose: () => void }) {
   const reduce = useReducedMotionSafe();
+  useBackToClose(open, onClose, { esc: false });
   const closeRef = useRef<HTMLButtonElement>(null);
   const paperRef = useRef<HTMLDivElement>(null);
   // O efeito de abrir roda uma vez por abertura, mesmo que a página recrie o onClose

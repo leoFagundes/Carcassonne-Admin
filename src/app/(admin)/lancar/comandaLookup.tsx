@@ -144,7 +144,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
       autoFocus="[data-lookup-launch]"
       footer={
         <div className="flex gap-2">
-          <button type="button" onClick={onClose} className="h-12 cursor-pointer rounded-xl border border-primary-gold/25 px-4 text-sm text-primary-gold/75 hover:text-primary-gold">
+          <button type="button" onClick={onClose} className="h-12 cursor-pointer rounded-xl border border-primary-gold/25 px-4 text-sm text-primary-gold/85 hover:text-primary-gold">
             Fechar
           </button>
           <button
@@ -168,7 +168,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
           <div className="h-24 animate-pulse rounded-xl bg-primary-gold/5" />
         </div>
       ) : open === null ? (
-        <div className="flex flex-col gap-2 text-sm text-primary-gold/75">
+        <div className="flex flex-col gap-2 text-sm text-primary-gold/85">
           {closed ? (
             <p>
               Fechada hoje às <strong className="text-primary-gold">{hour(closed.closedAt)}</strong>
@@ -177,7 +177,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
           ) : (
             <p>Nada aberto com esse número hoje.</p>
           )}
-          <p className="text-xs text-primary-gold/65">Para lançar nela, a comanda abre de novo e pede a mesa.</p>
+          <p className="text-[13px] text-primary-gold/80">Para lançar nela, a comanda abre de novo e pede a mesa.</p>
         </div>
       ) : open && bill ? (
         <div className="flex flex-col gap-3">
@@ -186,7 +186,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
               {staleComandaMessage(open)}
             </p>
           )}
-          <p className="text-xs text-primary-gold/70">
+          <p className="text-[13px] text-primary-gold/80">
             Abriu: {open.openedByName || "garçom"}, {hour(open.openedAt)}
             {open.orderCount > 1 && ` · último pedido: ${open.lastWaiterName || "garçom"}, ${since(open.lastOrderAt, now)}`}
           </p>
@@ -198,7 +198,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
               type="button"
               onClick={() => setShowOwn((v) => !v)}
               aria-expanded={showOwn}
-              className="flex h-10 cursor-pointer items-center gap-1.5 self-start rounded-lg px-1 text-xs text-primary-gold/60 hover:text-primary-gold"
+              className="flex h-10 cursor-pointer items-center gap-1.5 self-start rounded-lg px-1 text-[13px] text-primary-gold/80 hover:text-primary-gold"
             >
               <LuChevronDown size={14} className={`transition-transform ${showOwn ? "rotate-180" : ""}`} />
               Só a comanda {number}: prévia de {formatBRL(bill.totalCents)}
@@ -218,23 +218,23 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
                       {r.type === "combo" && <LuPackage size={13} className="shrink-0 text-emerald-300/80" aria-hidden />}
                       {r.label}
                     </span>
-                    {r.detail && <span className="text-xs text-primary-gold/65">{r.detail}</span>}
-                    {r.type === "combo" && <span className="text-xs text-emerald-300/80">Combo automático · economia de {formatBRL(r.discountCents)}</span>}
-                    {r.auto === "consumo" && <span className="text-xs text-emerald-300/80">Desconto por consumo · −{formatBRL(r.discountCents)}</span>}
-                    {r.auto === "aniversariante" && <span className="text-xs text-emerald-300/80">Aniversariante · entrada por conta da casa</span>}
+                    {r.detail && <span className="text-[13px] text-primary-gold/80">{r.detail}</span>}
+                    {r.type === "combo" && <span className="text-[13px] text-emerald-300/80">Combo automático · economia de {formatBRL(r.discountCents)}</span>}
+                    {r.auto === "consumo" && <span className="text-[13px] text-emerald-300/80">Desconto por consumo · −{formatBRL(r.discountCents)}</span>}
+                    {r.auto === "aniversariante" && <span className="text-[13px] text-emerald-300/80">Aniversariante · entrada por conta da casa</span>}
                   </span>
                   <span className="shrink-0 tabular-nums text-primary-gold/85">{formatBRL(r.netCents)}</span>
                 </li>
               ))}
-            {bill.rows.length === 0 && <li className="py-3 text-sm text-primary-gold/65">Nada lançado ainda.</li>}
+            {bill.rows.length === 0 && <li className="py-3 text-sm text-primary-gold/80">Nada lançado ainda.</li>}
           </ul>
 
           <div className="flex flex-col gap-0.5 rounded-xl border border-primary-gold/15 bg-secondary-black/50 px-3 py-2.5">
-            <div className="flex justify-between text-sm text-primary-gold/70">
+            <div className="flex justify-between text-sm text-primary-gold/80">
               <span>Subtotal</span>
               <span className="tabular-nums">{formatBRL(bill.subtotalCents)}</span>
             </div>
-            <div className="flex justify-between text-sm text-primary-gold/70">
+            <div className="flex justify-between text-sm text-primary-gold/80">
               <span>Serviço {String(bill.serviceBps / 100).replace(".", ",")}%</span>
               <span className="tabular-nums">{formatBRL(bill.serviceCents)}</span>
             </div>
@@ -242,7 +242,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
               <span className="font-semibold text-primary-gold">Prévia da conta</span>
               <span className="text-2xl font-bold tabular-nums text-primary-gold">{formatBRL(bill.totalCents)}</span>
             </div>
-            <span className="text-[11px] text-primary-gold/60">O valor final sai no fechamento (descontos e cortesias do gerente).</span>
+            <span className="text-[13px] text-primary-gold/80">O valor final sai no fechamento (descontos e cortesias do gerente).</span>
           </div>
           </>
           )}
@@ -256,7 +256,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
                   Conta impressa às <strong>{hour(pending.printedAt)}</strong>: <strong>{formatBRL(pending.printed.totalCents)}</strong>, já com os descontos.
                 </>
               )}
-              {pendingChanged && <span className="block text-xs text-orange-200">Teve pedido depois da impressão: o valor final vai mudar.</span>}
+              {pendingChanged && <span className="block text-[13px] text-orange-200">Teve pedido depois da impressão: o valor final vai mudar.</span>}
             </p>
           )}
 
@@ -266,7 +266,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
               className="flex h-12 items-center gap-2 rounded-xl border border-primary-gold/30 px-3 text-sm font-semibold text-primary-gold/90 transition-colors hover:border-primary-gold"
             >
               <LuCalculator size={16} aria-hidden /> Dividir na calculadora
-              <span className="ml-auto text-xs font-normal text-primary-gold/65">{joined && pending ? `conta junta ${pending.numbers.join(" + ")}` : "igual, por item ou por comanda"}</span>
+              <span className="ml-auto text-[13px] font-normal text-primary-gold/80">{joined && pending ? `conta junta ${pending.numbers.join(" + ")}` : "igual, por item ou por comanda"}</span>
             </Link>
           )}
 
@@ -276,7 +276,7 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
                 type="button"
                 onClick={() => setShowOrders((v) => !v)}
                 aria-expanded={showOrders}
-                className="flex h-10 cursor-pointer items-center gap-1.5 self-start rounded-lg px-1 text-xs text-primary-gold/60 hover:text-primary-gold"
+                className="flex h-10 cursor-pointer items-center gap-1.5 self-start rounded-lg px-1 text-[13px] text-primary-gold/80 hover:text-primary-gold"
               >
                 <LuChevronDown size={14} className={`transition-transform ${showOrders ? "rotate-180" : ""}`} />
                 {orders.length === 1 ? "1 envio" : `${orders.length} envios`} (quem lançou e quando)
@@ -300,7 +300,7 @@ function JoinedConta({ pending, current, changed }: { pending: PendingConta; cur
         <span className="flex items-center gap-1.5 text-sm font-semibold text-amber-100">
           <LuLink size={14} aria-hidden /> Conta junta
         </span>
-        <span className="text-xs text-amber-100/70">{draft ? "sendo montada no computador" : `impressa às ${hour(pending.printedAt)}${p.byName ? ` por ${p.byName}` : ""}`}</span>
+        <span className="text-[13px] text-amber-100/85">{draft ? "sendo montada no computador" : `impressa às ${hour(pending.printedAt)}${p.byName ? ` por ${p.byName}` : ""}`}</span>
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {pending.numbers.map((n) => (
@@ -309,10 +309,10 @@ function JoinedConta({ pending, current, changed }: { pending: PendingConta; cur
             className={`rounded-lg px-2 py-1 font-mono text-sm tabular-nums ${n === current ? "bg-amber-300/20 font-bold text-amber-50 ring-1 ring-amber-300/60" : "border border-amber-300/25 text-amber-100/80"}`}
           >
             {n}
-            {n === current && <span className="ml-1.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-amber-200/80">esta</span>}
+            {n === current && <span className="ml-1.5 font-sans text-[11px] font-semibold uppercase tracking-wide text-amber-200/80">esta</span>}
           </span>
         ))}
-        <span className="text-xs text-amber-100/60">
+        <span className="text-[13px] text-amber-100/85">
           {pending.tables.length > 1 ? "mesas" : "mesa"} {pending.tables.join(", ")}
         </span>
       </div>
@@ -329,13 +329,13 @@ function JoinedConta({ pending, current, changed }: { pending: PendingConta; cur
       )}
       <div className="flex flex-col gap-0.5">
         {p.contaDiscountCents > 0 && (
-          <div className="flex justify-between text-xs text-amber-100/70">
+          <div className="flex justify-between text-[13px] text-amber-100/85">
             <span>Desconto na conta</span>
             <span className="tabular-nums">−{formatBRL(p.contaDiscountCents)}</span>
           </div>
         )}
         {p.serviceCents > 0 && (
-          <div className="flex justify-between text-xs text-amber-100/70">
+          <div className="flex justify-between text-[13px] text-amber-100/85">
             <span>Serviço</span>
             <span className="tabular-nums">{formatBRL(p.serviceCents)}</span>
           </div>
@@ -344,9 +344,9 @@ function JoinedConta({ pending, current, changed }: { pending: PendingConta; cur
           <span className="font-semibold text-amber-100">{draft ? "Prévia da conta junta" : "Total da conta"}</span>
           <span className="text-2xl font-bold tabular-nums text-amber-50">{formatBRL(p.totalCents)}</span>
         </div>
-        <span className="text-[11px] text-amber-100/55">{draft ? "Ainda pode mudar: o computador está montando a conta." : "Como saiu no papel, já com os descontos."}</span>
+        <span className="text-[13px] text-amber-100/85">{draft ? "Ainda pode mudar: o computador está montando a conta." : "Como saiu no papel, já com os descontos."}</span>
       </div>
-      {changed && <p className="text-xs text-orange-200">Teve pedido depois da impressão: o valor final vai mudar.</p>}
+      {changed && <p className="text-[13px] text-orange-200">Teve pedido depois da impressão: o valor final vai mudar.</p>}
     </section>
   );
 }

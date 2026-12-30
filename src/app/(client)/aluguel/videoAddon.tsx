@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { LuCheck, LuCirclePlay, LuFilm, LuX } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import type { RentalGameType, RentalSettingsType } from "@/types";
 import { formatBRL } from "@/rental/money";
 import { gameHasVideos, packPrice } from "@/rental/videoPack";
@@ -112,6 +113,7 @@ export function VideoOfferDialog({
   onConfirm: (gameIds: string[]) => void;
   onClose: () => void;
 }) {
+  useBackToClose(true, onClose);
   const [picked, setPicked] = useState<string[]>([]);
   const sum = games.filter((g) => picked.includes(g.id)).reduce((acc, g) => acc + packPrice(g, settings), 0);
   const toggle = (id: string) => setPicked((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));

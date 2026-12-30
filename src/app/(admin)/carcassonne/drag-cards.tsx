@@ -11,6 +11,7 @@ import {
   LuTrash,
   LuX,
 } from "react-icons/lu";
+import { BackToClose } from "@/components/useBackToClose";
 import Input from "@/components/input";
 import { patternCarcaImage } from "@/utils/patternValues";
 import CarcaImageRepository from "@/services/repositories/CarcaImageRepository";
@@ -274,6 +275,7 @@ export const DragCards = () => {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[4px] px-4"
           onClick={() => setIsModalOpen(false)}
         >
+          <BackToClose onBack={() => setIsModalOpen(false)} />
           <div
             className="bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-full max-w-[480px] max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
@@ -389,6 +391,7 @@ export const DragCards = () => {
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-[6px] px-4"
           onClick={() => setExpandedImage(null)}
         >
+          <BackToClose onBack={() => setExpandedImage(null)} />
           <div
             className="flex flex-col items-center gap-3 max-w-[90vw] max-h-[90vh]"
             onClick={(e) => e.stopPropagation()}
@@ -421,6 +424,7 @@ export const DragCards = () => {
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-[4px] px-4"
           onClick={() => setEditingImage(null)}
         >
+          <BackToClose onBack={() => setEditingImage(null)} />
           <div
             className="bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-full max-w-[420px] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}

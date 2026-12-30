@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LuDownload, LuFileSpreadsheet, LuFileUp, LuSheet, LuTriangleAlert, LuX } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import { useAlert } from "@/contexts/alertProvider";
 import { usePermissions } from "@/permissions/PermissionsProvider";
 import CashRepository from "@/services/repositories/CashRepository";
@@ -155,6 +156,7 @@ function ImportDialog({
   const [replace, setReplace] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
+  useBackToClose(true, () => (progress ? false : onClose()), { esc: false });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !progress && onClose();
     window.addEventListener("keydown", onKey);

@@ -5,8 +5,9 @@ import { slotFits } from "../closingRules";
 import type { PedidosConfig } from "../config";
 import { billPrintRows, sanitizeConta } from "../contas";
 import { daySummary } from "../daySummary";
-import { addHalf, directHalf, halfChoices, halfName, halfPartners, parseHalfTerm, resolveHalf, withHalf, withoutHalf } from "../halfPizza";
+import { addHalf, directHalf, halfChoices, halfName, halfPartners, halfPendingLine, parseHalfTerm, resolveHalf, withHalf, withoutHalf } from "../halfPizza";
 import { addEntry, buildLaunchIndex, buildLaunchMenu, lineFromEntry, lineProblem, sanitizeComandaOrder, splitBySector, type LaunchItem, type OrderLine } from "../orders";
+import { parseDraft } from "../launchDraft";
 import { plainText } from "../printJobs";
 import { favoriteEntries, repeatOrder } from "../quick";
 
@@ -238,5 +239,29 @@ describe("pizza meio a meio: tamanho direto no cardápio", () => {
   });
   it("sem tamanho que divide, nada", () => {
     expect(directHalf([item(58), item(59)])).toBeNull();
+  });
+});
+
+describe("esperando a outra metade", () => {
+  const pend = () => halfPendingLine(item(43));
+  const partner = halfPartners(index, item(43))[0];
+  it("não envia até escolher a metade ou fazer inteira", () => {
+    expect(lineProblem(pend(), index)).toBe("Falta a outra metade.");
+    const done = withHalf(pend(), item(43), partner);
+    expect(done.needsHalf).toBeUndefined();
+    expect(lineProblem(done, index)).toBeNull();
+    const whole = withoutHalf(pend(), item(43));
+    expect(whole).toEqual({ ...lineFromEntry(item(43)), key: whole.key });
+    expect(lineProblem(whole, index)).toBeNull();
+  });
+  it("a mesma pizza lançada inteira não soma nela", () => {
+    const lines = addEntry([pend()], item(43));
+    expect(lines).toHaveLength(2);
+    expect(lines.map((l) => l.qty)).toEqual([1, 1]);
+  });
+  it("continua esperando depois de recarregar a tela", () => {
+    const now = 1_000_000;
+    const back = parseDraft({ number: 110, table: 5, lines: [pend()], savedAt: now }, now);
+    expect(back?.lines[0].needsHalf).toBe(true);
   });
 });

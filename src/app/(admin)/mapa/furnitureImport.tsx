@@ -6,6 +6,7 @@ import { Canvas, useThree } from "@react-three/fiber";
 import { Html, OrbitControls } from "@react-three/drei";
 import type * as THREE from "three";
 import { LuExternalLink, LuFileBox, LuLink2, LuLink2Off, LuRotateCcw, LuRotateCw, LuTrash2, LuUpload, LuUser } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import {
   FURNITURE_CATEGORIES,
   MAX_MODEL_MB,
@@ -281,6 +282,16 @@ export default function FurnitureImport({
     if (dirty && !(await ask({ title: "Sair sem salvar?", message: "O que mudou neste modelo vai se perder.", confirmLabel: "Sair sem salvar", danger: true }))) return;
     onClose();
   };
+
+  // Enviando ou com mudanças não salvas: continua aberta (o "voltar" pergunta antes)
+  useBackToClose(
+    true,
+    () => {
+      void close();
+      return !busy && !dirty;
+    },
+    { esc: false },
+  );
 
   const waiting = busy ?? (saving ? "Salvando…" : null);
 

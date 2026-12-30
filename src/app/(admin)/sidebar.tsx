@@ -24,6 +24,7 @@ import {
   LuSmartphone,
   LuCalculator,
 } from "react-icons/lu";
+import { afterLayersClose, useBackToClose } from "@/components/useBackToClose";
 import { signOut } from "firebase/auth";
 import { auth } from "@/services/firebaseConfig";
 import Tooltip from "@/components/Tooltip";
@@ -214,6 +215,12 @@ export default function Sidebar() {
   const logo = useSiteLogo();
   const pathnameRef = useRef(pathname);
   const toggleSidebar = () => setIsOpen(!isOpen);
+  // Celular: o "voltar" fecha o menu em vez de sair da página
+  useBackToClose(isOpen, () => setIsOpen(false));
+  const goTo = (path: string) => {
+    setIsOpen(false);
+    afterLayersClose(() => router.push(path));
+  };
   const onLogoClick = useLogoEasterEgg();
   // Avisos de tema (período configurado em Configurações → Temas)
   const { pending: pendingThemeReminders } = useSiteThemeReminders();
@@ -366,8 +373,7 @@ export default function Sidebar() {
       key={page.path}
       onClick={() => {
         // Com aviso de tema, Configurações abre direto na aba Temas
-        router.push(page.path === "/carcassonne" && themeReminderNames.length > 0 ? "/carcassonne?tab=temas" : page.path);
-        setIsOpen(false);
+        goTo(page.path === "/carcassonne" && themeReminderNames.length > 0 ? "/carcassonne?tab=temas" : page.path);
       }}
       message={page.label}
       icon={MENU_ICONS[page.path]}
@@ -467,12 +473,9 @@ export default function Sidebar() {
 
           {/* Bottom actions */}
           <div className="p-3 border-t border-primary-gold/10 space-y-1">
-            <SidebarAccount onNavigate={() => setIsOpen(false)} />
+            <SidebarAccount onNavigate={goTo} />
             <div
-              onClick={() => {
-                router.push("/ajuda");
-                setIsOpen(false);
-              }}
+              onClick={() => goTo("/ajuda")}
               className={`flex items-center gap-3 w-full px-3 py-2.5 rounded-lg cursor-pointer transition-all duration-200 select-none ${
                 pathname === "/ajuda"
                   ? "bg-primary-gold/10 border border-primary-gold/25 text-primary-gold"

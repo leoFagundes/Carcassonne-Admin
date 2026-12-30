@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { LuArrowUpRight, LuX } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import { useAlert } from "@/contexts/alertProvider";
 import { formatDateBR, RENTAL_TZ, todaySP, weekdayOf } from "@/rental/dates";
 import { applyDay, computeDayStatus, DEFAULT_SETTINGS, emptyDay, formatMinutes, STATE_META, syncEnabledOn, type SeatUnit } from "@/floorplan/day";
@@ -56,6 +57,9 @@ export default function QuickMap({ date, onClose }: { date: string; onClose: () 
     const t = setInterval(() => setNow(nowSP()), 30_000);
     return () => clearInterval(t);
   }, []);
+
+  useBackToClose(true, onClose, { esc: false });
+  useBackToClose(!!sel, () => setSel(null), { esc: false });
 
   // Esc fecha; a página de trás não rola enquanto o atalho está aberto
   useEffect(() => {

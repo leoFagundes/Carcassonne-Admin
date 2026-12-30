@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { LuCalendarX, LuMail, LuX } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import { db } from "@/services/firebaseConfig";
 import { todaySP } from "@/rental/dates";
 import { CANCELED_EMAIL_SKIP_TEXT, canceledEmailSkip, type CanceledEmailSkip } from "@/reserves/canceledEmail";
@@ -81,6 +82,7 @@ export default function CancelReserveDialog({
   const { day, month, year } = reserve.bookingDate;
   const confirm = (notify: boolean) => onConfirm({ reason: reason.trim(), notify });
 
+  useBackToClose(true, onClose, { esc: false });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { ReactNode, useEffect, useRef, useState } from "react";
+import { useBackToClose } from "@/components/useBackToClose";
 
 /** Botões lado a lado (um escolhido). */
 export function Seg<T extends string>({
@@ -341,6 +342,7 @@ export function ConfirmDialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+  useBackToClose(open, onClose, { esc: false });
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[3px]" onClick={onClose}>

@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { LuCheck, LuCopy, LuX } from "react-icons/lu";
 import { useScrollLock } from "@/components/showcase/scrollLock";
+import { useBackToClose } from "@/components/useBackToClose";
 
 /** Endereço da página para o QR: sem o "#..." (âncoras não fazem sentido para quem escaneia). */
 export function pageQrUrl(href: string): string {
@@ -25,6 +26,7 @@ export default function PageQrOverlay({ label, url, onClose }: { label: string; 
 
   // Trava a rolagem e pausa as animações do tema por baixo
   useScrollLock(true);
+  useBackToClose(true, onClose, { esc: false });
 
   useEffect(() => {
     closeButton.current?.focus({ preventScroll: true });

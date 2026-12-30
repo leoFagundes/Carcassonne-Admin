@@ -50,8 +50,8 @@ function Chips({ label, options, value, onChange }: { label: string; options: { 
   );
 }
 
-const fieldLabel = "text-[11px] font-semibold uppercase tracking-widest text-primary-gold/70";
-const inputClass = "h-12 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/45 focus:border-primary-gold";
+const fieldLabel = "text-xs font-semibold uppercase tracking-wider text-primary-gold/80";
+const inputClass = "h-12 w-full rounded-xl border border-primary-gold/25 bg-primary-black/60 px-3 text-base text-primary-gold outline-none placeholder:text-primary-gold/55 focus:border-primary-gold";
 
 export default function FreeLineSheet({ tag, line, sectors, onSave, onRemove, onClose }: Props) {
   const isObs = tag === "obs";
@@ -92,7 +92,7 @@ export default function FreeLineSheet({ tag, line, sectors, onSave, onRemove, on
       footer={
         <div className="flex flex-col gap-2">
           {error && (
-            <p role="alert" className="rounded-lg bg-invalid-color/10 px-3 py-1.5 text-xs text-invalid-color">
+            <p role="alert" className="rounded-lg bg-invalid-color/10 px-3 py-1.5 text-[13px] text-invalid-color">
               {error}
             </p>
           )}
@@ -100,7 +100,7 @@ export default function FreeLineSheet({ tag, line, sectors, onSave, onRemove, on
             <button
               type="button"
               onClick={line && onRemove ? onRemove : onClose}
-              className="flex h-12 cursor-pointer items-center gap-1.5 rounded-xl border border-primary-gold/15 px-3.5 text-sm text-primary-gold/60 transition-colors hover:border-invalid-color/40 hover:text-invalid-color"
+              className="flex h-12 cursor-pointer items-center gap-1.5 rounded-xl border border-primary-gold/15 px-3.5 text-sm text-primary-gold/80 transition-colors hover:border-invalid-color/40 hover:text-invalid-color"
             >
               <LuTrash2 size={16} /> {line ? "Tirar" : "Desistir"}
             </button>
@@ -161,7 +161,7 @@ export default function FreeLineSheet({ tag, line, sectors, onSave, onRemove, on
         <div className="flex flex-col gap-1.5">
           <span className={fieldLabel}>{isObs ? "Vai para" : "Impressora"}</span>
           <Chips label={isObs ? "Vai para" : "Impressora"} options={sectorOptions} value={chosen} onChange={setSector} />
-          {isObs && chosen === ALL_SECTORS && <span className="text-[11px] text-primary-gold/60">Sai em cada setor que recebe item deste envio.</span>}
+          {isObs && chosen === ALL_SECTORS && <span className="text-[13px] text-primary-gold/80">Sai em cada setor que recebe item deste envio.</span>}
         </div>
       </div>
     </BottomSheet>

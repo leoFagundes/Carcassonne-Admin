@@ -61,7 +61,7 @@ export default function SendQueuePanel({
   return (
     <div className="flex flex-col gap-2" aria-live="polite">
       {!online && (
-        <div role="status" className="flex items-start gap-2 rounded-xl border border-orange-300/35 bg-orange-300/[0.07] px-3 py-2 text-xs text-orange-100">
+        <div role="status" className="flex items-start gap-2 rounded-xl border border-orange-300/35 bg-orange-300/[0.07] px-3 py-2 text-[13px] text-orange-100">
           <LuCloudOff size={16} className="mt-px shrink-0 text-orange-300" />
           <span>
             <strong className="text-orange-200">Sem internet.</strong> Pode continuar lançando: os pedidos ficam guardados neste aparelho e saem sozinhos quando a conexão
@@ -83,19 +83,19 @@ export default function SendQueuePanel({
             <button
               type="button"
               onClick={requestFlush}
-              className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/30 px-2.5 text-xs text-primary-gold hover:bg-primary-gold/10"
+              className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/30 px-2.5 text-[13px] text-primary-gold hover:bg-primary-gold/10"
             >
               <LuRefreshCw size={13} /> Tentar agora
             </button>
           </div>
           <ul className="flex flex-col gap-0.5 pl-4.5">
             {waiting.map((q) => (
-              <li key={q.id} className="text-xs text-primary-gold/75">
-                <strong className="text-primary-gold/90">{head(q)}</strong> · {sizeLabel(q)} · <span className="text-primary-gold/65">{since(q.queuedAt, now)}</span>
+              <li key={q.id} className="text-[13px] text-primary-gold/85">
+                <strong className="text-primary-gold/90">{head(q)}</strong> · {sizeLabel(q)} · <span className="text-primary-gold/80">{since(q.queuedAt, now)}</span>
               </li>
             ))}
           </ul>
-          <p className="pl-4.5 text-[11px] text-primary-gold/60">Saem sozinhos, mesmo em outra tela do admin. Não feche o navegador até sair.</p>
+          <p className="pl-4.5 text-[13px] text-primary-gold/80">Saem sozinhos, mesmo em outra tela do admin. Não feche o navegador até sair.</p>
         </div>
       )}
 
@@ -103,7 +103,7 @@ export default function SendQueuePanel({
         <div key={q.id} role="alert" className="flex flex-col gap-2 rounded-xl border border-invalid-color/35 bg-invalid-color/[0.07] px-3 py-2.5">
           <div className="flex items-start gap-2">
             <LuTriangleAlert size={15} className="mt-0.5 shrink-0 text-invalid-color" />
-            <div className="flex min-w-0 flex-1 flex-col text-xs">
+            <div className="flex min-w-0 flex-1 flex-col text-[13px]">
               <span className="text-sm text-primary-gold/90">
                 <strong>Não entrou:</strong> {head(q)} · {sizeLabel(q)}
               </span>
@@ -116,7 +116,7 @@ export default function SendQueuePanel({
               disabled={!canReturn}
               onClick={() => onReturn(q)}
               title={canReturn ? undefined : "Envie ou limpe a comanda da tela antes"}
-              className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-primary-gold px-3 text-xs font-semibold text-primary-black disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-primary-gold px-3 text-[13px] font-semibold text-primary-black disabled:cursor-not-allowed disabled:opacity-40"
             >
               <LuUndo2 size={13} /> Pôr de volta na tela
             </button>
@@ -126,7 +126,7 @@ export default function SendQueuePanel({
                 setQueue((l) => retryQueued(l, q.id));
                 requestFlush();
               }}
-              className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/30 px-3 text-xs text-primary-gold hover:bg-primary-gold/10"
+              className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/30 px-3 text-[13px] text-primary-gold hover:bg-primary-gold/10"
             >
               <LuRefreshCw size={13} /> Tentar de novo
             </button>
@@ -137,17 +137,17 @@ export default function SendQueuePanel({
                 setQueue((l) => dequeue(l, q.id));
                 setConfirmDrop(null);
               }}
-              className={`flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs ${confirmDrop === q.id ? "border-invalid-color/60 text-invalid-color" : "border-primary-gold/20 text-primary-gold/60 hover:text-primary-gold"}`}
+              className={`flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-[13px] ${confirmDrop === q.id ? "border-invalid-color/60 text-invalid-color" : "border-primary-gold/20 text-primary-gold/80 hover:text-primary-gold"}`}
             >
               <LuX size={13} /> {confirmDrop === q.id ? "Descartar mesmo?" : "Descartar"}
             </button>
           </div>
-          {!canReturn && <p className="pl-6 text-[11px] text-primary-gold/60">Para pôr de volta, envie ou limpe a comanda que está na tela.</p>}
+          {!canReturn && <p className="pl-6 text-[13px] text-primary-gold/80">Para pôr de volta, envie ou limpe a comanda que está na tela.</p>}
         </div>
       ))}
 
       {others > 0 && (
-        <p className="rounded-lg border border-primary-gold/10 px-3 py-1.5 text-[11px] text-primary-gold/65">
+        <p className="rounded-lg border border-primary-gold/10 px-3 py-1.5 text-[13px] text-primary-gold/80">
           {others === 1 ? "1 pedido guardado" : `${others} pedidos guardados`} neste aparelho por outra conta: sai quando essa conta entrar no admin.
         </p>
       )}

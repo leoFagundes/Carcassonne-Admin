@@ -43,6 +43,7 @@ import {
   LuUsers,
   LuX,
 } from "react-icons/lu";
+import { BackToClose } from "@/components/useBackToClose";
 import Tooltip from "@/components/Tooltip";
 import Checkbox from "@/components/checkbox";
 import { useAlert } from "@/contexts/alertProvider";
@@ -1789,6 +1790,7 @@ Equipe Carcassonne Pub`,
           className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm px-4"
           onClick={() => setSimpleConfirmModal(null)}
         >
+          <BackToClose onBack={() => setSimpleConfirmModal(null)} />
           <div
             className="bg-secondary-black border border-primary-gold/20 rounded-2xl w-full max-w-[380px] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
@@ -1837,6 +1839,7 @@ Equipe Carcassonne Pub`,
           className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm px-4"
           onClick={() => setDeleteConfirmModal(null)}
         >
+          <BackToClose onBack={() => setDeleteConfirmModal(null)} />
           <div
             className="bg-secondary-black border border-invalid-color/30 rounded-2xl w-full max-w-[420px] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}

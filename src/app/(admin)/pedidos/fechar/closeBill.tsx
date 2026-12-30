@@ -15,6 +15,7 @@
  */
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { LuCheck, LuLoaderCircle, LuPlus, LuPrinter, LuReceiptText, LuUnlink, LuX } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import { useAlert } from "@/contexts/alertProvider";
 import type { Adjustment } from "@/pedidos/bill";
 import type { AutoCombo, ClosingRules } from "@/pedidos/closingRules";
@@ -311,6 +312,16 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
     if (dirty && !confirmExit) return setConfirmExit(true);
     onClose();
   });
+  // O "voltar" do celular faz o mesmo que o Esc
+  useBackToClose(
+    true,
+    () => {
+      if (!dirty || confirmExit) return onClose();
+      setConfirmExit(true);
+      return false;
+    },
+    { esc: false },
+  );
   useShortcut("fechar.juntar", () => joinRef.current?.focus(), !separating);
   const joinKey = useShortcutLabel("fechar.juntar");
   const mesaTotal = openSlots.reduce((s, x) => s + (summaries[x.key]?.totalCents ?? 0), 0);
@@ -422,7 +433,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
               confirmExit ? "bg-invalid-color/15 font-semibold text-invalid-color" : "text-primary-gold/60 hover:text-primary-gold"
             }`}
           >
-            {confirmExit ? "Sair sem fechar? Esc de novo" : "Sair"} <kbd className="hidden rounded border border-current/30 px-1 text-[10px] opacity-60 sm:inline">Esc</kbd>
+            {confirmExit ? "Sair sem fechar?" : "Sair"} <kbd className="hidden rounded border border-current/30 px-1 text-[10px] opacity-60 sm:inline">Esc</kbd>
           </button>
         </div>
         <div ref={setTopEl} />

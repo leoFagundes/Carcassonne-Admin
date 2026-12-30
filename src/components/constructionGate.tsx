@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { BackToClose } from "@/components/useBackToClose";
 import { LuConstruction, LuLock, LuX } from "react-icons/lu";
 
 const PASSWORD = "1235";
@@ -134,6 +135,7 @@ export default function ConstructionGate({
         aria-modal="true"
         aria-label={title}
       >
+        <BackToClose onBack={onCancel} />
         {form}
       </div>
     );

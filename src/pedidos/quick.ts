@@ -2,7 +2,8 @@
  * Atalhos de velocidade da tela do garçom, sem tela e sem banco:
  *   - quantidade na busca ("3*101", "2x chopp");
  *   - "Mais pedidos": o que mais sai neste computador (guardado no navegador);
- *   - "Pedir de novo": copia um envio da comanda com o cardápio de agora.
+ *   - "Pedir de novo": copia um envio da comanda com o cardápio de agora;
+ *   - observações rápidas que ligam e desligam.
  */
 import { newSaleId } from "./catalog";
 import { halfPartners, withHalf } from "./halfPizza";
@@ -15,6 +16,26 @@ export function parseQtyTerm(raw: string): { qty: number; term: string } {
   const qty = m ? Number(m[1]) : 0;
   if (!m || qty < 1 || qty > MAX_QTY) return { qty: 1, term: text };
   return { qty, term: m[2].trim() };
+}
+
+// ── Observações rápidas ──
+
+const noteParts = (s: string) => s.split(",").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean);
+const sameNote = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+/** A observação rápida já está no texto (cada uma entre vírgulas)? */
+export function hasNote(notes: string, note: string): boolean {
+  const parts = noteParts(notes);
+  const wanted = noteParts(note);
+  return wanted.length > 0 && wanted.every((w) => parts.some((p) => sameNote(p, w)));
+}
+
+/** Liga ou desliga uma observação rápida, sem mexer no que foi digitado. Não cabe em `max`: fica como estava. */
+export function toggleNote(notes: string, note: string, max: number): string {
+  const parts = noteParts(notes);
+  if (hasNote(notes, note)) return parts.filter((p) => !noteParts(note).some((w) => sameNote(p, w))).join(", ");
+  const next = [...parts, note.trim()].join(", ");
+  return next.length <= max ? next : notes;
 }
 
 // ── Mais pedidos ──

@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { LuLayoutGrid, LuX } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 
 export type FabItem = { key: string; label: string; icon: ReactNode; onClick: () => void };
 
@@ -38,6 +39,9 @@ export default function FabGroup({
     setOpenState(next);
     onOpenChange?.(next);
   };
+
+  // "Voltar" do celular fecha o leque (na prévia das Configurações, não)
+  useBackToClose(open && !contained, () => setOpen(false), { esc: false });
 
   useEffect(() => setMounted(true), []);
 

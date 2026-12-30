@@ -4,6 +4,7 @@ import { ReactNode, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { PrintProps } from "./page";
 import { LuPrinter, LuSkipBack, LuX } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import { useSiteLogo } from "@/contexts/siteConfigProvider";
 import { SITE_LOGOS } from "@/utils/siteLogo";
 
@@ -23,6 +24,7 @@ export default function PrintModal({
   setPrintConfigs,
 }: PrintModalProps) {
   const logo = useSiteLogo();
+  useBackToClose(isOpen, onClose);
   useEffect(() => {
     const saved = localStorage.getItem("printConfigs");
     if (saved) {

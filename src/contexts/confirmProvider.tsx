@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { LuTriangleAlert } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 
 /*
  * Confirmação dentro da página, no lugar do confirm() do navegador: o admin
@@ -11,7 +12,7 @@ import { LuTriangleAlert } from "react-icons/lu";
  *   const ask = useConfirm();
  *   if (!(await ask({ title: "Apagar a foto?", confirmLabel: "Apagar", danger: true }))) return;
  *
- * Esc ou clicar fora = Cancelar. Enter aperta o botão em foco (em ação
+ * Esc, clicar fora ou o "voltar" do celular = Cancelar. Enter aperta o botão em foco (em ação
  * perigosa o foco começa em Cancelar).
  */
 
@@ -55,6 +56,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     returnFocus.current = null;
     if (el?.isConnected) requestAnimationFrame(() => el.focus());
   }, []);
+
+  useBackToClose(!!pending, () => finish(false), { esc: false });
 
   const ask = useCallback<Ask>(
     (options) =>

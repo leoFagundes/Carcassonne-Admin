@@ -24,6 +24,8 @@ export interface AdminType {
   achievements?: import("@/lenda/core").Achievement[];
   /** Favoritos do Lançar (chaves de @/pedidos/favorites). A própria conta grava. */
   launchFavorites?: string[];
+  /** Lançar: mostrar as comandas recentes no começo (Meus favoritos). Sem o campo = desligado. */
+  launchRecents?: boolean;
   createdAt?: Timestamp;
   /**
    * Perfil de permissão (Usuários → Perfis de permissão). Sem perfil = acesso

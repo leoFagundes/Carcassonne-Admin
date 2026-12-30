@@ -170,6 +170,12 @@ service cloud.firestore {
             && request.resource.data.launchFavorites.size() <= 40);
     }
 
+    // Comandas recentes no Lançar (Meus favoritos): ligado ou não.
+    function validLaunchRecents() {
+      return !request.resource.data.keys().hasAny(['launchRecents'])
+        || request.resource.data.launchRecents is bool;
+    }
+
     // Foto do próprio admin (Minha conta): link https e origem conhecida.
     function validAdminPhoto() {
       return (!request.resource.data.keys().hasAny(['photoUrl'])
@@ -189,8 +195,8 @@ service cloud.firestore {
         && (request.resource.data.get('profileId', null) == 'sem-acesso' || can('usuarios.perfis'));
       allow update: if
         // O próprio admin completa o e-mail (AuthStateRequired), troca o próprio
-        // nome e foto (Minha conta) e os favoritos do Lançar. sessionsRevokedAt só o servidor grava.
-        (isSelf(uid) && changes().hasOnly(['email', 'name', 'photoUrl', 'photoSource', 'launchFavorites']) && validAdminName() && validAdminPhoto() && validLaunchFavorites())
+        // nome e foto (Minha conta), os favoritos e as recentes do Lançar. sessionsRevokedAt só o servidor grava.
+        (isSelf(uid) && changes().hasOnly(['email', 'name', 'photoUrl', 'photoSource', 'launchFavorites', 'launchRecents']) && validAdminName() && validAdminPhoto() && validLaunchFavorites() && validLaunchRecents())
         // Um master troca o nome de qualquer um
         || (isMaster() && changes().hasOnly(['name']) && validAdminName())
         || (isAdmin()

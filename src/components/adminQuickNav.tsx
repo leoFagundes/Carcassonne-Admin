@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type ComponentType, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
@@ -24,6 +24,7 @@ import {
   LuUtensils,
   LuX,
 } from "react-icons/lu";
+import { afterLayersClose, useBackToClose } from "@/components/useBackToClose";
 import { auth } from "@/services/firebaseConfig";
 import AdminRepository from "@/services/repositories/AdminRepository";
 import EventRepository from "@/services/repositories/EventRepository";
@@ -117,6 +118,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 export default function AdminQuickNav() {
   const admin = useAdminSession();
   const pathname = usePathname() ?? "";
+  const router = useRouter();
   const configs = useSiteConfig();
   const reduce = useReducedMotion();
   const [open, setOpen] = useState(false);
@@ -133,6 +135,8 @@ export default function AdminQuickNav() {
   useScrollLock(open);
 
   useEffect(() => setMounted(true), []);
+
+  useBackToClose(open, () => setOpen(false), { esc: false });
 
   // Trocou de página: fecha o painel e o QR
   useEffect(() => {
@@ -184,13 +188,21 @@ export default function AdminQuickNav() {
     if (focusTrigger) trigger.current?.focus();
   };
 
+  /** Fecha o painel e abre a página (Ctrl/Shift + clique: nova aba, como todo link). */
+  const go = (href: string) => (e: MouseEvent) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    close();
+    afterLayersClose(() => router.push(href));
+  };
+
   const tile = (key: string, href: string, label: string, Icon: IconType, off: boolean) => {
     const here = isHere(pathname, href);
     return (
       <motion.li key={key} variants={item}>
         <Link
           href={href}
-          onClick={() => close()}
+          onClick={go(href)}
           aria-current={here ? "page" : undefined}
           className={`group flex h-full min-h-[3.25rem] items-center gap-2.5 rounded-xl border px-3 py-2 text-[13px] leading-tight transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary-gold/60 ${
             here
@@ -358,7 +370,7 @@ export default function AdminQuickNav() {
                 <div className="border-t border-primary-gold/15 bg-[#121010] p-3">
                   <Link
                     href={adminHref}
-                    onClick={() => close()}
+                    onClick={go(adminHref)}
                     className="group flex items-center gap-3 rounded-xl bg-primary-gold px-4 py-3 text-primary-black outline-none transition-[filter,transform] hover:brightness-105 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-primary-white/70"
                   >
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-black/10">

@@ -2,7 +2,7 @@
 
 /**
  * Gaveta que sobe de baixo no celular (cartão no meio da tela no computador).
- * Esc, tocar fora ou arrastar para baixo fecha; o foco entra na gaveta e volta
+ * Esc, tocar fora, arrastar para baixo ou o "voltar" do celular fecha; o foco entra na gaveta e volta
  * para onde estava. Arrastar: pela alça ou pelo título sempre; pelo conteúdo, só
  * se ele couber inteiro (onde há rolagem, o dedo só rola, mesmo já no topo).
  * Com o teclado do celular aberto, a gaveta sobe e encolhe para caber acima dele.
@@ -10,11 +10,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LayerContext, useLayerKeys, useNewLayer } from "./layers";
 import { LuX } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 
 type Props = {
   title: ReactNode;
   subtitle?: ReactNode;
   onClose: () => void;
+  /** "Voltar" do celular, quando é diferente de fechar (devolver `false` = continua aberta). */
+  onBack?: () => unknown;
   children: ReactNode;
   /** Botões fixos no pé (sempre à mão, mesmo com a gaveta rolando). */
   footer?: ReactNode;
@@ -33,13 +36,14 @@ function insideScroll(target: EventTarget | null, box: HTMLElement): boolean {
   return false;
 }
 
-export default function BottomSheet({ title, subtitle, onClose, children, footer, tall, autoFocus, wide }: Props) {
+export default function BottomSheet({ title, subtitle, onClose, onBack, children, footer, tall, autoFocus, wide }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
   // Camada própria: Esc fecha e Tab fica aqui com o foco em qualquer lugar; atalhos de trás param
   const layer = useNewLayer();
   useLayerKeys(layer, box, () => close.current());
+  useBackToClose(true, onBack ?? (() => close.current()), { esc: false });
 
   // Arrastar para baixo fecha (dedo; o mouse usa o X ou clica fora)
   const [drag, setDrag] = useState(0);
@@ -167,13 +171,13 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
         <div className="flex shrink-0 touch-none items-start gap-3 border-b border-primary-gold/10 px-4 pb-3 pt-2.5 sm:pt-4">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <h2 className="text-base font-semibold leading-snug text-primary-gold">{title}</h2>
-            {subtitle && <div className="text-xs text-primary-gold/70">{subtitle}</div>}
+            {subtitle && <div className="text-[13px] text-primary-gold/80">{subtitle}</div>}
           </div>
           <button
             type="button"
             onClick={() => close.current()}
             aria-label="Fechar"
-            className="-mr-1 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-primary-gold/65 hover:bg-primary-gold/10 hover:text-primary-gold"
+            className="-mr-1 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-primary-gold/80 hover:bg-primary-gold/10 hover:text-primary-gold"
           >
             <LuX size={18} />
           </button>

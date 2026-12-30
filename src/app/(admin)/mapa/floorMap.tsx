@@ -26,6 +26,7 @@ import {
   LuUndo2,
   LuLayers,
 } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import { useAlert } from "@/contexts/alertProvider";
 import { useConfirm } from "@/contexts/confirmProvider";
 import { formatDateBR, RENTAL_TZ, todaySP, weekdayOf } from "@/rental/dates";
@@ -222,6 +223,7 @@ export default function FloorMap() {
   const [full, setFull] = useState(false);
   /** Lista de camadas (modo planta): fechada até a pessoa abrir. */
   const [layersOpen, setLayersOpen] = useState(false);
+  useBackToClose(full, () => setFull(false), { esc: false });
   useEffect(() => {
     if (!full) return;
     const on = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);

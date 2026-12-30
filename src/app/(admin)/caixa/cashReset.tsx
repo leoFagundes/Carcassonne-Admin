@@ -2,6 +2,7 @@
 
 import { useEffect, type ReactNode } from "react";
 import { LuRotateCcw } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import { Btn } from "../mapa/ui";
 
 /** Confirmação de reset (um dia ou o mês): explica o que some e só então reseta. */
@@ -28,6 +29,8 @@ export default function CashResetDialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
+
+  useBackToClose(open, () => (busy ? false : onClose()), { esc: false });
 
   if (!open) return null;
   return (

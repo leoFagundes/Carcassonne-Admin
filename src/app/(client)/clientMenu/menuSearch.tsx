@@ -4,7 +4,6 @@ import { useMemo, useRef, useState } from "react";
 import type { IconType } from "react-icons";
 import { LuChevronRight, LuSearch, LuSearchX, LuVegan, LuX } from "react-icons/lu";
 import Modal from "@/components/modal";
-import { useBackToClose } from "@/components/useBackToClose";
 import { Highlight, foldText, searchWords } from "@/components/showcase/search";
 import type { MenuItemType } from "@/types";
 
@@ -69,10 +68,9 @@ export default function MenuSearch({
   const inputRef = useRef<HTMLInputElement>(null);
   const { words, results } = useMemo(() => searchItems(items, query), [items, query]);
   // "Voltar" do celular fecha a busca em vez de sair do cardápio
-  useBackToClose(isOpen, onClose);
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} isFixed noPadding patternCloseButton={false}>
+    <Modal isOpen={isOpen} onClose={onClose} esc isFixed noPadding patternCloseButton={false}>
       {/* No computador, clicar fora do painel fecha */}
       <div
         className="w-full h-full flex justify-center sm:items-start sm:bg-black/55 sm:pt-[9vh]"

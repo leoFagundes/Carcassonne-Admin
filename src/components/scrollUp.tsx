@@ -10,6 +10,7 @@ import { EventItemType } from "@/types";
 import { getLucideIcon } from "@/utils/utilFunctions";
 import { LuTrophy } from "react-icons/lu";
 import FabGroup, { type FabItem } from "./fabGroup";
+import { afterLayersClose } from "./useBackToClose";
 import { fabLayout, fabOpenOrder, normalizeFabMode, normalizeFabOutside, type FabKey, type FabMode } from "@/utils/floatingButtons";
 
 function FloatingButton({
@@ -166,6 +167,8 @@ export default function ScrollUp({
     };
   }, [mode, onlyScrollTop, ready]);
 
+  // Depois de o leque sair do histórico (senão a volta cancela a navegação)
+  const goTo = (href: string) => afterLayersClose(() => router.push(href));
   const goTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
   const search = () => {
     setSearchHint("off");
@@ -177,7 +180,7 @@ export default function ScrollUp({
     top: [{ key: "top", label: "Voltar ao topo", icon: <FaArrowUp size={16} />, onClick: goTop }],
     search: onSearch ? [{ key: "search", label: "Procurar no cardápio", icon: <FaSearch size={16} />, onClick: search }] : [],
     music: isMusicRecommendationEnable
-      ? [{ key: "music", label: "Recomende uma música", icon: <FaMusic size={16} />, onClick: () => router.push("/clientMusicRecommendation") }]
+      ? [{ key: "music", label: "Recomende uma música", icon: <FaMusic size={16} />, onClick: () => goTo("/clientMusicRecommendation") }]
       : [],
     events: activeEvents.map((event) => {
       const Icon = getLucideIcon(event.icon);
@@ -185,7 +188,7 @@ export default function ScrollUp({
         key: `event-${event.id}`,
         label: event.name,
         icon: Icon ? <Icon size={16} /> : <LuTrophy size={16} />,
-        onClick: () => router.push(`/clientEventos/${event.id}`),
+        onClick: () => goTo(`/clientEventos/${event.id}`),
       };
     }),
     review: [
@@ -196,7 +199,7 @@ export default function ScrollUp({
         onClick: () => window.open("https://search.google.com/local/writereview?placeid=ChIJ534KOao7WpMRZ6NS_UuEtY4", "_blank"),
       },
     ],
-    info: [{ key: "info", label: "Contato e regulamentos", icon: <FaInfoCircle size={16} />, onClick: () => router.push("/rulesAndRegulations") }],
+    info: [{ key: "info", label: "Contato e regulamentos", icon: <FaInfoCircle size={16} />, onClick: () => goTo("/rulesAndRegulations") }],
   };
   const available = (Object.keys(buttons) as FabKey[]).filter((key) => buttons[key].length > 0);
   // Agrupados: o que fica acima do botão de opções, dentro dele e abaixo (a busca)

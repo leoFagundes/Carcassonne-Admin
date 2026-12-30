@@ -18,6 +18,7 @@ import {
   LuCopy,
   LuTicket,
 } from "react-icons/lu";
+import { BackToClose } from "@/components/useBackToClose";
 import type { BoardgameType, RentalGameType, RentalSettingsType } from "@/types";
 import RentalConfigRepository from "@/services/repositories/RentalConfigRepository";
 import { periodLabel, periodPricing, sanitizeExtension } from "@/rental/extension";
@@ -346,6 +347,7 @@ export default function RentalGameForm({
             className="fixed inset-0 z-[9990] flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center"
             onClick={() => setDeleteAsk(false)}
           >
+            <BackToClose onBack={() => setDeleteAsk(false)} />
             <div
               onClick={(event) => event.stopPropagation()}
               className="flex w-full max-w-md flex-col gap-3 rounded-2xl border border-primary-gold/25 bg-[#1b1916] p-4 shadow-[0_20px_50px_rgba(0,0,0,0.7)]"

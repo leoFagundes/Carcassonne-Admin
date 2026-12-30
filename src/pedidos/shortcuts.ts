@@ -41,7 +41,7 @@ export const SHORTCUTS = [
   { id: "lancar.busca", area: "lancar", label: "Ir para a busca de itens", default: "/" },
   { id: "lancar.avulso", area: "lancar", label: "Item avulso (fora do cardápio)", default: "Alt+A" },
   { id: "lancar.obs", area: "lancar", label: "Observação na comanda", default: "Alt+B" },
-  { id: "lancar.trocar", area: "lancar", label: "Trocar a comanda ou a mesa", default: "Alt+C" },
+  { id: "lancar.trocar", area: "lancar", label: "Voltar ao começo (outra comanda ou mesa)", default: "Alt+C" },
   { id: "lancar.consultar", area: "lancar", label: "Consultar a comanda", default: "Alt+K" },
   { id: "lancar.todas", area: "lancar", label: "Mesa: marcar ou desmarcar todas as comandas", default: "Alt+T" },
   { id: "lancar.modoMesa", area: "lancar", label: "Trocar o campo entre Comanda e Mesa", default: "Alt+M" },

@@ -23,6 +23,7 @@ import { getLucideIcon } from "@/utils/utilFunctions";
 import { useParams, useRouter } from "next/navigation";
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import { FiSkipBack } from "react-icons/fi";
+import { useBackToClose } from "@/components/useBackToClose";
 import {
   LuCheck,
   LuChevronLeft,
@@ -2983,6 +2984,7 @@ function PhotoLightbox({
   startIndex: number;
   onClose: VoidFunction;
 }) {
+  useBackToClose(true, onClose);
   const [index, setIndex] = useState(startIndex);
   const [loaded, setLoaded] = useState<Set<string>>(new Set());
   const dragStartX = useRef<number | null>(null);

@@ -24,6 +24,7 @@ import {
   LuPartyPopper,
   LuUsers,
 } from "react-icons/lu";
+import { useBackToClose } from "@/components/useBackToClose";
 import Input from "@/components/input";
 import { useAlert } from "@/contexts/alertProvider";
 import CelebrationConfetti from "./celebrationConfetti";
@@ -59,6 +60,10 @@ export default function Reserve() {
   const pub = usePubInfo();
   const logo = useSiteLogo();
   const [page, setPage] = useState(1);
+  // "Voltar" do celular: volta um passo da reserva (na confirmação, sai da página)
+  useBackToClose(page >= 2 && page <= 4, () => backToPeople(), { esc: false });
+  useBackToClose(page >= 3 && page <= 4, () => setPage(2), { esc: false });
+  useBackToClose(page === 4, () => setPage(3), { esc: false });
   const [adults, setAdults] = useState(2);
   // Distinção adultos/crianças removida da reserva — agora é só "pessoas".
   // Mantido comentado (em vez de removido) e substituído por uma constante
@@ -75,6 +80,13 @@ export default function Reserve() {
   // Sem as configurações, o calendário não sabe quais dias abrir: a página
   // espera por elas e, se não vierem, mostra um aviso com "Tentar de novo".
   const [configStatus, setConfigStatus] = useState<"carregando" | "pronto" | "falhou">("carregando");
+  /** Volta da data para as pessoas (a data escolhida sai). */
+  function backToPeople() {
+    setPage(1);
+    setDate(undefined);
+    setReserve((r) => ({ ...r, time: "", bookingDate: { day: "", month: "", year: "" } }));
+  }
+
   const [reserve, setReserve] = useState<ReserveType>({
     name: "",
     code: "",
@@ -670,15 +682,7 @@ export default function Reserve() {
               <div className="flex gap-2 w-full max-w-[260px]">
                 <Button
                   style={{ minWidth: 0 }}
-                  onClick={() => {
-                    setPage(1);
-                    setDate(undefined);
-                    setReserve({
-                      ...reserve,
-                      time: "",
-                      bookingDate: { day: "", month: "", year: "" },
-                    });
-                  }}
+                  onClick={backToPeople}
                 >
                   Voltar
                 </Button>

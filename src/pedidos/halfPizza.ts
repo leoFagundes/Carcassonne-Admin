@@ -51,18 +51,24 @@ export function halfName(a: LaunchItem, b: LaunchItem): string {
 
 /** A linha vira meio a meio com `partner` (mantém quantidade, extras e observação). */
 export function withHalf(line: OrderLine, entry: LaunchItem, partner: LaunchItem): OrderLine {
+  const { needsHalf: _asked, ...rest } = line;
+  void _asked;
   return {
-    ...line,
+    ...rest,
     name: halfName(entry, partner),
     unitCents: Math.max(entry.priceCents, partner.priceCents),
     half: { refId: partner.refId, optionId: partner.optionId, code: partner.code, names: [entry.name, partner.name] },
   };
 }
 
+/** "½" no cardápio: a pizza entra esperando a outra metade (sem ela, a comanda não é enviada). */
+export const halfPendingLine = (entry: LaunchItem): OrderLine => ({ ...lineFromEntry(entry), needsHalf: true });
+
 /** Volta a ser a pizza inteira do item da linha. */
 export function withoutHalf(line: OrderLine, entry: LaunchItem): OrderLine {
-  const { half: _half, ...rest } = line;
+  const { half: _half, needsHalf: _asked, ...rest } = line;
   void _half;
+  void _asked;
   return { ...rest, name: entry.name, unitCents: entry.priceCents };
 }
 

@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { LuArrowLeft, LuBox, LuLibrary, LuMapPin, LuRefreshCw, LuSquare } from "react-icons/lu";
+import { leavePage, useBackToClose } from "@/components/useBackToClose";
 import PlanCanvas from "@/components/floorplan/planCanvas";
 import ShelfFront from "@/components/floorplan/shelfFront";
 import { usePublicMap, type PublicMapData } from "@/components/floorplan/usePublicMap";
@@ -88,7 +89,7 @@ export default function SalaoView() {
   useEffect(() => setFromLink(!!gameIdFromSearch(window.location.search)), []);
   const backToCollection = () => {
     const ref = document.referrer;
-    if (ref.startsWith(`${window.location.origin}/clientCollection`)) router.back();
+    if (ref.startsWith(`${window.location.origin}/clientCollection`)) leavePage();
     else router.push("/clientCollection");
   };
   const clientGames = state.status === "ready" && state.data.clientGames;
@@ -277,6 +278,12 @@ function MapExplorer({ data }: { data: PublicMapData }) {
     setSelGame(null);
   }, []);
 
+  // "Voltar" do celular: do armário para o mapa, e do jogo procurado para o mapa limpo.
+  // Quem chegou pelo link de um jogo (Ludoteca) volta direto para lá.
+  const [byLink, setByLink] = useState(false);
+  useBackToClose((!!openShelf || !!found) && !byLink, () => (found ? clearFound() : closeShelf()));
+  useBackToClose(!!found && inShelf, () => showView("map"));
+
   const locate = useCallback(
     (gameId: string, idx = 0) => {
       setFound({ gameId, idx });
@@ -289,6 +296,7 @@ function MapExplorer({ data }: { data: PublicMapData }) {
   );
   const clearFound = () => {
     setFound(null);
+    setByLink(false);
     closeShelf();
     window.history.replaceState(window.history.state, "", CLIENT_MAP_PATH);
   };
@@ -296,7 +304,10 @@ function MapExplorer({ data }: { data: PublicMapData }) {
   // Veio da Ludoteca (/salao?jogo=ID): já mostra onde está o jogo
   useEffect(() => {
     const id = gameIdFromSearch(window.location.search);
-    if (id && clientGames) locate(id);
+    if (id && clientGames) {
+      setByLink(true);
+      locate(id);
+    }
     // Só ao abrir a página
   }, []);
 
@@ -336,7 +347,7 @@ function MapExplorer({ data }: { data: PublicMapData }) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        {clientGames && <GameFinder catalog={catalog} located={located} onPick={(id) => locate(id)} />}
+        {clientGames && <GameFinder catalog={catalog} located={located} onPick={(id) => (setByLink(false), locate(id))} />}
         <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
           {plan.levels.length > 1 && (
             <Pills
@@ -404,7 +415,7 @@ function MapExplorer({ data }: { data: PublicMapData }) {
                 highWalls={false}
                 topView={false}
                 showLabels
-                onPickShelf={clientGames ? (id) => openAt(id, "shelf") : undefined}
+                onPickShelf={clientGames ? (id) => (setByLink(false), openAt(id, "shelf")) : undefined}
                 focusShelf={focus3d}
                 onFocusArrive={() => setArrived(true)}
                 shelfGames={boxes}
@@ -426,7 +437,7 @@ function MapExplorer({ data }: { data: PublicMapData }) {
                 fitKey={level}
                 focus={place && found ? { id: place.shelfId, key: `${found.gameId}|${found.idx}` } : null}
                 markers={place ? [{ id: place.shelfId, label: game?.name }] : undefined}
-                onTap={(id) => (id ? openAt(id, "shelf") : closeShelf())}
+                onTap={(id) => (id ? (setByLink(false), openAt(id, "shelf")) : closeShelf())}
                 onMoveStart={() => false}
                 onMove={() => {}}
                 onMoveEnd={() => {}}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useBackToClose } from "@/components/useBackToClose";
 import { AnimatePresence, motion } from "framer-motion";
 import AdminAvatar from "@/components/adminAvatar";
 import { WALL_NAME_MAX, cleanWallName, type WallStone } from "@/lenda/core";
@@ -221,6 +222,8 @@ export default function Ceremony({
     setEngraved(name);
     setPhase("engraving");
   }
+
+  useBackToClose(phase === "choose" && !busy && !!onLater, () => onLater?.(), { esc: false });
 
   // Tab fica dentro da cerimônia; Esc = "Agora não" (só antes de gravar)
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
