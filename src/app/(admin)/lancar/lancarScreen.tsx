@@ -1020,13 +1020,12 @@ export default function LancarScreen({ services }: { services: LancarServices })
         {mesa === null && !onMenu && !pending && !carryAsk && (
           <>
             {target && lines.length > 0 && (
-              <UnsentCard title={`Comanda ${target.number}`} count={count} totalCents={total} onContinue={resumeTarget} onDiscard={resetAll} />
+              <UnsentCard title={`Comanda ${target.number}`} count={count} onContinue={resumeTarget} onDiscard={resetAll} />
             )}
             {pausedMesa && (
               <UnsentCard
                 title={mesaTitle(pausedMesa.tables)}
                 count={pausedMesa.groups.reduce((n, g) => n + itemCount(g.lines), 0)}
-                totalCents={pausedMesa.groups.reduce((n, g) => n + orderTotalCents(g.lines), 0)}
                 onContinue={resumeMesa}
                 onDiscard={() => {
                   if (uid) clearMesaDraft(window.localStorage, uid);

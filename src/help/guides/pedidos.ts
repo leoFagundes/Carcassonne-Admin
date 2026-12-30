@@ -31,7 +31,7 @@ export const pedidosGuides: Guide[] = [
     ],
     points: [
       "O nome de quem lançou sai na comanda impressa.",
-      "**Voltar** (no alto da comanda, Alt+C ou o voltar do celular) leva ao começo do Lançar. Itens não enviados não se perdem: ficam esperando num aviso, com **Continuar** e **Descartar**. Ao abrir outra comanda com itens esperando, a tela pergunta se eles passam para ela.",
+      "**Voltar** (no alto da comanda, Alt+C ou o voltar do celular) leva ao começo do Lançar. Itens não enviados não se perdem: ficam esperando numa linha acima do campo, com **Continuar** e a lixeira (dois toques descartam). Ao abrir outra comanda com itens esperando, a tela pergunta se eles passam para ela.",
       "**Voltar do celular**: fecha só o que está aberto por cima (gaveta, busca, categoria), um de cada vez, e só depois sai da comanda.",
       "Item ou acompanhamento **Em falta** aparece apagado e não entra. Linha sem acompanhamento escolhido impede o envio.",
       "**Observações rápidas**: no detalhe do item, botões que põem a observação com um toque e tiram com outro (ex.: sem gelo). Quais aparecem, e em que categorias, fica em **Regras → Observações rápidas**.",
@@ -67,7 +67,7 @@ export const pedidosGuides: Guide[] = [
       "**era mesa 12**: a comanda está aberta em outra mesa e muda para esta ao enviar. **dia anterior**: aberta em outro dia de trabalho; não dá para lançar nela por aqui.",
       "Como sai o papel depende de **Regras → Papel da mesa**: um papel por comanda (padrão) ou um papel por setor para a mesa inteira, com MESA 42 em letra grande e os itens iguais somados.",
       "Sem internet, os pedidos da mesa ficam guardados no aparelho e saem sozinhos depois, na mesma ordem. Comanda recusada pelo banco fica na tela, com o motivo, e as outras seguem.",
-      "O rascunho da mesa fica guardado no aparelho, como no Lançar normal. **Voltar** com itens não enviados deixa a mesa esperando no começo, com **Continuar** e **Descartar**.",
+      "O rascunho da mesa fica guardado no aparelho, como no Lançar normal. **Voltar** com itens não enviados deixa a mesa esperando no começo, com **Continuar** e a lixeira.",
       "A conta continua sendo por comanda. Para dividir a mesa inteira, use **Pôr por: Mesa** na Calculadora, ou **F9** com **m42** no computador.",
     ],
     tips: ["Comanda posta por engano em **+ comanda** sai no X dela, enquanto não tiver itens."],

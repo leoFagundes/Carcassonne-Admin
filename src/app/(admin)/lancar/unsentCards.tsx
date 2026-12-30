@@ -7,12 +7,12 @@
  *     ela, descartar ou cancelar. Nada muda de comanda sem perguntar.
  */
 import { useEffect, useRef, useState } from "react";
-import { LuArrowRight, LuClipboardList } from "react-icons/lu";
-import { formatBRL } from "@/rental/money";
+import { LuArrowRight, LuTrash2 } from "react-icons/lu";
 
 const items = (n: number) => `${n} ${n === 1 ? "item não enviado" : "itens não enviados"}`;
 
-export function UnsentCard({ title, count, totalCents, onContinue, onDiscard }: { title: string; count: number; totalCents: number; onContinue: () => void; onDiscard: () => void }) {
+/** Uma linha só, discreta: tocar no nome ou em Continuar volta ao pedido. */
+export function UnsentCard({ title, count, onContinue, onDiscard }: { title: string; count: number; onContinue: () => void; onDiscard: () => void }) {
   // Descartar pede um segundo toque
   const [sure, setSure] = useState(false);
   useEffect(() => {
@@ -21,30 +21,28 @@ export function UnsentCard({ title, count, totalCents, onContinue, onDiscard }: 
     return () => clearTimeout(t);
   }, [sure]);
   return (
-    <div role="status" className="mx-auto flex w-full max-w-xl flex-col gap-3 rounded-2xl border border-orange-300/45 bg-[#1d150d]/95 p-3.5">
-      <div className="flex items-start gap-2.5">
-        <LuClipboardList size={20} className="mt-0.5 shrink-0 text-orange-300" aria-hidden />
-        <p className="min-w-0 flex-1 leading-snug">
-          <strong className="block text-base text-primary-gold">{title}</strong>
-          <span className="text-sm text-orange-100">
-            {items(count)} · <span className="tabular-nums">{formatBRL(totalCents)}</span>
-          </span>
-        </p>
-      </div>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => (sure ? onDiscard() : setSure(true))}
-          className={`h-12 shrink-0 cursor-pointer rounded-xl border px-3.5 text-sm font-semibold transition-colors ${
-            sure ? "border-invalid-color/60 bg-invalid-color/15 text-invalid-color" : "border-primary-gold/25 text-primary-gold/85 hover:border-invalid-color/50 hover:text-invalid-color"
-          }`}
-        >
-          {sure ? "Confirmar" : "Descartar"}
-        </button>
-        <button type="button" onClick={onContinue} className="flex h-12 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary-gold px-4 text-base font-bold text-primary-black transition hover:brightness-105">
-          Continuar <LuArrowRight size={17} aria-hidden />
-        </button>
-      </div>
+    <div role="status" className="mx-auto flex w-full max-w-xl items-center rounded-xl border border-primary-gold/15 bg-secondary-black/60 pr-1">
+      <button type="button" onClick={onContinue} aria-label={`Continuar: ${title}, ${items(count)}`} className="group flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl py-1.5 pl-3 pr-1 text-left">
+        <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-orange-300" />
+        <span className="min-w-0 flex-1 leading-tight">
+          <span className="block truncate text-sm font-semibold text-primary-gold/90">{title}</span>
+          <span className="block truncate text-[13px] text-primary-gold/80">{items(count)}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1 text-[13px] font-semibold text-primary-gold underline-offset-2 group-hover:underline">
+          Continuar <LuArrowRight size={14} aria-hidden />
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={() => (sure ? onDiscard() : setSure(true))}
+        aria-label={sure ? `Confirmar: descartar os itens de ${title}` : `Descartar os itens de ${title}`}
+        title="Descartar"
+        className={`flex h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[13px] font-semibold transition-colors ${
+          sure ? "bg-invalid-color/15 px-2.5 text-invalid-color" : "text-primary-gold/80 hover:text-invalid-color"
+        }`}
+      >
+        {sure ? "Descartar?" : <LuTrash2 size={15} aria-hidden />}
+      </button>
     </div>
   );
 }
