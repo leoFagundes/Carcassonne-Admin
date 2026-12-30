@@ -2,8 +2,9 @@
 
 /**
  * Gaveta que sobe de baixo no celular (cartão no meio da tela no computador).
- * Esc, tocar fora ou arrastar para baixo (pela alça, pelo título ou pela lista
- * já no topo) fecha; o foco entra na gaveta e volta para onde estava.
+ * Esc, tocar fora ou arrastar para baixo fecha; o foco entra na gaveta e volta
+ * para onde estava. Arrastar: pela alça ou pelo título sempre; pelo conteúdo, só
+ * se ele couber inteiro (onde há rolagem, o dedo só rola, mesmo já no topo).
  * Com o teclado do celular aberto, a gaveta sobe e encolhe para caber acima dele.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -25,6 +26,13 @@ type Props = {
   wide?: boolean;
 };
 
+/** O toque começou em algo que rola para cima e para baixo (o conteúdo, uma lista dentro dele, um campo de texto). */
+function insideScroll(target: EventTarget | null, box: HTMLElement): boolean {
+  for (let el = target instanceof Element ? target : null; el && el !== box; el = el.parentElement)
+    if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return true;
+  return false;
+}
+
 export default function BottomSheet({ title, subtitle, onClose, children, footer, tall, autoFocus, wide }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -34,44 +42,46 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
   useLayerKeys(layer, box, () => close.current());
 
   // Arrastar para baixo fecha (dedo; o mouse usa o X ou clica fora)
-  const scroller = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState(0);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    let start: { y: number; t: number; fromList: boolean } | null = null;
+    let start: { x: number; y: number; t: number } | null = null;
     let dragging = false;
     let dy = 0;
     const onStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) return (start = null);
-      const target = e.target as Node;
-      start = { y: e.touches[0].clientY, t: e.timeStamp, fromList: !!scroller.current?.contains(target) };
+      // Segundo dedo no meio do arrasto: a gaveta volta para o lugar
+      if (dragging) setDrag(0);
       dragging = false;
       dy = 0;
+      const one = e.touches.length === 1 && !insideScroll(e.target, el);
+      start = one ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: e.timeStamp } : null;
     };
     const onMove = (e: TouchEvent) => {
       if (!start) return;
       dy = e.touches[0].clientY - start.y;
       if (!dragging) {
-        // Na lista, só puxa a gaveta se ela já estiver no topo (senão é rolagem)
-        const listScrolled = start.fromList && (scroller.current?.scrollTop ?? 0) > 0;
-        if (listScrolled || dy < -4) {
+        // Para cima ou de lado: não é para fechar
+        if (dy < -4 || Math.abs(e.touches[0].clientX - start.x) > Math.max(8, dy)) {
           start = null;
           return;
         }
+        // Desde o começo o gesto é da gaveta (senão o navegador rola a página de trás)
+        if (e.cancelable) e.preventDefault();
         if (dy < 8) return;
         dragging = true;
         start.y += 8;
         dy -= 8;
       }
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
       setDrag(Math.max(0, dy));
     };
     const onEnd = (e: TouchEvent) => {
       if (start && dragging) {
         const speed = dy / Math.max(1, e.timeStamp - start.t);
-        if (dy > 110 || (dy > 40 && speed > 0.5)) {
+        // Interrompido pelo sistema (ligação, gesto do celular): não fecha
+        if (e.type === "touchend" && (dy > 110 || (dy > 40 && speed > 0.5))) {
           setLeaving(true);
           setTimeout(() => close.current(), 180);
         } else setDrag(0);
@@ -151,8 +161,10 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
           transition: held ? "none" : "transform .18s ease-out",
         }}
       >
-        <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-primary-gold/20 sm:hidden" aria-hidden />
-        <div className="flex shrink-0 items-start gap-3 border-b border-primary-gold/10 px-4 pb-3 pt-2.5 sm:pt-4">
+        <div className="flex shrink-0 touch-none justify-center pt-2 sm:hidden" aria-hidden>
+          <span className="h-1.5 w-12 rounded-full bg-primary-gold/35" />
+        </div>
+        <div className="flex shrink-0 touch-none items-start gap-3 border-b border-primary-gold/10 px-4 pb-3 pt-2.5 sm:pt-4">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <h2 className="text-base font-semibold leading-snug text-primary-gold">{title}</h2>
             {subtitle && <div className="text-xs text-primary-gold/70">{subtitle}</div>}
@@ -167,7 +179,7 @@ export default function BottomSheet({ title, subtitle, onClose, children, footer
           </button>
         </div>
         <LayerContext.Provider value={layer}>
-          <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
             {children}
           </div>
           {footer && (
