@@ -43,16 +43,19 @@ export function initialContas(startIds: string[], pendings: PendingConta[], open
   return { grupo, contas };
 }
 
-/** Para cada grupo novo, a conta antiga com mais comandas em comum (cada antiga uma vez). */
-export function matchGroups(old: string[][], next: string[][]): (number | null)[] {
-  const pairs: { o: number; n: number; common: number }[] = [];
+/**
+ * Para cada grupo novo, a conta antiga com mais comandas em comum (cada antiga uma vez).
+ * `stuck`: comandas que não saem da conta (pagamento): a conta segue com elas, mesmo que entrem muitas.
+ */
+export function matchGroups(old: string[][], next: string[][], stuck: string[] = []): (number | null)[] {
+  const pairs: { o: number; n: number; common: number; held: number }[] = [];
   next.forEach((g, n) =>
     old.forEach((og, o) => {
-      const common = g.filter((id) => og.includes(id)).length;
-      if (common) pairs.push({ o, n, common });
+      const same = g.filter((id) => og.includes(id));
+      if (same.length) pairs.push({ o, n, common: same.length, held: same.filter((id) => stuck.includes(id)).length });
     }),
   );
-  pairs.sort((a, b) => b.common - a.common || a.o - b.o || a.n - b.n);
+  pairs.sort((a, b) => b.held - a.held || b.common - a.common || a.o - b.o || a.n - b.n);
   const out: (number | null)[] = next.map(() => null);
   const takenOld = new Set<number>();
   for (const { o, n } of pairs) {
@@ -68,11 +71,12 @@ export function matchGroups(old: string[][], next: string[][]): (number | null)[
  * o resto ganha chave nova. `moved`: comandas que mudaram de conta (os ajustes delas vão
  * junto); `dropped`: contas antigas que ficaram sem comanda.
  */
-export function regroup(contas: ContaSlot[], next: string[][], newKey: () => string): { contas: ContaSlot[]; moved: { id: string; from: string; to: string }[]; dropped: ContaSlot[] } {
+export function regroup(contas: ContaSlot[], next: string[][], newKey: () => string, stuck: string[] = []): { contas: ContaSlot[]; moved: { id: string; from: string; to: string }[]; dropped: ContaSlot[] } {
   const groups = next.filter((g) => g.length);
   const match = matchGroups(
     contas.map((c) => c.ids),
     groups,
+    stuck,
   );
   const out: ContaSlot[] = groups.map((ids, i) => {
     const o = match[i];

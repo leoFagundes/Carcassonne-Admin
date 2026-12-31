@@ -8,7 +8,8 @@
  */
 import { addedLineId, type Adjustment, type BillOptions, type BillResult } from "./bill";
 import type { Payment } from "./contas";
-import type { PendingConta, SplitState } from "./pendingConta";
+import { stuckIds, type PendingConta, type SplitState } from "./pendingConta";
+import { hasShared } from "./sharedLines";
 
 /** Conta de cada comanda (índice), na ordem dos ids: contas juntas existentes ficam juntas; as soltas, juntas na primeira delas. */
 export function initialAssign(ids: string[], pendings: PendingConta[]): number[] {
@@ -57,13 +58,30 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
  * Cada grupo herda a conta pendente com mais comandas em comum (uma conta serve
  * um grupo só; no empate, a que vem antes). Conta que nenhum grupo herdou e que
  * tem comanda nos grupos vai em `drop` (as comandas dela foram para outras contas).
+ * Conta com comanda presa (pagamento, item dividido) fica sempre com o grupo
+ * dela, mesmo que tenham entrado mais comandas de outra conta. `was` (desfazer):
+ * como as contas eram; cada uma volta para o grupo com as mesmas comandas.
  */
-export function planGroups(groups: string[][], pendings: PendingConta[]): { plans: GroupPlan[]; drop: PendingConta[] } {
+export function planGroups(groups: string[][], pendings: PendingConta[], was: PendingConta[] = []): { plans: GroupPlan[]; drop: PendingConta[] } {
   const used = new Set<string>();
-  const plans = groups.map((ids): GroupPlan => {
-    let best: PendingConta | null = null;
+  const given = new Map<number, PendingConta>();
+  const give = (i: number, p: PendingConta) => (given.set(i, p), used.add(p.id));
+  for (const w of was) {
+    const p = pendings.find((x) => x.id === w.id);
+    const i = p ? groups.findIndex((g, n) => !given.has(n) && sameSet(w.comandaIds, g)) : -1;
+    if (p && i >= 0) give(i, p);
+  }
+  for (const p of pendings) {
+    const stuck = stuckIds(p);
+    if (!stuck.length || used.has(p.id)) continue;
+    const held = groups.map((g, n) => (given.has(n) ? 0 : stuck.filter((id) => g.includes(id)).length));
+    const most = Math.max(0, ...held);
+    if (most) give(held.indexOf(most), p);
+  }
+  const plans = groups.map((ids, n): GroupPlan => {
+    let best: PendingConta | null = given.get(n) ?? null;
     let bestOverlap = 0;
-    for (const p of pendings) {
+    for (const p of best ? [] : pendings) {
       if (used.has(p.id)) continue;
       const overlap = p.comandaIds.filter((id) => ids.includes(id)).length;
       if (overlap > bestOverlap) {
@@ -79,9 +97,9 @@ export function planGroups(groups: string[][], pendings: PendingConta[]): { plan
   return { plans, drop };
 }
 
-/** Comandas de conta com pagamento já lançado: não mudam de conta por aqui. */
+/** Comandas que não saem da conta por aqui: as de conta com pagamento lançado e as que dividem item com outra conta. */
 export function lockedIds(pendings: PendingConta[]): Set<string> {
-  return new Set(pendings.filter((p) => p.payments.length > 0).flatMap((p) => p.comandaIds));
+  return new Set(pendings.flatMap(stuckIds));
 }
 
 const DEFAULT_OPTIONS: BillOptions = { service: true, autoCombos: true, consumo: true, skipCombos: [] };
@@ -91,7 +109,9 @@ const FRESH_SPLIT: SplitState = { mode: "livre", people: 2, owners: {}, moves: {
  * O que a conta leva para as comandas `keepIds`: sem conta antiga, o padrão do
  * fechamento; com ela, o que era só das comandas que saíram (ajustes da entrada
  * e das linhas `dropLineIds`, itens postos na conta, combos montados com elas)
- * some, e a divisão volta para "livre" quando as comandas mudaram.
+ * some. "Quem paga o quê": só entrou comanda, fica; saiu comanda, volta para
+ * "livre" (com item dividido com outra conta, a divisão por comanda continua,
+ * sem as linhas que envolviam quem saiu).
  */
 export function trimState(
   p: PendingConta | null,
@@ -109,7 +129,14 @@ export function trimState(
   if (p.options.addedLines) options.addedLines = p.options.addedLines.filter((l) => keep.has(l.comandaId));
   if (p.options.manualCombos)
     options.manualCombos = p.options.manualCombos.filter((m) => m.picks.every((k) => (k.comandaId === null || keep.has(k.comandaId)) && (k.lineId === null || !dropLineIds.has(k.lineId))));
-  return { options, adjustments, split: { ...FRESH_SPLIT, owners: {}, moves: {} }, payments: p.payments };
+  return { options, adjustments, split: splitAfter(p, keep, dropLineIds), payments: p.payments };
+}
+
+function splitAfter(p: PendingConta, keep: Set<string>, dropLineIds: Set<string>): SplitState {
+  if (p.comandaIds.every((id) => keep.has(id))) return p.split;
+  if (!hasShared(p.options) || p.split.mode !== "comanda") return { ...FRESH_SPLIT, owners: {}, moves: {} };
+  const moves = Object.fromEntries(Object.entries(p.split.moves).filter(([key, by]) => !dropLineIds.has(key) && Object.keys(by).every((id) => keep.has(id))));
+  return { ...p.split, owners: {}, moves };
 }
 
 type ContaState = ReturnType<typeof trimState>;
@@ -173,6 +200,7 @@ export function hasExtras(state: ContaState): boolean {
     (o.addedLines?.length ?? 0) > 0 ||
     (o.manualCombos?.length ?? 0) > 0 ||
     (o.skipCombos?.length ?? 0) > 0 ||
+    hasShared(o) ||
     !o.service ||
     !o.autoCombos ||
     o.consumo === false

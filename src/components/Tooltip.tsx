@@ -72,14 +72,22 @@ function subscribeReducedMotion(callback: () => void) {
   query.addEventListener("change", callback);
   return () => query.removeEventListener("change", callback);
 }
-const useReducedMotion = () =>
+export const useReducedMotion = () =>
   useSyncExternalStore(
     subscribeReducedMotion,
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     () => false,
   );
 
-const NUDGE: Record<string, string> = {
+/** Marca o elemento que já tem este balão: o title de dentro dele não abre outro (titleTips.tsx). */
+export const TOOLTIP_HOST = "data-tooltip-host";
+
+/** Visual do balão, o mesmo nas dicas de title (titleTips.tsx). */
+export const TIP_BOX =
+  "relative w-max rounded-lg border border-primary-gold/20 bg-[#1b1916] text-[#f4ecd6] shadow-[0_10px_28px_-8px_rgba(0,0,0,0.75),0_2px_6px_rgba(0,0,0,0.45)] font-medium text-[12.5px] leading-snug tracking-[0.01em]";
+export const TIP_ARROW = { width: 11, height: 5, tipRadius: 1.5, fill: "#1b1916", stroke: "rgba(230, 197, 107, 0.2)", strokeWidth: 1 };
+
+export const TIP_NUDGE: Record<string, string> = {
   top: "translateY(3px)",
   bottom: "translateY(-3px)",
   left: "translateX(3px)",
@@ -125,7 +133,7 @@ export default function Tooltip({
 
   const { isMounted, styles } = useTransitionStyles(context, {
     duration: reduced ? 0 : { open: 140, close: 90 },
-    initial: ({ side }) => ({ opacity: 0, transform: `${NUDGE[side]} scale(0.97)` }),
+    initial: ({ side }) => ({ opacity: 0, transform: `${TIP_NUDGE[side]} scale(0.97)` }),
     open: { opacity: 1, transform: "none" },
   });
 
@@ -180,6 +188,7 @@ export default function Tooltip({
       <div
         ref={refs.setReference}
         className={`relative flex items-center justify-center ${className}`}
+        {...(!disabled && body ? { [TOOLTIP_HOST]: "" } : {})}
         {...getReferenceProps({
           onPointerDown,
           onPointerMove,
@@ -210,23 +219,14 @@ export default function Tooltip({
           >
             <div
               style={styles}
-              className={`relative w-max rounded-lg border border-primary-gold/20 bg-[#1b1916] text-[#f4ecd6] shadow-[0_10px_28px_-8px_rgba(0,0,0,0.75),0_2px_6px_rgba(0,0,0,0.45)] font-medium text-[12.5px] leading-snug tracking-[0.01em] ${
+              className={`${TIP_BOX} ${
                 textWrap
                   ? "max-w-[min(18rem,calc(100vw-1rem))] px-3 py-2 text-left"
                   : "max-w-[min(16rem,calc(100vw-1rem))] px-2.5 py-1.5 text-center"
               }`}
             >
               {body}
-              <FloatingArrow
-                ref={arrowRef}
-                context={context}
-                width={11}
-                height={5}
-                tipRadius={1.5}
-                fill="#1b1916"
-                stroke="rgba(230, 197, 107, 0.2)"
-                strokeWidth={1}
-              />
+              <FloatingArrow ref={arrowRef} context={context} {...TIP_ARROW} />
             </div>
           </div>
         </FloatingPortal>

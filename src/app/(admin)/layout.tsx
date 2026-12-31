@@ -11,6 +11,7 @@ import PermissionGate from "@/permissions/PermissionGate";
 import AdminScroll from "./adminScroll";
 import DocumentTitle from "./documentTitle";
 import RememberAdminPath from "./rememberAdminPath";
+import ModalColorSync from "./modalColorSync";
 import WorkdayTurnSync from "./workdayTurnSync";
 import { ConfirmProvider } from "@/contexts/confirmProvider";
 import { LendaProvider } from "@/contexts/lendaProvider";
@@ -55,6 +56,8 @@ export default function RootLayout({
         </Suspense>
         {/* Virada do dia de trabalho (Caixa → Configurações) também em Pedidos */}
         <WorkdayTurnSync />
+        {/* Cor das janelas (Configurações → Temas) */}
+        <ModalColorSync />
         <Sidebar />
         <AdminScroll>
           <PermissionGate>{children}</PermissionGate>

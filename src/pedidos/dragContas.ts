@@ -6,7 +6,7 @@
  * Desenho: docs/superpowers/specs/2026-12-16-arrastar-contas-ao-vivo-design.md.
  */
 import { MAX_COMANDAS_PER_CONTA } from "./contas";
-import type { PendingConta } from "./pendingConta";
+import { leaveLock, lockText, type PendingConta } from "./pendingConta";
 import { planGroups, type GroupPlan } from "./tableContas";
 
 /**
@@ -48,7 +48,6 @@ type Entry = { grupo: string | null; ids: string[]; pending: PendingConta | null
 export const NEW_GRUPO = "__novo__";
 
 const SEPARADA = "Mesa separada em contas: arraste cada comanda para a conta certa.";
-const PAGO = "Conta com pagamento lançado: mudar no fechamento.";
 const MESMA = "Já está nesta conta.";
 /** O fechamento numera as contas do grupo de 1 a 9. */
 export const MAX_CONTAS_GRUPO = 9;
@@ -166,9 +165,12 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
   const split = target.kind === "comanda" && item.kind === "comanda" && !!dest && dest.ids.includes(item.id) && dest.ids.length >= 3;
   if (dest && !split && dragged.every((id) => dest!.ids.includes(id))) return { ok: false, reason: MESMA };
 
-  // Pagamento lançado: nem sai, nem entra
-  const direct = new Set([...dragged, ...targetIds].map(pendingOf).filter((p): p is PendingConta => !!p));
-  if ([...direct].some((p) => p.payments.length > 0)) return { ok: false, reason: PAGO };
+  // Pagamento lançado ou item dividido: a comanda presa não sai (as outras saem, e qualquer uma entra)
+  const leaving = split ? [...dragged, targetIds[0]] : dragged;
+  const lock = leaving.map((id) => leaveLock(pendingOf(id), id)).find(Boolean);
+  if (lock) return { ok: false, reason: `${lock}.` };
+  // Juntar a mesa inteira: duas contas presas não viram uma só
+  if (target.kind === "mesa" && new Set(targetIds.map(pendingOf).filter((p) => lockText(p))).size > 1) return { ok: false, reason: "Mesa com mais de uma conta com pagamento lançado: juntar no fechamento." };
 
   // Textos (com o arranjo de antes)
   const dn = nums(dragged);
@@ -274,7 +276,7 @@ export function planDrop(item: DragItem, target: DropTarget, ctx: { open: OpenCo
 /**
  * Passar a comanda para outra mesa (arrastar para o cartão da mesa, ou "m12" no
  * Mover para…). Não junta conta: se ela estava numa conta com outras (ou numa
- * mesa separada), sai dela. Conta com pagamento não deixa.
+ * mesa separada), sai dela. Comanda presa na conta não sai.
  * Com várias (a conta junta inteira): todas vão para a mesa e continuam juntas;
  * se a conta era de uma mesa separada, sai do grupo.
  */
@@ -287,7 +289,8 @@ export function planTableMove(id: string | string[], table: number, ctx: { open:
   if (!moving.length) return { ok: false, reason: "Já é desta mesa." };
   const openIds = new Set(ctx.open.map((x) => x.id));
   const mines = [...new Set(cs.map((c) => ctx.pendings.find((p) => p.comandaIds.includes(c.id))).filter((p): p is PendingConta => !!p))];
-  if (mines.some((p) => p.payments.length)) return { ok: false, reason: PAGO };
+  const lock = cs.map((c) => leaveLock(mines.find((p) => p.comandaIds.includes(c.id)), c.id)).find(Boolean);
+  if (lock) return { ok: false, reason: `${lock}.` };
   const tables = moving.map((c): TableMove => ({ id: c.id, number: c.number, from: c.table, to: table }));
   const label = `Passar para a mesa ${table}`;
   const who = cs.length > 1 ? `As ${cs.map((c) => c.number).join(" + ")} passaram` : `A ${cs[0].number} passou`;
@@ -315,13 +318,13 @@ function toScopes(entries: Entry[]): Scope[] {
 /**
  * Como gravar um arranjo: um planGroups para tudo (nenhuma conta serve a dois
  * grupos) e uma chamada de saveGroups por grupo. Grupo com uma conta só grava
- * sem grupo. `drop`: contas que somem (vão na primeira chamada).
+ * sem grupo. `drop`: contas que somem (vão na primeira chamada). `was`: ver planGroups.
  */
-export function scopeCalls(scopes: Scope[], pendings: PendingConta[]): { calls: { grupo: string | null; plans: GroupPlan[] }[]; drop: PendingConta[] } {
+export function scopeCalls(scopes: Scope[], pendings: PendingConta[], was: PendingConta[] = []): { calls: { grupo: string | null; plans: GroupPlan[] }[]; drop: PendingConta[] } {
   const list = scopes.filter((s) => s.groups.length > 0).map((s) => ({ grupo: s.groups.length > 1 ? s.grupo : null, groups: s.groups }));
   const all = list.flatMap((s) => s.groups);
   const ids = new Set(all.flat());
-  const { plans, drop } = planGroups(all, pendings.filter((p) => p.comandaIds.some((id) => ids.has(id))));
+  const { plans, drop } = planGroups(all, pendings.filter((p) => p.comandaIds.some((id) => ids.has(id))), was);
   let at = 0;
   const calls = list.map((s) => {
     const part = plans.slice(at, at + s.groups.length);
@@ -345,7 +348,7 @@ export type MoveOption = {
 /**
  * "Mover para…" sem arrastar (teclado, tela cheia): os mesmos destinos e as
  * mesmas regras do arrastar, já com o plano. Destinos da mesma mesa primeiro.
- * `blocked`: motivo quando a própria conta não deixa mexer (pagamento).
+ * `blocked`: motivo quando a comanda não pode sair da conta dela (pagamento, item dividido).
  */
 export function moveOptions(id: string, ctx: { open: OpenComanda[]; pendings: PendingConta[] }): { blocked: string | null; options: MoveOption[] } {
   const byId = new Map(ctx.open.map((c) => [c.id, c]));
@@ -354,7 +357,8 @@ export function moveOptions(id: string, ctx: { open: OpenComanda[]; pendings: Pe
   const openIds = (p: PendingConta) => p.comandaIds.filter((x) => byId.has(x));
   const pendings = ctx.pendings.filter((p) => openIds(p).length > 0);
   const mine = pendings.find((p) => p.comandaIds.includes(id)) ?? null;
-  if (mine?.payments.length) return { blocked: PAGO, options: [] };
+  const lock = leaveLock(mine, id);
+  if (lock) return { blocked: `${lock}.`, options: [] };
 
   const item: DragItem = { kind: "comanda", id };
   const options: MoveOption[] = [];
@@ -394,4 +398,17 @@ export function moveOptions(id: string, ctx: { open: OpenComanda[]; pendings: Pe
     if (ids.length > 1) add("grupo", `grupo-${p.id}`, { kind: "sub", pendingId: p.id }, ids);
   }
   return { blocked: null, options };
+}
+
+/**
+ * O alvo é o lugar de onde o item saiu (a própria comanda, a conta ou a mesa
+ * dela)? Ele continua recebendo o soltar, para nada mudar ali: sem isso, o soltar
+ * cairia no que está em volta (o grupo faria uma conta nova; fora, pediria mesa).
+ * `ids`: as comandas que estão sendo arrastadas.
+ */
+export function isHome(item: DragItem, target: DropTarget, ids: string[], pendings: PendingConta[]): boolean {
+  if (target.kind === "comanda") return ids.includes(target.id);
+  if (target.kind === "conta") return ids.some((id) => pendings.find((p) => p.id === target.pendingId)?.comandaIds.includes(id));
+  if (target.kind === "mesa") return item.kind === "mesa" ? item.table === target.table && (item.ids ?? []).some((id) => target.ids?.includes(id)) : ids.some((id) => target.ids?.includes(id));
+  return false;
 }

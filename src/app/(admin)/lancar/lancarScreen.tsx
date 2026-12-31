@@ -86,6 +86,7 @@ import SentStatus, { type SentOrder } from "./sentStatus";
 import SendQueuePanel from "./sendQueuePanel";
 import TableMoveAsk from "./tableMoveAsk";
 import FavoritesSheet from "./favoritesSheet";
+import OpenListSheet from "./openListSheet";
 import { emitFlushed, onFlushed, setQueue, useOnline, useSendQueue } from "./sendQueueStore";
 
 type Target = { number: number; table: number | null };
@@ -129,6 +130,8 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const { loadSaleCatalog, subscribePedidosConfig, subscribeOpenComanda, launchOrder, newOrderId, setComandaName } = services;
   const { addAlert } = useAlert();
   const { uid, me, can } = usePermissions();
+  /** Item fora do cardápio, com preço digitado: só com a permissão (Usuários → Perfis). */
+  const canAvulso = can("pedidos.avulso");
 
   // ── Cardápio de vendas e setores ──
   const [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -324,6 +327,8 @@ export default function LancarScreen({ services }: { services: LancarServices })
   const [confirmClear, setConfirmClear] = useState(false);
   const [askName, setAskName] = useState(false);
   const [handOut, setHandOut] = useState(false);
+  // Lupa sem número digitado: as comandas e as mesas abertas, para achar tocando
+  const [openList, setOpenList] = useState<{ tab: "comandas" | "mesas"; text: string } | null>(null);
   // Mesa (modo Mesa no campo, ou "m42"): várias comandas num envio (a tela fica em mesaScreen.tsx)
   const [mesa, setMesa] = useState<{ tables: number[]; initial?: MesaGroup[]; key: number } | null>(null);
   // Mesa deixada com itens não enviados (Voltar): espera no começo da tela
@@ -380,23 +385,25 @@ export default function LancarScreen({ services }: { services: LancarServices })
     if (!comandaText.trim() && fieldMode === "comanda" && target && lines.length) return resumeTarget();
     const tables = fieldMode === "mesa" ? parseTablesInput(comandaText) : parseMesaInput(comandaText);
     if (fieldMode === "mesa" && !tables) return setComandaError("Digite a mesa (ex.: 42), ou 1,2 para mesas juntas.");
-    if (tables) {
-      if (lines.length && target) return setComandaError(`A comanda ${target.number} tem itens não enviados: continue ou descarte antes de abrir a mesa.`);
-      if (pausedMesa) {
-        if (pausedMesa.tables.join() !== tables.join()) return setComandaError(`${mesaTitle(pausedMesa.tables)} tem itens não enviados: continue ou descarte antes de abrir outra mesa.`);
-        return resumeMesa();
-      }
-      setComandaError("");
-      setComandaText("");
-      setMesa({ tables, key: Date.now() });
-      return;
-    }
+    if (tables) return openTables(tables);
     const parsed = parseComandaInput(comandaText);
     if (!parsed) {
       setComandaError("Digite a comanda e a mesa, ex.: 1001,5 (só 1001 se ela já estiver aberta). Para a mesa toda, toque em Mesa.");
       return;
     }
     request(parsed);
+  }
+
+  /** Abre a mesa (ou as mesas juntas) para lançar. */
+  function openTables(tables: number[]) {
+    if (lines.length && target) return setComandaError(`A comanda ${target.number} tem itens não enviados: continue ou descarte antes de abrir a mesa.`);
+    if (pausedMesa) {
+      if (pausedMesa.tables.join() !== tables.join()) return setComandaError(`${mesaTitle(pausedMesa.tables)} tem itens não enviados: continue ou descarte antes de abrir outra mesa.`);
+      return resumeMesa();
+    }
+    setComandaError("");
+    setComandaText("");
+    setMesa({ tables, key: Date.now() });
   }
 
   /** Abre a comanda; com itens esperando em outra, pergunta antes o que fazer com eles. */
@@ -475,6 +482,12 @@ export default function LancarScreen({ services }: { services: LancarServices })
   }
 
   function consult() {
+    // Sem número (ou no modo Mesa): as listas do que está aberto
+    if (!comandaText.trim() || fieldMode === "mesa") {
+      setComandaError("");
+      setOpenList({ tab: fieldMode === "mesa" ? "mesas" : "comandas", text: fieldMode === "mesa" ? comandaText.replace(/\D.*$/, "") : "" });
+      return;
+    }
     const parsed = parseComandaInput(comandaText);
     if (!parsed) {
       setComandaError("Digite o número da comanda para consultar, ex.: 1001.");
@@ -487,6 +500,10 @@ export default function LancarScreen({ services }: { services: LancarServices })
   /** "Lançar nesta comanda" na consulta. */
   function launchFromLookup(number: number, isOpen: boolean) {
     setLookup(null);
+    if (openList) {
+      setOpenList(null);
+      if (fieldMode === "mesa") setFieldMode("comanda");
+    }
     if (target?.number === number && !editingTarget) return later(() => searchInput.current?.focus({ preventScroll: true }));
     if (isOpen) {
       setComandaText(String(number));
@@ -642,7 +659,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
 
   /** "Pedir de novo" na consulta: o envio volta para a comanda com o cardápio de agora. */
   function repeat(number: number, order: ComandaOrder) {
-    const { lines: copy, skipped } = repeatOrder(liveLines(order), index);
+    const { lines: copy, skipped } = repeatOrder(liveLines(order), index, canAvulso);
     if (lines.length && target && target.number !== number) return addAlert(`A comanda ${target.number} tem itens não enviados: envie ou limpe antes de pedir de novo na ${number}.`);
     if (lines.length + copy.length > MAX_ORDER_LINES) return addAlert(`No máximo ${MAX_ORDER_LINES} itens diferentes por envio. Envie os que estão na comanda e repita.`);
     launchFromLookup(number, true);
@@ -653,7 +670,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
 
   /** Item avulso ou observação nova (Alt+A / Alt+B). */
   function openFree(tag: LineTag) {
-    if (sending || !target || editingTarget) return;
+    if (sending || !target || editingTarget || (tag === "avulso" && !canAvulso)) return;
     if (lines.length >= MAX_ORDER_LINES) return addAlert(`No máximo ${MAX_ORDER_LINES} itens diferentes por envio. Envie estes e continue.`);
     setSendErr("");
     setEditing(null);
@@ -851,13 +868,13 @@ export default function LancarScreen({ services }: { services: LancarServices })
 
   // Atalhos (com o foco em qualquer lugar da tela)
   useShortcut("lancar.enviar", () => void send());
-  useShortcut("lancar.avulso", () => openFree("avulso"), onMenu);
+  useShortcut("lancar.avulso", () => openFree("avulso"), onMenu && canAvulso);
   useShortcut("lancar.obs", () => openFree("obs"), onMenu);
   // Sem janela aberta por cima (detalhes do item, combo, consulta)
   const bare = onMenu && !editingLine && !free && !picker && lookup === null && !showComanda;
   useShortcut("lancar.busca", () => searchInput.current?.focus(), bare);
   useShortcut("lancar.trocar", goBack, bare && !sending);
-  useShortcut("lancar.consultar", () => (onMenu && target ? setLookup(target.number) : consult()), mesa === null && fieldMode === "comanda");
+  useShortcut("lancar.consultar", () => (onMenu && target ? setLookup(target.number) : consult()), mesa === null);
   useShortcut("lancar.modoMesa", () => switchMode(fieldMode === "mesa" ? "comanda" : "mesa"), mesa === null && (editingTarget || !target) && !sending);
   const keyLabel = {
     send: useShortcutLabel("lancar.enviar"),
@@ -926,15 +943,17 @@ export default function LancarScreen({ services }: { services: LancarServices })
 
   const freeButtons = (
     <>
-      <button
-        type="button"
-        onClick={() => openFree("avulso")}
-        disabled={sending}
-        title={`Item fora do cardápio (${keyLabel.avulso})`}
-        className="flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-primary-gold/30 px-3.5 text-sm whitespace-nowrap text-primary-gold/80 transition-colors hover:border-primary-gold/60 hover:text-primary-gold disabled:opacity-50"
-      >
-        <LuPlus size={14} /> Avulso
-      </button>
+      {canAvulso && (
+        <button
+          type="button"
+          onClick={() => openFree("avulso")}
+          disabled={sending}
+          title={`Item fora do cardápio (${keyLabel.avulso})`}
+          className="flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-primary-gold/30 px-3.5 text-sm whitespace-nowrap text-primary-gold/80 transition-colors hover:border-primary-gold/60 hover:text-primary-gold disabled:opacity-50"
+        >
+          <LuPlus size={14} /> Avulso
+        </button>
+      )}
       <button
         type="button"
         onClick={() => openFree("obs")}
@@ -997,6 +1016,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
             rules={rules}
             services={services}
             uid={uid}
+            canAvulso={canAvulso}
             waiterName={me.name ?? ""}
             initial={mesa.initial}
             printWarningFor={(sectors) => sectorWarning(print.status, sectors)}
@@ -1112,7 +1132,7 @@ export default function LancarScreen({ services }: { services: LancarServices })
                   setCarryAsk(null);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && e.shiftKey && fieldMode === "comanda") {
+                  if (e.key === "Enter" && e.shiftKey) {
                     e.preventDefault();
                     consult();
                     return;
@@ -1136,16 +1156,16 @@ export default function LancarScreen({ services }: { services: LancarServices })
               >
                 {pending && !moveAsk ? "…" : "OK"}
               </button>
-              {fieldMode === "comanda" && (<button
+              <button
                 type="button"
                 onClick={consult}
                 disabled={sending}
-                aria-label="Consultar a comanda (Shift+Enter)"
-                title="Consultar a comanda (Shift+Enter)"
+                aria-label={fieldMode === "mesa" ? "Ver as mesas abertas (Shift+Enter)" : "Consultar a comanda, ou ver as abertas sem digitar nada (Shift+Enter)"}
+                title={fieldMode === "mesa" ? "Ver as mesas abertas (Shift+Enter)" : "Consultar a comanda. Sem número: todas as abertas (Shift+Enter)"}
                 className="flex h-14 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-primary-gold/35 px-3.5 text-sm font-semibold text-primary-gold/85 transition-colors hover:bg-primary-gold/10 disabled:opacity-50"
               >
                 <LuSearch size={17} /> <span className="hidden sm:inline">Consultar</span>
-              </button>)}
+              </button>
             </div>
             {comandaError ? (
               <span role="alert" className="text-[13px] text-orange-300">{comandaError}</span>
@@ -1236,7 +1256,6 @@ export default function LancarScreen({ services }: { services: LancarServices })
                 type="button"
                 onClick={goBack}
                 disabled={sending}
-                title="Voltar ao começo do Lançar"
                 className="flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/20 px-3 text-[13px] font-semibold text-primary-gold/85 hover:border-primary-gold/50 hover:text-primary-gold disabled:opacity-50"
               >
                 <LuArrowLeft size={15} aria-hidden /> Voltar
@@ -1461,6 +1480,23 @@ export default function LancarScreen({ services }: { services: LancarServices })
           onClose={() => {
             setShowFavs(false);
             setFavDraft(null);
+          }}
+        />
+      )}
+      {openList && (
+        <OpenListSheet
+          tab={openList.tab}
+          text={openList.text}
+          services={services}
+          onConsult={setLookup}
+          onLaunch={(n) => launchFromLookup(n, true)}
+          onTable={(t) => {
+            setOpenList(null);
+            openTables([t]);
+          }}
+          onClose={() => {
+            setOpenList(null);
+            later(() => comandaInput.current?.focus());
           }}
         />
       )}

@@ -70,6 +70,8 @@ describe("fechamento: separar de novo", () => {
     expect(matchGroups([["a"]], [["b"]])).toEqual([null]);
     // Empate: a conta antiga de número menor
     expect(matchGroups([["a"], ["b"]], [["a", "b"]])).toEqual([0]);
+    // Conta com pagamento segue com as comandas dela, mesmo que entrem mais de outra
+    expect(matchGroups([["a", "b"], ["c"]], [["a", "b", "c"]], ["c"])).toEqual([1]);
   });
   it("move as comandas, reaproveita as contas e diz o que mudou de conta", () => {
     const contas: ContaSlot[] = [

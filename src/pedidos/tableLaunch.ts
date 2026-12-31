@@ -20,11 +20,11 @@ export type MesaGroup = { number: number; lines: OrderLine[] };
 /** Mesas juntas (ex.: 1 e 2) abertas de uma vez, no máximo. */
 export const MAX_JOINED_TABLES = 4;
 
-/** Modo Mesa (teclado numérico): "42" ou mesas juntas "1,2" (vírgula, ponto, espaço ou +). */
+/** Modo Mesa (teclado numérico): "42" ou mesas juntas "1,2" (vírgula, ponto, #, espaço ou +). */
 export function parseTablesInput(raw: string): number[] | null {
   const t = raw.trim();
-  if (!/^\d{1,3}([\s,.+]+\d{1,3})*$/.test(t)) return null;
-  const tables = [...new Set(t.split(/[\s,.+]+/).map(Number))];
+  if (!/^\d{1,3}([\s,.;#+]+\d{1,3})*$/.test(t)) return null;
+  const tables = [...new Set(t.split(/[\s,.;#+]+/).map(Number))];
   if (tables.length > MAX_JOINED_TABLES || tables.some((n) => n < 1 || n > MAX_TABLE)) return null;
   return tables;
 }

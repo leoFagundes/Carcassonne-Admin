@@ -93,9 +93,20 @@ describe("applyClientEdit", () => {
     expect(run({ people: 2 }, {}, 30)).toMatchObject({ ok: true });
   });
 
-  it("reserva criada pelo admin acima do máximo pode diminuir", () => {
-    expect(run({ people: 10 }, { adults: 12 })).toMatchObject({ ok: true });
-    expect(run({ people: 13 }, { adults: 12 })).toMatchObject({ ok: false, code: "per_reserve" });
+  it("reserva da equipe acima do máximo: não sobe, e ao descer vai direto para o máximo ou menos", () => {
+    const cfg = { ...configs, maxCapacityInReserve: 24, maxCapacityInDay: 100 };
+    const go = (people: number, others = 0) => run({ people }, { adults: 30 }, others, cfg);
+    expect(clientEditView(raw({ adults: 30 }), cfg, today, at("10:00"))).toMatchObject({ lowerTo: 24, maxPeople: 30, increaseBlock: "per_reserve" });
+    expect(clientEditView(raw({ adults: 24 }), cfg, today, at("10:00"))?.lowerTo).toBeNull();
+    for (const n of [31, 29, 25]) expect(go(n)).toMatchObject({ ok: false, code: "per_reserve" });
+    expect(go(24)).toEqual({ ok: true, patch: { adults: 24, childs: 0 }, changes: ["Pessoas: 30 → 24"] });
+    expect(go(10)).toMatchObject({ ok: true });
+    // Dia lotado não impede de diminuir
+    expect(go(24, 200)).toMatchObject({ ok: true });
+    // Mudar só outra coisa não mexe nas pessoas
+    expect(run({ people: 30, observation: "x" }, { adults: 30 }, 0, cfg)).toMatchObject({ ok: true, patch: { observation: "x" } });
+    // Sem máximo por reserva: qualquer número menor vale
+    expect(run({ people: 29 }, { adults: 30 }, 0, { ...cfg, maxCapacityInReserve: 0 })).toMatchObject({ ok: true });
   });
 
   it("horário só da lista", () => {

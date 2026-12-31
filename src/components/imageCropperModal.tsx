@@ -75,7 +75,7 @@ export default function ImageCropperModal({
 
   return (
     <Modal isOpen={isOpen} onClose={onCancel} noPadding patternCloseButton={false}>
-      <div className="bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-[95vw] max-w-[480px] max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div className="modal-skin bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-[95vw] max-w-[480px] max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
         <div className="flex items-center justify-between px-5 py-3 border-b border-primary-gold/10 shrink-0">
           <span className="text-sm font-semibold text-primary-gold/80">
             Ajustar recorte

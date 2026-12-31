@@ -1677,7 +1677,7 @@ export default function EventosPage() {
         noPadding
         patternCloseButton={false}
       >
-        <div className="bg-secondary-black/95 border border-primary-gold/20 rounded-none sm:rounded-2xl w-full sm:w-[95vw] h-full sm:h-auto max-w-none sm:max-w-[580px] max-h-full sm:max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+        <div className="modal-skin bg-secondary-black/95 border border-primary-gold/20 rounded-none sm:rounded-2xl w-full sm:w-[95vw] h-full sm:h-auto max-w-none sm:max-w-[580px] max-h-full sm:max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
           {/* ── Modal Header ── */}
           <div className="flex flex-col border-b border-primary-gold/10 shrink-0">
             {/* Row 1: info + close */}
@@ -3858,7 +3858,7 @@ export default function EventosPage() {
         >
           <BackToClose onBack={() => setSimpleConfirmModal(null)} />
           <div
-            className="bg-secondary-black border border-primary-gold/20 rounded-2xl w-full max-w-[380px] shadow-2xl overflow-hidden"
+            className="modal-skin bg-secondary-black border border-primary-gold/20 rounded-2xl w-full max-w-[380px] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 flex flex-col gap-4">
@@ -3895,7 +3895,7 @@ export default function EventosPage() {
         >
           <BackToClose onBack={() => setDeleteTypedModal(null)} />
           <div
-            className="bg-secondary-black border border-invalid-color/30 rounded-2xl w-full max-w-[420px] shadow-2xl overflow-hidden"
+            className="modal-skin bg-secondary-black border border-invalid-color/30 rounded-2xl w-full max-w-[420px] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-5 py-3 border-b border-invalid-color/20">

@@ -98,7 +98,7 @@ export default function CancelReserveDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="cancel-reserve-title"
-        className="bg-secondary-black border border-invalid-color/30 rounded-2xl w-full max-w-[440px] shadow-2xl overflow-hidden"
+        className="modal-skin bg-secondary-black border border-invalid-color/30 rounded-2xl w-full max-w-[440px] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3 border-b border-invalid-color/20">

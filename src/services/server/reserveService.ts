@@ -1,5 +1,4 @@
 import "server-only";
-import { createHash } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "./firebaseAdmin";
 import { sendReserveCanceledEmail, type CanceledEmailResult } from "./reserveEmails";
@@ -14,10 +13,11 @@ import {
   toContactReserve,
   toPublicReserve,
   MAX_DEVICE_RESERVES,
+  type ContactReserve,
   type PublicReserve,
 } from "@/reserves/publicReserve";
 import { pastTodayLimit, sameReserveRequest, sanitizeNewReserve } from "@/reserves/newReserve";
-import { applyClientEdit, clientEditView, type ClientEditInput, type EditableContactReserve } from "@/reserves/clientEdit";
+import { applyClientEdit, clientEditView, type ClientEditInput, type DeviceReserveView, type EditableReserve } from "@/reserves/clientEdit";
 
 /**
  * Tudo o que o site (sem login) faz com reservas passa por aqui: o navegador
@@ -166,32 +166,25 @@ export async function notifyAdminCancel(id: unknown): Promise<CanceledEmailResul
   }
 }
 
-/** As reservas guardadas no aparelho do cliente (pelos ids), de hoje em diante. */
-export async function reservesByIds(ids: unknown): Promise<PublicReserve[]> {
+/** As reservas guardadas no aparelho do cliente (pelos ids), de hoje em diante, e se dá para alterar cada uma. */
+export async function reservesByIds(ids: unknown): Promise<DeviceReserveView[]> {
   if (!Array.isArray(ids)) throw new ApiError(400, "invalid_body", "Lista de reservas inválida.");
   const valid = [...new Set(ids.filter(isDocId))].slice(0, MAX_DEVICE_RESERVES);
   if (!valid.length) return [];
-  const snaps = await getAdminDb().getAll(...valid.map((id) => reserves().doc(id)));
+  const today = todaySP();
+  const [snaps, configs] = await Promise.all([getAdminDb().getAll(...valid.map((id) => reserves().doc(id))), generalConfigs()]);
   const list = snaps.flatMap((s) => {
-    const r = s.exists ? toPublicReserve(s.id, s.data()) : null;
-    return r ? [r] : [];
+    const data = s.data();
+    const r = data ? toPublicReserve(s.id, data) : null;
+    return r ? [{ ...r, editable: !!clientEditView(data!, configs, today, new Date()) }] : [];
   });
-  return sortUpcoming(list, todaySP());
+  return sortUpcoming(list, today);
 }
 
 /** Configurações gerais (o documento único de general-configs). */
 async function generalConfigs(): Promise<Record<string, unknown> | null> {
   const snap = await getAdminDb().collection("general-configs").limit(1).get();
   return snap.docs[0]?.data() ?? null;
-}
-
-/**
- * Referência da reserva para alterar pela consulta: depende do id e do código,
- * então não revela nenhum dos dois (com o id dava para pedir o código, e o
- * código é o que cancela).
- */
-function contactRef(id: string, data: Record<string, unknown>): string {
-  return createHash("sha256").update(`${id}:${String(data.code ?? "")}`).digest("hex").slice(0, 24);
 }
 
 function checkContact(email: unknown, phone: unknown): asserts email is string {
@@ -211,65 +204,62 @@ function othersPeople(docs: FirebaseFirestore.QueryDocumentSnapshot[], date: str
 }
 
 /**
- * "Consultar minha reserva" de outro aparelho: o e-mail E o telefone precisam
- * bater. Volta sem o id e sem o código (cancelar pede o código do e-mail). Com
- * a opção de alterar ligada (Configurações → Reservas), cada reserva traz o que
- * dá para mudar e os limites (lotação do dia, máximo por reserva).
+ * Consulta de outro aparelho pelo e-mail E telefone (os dois precisam bater):
+ * só para ver. Volta sem o id e sem o código, que é o que altera e cancela.
  */
-export async function reservesByContact(email: unknown, phone: unknown): Promise<EditableContactReserve[]> {
+export async function reservesByContact(email: unknown, phone: unknown): Promise<ContactReserve[]> {
   checkContact(email, phone);
-  const today = todaySP();
-  const now = new Date();
-  const [docs, configs] = await Promise.all([fromThisYear(), generalConfigs()]);
-  const list = docs.flatMap((d) => {
+  const list = (await fromThisYear()).flatMap((d) => {
     const data = d.data();
-    const date = reserveDateKey(data.bookingDate);
-    if (!date || date < today || !contactMatches(data, email, phone as string)) return [];
-    const r = toPublicReserve(d.id, data);
-    if (!r) return [];
-    const edit = clientEditView(data, configs, today, now, othersPeople(docs, date, d.id));
-    return [{ r, edit, ref: contactRef(d.id, data) }];
+    const r = contactMatches(data, email, phone as string) ? toPublicReserve(d.id, data) : null;
+    return r ? [r] : [];
   });
-  const order = new Map(sortUpcoming(list.map((x) => x.r), today).map((r, i) => [r.id, i]));
-  return list
-    .filter((x) => order.has(x.r.id))
-    .sort((a, b) => order.get(a.r.id)! - order.get(b.r.id)!)
-    .slice(0, 20)
-    .map(({ r, edit, ref }) => (edit ? { ...toContactReserve(r), ref, edit } : toContactReserve(r)));
+  return sortUpcoming(list, todaySP()).slice(0, 20).map(toContactReserve);
 }
 
 /**
- * O cliente altera a reserva achada pela consulta (o e-mail e o telefone são
- * conferidos de novo). As regras do site valem; a equipe vê o que mudou
- * (clientEditNote). O código da reserva não muda.
+ * Consulta pelo código do e-mail: quem tem o código é quem reservou. Com a
+ * opção ligada (Configurações → Reservas), traz também o que dá para mudar e os
+ * limites (lotação do dia, máximo por reserva).
  */
-export async function updateByContact(email: unknown, phone: unknown, ref: unknown, input: ClientEditInput): Promise<EditableContactReserve> {
-  checkContact(email, phone);
-  if (typeof ref !== "string" || !/^[a-f0-9]{24}$/.test(ref)) throw new ApiError(400, "invalid_body", "Reserva inválida.");
+export async function reserveToEdit(code: unknown): Promise<EditableReserve | null> {
+  const doc = await docByCode(code);
+  const r = doc && toPublicReserve(doc.id, doc.data());
+  if (!doc || !r) return null;
+  const data = doc.data();
+  const today = todaySP();
+  const configs = await generalConfigs();
+  // Desligada ou reserva que não muda mais: nem lê a lotação do dia
+  if (!clientEditView(data, configs, today, new Date())) return r;
+  const others = othersPeople(await fromThisYear(), r.date, doc.id);
+  return { ...r, edit: clientEditView(data, configs, today, new Date(), others) ?? undefined };
+}
+
+/**
+ * O cliente altera a própria reserva pelo código do e-mail (o e-mail e o
+ * telefone só servem para ver). As regras do site valem; a equipe vê o que
+ * mudou (clientEditNote). O código da reserva não muda.
+ */
+export async function updateByCode(code: unknown, input: ClientEditInput): Promise<EditableReserve> {
+  const doc = await docByCode(code);
+  if (!doc) throw new ApiError(404, "not_found", "Nenhuma reserva encontrada com esse código.");
   const today = todaySP();
   const [docs, configs] = await Promise.all([fromThisYear(), generalConfigs()]);
-  const doc = docs.find((d) => {
-    const data = d.data();
-    const date = reserveDateKey(data.bookingDate);
-    return !!date && date >= today && contactMatches(data, email, phone as string) && contactRef(d.id, data) === ref;
-  });
-  if (!doc) throw new ApiError(404, "not_found", "Reserva não encontrada. Consulte de novo.");
-  const date = reserveDateKey(doc.data().bookingDate)!;
-  const others = othersPeople(docs, date, doc.id);
 
-  const result = await getAdminDb().runTransaction(async (tx) => {
+  const { data, others } = await getAdminDb().runTransaction(async (tx) => {
     const fresh = await tx.get(doc.ref);
     const data = fresh.data();
-    if (!fresh.exists || !data) throw new ApiError(404, "not_found", "Reserva não encontrada. Consulte de novo.");
+    if (!fresh.exists || !data) throw new ApiError(404, "not_found", "Nenhuma reserva encontrada com esse código.");
+    // O dia sai da reserva de agora: a equipe pode ter trocado a data
+    const others = othersPeople(docs, reserveDateKey(data.bookingDate) ?? "", doc.id);
     const edit = applyClientEdit(data, input, configs, others, today, new Date());
     if (!edit.ok) throw new ApiError(edit.code === "no_changes" ? 400 : 409, edit.code, edit.message);
     const patch = { ...edit.patch, clientEditedAt: new Date().toISOString(), clientEditNote: edit.changes.join(" · ") };
     tx.update(doc.ref, patch);
-    return { ...data, ...patch };
+    return { data: { ...data, ...patch } as Record<string, unknown>, others };
   });
 
-  const r = toPublicReserve(doc.id, result);
+  const r = toPublicReserve(doc.id, data);
   if (!r) throw new ApiError(500, "internal", "Erro interno do servidor.");
-  const edit = clientEditView(result, configs, today, new Date(), others);
-  return edit ? { ...toContactReserve(r), ref, edit } : toContactReserve(r);
+  return { ...r, edit: clientEditView(data, configs, today, new Date(), others) ?? undefined };
 }

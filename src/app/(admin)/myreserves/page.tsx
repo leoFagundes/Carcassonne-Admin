@@ -853,7 +853,7 @@ export default function Rerserve() {
             ]}
             site={[
               { href: "/reserve", label: "Reservar", area: "reservas" },
-              { href: "/minhas-reservas", label: "Minhas reservas", area: "reservas" },
+              { href: "/minhas-reservas", label: "Consultar / Editar", area: "reservas" },
             ]}
             help="reservas"
           />
@@ -1618,7 +1618,7 @@ Equipe Carcassonne Pub`,
         noPadding
         patternCloseButton={false}
       >
-        <div className="bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-[96vw] max-w-[1200px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+        <div className="modal-skin bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-[96vw] max-w-[1200px] max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
           {/* Header */}
           <div className="flex items-center justify-between px-5 py-3 border-b border-primary-gold/10 shrink-0">
             <span className="text-sm font-semibold text-primary-gold/70 flex items-center gap-2">
@@ -1792,7 +1792,7 @@ Equipe Carcassonne Pub`,
         >
           <BackToClose onBack={() => setSimpleConfirmModal(null)} />
           <div
-            className="bg-secondary-black border border-primary-gold/20 rounded-2xl w-full max-w-[380px] shadow-2xl overflow-hidden"
+            className="modal-skin bg-secondary-black border border-primary-gold/20 rounded-2xl w-full max-w-[380px] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 flex flex-col gap-4">
@@ -1841,7 +1841,7 @@ Equipe Carcassonne Pub`,
         >
           <BackToClose onBack={() => setDeleteConfirmModal(null)} />
           <div
-            className="bg-secondary-black border border-invalid-color/30 rounded-2xl w-full max-w-[420px] shadow-2xl overflow-hidden"
+            className="modal-skin bg-secondary-black border border-invalid-color/30 rounded-2xl w-full max-w-[420px] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-5 py-3 border-b border-invalid-color/20">
@@ -1913,7 +1913,7 @@ Equipe Carcassonne Pub`,
         isFixed
         patternCloseButton={false}
       >
-        <div className="relative w-[min(100%-2rem,820px)] max-h-[90vh] overflow-y-auto rounded-2xl border border-primary-gold/20 bg-primary-black shadow-2xl">
+        <div className="modal-skin relative w-[min(100%-2rem,820px)] max-h-[90vh] overflow-y-auto rounded-2xl border border-primary-gold/20 bg-primary-black shadow-2xl">
           {/* Cabeçalho fixo: a faixa de atalhos para logo abaixo dele */}
           <div className="sticky top-0 z-30 flex h-12 items-center justify-between gap-3 border-b border-primary-gold/10 bg-primary-black/95 px-4 backdrop-blur">
             <span className="text-sm font-semibold uppercase tracking-widest text-primary-gold/80">Configurações de reserva</span>

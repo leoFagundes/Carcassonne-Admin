@@ -494,7 +494,6 @@ export default function SaleCatalog({
               type="button"
               onClick={() => void saveAll()}
               disabled={!!bulk}
-              title="Salva as mudanças dos itens e dos combos"
               className="min-h-10 cursor-pointer rounded-lg bg-primary-gold px-3 text-xs font-semibold text-primary-black transition hover:brightness-105 disabled:opacity-60"
             >
               {bulk ? `Salvando ${bulk.done} de ${bulk.total}…` : `Salvar tudo (${dirtyCount})`} <span className="font-normal opacity-60">{saveKey}</span>

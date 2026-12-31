@@ -50,7 +50,7 @@ function originOf(c: Conta, person: string, cents: number): StaffChargeOrigin {
     items: (c.rows ?? [])
       .filter((r) => r.qty > 0)
       .slice(0, MAX_ORIGIN_ITEMS)
-      .map((r) => ({ label: r.label, ...(r.detail ? { detail: r.detail } : {}), qty: r.qty, cents: r.netCents })),
+      .map((r) => ({ label: r.label, ...(r.detail || r.share ? { detail: [r.detail, r.share?.note].filter(Boolean).join(" · ") } : {}), qty: r.qty, cents: r.netCents })),
   };
 }
 

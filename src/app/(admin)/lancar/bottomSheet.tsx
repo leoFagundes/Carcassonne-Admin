@@ -155,7 +155,7 @@ export default function BottomSheet({ title, subtitle, onClose, onBack, children
         role="dialog"
         aria-modal="true"
         tabIndex={-1}
-        className={`relative flex w-full flex-col overflow-hidden rounded-t-2xl border border-primary-gold/25 bg-[#17130f] shadow-[0_-12px_40px_rgba(0,0,0,0.55)] outline-none sm:rounded-2xl ${wide ? "sm:max-w-3xl" : "sm:max-w-md"} ${
+        className={`modal-skin relative flex w-full flex-col overflow-hidden rounded-t-2xl border border-primary-gold/25 bg-[#17130f] shadow-[0_-12px_40px_rgba(0,0,0,0.55)] outline-none sm:rounded-2xl ${wide ? "sm:max-w-3xl" : "sm:max-w-md"} ${
           tall ? "h-[88dvh] sm:h-auto sm:max-h-[85dvh]" : "max-h-[88dvh] sm:max-h-[85dvh]"
         }`}
         style={{
@@ -187,7 +187,7 @@ export default function BottomSheet({ title, subtitle, onClose, onBack, children
             {children}
           </div>
           {footer && (
-            <div className="shrink-0 border-t border-primary-gold/10 bg-[#17130f] px-4 pt-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+            <div className="shrink-0 border-t border-primary-gold/10 bg-[var(--modal-bg,#17130f)] px-4 pt-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
               {footer}
             </div>
           )}

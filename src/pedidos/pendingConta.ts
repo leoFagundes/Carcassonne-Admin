@@ -9,8 +9,9 @@
  * impressão aparece como "mudou desde a impressão".
  */
 import type { Adjustment, BillOptions, BillResult } from "./bill";
+import { hasShared } from "./sharedLines";
 import { movesFromList, movesToList, type ComandaMoves } from "./comandaSplit";
-import { MAX_COMANDAS_PER_CONTA, sanitizeAdjustments, sanitizeBillOptions, sanitizePayments, sanitizeSplitMode, type Payment, type SplitMode } from "./contas";
+import { MAX_COMANDAS_PER_CONTA, sanitizeAdjustments, sanitizeBillOptions, sanitizePayments, sanitizeSplitMode, type Conta, type Payment, type SplitMode } from "./contas";
 
 export const CONTAS_PENDENTES = "contasPendentes";
 export const MAX_SPLIT_PEOPLE = 30;
@@ -78,6 +79,31 @@ export function pendingDocFrom(input: {
     split: { mode: input.split.mode, people: input.split.people, owners: ownersToList(input.split.owners), moves: movesToList(input.split.moves) },
     payments: input.payments,
     printed: { ...splitSourceFrom(input.bill), byName: input.byName, orderCounts: Object.fromEntries(input.comandas.map((c) => [c.id, c.orderCount])) },
+  };
+}
+
+/**
+ * Conta reaberta que tinha item dividido com outra conta: volta "em montagem",
+ * com os ajustes e a divisão de antes (os pagamentos são lançados de novo).
+ */
+export function reopenedDraft(conta: Conta, comandas: { id: string; number: number; table: number; orderCount: number }[]): PendingDoc {
+  return {
+    treino: false,
+    comandaIds: comandas.map((c) => c.id),
+    numbers: comandas.map((c) => c.number),
+    tables: [...new Set(comandas.map((c) => c.table))],
+    options: conta.options,
+    adjustments: conta.adjustments,
+    split: { mode: "livre", people: 2, owners: [], moves: [] },
+    payments: [],
+    printed: {
+      totalCents: conta.totalCents,
+      serviceCents: conta.serviceCents,
+      contaDiscountCents: conta.contaDiscountCents,
+      rows: conta.rows.filter((r) => r.netCents > 0).slice(0, MAX_ROWS).map((r) => ({ key: r.key, label: r.label, qty: r.qty, netCents: r.netCents, serviceBaseCents: r.type === "entrada" ? 0 : r.netCents })),
+      byName: conta.closedByName,
+      orderCounts: Object.fromEntries(comandas.map((c) => [c.id, c.orderCount])),
+    },
   };
 }
 
@@ -154,6 +180,30 @@ export function pendingChanges(p: PendingConta, comandas: { id: string; number: 
   // Em montagem (juntou no fechamento, ainda não imprimiu): nada saiu no papel para comparar
   if (p.printedAt === null) return [];
   return comandas.filter((c) => p.comandaIds.includes(c.id) && c.id in p.printed.orderCounts && c.orderCount !== p.printed.orderCounts[c.id]).map((c) => c.number);
+}
+
+/**
+ * Comandas que não saem desta conta fora do fechamento: com pagamento lançado,
+ * todas (não dá para saber de quem era o dinheiro); com item dividido com outra
+ * conta, só as que participam da divisão. Entrar, qualquer outra pode.
+ */
+export function stuckIds(p: Pick<PendingConta, "payments" | "options" | "comandaIds">): string[] {
+  if (p.payments.length) return p.comandaIds;
+  const shared = new Set((p.options.shared ?? []).map((x) => x.comandaId));
+  return shared.size ? p.comandaIds.filter((id) => shared.has(id)) : [];
+}
+
+/** Por que esta comanda não sai da conta dela (null = pode sair). */
+export function leaveLock(p: Pick<PendingConta, "payments" | "options" | "comandaIds"> | null | undefined, comandaId: string): string | null {
+  if (!p || !stuckIds(p).includes(comandaId)) return null;
+  return p.payments.length ? "Conta com pagamento lançado: mudar no fechamento" : "Comanda com item dividido com outra conta: mudar no fechamento";
+}
+
+/** O que prende a conta inteira no lugar (null = nada): ela não some nem muda de grupo fora do Fechar conta. */
+export function lockText(p: Pick<PendingConta, "payments" | "options"> | null | undefined): string | null {
+  if (!p) return null;
+  if (p.payments.length) return "Conta com pagamento lançado: mudar no fechamento";
+  return hasShared(p.options) ? "Conta com item dividido com outra conta: mudar no fechamento" : null;
 }
 
 export const pendingFor = (list: PendingConta[], comandaId: string): PendingConta | null => list.find((p) => p.comandaIds.includes(comandaId)) ?? null;

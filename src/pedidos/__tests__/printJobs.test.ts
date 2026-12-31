@@ -126,8 +126,8 @@ describe("desenho da comanda", () => {
   it("traz setor, comanda, mesa, itens, observações e o código do pedido", () => {
     const text = ticketText(ticketLayout(job({ comanda: "42", table: "7", items: [{ qty: 2, name: "Chopp", notes: "sem gelo" }] }), 32), 32);
     expect(text).toContain("B A R");
-    expect(text).toContain("C O M A N D A   4 2");
-    expect(text).toContain("Mesa 7");
+    expect(text).toContain("M E S A   7");
+    expect(text).toContain("Comanda 42");
     expect(text).toContain("2x Chopp");
     expect(text).toContain("> sem gelo");
     expect(text).toContain("#abc123");

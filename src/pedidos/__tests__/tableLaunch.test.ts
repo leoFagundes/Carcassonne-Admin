@@ -119,6 +119,8 @@ describe("mesas (modo Mesa: uma ou várias juntas)", () => {
     expect(parseTablesInput("42")).toEqual([42]);
     expect(parseTablesInput(" 1,2 ")).toEqual([1, 2]);
     expect(parseTablesInput("1.2")).toEqual([1, 2]);
+    expect(parseTablesInput("1#2")).toEqual([1, 2]);
+    expect(parseTablesInput("1,,.2")).toEqual([1, 2]);
     expect(parseTablesInput("1 2")).toEqual([1, 2]);
     expect(parseTablesInput("1+2")).toEqual([1, 2]);
     expect(parseTablesInput("2,2")).toEqual([2]);

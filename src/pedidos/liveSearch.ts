@@ -79,3 +79,30 @@ export function liveTargets<T extends ComandaLike>(q: LiveQuery, list: T[]): { c
   if (comandas.length > MAX_COMANDAS_PER_CONTA) return fail(`No máximo ${MAX_COMANDAS_PER_CONTA} comandas numa conta.`);
   return { comandas, error: null };
 }
+
+type ClosedLike = { numbers: number[]; tables: number[]; closedAt: number | null; reopenedAt: number | null };
+
+/**
+ * Contas já fechadas hoje que a busca acha: o número exato, ou um pedaço dele a
+ * partir de três dígitos (com menos, viria a noite inteira). Reaberta não entra:
+ * a comanda dela está aberta de novo. O número exato vem antes; depois, a mais nova.
+ */
+export function closedMatches<T extends ClosedLike>(q: LiveQuery, contas: T[]): T[] {
+  const live = contas.filter((c) => c.reopenedAt === null);
+  const newest = (list: T[]) => [...list].sort((a, b) => (b.closedAt ?? Infinity) - (a.closedAt ?? Infinity));
+  switch (q.kind) {
+    case "vazio":
+    case "invalido":
+      return [];
+    case "uma": {
+      const term = String(q.number);
+      const exact = (c: T) => c.numbers.includes(q.number);
+      const found = newest(live.filter((c) => exact(c) || c.tables.includes(q.number) || (term.length >= 3 && c.numbers.some((n) => String(n).includes(term)))));
+      return [...found.filter(exact), ...found.filter((c) => !exact(c))];
+    }
+    case "varias":
+      return newest(live.filter((c) => c.numbers.some((n) => q.numbers.includes(n))));
+    case "mesa":
+      return newest(live.filter((c) => c.tables.some((t) => q.tables.includes(t))));
+  }
+}

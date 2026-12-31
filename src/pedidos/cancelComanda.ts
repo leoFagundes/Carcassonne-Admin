@@ -54,8 +54,9 @@ export function cancelComandaDoc(input: {
 }
 
 /** O que impede cancelar (null = pode). `joinedWith`: outras comandas da mesma conta (junta). */
-export function cancelProblem(x: { reason: string; typed: string; number: number; joinedWith: number[] }): string | null {
+export function cancelProblem(x: { reason: string; typed: string; number: number; joinedWith: number[]; shared?: boolean }): string | null {
   if (x.joinedWith.length) return `Esta comanda está numa conta junta com ${x.joinedWith.join(", ")}: separe no fechamento antes de cancelar.`;
+  if (x.shared) return "Esta comanda tem item dividido com outra conta: desfaça a divisão no fechamento antes de cancelar.";
   if (!x.reason.trim()) return "Diga o motivo do cancelamento.";
   if (x.typed.trim() !== String(x.number)) return `Digite ${x.number} para confirmar.`;
   return null;

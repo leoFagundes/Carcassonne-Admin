@@ -5,7 +5,7 @@ import type { GeneralConfigsType } from "@/types";
 import { CLIENT_EDIT_FIELDS, CLIENT_EDIT_FIELD_LABEL, type ClientEditField } from "@/reserves/clientEdit";
 import { SettingsPanel, useGeneralConfigSection } from "./settings-ui";
 
-// O cliente altera a própria reserva em "Consultar minha reserva". Desligado por padrão.
+// O cliente altera a própria reserva em Consultar / Editar, com o código. Desligado por padrão.
 
 const FIELDS = ["clientEditEnabled", "clientEditFields"] as const satisfies readonly (keyof GeneralConfigsType)[];
 
@@ -26,9 +26,10 @@ export default function ClientEditSettings() {
       info={
         <>
           <p>
-            <strong>O que é:</strong> ligada, a página <strong>Minhas reservas</strong>, depois de consultar pelo
-            e-mail e telefone da reserva, mostra o botão <strong>Alterar reserva</strong>. Os campos são os marcados
-            aqui. O código da reserva não muda, e cancelar continua pedindo o código.
+            <strong>O que é:</strong> ligada, a página <strong>Consultar</strong> do site vira{" "}
+            <strong>Consultar / Editar</strong>: com o código que chegou no e-mail, o cliente vê a reserva e o botão{" "}
+            <strong>Alterar reserva</strong>. Pelo e-mail e telefone, dá só para ver. Os campos são os marcados aqui. O
+            código não muda, e cancelar continua numa página separada.
           </p>
           <p>
             As regras do site continuam valendo e aparecem para o cliente antes de alterar: aumentar pessoas só se o dia
@@ -49,12 +50,12 @@ export default function ClientEditSettings() {
         <Checkbox
           checked={enabled}
           setChecked={(e) => s.set({ clientEditEnabled: e.target.checked })}
-          label="Deixar o cliente alterar a própria reserva em Minhas reservas"
+          label="Deixar o cliente alterar a própria reserva com o código"
           variant
         />
         <p className="text-[11px] leading-relaxed text-primary-gold/45">
           {enabled
-            ? "Ligada: quem consulta com o e-mail e o telefone da reserva pode alterar os campos marcados abaixo."
+            ? "Ligada: quem tem o código da reserva pode alterar os campos marcados abaixo. Pelo e-mail e telefone, dá só para consultar."
             : "Desligada: o cliente só consegue cancelar. Para mudar algo, fala com o pub."}
         </p>
       </div>

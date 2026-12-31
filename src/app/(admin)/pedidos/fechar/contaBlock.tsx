@@ -31,7 +31,10 @@ import {
   type BillComanda,
   type BillOptions,
   type BillRow,
+  sharedOutOf,
+  wholeGross,
 } from "@/pedidos/bill";
+import { hasShared, syncShared, type SharedIn, type SharedOut } from "@/pedidos/sharedLines";
 import type { AutoCombo, ClosingRules } from "@/pedidos/closingRules";
 import type { ContaSlot } from "@/pedidos/closeGroups";
 import { manualComboChoices, MAX_MANUAL_COMBOS, readyCombos, type ManualPick } from "@/pedidos/manualCombo";
@@ -55,6 +58,8 @@ import AdjustSheet from "./adjustSheet";
 import BillLines from "./billLines";
 import ComboBuilder from "./comboBuilder";
 import PaymentArea from "./paymentArea";
+import SplitBoard from "./splitBoard";
+import { rowOwner } from "@/pedidos/comandaSplit";
 import { useOnline } from "../../lancar/sendQueueStore";
 import TableSplitBanner from "./tableSplitBanner";
 import { useShortcut, useShortcutLabel } from "../shortcuts";
@@ -75,7 +80,18 @@ export type ContaSummary = {
   dirty: boolean;
   /** Marcada como conta de teste. */
   teste: boolean;
+  /** Partes de itens daqui que ficam com comandas de outras contas do grupo. */
+  outs: SharedIn[];
+  /** Divide item com conta que já fechou: as comandas daqui não mudam mais de conta. */
+  fixed: boolean;
+  /** As comandas desta conta que participam dessas divisões (não mudam de conta). */
+  fixedIds: string[];
 };
+
+/** Comanda aberta de outra conta do grupo. */
+export type Mate = { id: string; number: number; conta: number };
+/** O que as outras contas do grupo mandam para esta. */
+export type GroupShare = { mates: Mate[]; incoming: SharedIn[]; ready: string[]; closed: string[] };
 
 export type ContaHandle = {
   /** Grava como impressa e manda para a impressora. */
@@ -112,6 +128,8 @@ type Props = {
   targets: ContaTargets;
   /** Ajustes que vieram com comandas de outra conta (cada nonce entra uma vez). */
   incoming?: { nonce: number; adjustments: Adjustment[] };
+  /** Outras contas do grupo: para dividir um item com uma comanda de lá. */
+  group: GroupShare;
   onSummary: (key: string, s: ContaSummary) => void;
   onClosing: (key: string, on: boolean) => void;
   onClosed: (key: string, closed: { totalCents: number; numbers: number[] }) => void;
@@ -165,6 +183,7 @@ export default function ContaBlock({
   codeCategory,
   targets,
   incoming,
+  group,
   onSummary,
   onClosing,
   onClosed,
@@ -196,6 +215,7 @@ export default function ContaBlock({
   const [mode, setMode] = useState<SplitMode>(pending?.split.mode ?? "livre");
   const [people, setPeople] = useState(pending?.split.people ?? 2);
   const [owners, setOwners] = useState<Record<string, number[]>>(pending?.split.owners ?? {});
+  const [tab, setTab] = useState<"consumo" | "divisao" | "pagar">(pending?.split.mode === "comanda" || pending?.split.mode === "itens" ? "divisao" : "consumo");
   // Por comanda: as exceções (meia pizza da 12 para a 34...)
   const [moves, setMoves] = useState<ComandaMoves>(pending?.split.moves ?? {});
   const [payments, setPayments] = useState<Payment[]>(pending?.payments ?? []);
@@ -326,10 +346,11 @@ export default function ContaBlock({
     lastIncoming.current = incoming.nonce;
     if (incoming.adjustments.length) setAdjustments((list) => [...list, ...incoming.adjustments.filter((a) => !list.some((x) => x.id === a.id))]);
   }, [incoming]);
-  // Uma comanda só: "por comanda" não faz sentido
+  // Uma comanda só, sem outra conta no grupo: "por comanda" não faz sentido
+  const byComanda = selected.length > 1 || group.mates.length > 0;
   useEffect(() => {
-    if (mode === "comanda" && selected.length < 2) setMode("livre");
-  }, [mode, selected.length]);
+    if (mode === "comanda" && !byComanda) setMode("livre");
+  }, [mode, byComanda]);
 
   const billComandas: BillComanda[] = useMemo(
     () => selected.map((c) => ({ id: c.id, number: c.number, table: c.table, openedAt: c.openedAt ?? Date.now(), lines: billLinesFromOrders(orders[c.id] ?? []), aniversariante: c.aniversariante })),
@@ -365,6 +386,50 @@ export default function ContaBlock({
 
   const selectedIds = useMemo(() => selected.map((c) => c.id), [selected]);
   const liveMoves = useMemo(() => (bill ? cleanMoves(moves, bill.rows, selectedIds) : {}), [bill, moves, selectedIds]);
+  // ── Item dividido com comanda de outra conta do grupo ──
+  const outs = useMemo(() => (bill ? sharedOutOf(bill, options.shared) : []), [bill, options.shared]);
+  const groupJson = JSON.stringify(group);
+  useEffect(() => {
+    if (!bill || loading || closing.current || (!hasShared(options) && !group.incoming.length)) return;
+    const closed = new Set(group.closed);
+    const r = syncShared(options.shared ?? [], {
+      ids: selectedIds,
+      isOpen: (id) => !closed.has(id) && openComandas.some((c) => c.id === id),
+      isMate: (id) => group.mates.some((m) => m.id === id),
+      isReady: (id) => group.ready.includes(id),
+      incoming: group.incoming,
+      rows: new Map(bill.rows.flatMap((x) => (x.share?.dir === "out" ? [[x.share.id, { key: x.key, lineId: x.lineId, to: x.share.to }] as const] : []))),
+    });
+    if (r.moved.length)
+      setMoves((m) => {
+        const next = { ...m };
+        for (const x of r.moved) {
+          const row = bill.rows.find((y) => y.key === x.key);
+          const own = next[x.key] ?? (row?.comandaId && x.ownW > 0 ? { [row.comandaId]: x.ownW } : {});
+          next[x.key] = { ...own, [x.comandaId]: x.w };
+        }
+        return next;
+      });
+    if (JSON.stringify(r.shared) === JSON.stringify(options.shared ?? [])) return;
+    setOptions((o) => ({ ...o, shared: r.shared }));
+    const names = [...new Set(r.undone.map((id) => bill.rows.find((x) => x.share?.id === id)?.label).filter(Boolean))];
+    if (names.length) addAlert(`Divisão com a outra conta desfeita: ${names.join(", ")}.`);
+    // groupJson resume group
+  }, [bill, loading, options.shared, selectedIds, openComandas, groupJson, addAlert]);
+  /** Pesos da linha nas comandas daqui e nas das outras contas (null = volta inteiro para cá). */
+  const setShare = (row: BillRow, ownW: number, to: { mate: Mate; w: number }[] | null) =>
+    setOptions((o) => {
+      const list = o.shared ?? [];
+      const cur = list.find((x): x is SharedOut => x.dir === "out" && x.id === row.share?.id);
+      const kept = cur?.to.filter((t) => t.fixed) ?? [];
+      const rest = list.filter((x) => !(x.dir === "out" && x.id === cur?.id));
+      const next = [...kept, ...(to ?? []).filter((t) => t.w > 0).map((t) => ({ comandaId: t.mate.id, number: t.mate.number, w: t.w, cents: 0, serviceBaseCents: 0 }))];
+      if (!next.length) return { ...o, shared: rest };
+      const owner = row.comandaId ?? row.parts[0]?.comandaId ?? selectedIds[0];
+      const number = selected.find((c) => c.id === owner)?.number ?? 0;
+      return { ...o, shared: [...rest, { id: cur?.id ?? newId(), dir: "out", key: row.key, lineId: row.lineId, comandaId: owner, number, ownW, to: next }] };
+    });
+
   const baseShares: SplitShare[] = useMemo(() => {
     if (!bill) return [];
     if (mode === "igual") return splitEqual(bill.totalCents, people).map((cents, i) => ({ label: `Pessoa ${i + 1}`, cents }));
@@ -388,6 +453,7 @@ export default function ContaBlock({
     (options.addedLines?.length ?? 0) > 0 ||
     (options.manualCombos?.length ?? 0) > 0 ||
     (options.skipCombos?.length ?? 0) > 0 ||
+    hasShared(options) ||
     !options.service ||
     !options.autoCombos ||
     options.consumo === false;
@@ -539,6 +605,8 @@ export default function ContaBlock({
   const totalChanged = !!printed && !!bill && !loading && bill.totalCents !== printed.totalCents;
   const changed = changedSince.length > 0 || totalChanged || lostSince > 0;
 
+  // Divisões que já não mudam: a outra conta fechou (ou saiu da tela)
+  const fixedShares = (options.shared ?? []).filter((x) => (x.dir === "out" ? x.to.some((t) => t.fixed) : !group.mates.some((m) => m.id === x.fromId)));
   // A casca sabe o que precisa (títulos, imprimir todas, sair)
   const summary: ContaSummary = {
     numbers: selected.map((c) => c.number),
@@ -551,6 +619,9 @@ export default function ContaBlock({
     ready: !!bill && !loading,
     dirty,
     teste: canDiscount && teste,
+    outs,
+    fixed: fixedShares.length > 0,
+    fixedIds: [...new Set(fixedShares.map((x) => x.comandaId))],
   };
   const summaryJson = JSON.stringify(summary);
   useEffect(() => {
@@ -695,7 +766,7 @@ export default function ContaBlock({
       selected.map((c) => ({ id: c.id, number: c.number })),
       newId,
     );
-    setMode(r.mode === "comanda" && selected.length < 2 ? "livre" : r.mode);
+    setMode(r.mode === "comanda" && !byComanda ? "livre" : r.mode);
     setPeople(Math.max(2, r.people));
     setOwners(r.owners);
     setMoves(r.moves);
@@ -776,9 +847,74 @@ export default function ContaBlock({
     </>
   );
 
+  // ── Quem paga o quê: na área grande; no celular, uma aba por vez ──
+  const board = mode === "comanda" || mode === "itens";
+  const view = tab === "divisao" && !board ? "consumo" : tab;
+  const TABS = [["consumo", "Consumo"], ...(board ? [["divisao", "Quem paga"]] : []), ["pagar", "Pagamento"]] as [typeof tab, string][];
+  const tabBar = (
+    <div role="tablist" aria-label="Partes do fechamento" className={`sticky top-0 z-20 -mt-1 grid auto-cols-fr grid-flow-col gap-1 rounded-xl border border-primary-gold/15 bg-[#14110e] p-1 ${board ? "" : "lg:hidden"}`}>
+      {TABS.map(([id, text]) => (
+        <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setTab(id)} className={`min-h-10 cursor-pointer rounded-lg px-2 text-sm font-semibold transition-colors ${id === "pagar" ? "lg:hidden" : ""} ${view === id ? "bg-primary-gold/20 text-primary-gold" : "text-primary-gold/70 hover:text-primary-gold"} ${id === "consumo" && view === "pagar" ? "lg:bg-primary-gold/20 lg:text-primary-gold" : ""}`}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+  const cols = mode === "comanda" ? selected.map((c) => ({ id: c.id, label: String(c.number) })) : Array.from({ length: people }, (_, i) => ({ id: String(i), label: String(i + 1) }));
+  // Comandas das outras contas do grupo (e as que já fecharam depois de pagar uma parte)
+  const outside: Mate[] =
+    mode === "comanda"
+      ? [...group.mates, ...[...new Map((bill?.rows ?? []).flatMap((r) => (r.share?.to ?? []).filter((t) => t.fixed).map((t) => [t.comandaId, { id: t.comandaId, number: t.number, conta: 0 }] as const))).values()]]
+      : [];
+  const boardView = bill && board && (
+    <SplitBoard
+      outside={outside.map((m) => ({ id: m.id, label: String(m.number), name: m.conta ? `Conta ${m.conta}` : "fechada" }))}
+      outsideOf={(r) => {
+        const of = outside.map((m) => r.share?.to.find((t) => t.comandaId === m.id));
+        return { weights: of.map((t) => t?.w ?? 0), amounts: of.map((t) => t?.cents ?? 0), fixed: outside.map((m, i) => of[i]?.fixed === true || !m.conta) };
+      }}
+      rows={mode === "comanda" ? [...bill.rows].sort((a, b) => (rowOwner(a, selectedIds) ?? 99) - (rowOwner(b, selectedIds) ?? 99)) : bill.rows}
+      columns={cols}
+      totals={baseShares.map((s) => s.cents)}
+      units={mode === "comanda"}
+      groupOf={mode === "comanda" ? (r) => { const o = rowOwner(r, selectedIds); return o === null ? "Da conta toda" : `Da ${selected[o]?.number}`; } : undefined}
+      help={mode === "comanda" ? (selected.length > 1 ? "Aceso é quem paga. Para dividir um item, acenda as outras comandas." : "Para dividir um item com quem está em outra conta do grupo, toque em dividir com outra conta.") : "Acenda quem consumiu cada item. Tudo aceso: o valor é dividido por todos."}
+      weightsOf={(r) => {
+        if (mode === "itens") {
+          const who = owners[r.key] ?? [];
+          return { weights: cols.map((_, i) => (!who.length || who.includes(i) ? 1 : 0)), moved: false };
+        }
+        const m = liveMoves[r.key];
+        const o = rowOwner(r, selectedIds);
+        // Ninguém daqui paga: tudo ficou com as comandas da outra conta
+        const none = r.share?.dir === "out" && r.share.ownW === 0;
+        return { weights: selectedIds.map((id, i) => (none ? 0 : m ? (m[id] ?? 0) : o === null ? 1 : i === o ? 1 : 0)), moved: !!m || r.share?.dir === "out" };
+      }}
+      onWeights={(r, w) => {
+        if (mode === "itens") {
+          const who = (w ?? []).flatMap((x, i) => (x ? [i] : []));
+          return setOwners({ ...owners, [r.key]: who.length === cols.length ? [] : who });
+        }
+        const next = { ...liveMoves };
+        const o = rowOwner(r, selectedIds);
+        const own = w?.slice(0, selectedIds.length) ?? [];
+        const ownW = own.reduce((a, b) => a + b, 0);
+        if (r.share?.dir !== "in" && (r.share || w?.slice(selectedIds.length).some(Boolean))) setShare(r, ownW, w ? outside.flatMap((m, i) => (m.conta ? [{ mate: m, w: w[selectedIds.length + i] ?? 0 }] : [])) : null);
+        if (!ownW || (o !== null && own.every((x, i) => (i === o ? x > 0 : !x)))) delete next[r.key];
+        else next[r.key] = Object.fromEntries(selectedIds.map((id, i) => [id, own[i]] as const).filter(([, x]) => x > 0));
+        setMoves(next);
+      }}
+      onReset={() => {
+        setMoves({});
+        setOptions((o) => ({ ...o, shared: (o.shared ?? []).filter((x) => x.dir === "in" || x.to.some((t) => t.fixed)) }));
+      }}
+      onPay={() => setTab("pagar")}
+    />
+  );
+
   // ── Pagamento (coluna da direita, conta escolhida) ──
   const side = (
-    <>
+    <div className={`flex flex-col gap-3 ${view === "pagar" ? "" : "max-lg:hidden"}`}>
       {tableSplits.length > 0 && (
         <TableSplitBanner
           splits={tableSplits}
@@ -802,22 +938,20 @@ export default function ContaBlock({
           staffMonth={staffMonth}
           teste={teste}
           mode={mode}
-          onMode={setMode}
+          onMode={(m) => {
+            setMode(m);
+            if (m === "comanda" || m === "itens") setTab("divisao");
+          }}
+          boardOpen={view === "divisao"}
+          onBoard={() => setTab(view === "divisao" ? "consumo" : "divisao")}
           people={people}
           onPeople={setPeople}
-          owners={owners}
-          onOwners={setOwners}
-          comandas={selected.map((c) => ({ id: c.id, number: c.number }))}
-          moves={liveMoves}
-          onMoves={setMoves}
           shares={shares}
-          baseShares={baseShares}
           over={split.over}
           absorbedBy={split.absorbedBy}
           payments={payments}
           remaining={remaining}
-          comandaCount={selected.length}
-          serviceOn={options.service}
+          byComanda={byComanda}
           onStaffMethod={staffMethodChanged}
           onAdd={(p) => {
             // Pagamento lançado: o serviço que saiu pelo consumo da equipe fica fora
@@ -908,9 +1042,9 @@ export default function ContaBlock({
         </fieldset>
       )}
       {methodsFallback && (
-        <p className="text-[11px] leading-relaxed text-orange-200/80">Formas de pagamento do Caixa indisponíveis: usando a lista padrão. Publique as regras do banco para usar as do Caixa.</p>
+        <p className="text-[11px] leading-relaxed text-orange-200/80">Formas de pagamento do Caixa indisponíveis: usando a lista padrão.</p>
       )}
-    </>
+    </div>
   );
 
   // ── Rodapé (conta escolhida) ──
@@ -949,7 +1083,7 @@ export default function ContaBlock({
           disabled={!bill || loading || busy !== null}
           onClick={() => void print()}
           aria-label={many ? `Imprimir a ${label}` : "Imprimir a conta"}
-          title={printed ? "Imprimir de novo" : "Imprimir a conta"}
+          title={printed ? "Imprimir de novo" : "Imprimir"}
           className="relative flex h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-primary-gold/25 text-sm text-primary-gold/85 transition-colors hover:border-primary-gold disabled:opacity-40 sm:px-4"
         >
           {busy === "print" ? <LuLoaderCircle size={16} className="animate-spin" /> : <LuPrinter size={16} />}
@@ -1000,6 +1134,7 @@ export default function ContaBlock({
         onRemoveContaAdjustment={(id) => setAdjustments((list) => list.filter((a) => a.id !== id))}
         onAddToBill={() => setAdding(true)}
         onRemoveAdded={removeAdded}
+        onUndoShare={(row) => setShare(row, 1, null)}
         templates={templates}
         onToggleTemplate={toggleTemplate}
       />
@@ -1037,7 +1172,8 @@ export default function ContaBlock({
             </p>
           )}
           {testNotice}
-          {lines}
+          {tabBar}
+          {view === "divisao" ? boardView : <div className={view === "pagar" ? "max-lg:hidden" : ""}>{lines}</div>}
         </section>
       ) : (
         <>
@@ -1047,7 +1183,8 @@ export default function ContaBlock({
             </p>
           )}
           {testNotice}
-          {lines}
+          {tabBar}
+          {view === "divisao" ? boardView : <div className={view === "pagar" ? "max-lg:hidden" : ""}>{lines}</div>}
         </>
       )}
 
@@ -1065,9 +1202,9 @@ export default function ContaBlock({
       {editing && bill && (
         <AdjustSheet
           title={editing.kind === "conta" ? `Desconto na ${many ? label : "conta"} toda` : `${editing.row.qty}x ${editing.row.label}`}
-          subtitle={editing.kind === "conta" ? `Subtotal ${formatBRL(bill.subtotalCents)}` : editing.kind === "entrada" ? "Entrada (ex.: aniversariante não paga)" : `${formatBRL(editing.row.grossCents / editing.row.qty)} cada`}
+          subtitle={editing.kind === "conta" ? `Subtotal ${formatBRL(bill.subtotalCents)}` : editing.kind === "entrada" ? "Entrada (ex.: aniversariante não paga)" : `${formatBRL(wholeGross(editing.row) / editing.row.qty)} cada`}
           kind={editing.kind}
-          unitCents={editing.kind === "conta" ? bill.subtotalCents - bill.contaDiscountCents : editing.kind === "entrada" ? editing.row.grossCents : editing.row.grossCents / editing.row.qty}
+          unitCents={editing.kind === "conta" ? bill.subtotalCents - bill.contaDiscountCents : editing.kind === "entrada" ? wholeGross(editing.row) : wholeGross(editing.row) / editing.row.qty}
           maxQty={editing.kind === "linha" ? (editing.row.adjustment ? editing.row.qty + freeUnits(editing.row.lineId) : editing.row.qty) : 1}
           existing={editing.kind === "conta" ? null : editing.row.adjustment}
           onApply={applyAdjust}

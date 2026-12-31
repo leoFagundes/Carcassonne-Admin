@@ -210,7 +210,6 @@ function Switch({
       role="switch"
       aria-checked={on}
       aria-label={label}
-      title={on ? "Ativa" : "Desativada"}
       onClick={() => onChange(!on)}
       className={`relative h-5 w-9 shrink-0 rounded-full transition-colors cursor-pointer ${on ? "bg-primary-gold" : "bg-primary-gold/20"}`}
     >

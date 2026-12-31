@@ -29,6 +29,7 @@ import Input from "@/components/input";
 import { useAlert } from "@/contexts/alertProvider";
 import CelebrationConfetti from "./celebrationConfetti";
 import ReserveTicket from "./reserveTicket";
+import { clientEditFields } from "@/reserves/clientEdit";
 import { loadGeneralConfigs } from "@/services/publicData";
 import { whatsappUrl } from "@/utils/generalSettings";
 import LoaderFullscreen from "@/components/loaderFullscreen";
@@ -556,7 +557,7 @@ export default function Reserve() {
               Continuar
             </Button>
 
-            {/* Quem já reservou: consultar (de qualquer aparelho) ou cancelar (com o código do e-mail) */}
+            {/* Quem já reservou: consultar, editar (se ligado) ou cancelar */}
             <nav
               aria-label="Já tem uma reserva"
               className="flex w-full flex-col items-center gap-2 border-t border-primary-gold/10 pt-4"
@@ -569,7 +570,7 @@ export default function Reserve() {
                   href="/minhas-reservas"
                   className="rounded-md px-2 py-1 font-medium text-primary-gold/75 underline-offset-4 transition-colors hover:text-primary-gold hover:underline"
                 >
-                  Consultar
+                  {clientEditFields(localGeneralConfigs).length ? "Consultar / Editar" : "Consultar"}
                 </a>
                 <span aria-hidden className="h-3.5 w-px bg-primary-gold/20" />
                 <a
@@ -885,9 +886,9 @@ export default function Reserve() {
                   Os detalhes foram enviados para o e-mail informado.
                 </p>
                 <p className="text-[11px] leading-relaxed text-primary-gold/40 max-w-[300px]">
-                  Não chegou? Olhe no Spam, no Lixo eletrônico ou em Promoções. A reserva também fica em{" "}
+                  Não chegou? Olhe no Spam, no Lixo eletrônico ou em Promoções. A reserva também aparece em{" "}
                   <a href="/minhas-reservas" className="underline underline-offset-2 hover:text-primary-gold">
-                    Minhas reservas
+                    Consultar reserva
                   </a>
                   .
                 </p>

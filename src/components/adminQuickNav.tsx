@@ -49,7 +49,7 @@ type SitePage = { href: string; label: string; icon: IconType; area?: SiteArea; 
 const SITE_PAGES: SitePage[] = [
   { href: "/clientMenu", label: "Cardápio", icon: LuUtensils, area: "cardapio" },
   { href: "/reserve", label: "Reservar", icon: LuCalendarPlus, area: "reservas" },
-  { href: "/minhas-reservas", label: "Minhas reservas", icon: LuCalendarSearch, area: "reservas" },
+  { href: "/minhas-reservas", label: "Consultar / Editar reserva", icon: LuCalendarSearch, area: "reservas" },
   { href: "/cancelreserve", label: "Cancelar reserva", icon: LuCalendarX, area: "reservas" },
   { href: "/clientCollection", label: "Ludoteca", icon: LuDices, area: "ludoteca" },
   { href: "/salao", label: "Mapa do salão", icon: LuMap, area: "salao" },
@@ -283,7 +283,7 @@ export default function AdminQuickNav() {
                     ? { opacity: 0, transition: { duration: 0.12 } }
                     : { opacity: 0, scale: 0.94, y: 10, transition: { duration: 0.16, ease: [0.4, 0, 1, 1] } }
                 }
-                className="pointer-events-auto flex max-h-full w-[min(22rem,100%)] flex-col overflow-hidden rounded-[20px] border border-primary-gold/25 bg-[#161412] shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
+                className="modal-skin pointer-events-auto flex max-h-full w-[min(22rem,100%)] flex-col overflow-hidden rounded-[20px] border border-primary-gold/25 bg-[#161412] shadow-[0_24px_60px_rgba(0,0,0,0.6)]"
               >
                 <motion.div
                   variants={list}

@@ -1,5 +1,5 @@
-import type { PublicReserve } from "@/reserves/publicReserve";
-import type { EditableContactReserve } from "@/reserves/clientEdit";
+import type { ContactReserve, PublicReserve } from "@/reserves/publicReserve";
+import type { DeviceReserveView, EditableReserve } from "@/reserves/clientEdit";
 
 export type ReserveChanges = { people?: number; time?: string; name?: string; observation?: string };
 
@@ -29,9 +29,10 @@ export const reserveApi = {
   create: (reserve: unknown) => call<{ id: string; code: string }>("/api/reserves/create", reserve),
   newCode: () => call<{ code: string }>("/api/reserves/code", {}),
   lookup: (code: string) => call<{ reserve: PublicReserve | null }>("/api/reserves/lookup", { code }),
+  /** Pelo código, já com o que dá para alterar (Consultar / Editar). */
+  lookupToEdit: (code: string) => call<{ reserve: EditableReserve | null }>("/api/reserves/lookup", { code, edit: true }),
   cancel: (code: string, reason: string) => call<{ reserve: PublicReserve }>("/api/reserves/cancel", { code, reason }),
-  mine: (ids: string[]) => call<{ reserves: PublicReserve[] }>("/api/reserves/mine", { ids }),
-  find: (email: string, phone: string) => call<{ reserves: EditableContactReserve[] }>("/api/reserves/find", { email, phone }),
-  update: (email: string, phone: string, ref: string, changes: ReserveChanges) =>
-    call<{ reserve: EditableContactReserve }>("/api/reserves/update", { email, phone, ref, ...changes }),
+  mine: (ids: string[]) => call<{ reserves: DeviceReserveView[] }>("/api/reserves/mine", { ids }),
+  find: (email: string, phone: string) => call<{ reserves: ContactReserve[] }>("/api/reserves/find", { email, phone }),
+  update: (code: string, changes: ReserveChanges) => call<{ reserve: EditableReserve }>("/api/reserves/update", { code, ...changes }),
 };

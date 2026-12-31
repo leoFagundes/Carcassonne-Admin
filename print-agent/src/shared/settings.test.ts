@@ -44,7 +44,7 @@ describe("configuração do programa", () => {
 
   it("impressora de antes (sem ajustes do papel) sai como sempre saiu", () => {
     expect(sanitizePrinter({ id: "p", name: "Bar" })?.style).toEqual(DEFAULT_TICKET_STYLE);
-    expect(sanitizePrinter({ id: "p", style: { bigItems: true, itemGap: 1, feed: 9 } })?.style).toEqual({ ...DEFAULT_TICKET_STYLE, bigItems: true, itemGap: 1, feed: 6 });
+    expect(sanitizePrinter({ id: "p", style: { bigItems: true, itemGap: 1, feed: 9 } })?.style).toEqual({ ...DEFAULT_TICKET_STYLE, itemSize: "grande", itemGap: 1, feed: 9 });
   });
 
   it("IP", () => {

@@ -111,7 +111,7 @@ export default function SaleItemRow({ item, sale, dirty, saving, problems, statu
       <span className="text-sm font-medium text-primary-gold/90">{item.name}</span>
       {item.subtype && <span className="text-[11px] text-primary-gold/60">{item.subtype}</span>}
       {!item.isVisible && (
-        <span className="flex items-center gap-1 text-[10px] text-primary-gold/60" title="Escondido no cardápio do cliente">
+        <span className="flex items-center gap-1 text-[10px] text-primary-gold/60">
           <LuEyeOff size={11} /> oculto no cardápio
         </span>
       )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { liveMatches, liveTargets, missingNumbers, parseLiveQuery } from "../liveSearch";
+import { closedMatches, liveMatches, liveTargets, missingNumbers, parseLiveQuery } from "../liveSearch";
 
 const c = (id: string, number: number, table: number, treino = false) => ({ id, number, table, treino });
 const OPEN = [c("a", 1001, 42), c("b", 1002, 42), c("c", 1010, 7), c("d", 10021, 9), c("t", 1001, 3, true)];
@@ -62,5 +62,27 @@ describe("missingNumbers (comanda que não pediu nada, só a entrada)", () => {
   it("mesa e busca inválida não abrem comanda", () => {
     expect(missingNumbers(parseLiveQuery("m9"), OPEN)).toEqual([]);
     expect(missingNumbers(parseLiveQuery("abc"), OPEN)).toEqual([]);
+  });
+});
+
+describe("busca do Ao vivo: comandas já fechadas hoje", () => {
+  const f = (id: string, numbers: number[], tables: number[], closedAt: number | null, reopenedAt: number | null = null) => ({ id, numbers, tables, closedAt, reopenedAt });
+  const CONTAS = [f("cedo", [1001], [4], 100), f("tarde", [1001, 1002], [5], 200), f("outra", [10010], [7], 300), f("reaberta", [1003], [5], 150, 160), f("gravando", [1001], [9], null)];
+  const ids = (t: string) => closedMatches(parseLiveQuery(t), CONTAS).map((c) => c.id);
+  it("o mesmo número fechado mais de uma vez: todas, da mais nova para a mais antiga, e o número exato primeiro", () => {
+    expect(ids("1001")).toEqual(["gravando", "tarde", "cedo", "outra"]);
+  });
+  it("menos de três dígitos só acha o número exato ou a mesa", () => {
+    expect(ids("10")).toEqual([]);
+    expect(ids("5")).toEqual(["tarde"]);
+    expect(ids("100")).toEqual(["gravando", "outra", "tarde", "cedo"]);
+  });
+  it("vários números e mesa; reaberta não aparece (está aberta de novo)", () => {
+    expect(ids("1002,1003")).toEqual(["tarde"]);
+    expect(ids("m5")).toEqual(["tarde"]);
+    expect(ids("1003")).toEqual([]);
+  });
+  it("sem busca, nada", () => {
+    expect(ids("")).toEqual([]);
   });
 });

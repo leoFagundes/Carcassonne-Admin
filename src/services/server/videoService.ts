@@ -424,10 +424,11 @@ export async function watchVideo(
   };
 }
 
-/** Cliente tocou num vídeo da lista: conta a visualização (só se o aluguel tem direito). */
+/** Cliente tocou num vídeo da lista: conta a visualização (só se o aluguel tem direito; a equipe conferindo não conta). */
 export async function countVideoView(rentalId: string, token: string | undefined, uid: string | null, videoId: string) {
   const result = await watchVideo(rentalId, token, uid, true);
   if (result.state !== "watch" || !result.videos.some((v) => v.id === videoId)) return { ok: true as const };
+  if (uid && (await isAdminUid(uid))) return { ok: true as const };
   await videosCol().doc(videoId).update({ views: FieldValue.increment(1), lastViewedAt: Date.now() }).catch(() => undefined);
   return { ok: true as const };
 }

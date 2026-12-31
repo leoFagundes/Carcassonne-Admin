@@ -33,9 +33,13 @@ export const MAX_QTY = 99;
 
 // ── Comanda e mesa ──
 
-/** "1001,5" / "1018.42" / "1001" (como no Catedral). Null se não for comanda válida. */
+/**
+ * "1001,5" / "1018.42" / "1001#5" / "1001" (como no Catedral). Separador repetido
+ * ou misturado vale como um só ("1001,,,4", "1002,.5"); sobrando no fim, é só a
+ * comanda. Null se não for comanda válida.
+ */
 export function parseComandaInput(raw: string): { number: number; table: number | null } | null {
-  const m = /^(\d{1,5})(?:[.,](\d{1,3}))?$/.exec(raw.trim());
+  const m = /^(\d{1,5})(?:[\s.,;#]+(\d{1,3})?)?$/.exec(raw.trim());
   if (!m) return null;
   const number = Number(m[1]);
   const table = m[2] === undefined ? null : Number(m[2]);

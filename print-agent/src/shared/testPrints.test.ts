@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TICKET_STYLE, plainText, ticketLayout, ticketText, type PrintJob } from "../../../src/pedidos/printJobs";
 import type { PrinterConfig } from "./settings";
-import { CURIOSITIES, curiosityFor, curiosityLayout, jobLines, pickCuriosity, sampleJob } from "./testPrints";
+import { CURIOSITIES, curiosityFor, curiosityLayout, jobLines, pickCuriosity, sampleBill, sampleJob } from "./testPrints";
 
 const NOW = Date.UTC(2026, 11, 9, 1, 31);
 
@@ -54,9 +54,21 @@ describe("papel de cada pedido no programa", () => {
   const job = (over: Partial<PrintJob>): PrintJob => ({ id: "job123456", kind: "comanda", sector: "Cozinha", items: [{ qty: 1, name: "Batata" }], status: "pendente", createdAt: NOW, createdBy: "u", attempts: 0, ...over });
 
   it("comanda sai com os ajustes da impressora", () => {
-    const lines = jobLines(job({}), printer({ bigItems: true, feed: 5 }), NOW);
+    const lines = jobLines(job({}), printer({ itemSize: "grande", feed: 5, topFeed: 2 }), NOW);
     expect(lines.find((l) => l.kind === "text" && l.text === "1x Batata")).toMatchObject({ big: true });
     expect(lines.at(-1)).toEqual({ kind: "feed", lines: 5 });
+    expect(lines[0]).toEqual({ kind: "feed", lines: 2 });
+  });
+
+  it("a curiosidade também respeita o espaço em cima", () => {
+    expect(jobLines(job({ kind: "teste" }), printer({ topFeed: 2 }), NOW)[0]).toEqual({ kind: "feed", lines: 2 });
+    expect(jobLines(job({ kind: "teste" }), printer(), NOW)[0]).toMatchObject({ kind: "text" });
+  });
+
+  it("conta de exemplo da prévia: marcada TESTE, com o total", () => {
+    const text = ticketText(ticketLayout(sampleBill(NOW), 42, NOW), 42);
+    expect(text).toContain("*** TESTE ***");
+    expect(text).toMatch(/TOTAL +R\$ 167,09/);
   });
 
   it("teste enviado pelo site sai como curiosidade, sempre a mesma para o mesmo pedido", () => {
@@ -82,7 +94,8 @@ describe("teste dos ajustes: comanda de exemplo", () => {
     expect(job.kind).toBe("teste");
     const text = ticketText(ticketLayout(job, 32, NOW, DEFAULT_TICKET_STYLE), 32);
     expect(text).toContain("*** TESTE ***");
-    expect(text).toContain("C O M A N D A");
+    expect(text).toContain("M E S A   5");
+    expect(text).toContain("Comanda 1001");
     expect(text).toContain("> Combo");
     expect(text).toContain("OBS:");
     expect(job.items.filter((i) => !i.obs).length).toBeGreaterThanOrEqual(3);

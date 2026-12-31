@@ -71,7 +71,6 @@ export default function ClientMapSection({
           <button
             type="button"
             onClick={copy}
-            title="Copiar o link completo"
             className="flex h-7 shrink-0 items-center gap-1 rounded-lg border border-primary-gold/25 px-2 text-[11px] font-semibold text-primary-gold/80 transition-colors hover:border-primary-gold/60 hover:text-primary-gold"
           >
             {copied ? <LuCheck size={12} /> : <LuCopy size={12} />} {copied ? "Copiado" : "Copiar"}

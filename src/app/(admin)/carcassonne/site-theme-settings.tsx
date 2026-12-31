@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LuBellOff, LuBellRing, LuExternalLink, LuEye } from "react-icons/lu";
+import { LuAppWindow, LuBellOff, LuBellRing, LuExternalLink, LuEye, LuSparkles } from "react-icons/lu";
 import { useAlert } from "@/contexts/alertProvider";
 import GeneralConfigsRepository from "@/services/repositories/GeneralConfigsRepository ";
 import type { SiteThemeId, SiteThemeStyle } from "@/types";
@@ -33,16 +33,43 @@ import { ThemePicker } from "./themes/picker";
 import { VersionPanel } from "./themes/version";
 import { ReminderSection } from "./themes/reminders";
 import { PreviewPanel, type PreviewDevice } from "./themes/preview";
+import { TabBar } from "./settings-ui";
+import ModalColorSection from "./themes/modalColor";
 import { ApplyBar, PreviewOverlay } from "./themes/applyBar";
 import { CARD, THEME_ICONS, capitalize } from "./themes/shared";
 
+type ThemesTab = "sazonais" | "janelas";
+
+/** Aba Temas (Configurações): os temas sazonais do site e a cor das janelas do admin. */
+export default function ThemesSettings() {
+  const [tab, setTab] = useState<ThemesTab>("sazonais");
+  return (
+    <div className="flex flex-col gap-4">
+      <TabBar
+        label="Partes de Temas"
+        items={[
+          { key: "sazonais", label: "Temas sazonais", icon: <LuSparkles size={14} aria-hidden /> },
+          { key: "janelas", label: "Janelas do admin", icon: <LuAppWindow size={14} aria-hidden /> },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
+      {/* Continua montada: trocar de aba não perde o tema escolhido e ainda não aplicado */}
+      <div hidden={tab !== "sazonais"}>
+        <SeasonalThemes />
+      </div>
+      {tab === "janelas" && <ModalColorSection />}
+    </div>
+  );
+}
+
 /**
- * Aba Temas (Configurações): escolher o tema do site, a versão e — na
+ * Temas sazonais: escolher o tema do site, a versão e — na
  * personalizada — cada parte. Tudo vai para a prévia na hora, mas o site só
  * muda ao tocar em "Aplicar no site" (de uma vez). Os avisos para ativar são
  * lembretes do admin: não mudam o site e são salvos na hora.
  */
-export default function SiteThemeSettings() {
+function SeasonalThemes() {
   const { addAlert } = useAlert();
   // O que está no ar e os avisos, em tempo real (os mesmos que o site inteiro usa)
   const liveTheme = useSiteTheme();

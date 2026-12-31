@@ -54,7 +54,7 @@ export default function FormCard({
 
   return (
     <div
-      className={`relative bg-secondary-black/95 border border-primary-gold/20 rounded-none sm:rounded-2xl w-full sm:w-[92vw] h-full sm:h-auto max-w-none ${maxWidth} max-h-full sm:max-h-[90vh] flex flex-col overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.6)]`}
+      className={`modal-skin relative bg-secondary-black/95 border border-primary-gold/20 rounded-none sm:rounded-2xl w-full sm:w-[92vw] h-full sm:h-auto max-w-none ${maxWidth} max-h-full sm:max-h-[90vh] flex flex-col overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.6)]`}
     >
       {/* Brilho dourado no topo do cartão */}
       <div

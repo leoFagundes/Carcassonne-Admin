@@ -140,7 +140,7 @@ export default function PrintStatusPill({ status, agents, latest = null }: { sta
           id="print-status-detail"
           role="dialog"
           aria-label="Situação da impressão"
-          className="absolute left-1/2 top-10 z-40 flex w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 flex-col gap-3 rounded-xl border border-primary-gold/25 bg-secondary-black p-3.5 text-left shadow-2xl shadow-black/60"
+          className="modal-skin absolute left-1/2 top-10 z-40 flex w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 flex-col gap-3 rounded-xl border border-primary-gold/25 bg-secondary-black p-3.5 text-left shadow-2xl shadow-black/60"
         >
           <div className="flex flex-col gap-1.5">
             <span className="text-[10px] font-bold uppercase tracking-widest text-primary-gold/60">Setores</span>

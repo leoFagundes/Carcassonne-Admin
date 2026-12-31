@@ -178,7 +178,7 @@ export const DragCards = () => {
             </button>
             <button
               onClick={handleFullscreen}
-              title={isFullscreen ? "Sair do fullscreen" : "Fullscreen"}
+              title={isFullscreen ? "Sair da tela cheia" : "Tela cheia"}
               className="p-1.5 rounded-lg border border-primary-gold/20 hover:border-primary-gold/50 text-primary-gold/45 hover:text-primary-gold transition-all duration-200 cursor-pointer"
             >
               {isFullscreen ? <LuMinimize2 size={13} /> : <LuExpand size={13} />}
@@ -277,7 +277,7 @@ export const DragCards = () => {
         >
           <BackToClose onBack={() => setIsModalOpen(false)} />
           <div
-            className="bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-full max-w-[480px] max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
+            className="modal-skin bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-full max-w-[480px] max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal header */}
@@ -426,7 +426,7 @@ export const DragCards = () => {
         >
           <BackToClose onBack={() => setEditingImage(null)} />
           <div
-            className="bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-full max-w-[420px] shadow-2xl overflow-hidden"
+            className="modal-skin bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-full max-w-[420px] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-5 py-3 border-b border-primary-gold/10 shrink-0">

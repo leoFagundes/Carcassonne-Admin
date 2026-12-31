@@ -29,6 +29,8 @@ export function useHold(onHold: (() => void) | undefined, vibrate = false) {
 
   if (!onHold) return {};
   return {
+    // Segurar já abre os detalhes: a dica do title não abre no toque
+    "data-hold": "",
     onPointerDown: (e: PointerEvent) => {
       if (e.button === 0 && e.isPrimary) hold.down(e.clientX, e.clientY);
     },

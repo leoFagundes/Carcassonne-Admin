@@ -351,7 +351,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className="flex w-full max-w-md flex-col gap-3 rounded-2xl border border-primary-gold/25 bg-primary-black p-5 shadow-card"
+        className="modal-skin flex w-full max-w-md flex-col gap-3 rounded-2xl border border-primary-gold/25 bg-primary-black p-5 shadow-card"
       >
         <h2 className="text-base font-bold text-primary-gold">{title}</h2>
         <div className="text-sm leading-relaxed text-primary-gold/75">{children}</div>

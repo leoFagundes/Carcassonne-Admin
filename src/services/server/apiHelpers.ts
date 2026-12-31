@@ -69,7 +69,7 @@ export async function requireUser(req: Request): Promise<DecodedIdToken> {
 
 /** Usuário do pedido, se vier logado (rotas que também funcionam sem login). */
 export async function optionalUser(req: Request): Promise<DecodedIdToken | null> {
-  if (!/^Bearers+/i.test(req.headers.get("authorization") ?? "")) return null;
+  if (!/^Bearer\s+/i.test(req.headers.get("authorization") ?? "")) return null;
   try {
     return await requireUser(req);
   } catch {

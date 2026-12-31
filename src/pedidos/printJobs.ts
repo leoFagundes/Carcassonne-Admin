@@ -206,10 +206,26 @@ export function jobsToPrint(jobs: PrintJob[], now: number, lastTry: Record<strin
 
 // ── Desenho da comanda ──
 
+/**
+ * Tamanhos de letra (programa v0.7.0), do menor para o maior. "alta" só cresce
+ * para cima (cabe o mesmo texto por linha); "media" usa a letra menor da
+ * impressora dobrada, 1,5x a normal; "grande" é o dobro nos dois sentidos.
+ */
+export const TEXT_SIZES = ["normal", "alta", "media", "mediaAlta", "grande"] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
+/** Quantas vezes mais larga que a letra normal. */
+const SIZE_WIDTH: Record<TextSize, number> = { normal: 1, alta: 1, media: 1.5, mediaAlta: 1.5, grande: 2 };
+/** Letras que cabem por linha nesse tamanho (`cols`: letras na letra normal). */
+export const sizeCols = (cols: number, size: TextSize) => Math.floor(cols / SIZE_WIDTH[size]);
+
 export type TicketLine =
-  | { kind: "text"; text: string; align?: "left" | "center"; bold?: boolean; big?: boolean }
+  | { kind: "text"; text: string; align?: "left" | "center"; bold?: boolean; /** Letra grande (o único tamanho até a 0.6.2). */ big?: boolean; size?: TextSize }
   | { kind: "rule" }
   | { kind: "feed"; lines: number };
+
+/** O tamanho da linha (papel guardado antes da 0.7.0 só tem `big`). */
+export const lineSize = (l: { big?: boolean; size?: TextSize }): TextSize => l.size ?? (l.big ? "grande" : "normal");
+const sized = (size: TextSize): { big?: boolean; size?: TextSize } => (size === "normal" ? {} : size === "grande" ? { big: true } : { size });
 
 /** Símbolos que a impressora não tem, escritos com letras simples ("½" → "1/2", "·" → "-"). */
 export const paperText = (s: string) => s.replace(/½/g, "1/2").replace(/·/g, "-");
@@ -251,14 +267,24 @@ const timeSP = (value: number) =>
 // ── Ajustes do papel (cada impressora no programa, v0.5.0) ──
 
 export type TicketStyle = {
-  /** Itens (e "OBS:") em letra grande; as observações do item ficam na normal. */
-  bigItems: boolean;
+  /** Itens e "OBS:". */
+  itemSize: TextSize;
+  /** Observações dos itens ("> sem cebola") e a observação do pedido. */
+  noteSize: TextSize;
+  /** A linha principal: MESA (ou COMANDA, sem mesa). */
+  topSize: TextSize;
+  /** Comanda, garçom, data e horário. */
+  infoSize: TextSize;
+  /** Setor, no alto. */
+  sectorSize: TextSize;
+  /** Conta do cliente: itens e totais. */
+  billSize: TextSize;
   /** Linhas em branco entre um item e outro (0 a 2). */
   itemGap: number;
-  /** Linhas em branco no fim, antes do corte (0 a 6). */
+  /** Linhas em branco em cima, antes do setor (0 a 10). */
+  topFeed: number;
+  /** Linhas em branco no fim, antes do corte (0 a 10). */
   feed: number;
-  /** Setor em cima em letra grande (desligado: normal, em negrito). */
-  bigSector: boolean;
   showTable: boolean;
   showWaiter: boolean;
   showTime: boolean;
@@ -274,10 +300,15 @@ export type TicketStyle = {
 
 /** O papel como sempre saiu (impressora sem ajustes). */
 export const DEFAULT_TICKET_STYLE: TicketStyle = {
-  bigItems: false,
+  itemSize: "normal",
+  noteSize: "normal",
+  topSize: "grande",
+  infoSize: "normal",
+  sectorSize: "grande",
+  billSize: "normal",
   itemGap: 0,
+  topFeed: 0,
   feed: 3,
-  bigSector: true,
   showTable: true,
   showWaiter: true,
   showTime: true,
@@ -286,7 +317,7 @@ export const DEFAULT_TICKET_STYLE: TicketStyle = {
   marginRight: 3,
 };
 export const MAX_ITEM_GAP = 2;
-export const MAX_FEED = 6;
+export const MAX_FEED = 10;
 export const MAX_MARGIN = 8;
 /** Menor largura de texto aceita, por mais margem que se escolha. */
 export const MIN_PRINT_COLS = 24;
@@ -306,12 +337,19 @@ export function sanitizeTicketStyle(raw: unknown): TicketStyle {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const num = (v: unknown, max: number, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.round(v))) : fallback);
   const flag = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback);
+  const size = (v: unknown, fallback: TextSize) => (TEXT_SIZES.includes(v as TextSize) ? (v as TextSize) : fallback);
   const d = DEFAULT_TICKET_STYLE;
   return {
-    bigItems: flag(r.bigItems, d.bigItems),
+    // Até a 0.6.2 eram duas caixinhas (bigItems e bigSector): o que estava salvo continua valendo
+    itemSize: size(r.itemSize, r.bigItems === true ? "grande" : d.itemSize),
+    noteSize: size(r.noteSize, d.noteSize),
+    topSize: size(r.topSize, d.topSize),
+    infoSize: size(r.infoSize, d.infoSize),
+    sectorSize: size(r.sectorSize, r.bigSector === false ? "normal" : d.sectorSize),
+    billSize: size(r.billSize, d.billSize),
     itemGap: num(r.itemGap, MAX_ITEM_GAP, d.itemGap),
+    topFeed: num(r.topFeed, MAX_FEED, d.topFeed),
     feed: num(r.feed, MAX_FEED, d.feed),
-    bigSector: flag(r.bigSector, d.bigSector),
     showTable: flag(r.showTable, d.showTable),
     showWaiter: flag(r.showWaiter, d.showWaiter),
     showTime: flag(r.showTime, d.showTime),
@@ -341,35 +379,42 @@ function ticketEnd(job: PrintJob, style: TicketStyle, add: (t: string, o?: TextO
 
 /**
  * As linhas da comanda impressa. `cols`: letras por linha na letra normal
- * (58 mm = 32, 80 mm = 48); a letra grande ocupa o dobro.
+ * (58 mm = 32, 80 mm = 48); as letras maiores ocupam mais (sizeCols).
+ * A mesa sai em destaque (é para onde vai) e a comanda embaixo, junto do
+ * garçom; sem mesa, o destaque é da comanda.
  */
 export function ticketLayout(job: PrintJob, cols: number, now = Date.now(), style: TicketStyle = DEFAULT_TICKET_STYLE): TicketLine[] {
-  const big = Math.floor(cols / 2);
   const lines: TicketLine[] = [];
   // A comanda sai sem acentos (todas as impressoras entendem, sem configurar nada)
   const add = (t: string, opts: TextOpts = {}) => lines.push({ kind: "text", text: plainText(t), ...opts });
 
   if (job.bill) return billLayout(job, job.bill, cols, now, style);
-  const sectorCols = style.bigSector ? big : cols;
-  for (const l of wrap(job.sector.toUpperCase(), sectorCols)) add(l, { align: "center", big: style.bigSector, bold: true });
+  if (style.topFeed > 0) lines.push({ kind: "feed", lines: style.topFeed });
+  for (const l of wrap(job.sector.toUpperCase(), sizeCols(cols, style.sectorSize))) add(l, { align: "center", bold: true, ...sized(style.sectorSize) });
   if (job.kind === "teste") add("*** TESTE ***", { align: "center", bold: true });
   if (job.resentFrom) add("*** REENVIO ***", { align: "center", bold: true });
   lines.push({ kind: "rule" });
 
-  // Mesa: a mesa em letra grande (é para onde vai) e as comandas embaixo, quebrando a linha
+  const topCols = sizeCols(cols, style.topSize);
+  const topOpts: TextOpts = { bold: true, ...sized(style.topSize) };
+  const infoCols = sizeCols(cols, style.infoSize);
+  const infoOpts = sized(style.infoSize);
+  // Papel da mesa inteira: as comandas embaixo, quebrando a linha
   const round = job.round === true && !!job.table;
-  if (round) {
-    add(`MESA ${job.table}`.slice(0, big), { big: true, bold: true });
-    if (job.comanda) for (const l of wrap(`Comandas ${job.comanda}`, cols)) add(l, { bold: true });
-  } else if (job.comanda) add(`COMANDA ${job.comanda}`.slice(0, big), { big: true, bold: true });
-  const who = [style.showTable && job.table && !round ? `Mesa ${job.table}` : "", style.showWaiter && job.waiter ? `Garçom: ${job.waiter}` : ""].filter(Boolean).join("  ");
-  if (who) for (const l of wrap(who, cols)) add(l);
-  if (style.showTime) add(timeSP(job.createdAt ?? now));
+  const byTable = round || (style.showTable && !!job.table);
+  if (byTable) add(`MESA ${job.table}`.slice(0, topCols), topOpts);
+  else if (job.comanda) add(`COMANDA ${job.comanda}`.slice(0, topCols), topOpts);
+  if (round && job.comanda) for (const l of wrap(`Comandas ${job.comanda}`, infoCols)) add(l, { bold: true, ...infoOpts });
+  const who = [byTable && !round && job.comanda ? `Comanda ${job.comanda}` : "", style.showWaiter && job.waiter ? `Garçom: ${job.waiter}` : ""].filter(Boolean).join("  ");
+  if (who) for (const l of wrap(who, infoCols)) add(l, infoOpts);
+  if (style.showTime) for (const l of wrap(timeSP(job.createdAt ?? now), infoCols)) add(l, infoOpts);
   lines.push({ kind: "rule" });
 
-  const bigItems = style.bigItems || job.notice === true;
-  const itemCols = bigItems ? big : cols;
-  const itemOpts: TextOpts = bigItems ? { bold: true, big: true } : { bold: true };
+  const itemSize = job.notice === true ? "grande" : style.itemSize;
+  const itemCols = sizeCols(cols, itemSize);
+  const itemOpts: TextOpts = { bold: true, ...sized(itemSize) };
+  const noteCols = sizeCols(cols, style.noteSize);
+  const noteOpts = sized(style.noteSize);
   job.items.forEach((item, i) => {
     if (i > 0 && style.itemGap > 0) lines.push({ kind: "feed", lines: style.itemGap });
     if (item.obs) {
@@ -379,29 +424,32 @@ export function ticketLayout(job: PrintJob, cols: number, now = Date.now(), styl
     const head = `${item.qty}x `;
     wrap(item.name, itemCols - head.length).forEach((l, j) => add(j === 0 ? head + l : " ".repeat(head.length) + l, itemOpts));
     // Cada observação numa linha: "  > Batata frita", a continuação alinhada depois do ">"
-    for (const part of noteParts(item.notes ?? "")) for (const l of wrap(`> ${part}`, cols - 2, "  ")) add(`  ${l}`);
+    for (const part of noteParts(item.notes ?? "")) for (const l of wrap(`> ${part}`, noteCols - 2, "  ")) add(`  ${l}`, noteOpts);
   });
   if (!job.items.length) add("(sem itens)");
 
   if (job.notes) {
     lines.push({ kind: "rule" });
-    for (const l of wrap(`Obs: ${job.notes}`, cols)) add(l);
+    for (const l of wrap(`Obs: ${job.notes}`, noteCols)) add(l, noteOpts);
   }
   ticketEnd(job, style, add, lines);
   return lines;
 }
 
-/** A conta do cliente: cabeçalho, linhas com o valor à direita e o total. Dos ajustes, só o fim do papel e o código. */
-function billLayout(job: PrintJob, rows: BillPrintRow[], cols: number, now: number, style: TicketStyle): TicketLine[] {
+/** A conta do cliente: cabeçalho, linhas com o valor à direita e o total. Dos ajustes: a letra da conta, o espaço em cima e embaixo e o código. */
+function billLayout(job: PrintJob, rows: BillPrintRow[], paperCols: number, now: number, style: TicketStyle): TicketLine[] {
+  const cols = sizeCols(paperCols, style.billSize);
+  const size = sized(style.billSize);
   const lines: TicketLine[] = [];
   const add = (t: string, opts: TextOpts = {}) => lines.push({ kind: "text", text: plainText(t), ...opts });
 
+  if (style.topFeed > 0) lines.push({ kind: "feed", lines: style.topFeed });
   add("CONTA", { align: "center", big: true, bold: true });
   add("Carcassonne Pub", { align: "center" });
   if (job.kind === "teste") add("*** TESTE ***", { align: "center", bold: true });
   lines.push({ kind: "rule" });
-  if (job.comanda) for (const l of wrap(`${job.comanda.includes(",") ? "Comandas" : "Comanda"} ${job.comanda}`, cols)) add(l, { bold: true });
-  add([job.table ? `Mesa ${job.table}` : "", timeSP(job.createdAt ?? now)].filter(Boolean).join("  "));
+  if (job.comanda) for (const l of wrap(`${job.comanda.includes(",") ? "Comandas" : "Comanda"} ${job.comanda}`, cols)) add(l, { bold: true, ...size });
+  for (const l of wrap([job.table ? `Mesa ${job.table}` : "", timeSP(job.createdAt ?? now)].filter(Boolean).join("  "), cols)) add(l, size);
   lines.push({ kind: "rule" });
 
   for (const row of rows) {
@@ -413,7 +461,7 @@ function billLayout(job: PrintJob, rows: BillPrintRow[], cols: number, now: numb
     const indent = row.sub ? " " : "";
     const left = plainText(row.left);
     const right = plainText(row.right ?? "");
-    const opts = row.bold ? { bold: true } : {};
+    const opts: TextOpts = { ...(row.bold ? { bold: true } : {}), ...size };
     const parts = wrap(left, cols - indent.length, row.sub && left.startsWith("> ") ? "  " : "").map((p) => indent + p);
     const last = parts.pop() ?? "";
     for (const p of parts) add(p, opts);
@@ -444,7 +492,7 @@ export function ticketText(lines: TicketLine[], cols: number, left = 0): string 
 function lineText(l: TicketLine, cols: number): string {
   if (l.kind === "rule") return "-".repeat(cols);
   if (l.kind === "feed") return "";
-  const width = l.big ? Math.floor(cols / 2) : cols;
+  const width = sizeCols(cols, lineSize(l));
   const t = l.align === "center" ? " ".repeat(Math.max(0, Math.floor((width - l.text.length) / 2))) + l.text : l.text;
   return l.big ? t.split("").join(" ") : t;
 }

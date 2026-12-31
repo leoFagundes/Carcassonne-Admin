@@ -42,6 +42,10 @@ describe("comanda e mesa digitadas", () => {
     expect(parseComandaInput("1018.42")).toEqual({ number: 1018, table: 42 });
     expect(parseComandaInput(" 1001 ")).toEqual({ number: 1001, table: null });
   });
+  it("aceita # e separador repetido, misturado ou sobrando no fim", () => {
+    for (const t of ["1001#4", "1001,,,4", "1001,.4", "1001#,4", "1001 4", "1001 , 4", "1001;4", "1001..4", "1001##4"]) expect(parseComandaInput(t), t).toEqual({ number: 1001, table: 4 });
+    for (const t of ["1001,", "1001,,", "1001#", "1001."]) expect(parseComandaInput(t), t).toEqual({ number: 1001, table: null });
+  });
   it("recusa o que não é comanda", () => {
     for (const bad of ["0", "100000", "1001,0", "1001,1000", "abc", "1001,5,3", "", ","]) expect(parseComandaInput(bad)).toBeNull();
   });

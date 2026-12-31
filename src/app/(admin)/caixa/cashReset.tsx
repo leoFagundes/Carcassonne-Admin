@@ -40,7 +40,7 @@ export default function CashResetDialog({
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className="flex w-full max-w-md flex-col gap-3 rounded-2xl border border-invalid-color/30 bg-primary-black p-5 shadow-card"
+        className="modal-skin flex w-full max-w-md flex-col gap-3 rounded-2xl border border-invalid-color/30 bg-primary-black p-5 shadow-card"
       >
         <h2 className="flex items-center gap-2 text-base font-bold text-primary-gold">
           <LuRotateCcw size={16} className="text-invalid-color" /> {title}

@@ -250,6 +250,8 @@ function PedidosPage() {
   const defaultTab = TABS[0].id;
   const tab: Tab = TABS.some((t) => t.id === aba) ? (aba as Tab) : defaultTab;
 
+  // Ao vivo em Blocos: a aba usa a largura toda da tela
+  const [liveWide, setLiveWide] = useState(false);
   const [config, setConfig] = useState<PedidosConfig>(DEFAULT_PEDIDOS_CONFIG);
   const [configLoaded, setConfigLoaded] = useState(false);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -422,8 +424,8 @@ function PedidosPage() {
         <div className="h-px w-full bg-gradient-to-r from-transparent via-primary-gold/25 to-transparent" />
       </div>
 
-      {/* Regras e Cardápio de vendas usam o layout dos Ajustes (índice ao lado): só essas abas alargam */}
-      <div className={`mx-auto flex w-full flex-col gap-4 pb-10 ${tab === "regras" || tab === "vendas" ? "max-w-6xl" : "max-w-3xl"}`}>
+      {/* Regras e Cardápio de vendas usam o layout dos Ajustes (índice ao lado); Ao vivo em Blocos e Mesas usa a largura toda (menos o "Em falta") */}
+      <div className={`mx-auto flex w-full flex-col gap-4 pb-10 ${tab === "aovivo" && liveWide ? "max-w-[110rem]" : tab === "regras" || tab === "vendas" ? "max-w-6xl" : "max-w-3xl"}`}>
         <div role="tablist" aria-label="Pedidos" onKeyDown={onTabKey} className="mx-auto flex w-full max-w-3xl flex-col gap-1.5 sm:flex-row sm:items-stretch sm:gap-2">
           {movimento.length > 0 && (
             <div role="none" className="flex flex-col gap-1 sm:shrink-0">
@@ -449,15 +451,16 @@ function PedidosPage() {
         {canLive && (
           <div id="pedidos-panel-aovivo" role="tabpanel" aria-labelledby="pedidos-tab-aovivo" hidden={tab !== "aovivo"}>
             {(can("cardapio.editar") || can("pedidos.cardapio")) && (
-              <div className="mb-3">
+              <div className="mx-auto mb-3 w-full max-w-3xl">
                 <SoldOutPanel services={SOLD_OUT_SERVICES} active={tab === "aovivo"} items={soldOutPicks} />
               </div>
             )}
             <LiveComandas
               active={tab === "aovivo"}
+              onWide={setLiveWide}
               services={LIVE_SERVICES}
               sectors={config.sectors}
-              billing={canBill ? { services: CLOSE_SERVICES, canDiscount: can("pedidos.desconto"), sectors: config.sectors, myName: me.name || me.email || "Admin", combos, menu: menuPicks, codeCategory, onShow: () => go("aovivo") } : undefined}
+              billing={canBill ? { services: CLOSE_SERVICES, canDiscount: can("pedidos.desconto"), sectors: config.sectors, myName: me.name || me.email || "Admin", combos, menu: menuPicks, codeCategory, contas: { services: CONTAS_SERVICES, canReopen: can("pedidos.desconto") }, onShow: () => go("aovivo") } : undefined}
             />
           </div>
         )}

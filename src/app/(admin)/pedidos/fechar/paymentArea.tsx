@@ -11,7 +11,7 @@
  * Teclado: o atalho (Alt+V, dá para trocar) vai para o valor; Enter registra.
  */
 import { forwardRef, useEffect, useMemo, useState, useRef } from "react";
-import { LuCheck, LuTrash2, LuUsers } from "react-icons/lu";
+import { LuCheck, LuListChecks, LuMinus, LuPlus, LuTrash2 } from "react-icons/lu";
 import { Key } from "./quiet";
 import { amountToInput, parseAmountExpr } from "@/caixa/amounts";
 import type { CashMethod } from "@/caixa/types";
@@ -21,15 +21,14 @@ import { isStaffPayment, STAFF_METHOD_ID } from "@/pedidos/staffPay";
 import { monthLabel } from "@/caixa/dates";
 import { formatBRL } from "@/rental/money";
 import { useShortcut, useShortcutLabel } from "../shortcuts";
-import type { ComandaMoves } from "@/pedidos/comandaSplit";
-import ComandaMovesEditor from "./comandaMoves";
-import { ItemOwners, People, radioKeys as arrowKeys } from "./splitParts";
+import { radioKeys as arrowKeys } from "./splitParts";
+import { MAX_SPLIT_PEOPLE } from "@/pedidos/pendingConta";
 
 const MODES: { id: SplitMode; label: string }[] = [
-  { id: "livre", label: "Não" },
+  { id: "livre", label: "Inteira" },
   { id: "igual", label: "Igual" },
-  { id: "comanda", label: "Por comanda" },
-  { id: "itens", label: "Por item" },
+  { id: "comanda", label: "Comandas" },
+  { id: "itens", label: "Itens" },
 ];
 
 type Props = {
@@ -47,29 +46,23 @@ type Props = {
   onMode: (m: SplitMode) => void;
   people: number;
   onPeople: (n: number) => void;
-  owners: Record<string, number[]>;
-  onOwners: (o: Record<string, number[]>) => void;
-  /** Por comanda: as comandas da conta e as exceções (meia pizza da 12 para a 34). */
-  comandas: { id: string; number: number }[];
-  moves: ComandaMoves;
-  onMoves: (m: ComandaMoves) => void;
   shares: SplitShare[];
-  /** As partes antes de ajustar por quem pagou a mais (totais por comanda). */
-  baseShares?: SplitShare[];
   /** Quem pagou mais que a parte e de quem a sobra saiu. */
   over?: { label: string; cents: number }[];
   absorbedBy?: string[];
   payments: Payment[];
   remaining: number;
-  comandaCount: number;
+  /** Dá para dividir por comanda (2 ou mais na conta, ou outra conta no grupo). */
+  byComanda: boolean;
   onAdd: (p: Payment) => void;
   onRemove: (id: string) => void;
   /** Os atalhos desta conta valem agora (conta escolhida, sem janela por cima). */
   shortcutsOn?: boolean;
-  /** Serviço ligado na conta (consumo da equipe não paga serviço). */
-  serviceOn?: boolean;
   /** A forma escolhida passou a ser (ou deixou de ser) Descontar do repique. */
   onStaffMethod?: (on: boolean) => void;
+  /** Quadro "quem paga o quê" (na área grande). */
+  boardOpen: boolean;
+  onBoard: () => void;
 };
 
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -98,7 +91,7 @@ function StaffMonthNote({ name, month, info, thisConta }: { name: string; month:
 }
 
 const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
-  { title = "Pagamento", bill, methods, staff = [], staffMonth, teste = false, mode, onMode, people, onPeople, owners, onOwners, comandas, moves, onMoves, shares, baseShares = shares, over = [], absorbedBy = [], payments, remaining, comandaCount, onAdd, onRemove, shortcutsOn = false, serviceOn = false, onStaffMethod },
+  { title = "Pagamento", bill, methods, staff = [], staffMonth, teste = false, mode, onMode, people, onPeople, shares, over = [], absorbedBy = [], payments, remaining, byComanda, onAdd, onRemove, shortcutsOn = false, onStaffMethod, boardOpen, onBoard },
   amountRef,
 ) {
   const valueKey = useShortcutLabel("fechar.valor");
@@ -107,8 +100,6 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
   const methodsRef = useRef<HTMLDivElement>(null);
   useShortcut("fechar.pagamento", () => methodsRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus(), shortcutsOn && remaining > 0);
   const divided = mode !== "livre";
-  const [askSplit, setAskSplit] = useState(false);
-  const splitOpen = divided || askSplit;
   const parts = useMemo(() => partStatus(shares, payments), [shares, payments]);
   const overBy = useMemo(() => new Map(over.map((o) => [o.label, o.cents])), [over]);
   const note = overpayNote(over, absorbedBy, mode, parts.filter((p) => p.leftCents > 0).length);
@@ -207,132 +198,129 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
     focusAmount();
   };
 
-  const modeIds = MODES.filter((m) => m.id !== "comanda" || comandaCount > 1).map((m) => m.id);
+  const modes = MODES.filter((m) => m.id !== "comanda" || byComanda);
   const openParts = parts.filter((p) => p.leftCents > 0).map((p) => p.label);
+  const short = (l: string) => l.replace(/^Comanda /, "");
+  const many = parts.length > 5;
+  const partLabels = new Set(parts.map((p) => p.label));
+  // Dividida: o pagamento aparece na linha de quem pagou; aqui só o que não é de nenhuma parte
+  const loose = divided ? payments.filter((p) => !partLabels.has(p.person)) : payments;
+  const step = "flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-primary-gold/25 text-primary-gold hover:border-primary-gold/60";
 
   return (
     <section className="flex flex-col gap-3 rounded-2xl border border-primary-gold/12 bg-secondary-black/40 p-3 sm:p-4" aria-labelledby="pay-title">
-      {/* 1. Título, dividir e, com pagamento lançado, o que falta */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-baseline justify-between gap-2">
         <h2 id="pay-title" className="text-base font-semibold text-primary-gold">
           {title}
         </h2>
-        {!divided && (
-          <button type="button" aria-expanded={splitOpen} onClick={() => setAskSplit((v) => !v)} className="flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-sm text-primary-gold/75 hover:bg-primary-gold/10 hover:text-primary-gold">
-            <LuUsers size={14} aria-hidden /> {splitOpen ? "Não dividir" : "Dividir"}
-          </button>
+        {paid > 0 && remaining > 0 && (
+          <span className="text-sm tabular-nums text-orange-200">
+            Falta <strong>{formatBRL(remaining)}</strong>
+          </span>
         )}
       </div>
-      {paid > 0 && remaining > 0 && (
-        <p className="flex items-baseline justify-between gap-2 text-sm text-primary-gold/75">
-          <span className="tabular-nums">Pago {formatBRL(paid)}</span>
-          <strong className="tabular-nums text-orange-200">Falta {formatBRL(remaining)}</strong>
-        </p>
+
+      {/* Como dividir: sempre à vista, uma linha */}
+      <div role="radiogroup" aria-label="Dividir a conta" onKeyDown={(e) => arrowKeys(e, modes.map((m) => m.id), mode, onMode)} className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl border border-primary-gold/15 bg-primary-black/40 p-1">
+        {modes.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            role="radio"
+            aria-checked={mode === m.id}
+            tabIndex={mode === m.id ? 0 : -1}
+            onClick={() => onMode(m.id)}
+            className={`min-h-9 cursor-pointer rounded-lg px-1 text-[13px] font-semibold transition-colors ${mode === m.id ? "bg-primary-gold text-primary-black" : "text-primary-gold/75 hover:text-primary-gold"}`}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+
+      {(mode === "igual" || mode === "itens") && (
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm text-primary-gold/75">Pessoas</span>
+          <div className="flex items-center gap-1">
+            <button type="button" aria-label="Uma pessoa a menos" onClick={() => onPeople(Math.max(2, people - 1))} className={step}>
+              <LuMinus size={15} />
+            </button>
+            <span className="w-9 text-center text-lg font-bold text-primary-gold tabular-nums" aria-live="polite">
+              {people}
+            </span>
+            <button type="button" aria-label="Uma pessoa a mais" onClick={() => onPeople(Math.min(MAX_SPLIT_PEOPLE, people + 1))} className={step}>
+              <LuPlus size={15} />
+            </button>
+          </div>
+        </div>
       )}
 
-      {/* 2. Dividir */}
-      <div className={splitOpen ? "flex flex-col gap-2" : "hidden"}>
-        <span id="split-title" className="sr-only">
-          Dividir a conta
-        </span>
-        <div
-          role="radiogroup"
-          aria-labelledby="split-title"
-          onKeyDown={(e) => arrowKeys(e, modeIds, mode, onMode)}
-          className="grid grid-cols-4 gap-1 rounded-xl border border-primary-gold/15 bg-primary-black/40 p-1"
-        >
-          {MODES.map((m) => {
-            const disabled = m.id === "comanda" && comandaCount < 2;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                role="radio"
-                aria-checked={mode === m.id}
-                tabIndex={mode === m.id ? 0 : -1}
-                disabled={disabled}
-                title={disabled ? "Só com mais de uma comanda na conta" : undefined}
-                onClick={() => onMode(m.id)}
-                className={`min-h-10 cursor-pointer rounded-lg px-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
-                  mode === m.id ? "bg-primary-gold text-primary-black" : "text-primary-gold/65 hover:text-primary-gold"
-                }`}
-              >
-                {m.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {(mode === "igual" || mode === "itens") && <People value={people} onChange={onPeople} />}
-
-        {mode === "comanda" && comandas.length > 1 && (
-          <ComandaMovesEditor rows={bill.rows} comandas={comandas} moves={moves} onMoves={onMoves} totals={baseShares.map((sh) => sh.cents)} />
-        )}
-
-        {mode === "itens" && <ItemOwners rows={bill.rows} people={people} owners={owners} onOwners={onOwners} />}
-
-        {/* 3. Partes: quem paga agora */}
-        {divided && parts.length > 0 && (
-          <div role="radiogroup" aria-label="Quem paga agora" onKeyDown={(e) => current && arrowKeys(e, openParts, current, choosePart)} className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+      {/* Cada parte numa linha: quem paga agora fica acesa; paga, mostra a forma */}
+      {divided && parts.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <div role="radiogroup" aria-label="Quem paga agora" onKeyDown={(e) => current && arrowKeys(e, openParts, current, choosePart)} className={many ? "grid grid-cols-2 gap-1" : "flex flex-col gap-1"}>
             {parts.map((p) => {
               const done = p.leftCents === 0;
               const on = p.label === current;
+              const mine = payments.filter((x) => x.person === p.label);
               return (
-                <button
-                  key={p.label}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  tabIndex={on ? 0 : -1}
-                  disabled={done}
-                  onClick={() => {
-                    choosePart(p.label);
-                    focusAmount();
-                  }}
-                  className={`flex cursor-pointer flex-col items-start rounded-xl border px-3 py-2 text-left transition-colors disabled:cursor-default ${
-                    done ? "border-emerald-400/25 bg-emerald-400/[0.06]" : on ? "border-primary-gold bg-primary-gold/15" : "border-primary-gold/15 hover:border-primary-gold/45"
-                  }`}
-                >
-                  <span className={`text-xs ${on ? "font-semibold text-primary-gold" : "text-primary-gold/70"}`}>{p.label}</span>
-                  <span className="text-sm font-bold tabular-nums text-primary-gold">{formatBRL(p.cents)}</span>
-                  <span className={`flex items-center gap-1 text-[11px] ${done ? "text-emerald-300" : p.paidCents ? "text-orange-200" : "text-primary-gold/60"}`}>
-                    {done ? (
-                      <>
-                        <LuCheck size={11} /> pago
-                        {overBy.get(p.label) ? <span className="text-orange-200"> (+{formatBRL(overBy.get(p.label) ?? 0)})</span> : null}
-                      </>
-                    ) : p.paidCents ? (
-                      `falta ${formatBRL(p.leftCents)}`
-                    ) : on ? (
-                      "paga agora"
-                    ) : (
-                      "a pagar"
-                    )}
-                  </span>
-                </button>
+                <div key={p.label} className={`flex items-center rounded-lg border transition-colors ${on ? "border-primary-gold bg-primary-gold/15" : done ? "border-transparent bg-emerald-400/[0.07]" : "border-primary-gold/15"}`}>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    tabIndex={on ? 0 : -1}
+                    disabled={done}
+                    onClick={() => {
+                      choosePart(p.label);
+                      focusAmount();
+                    }}
+                    className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 px-2.5 text-left disabled:cursor-default"
+                  >
+                    {done ? <LuCheck size={15} className="shrink-0 text-emerald-300" aria-hidden /> : <span aria-hidden className={`h-3.5 w-3.5 shrink-0 rounded-full border-2 ${on ? "border-primary-gold bg-primary-gold" : "border-primary-gold/40"}`} />}
+                    <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                      <span className={`truncate text-sm ${on ? "font-semibold text-primary-gold" : "text-primary-gold/85"}`}>{short(p.label)}</span>
+                      {mine.length > 0 && (
+                        <span className={`truncate text-[11px] ${done ? "text-emerald-200/90" : "text-orange-200"}`}>
+                          {mine.map((x) => x.methodName).join(" + ")}
+                          {!done && ` · falta ${formatBRL(p.leftCents)}`}
+                          {overBy.get(p.label) ? ` · +${formatBRL(overBy.get(p.label) ?? 0)}` : ""}
+                        </span>
+                      )}
+                    </span>
+                    <span className="shrink-0 text-sm font-bold tabular-nums text-primary-gold">{formatBRL(p.cents)}</span>
+                  </button>
+                  {mine.length > 0 && (
+                    <button type="button" onClick={() => onRemove(mine[mine.length - 1].id)} aria-label={`Tirar o pagamento ${ofPart(p.label)}`} title="Tirar o pagamento" className="flex h-10 w-9 shrink-0 cursor-pointer items-center justify-center text-primary-gold/60 hover:text-invalid-color">
+                      <LuTrash2 size={14} />
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>
-        )}
-        {divided && note && (
-          <p role="status" className="rounded-lg border border-orange-300/25 bg-orange-300/[0.06] px-3 py-2 text-xs text-orange-100">
-            {note}
-          </p>
-        )}
-      </div>
+          {mode !== "igual" && (
+            <button type="button" aria-pressed={boardOpen} onClick={onBoard} className="flex h-9 cursor-pointer items-center gap-1.5 self-start rounded-lg px-1.5 text-sm text-primary-gold/80 hover:text-primary-gold">
+              <LuListChecks size={15} aria-hidden /> {boardOpen ? "Voltar ao consumo" : "Mudar quem paga o quê"}
+            </button>
+          )}
+          {note && (
+            <p role="status" className="text-xs text-orange-100">
+              {note}
+            </p>
+          )}
+        </div>
+      )}
 
-      {/* 4. Registrar */}
       {remaining > 0 ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();
             add();
           }}
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-2.5 border-t border-primary-gold/12 pt-3"
           aria-label={part ? `Pagamento ${ofPart(part.label)}` : "Novo pagamento"}
         >
-          {part && <span className="text-sm font-semibold text-primary-gold">{`Pagamento ${ofPart(part.label)}`}</span>}
-          <div ref={methodsRef} role="radiogroup" aria-label="Forma de pagamento" onKeyDown={(e) => method && arrowKeys(e, methods.map((m) => m.id), method.id, setMethodId)} className={`relative grid grid-cols-2 gap-1.5 ${methods.length % 3 === 0 || methods.length > 4 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+          <div ref={methodsRef} role="radiogroup" aria-label="Forma de pagamento" onKeyDown={(e) => method && arrowKeys(e, methods.map((m) => m.id), method.id, setMethodId)} className={`relative grid gap-1.5 ${methods.length <= 2 || methods.length === 4 ? "grid-cols-2" : "grid-cols-3"}`}>
             <Key>{methodKey}</Key>
             {methods.map((m) => {
               const on = m.id === method?.id;
@@ -344,7 +332,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                   aria-checked={on}
                   tabIndex={on ? 0 : -1}
                   onClick={() => setMethodId(m.id)}
-                  className={`min-h-11 cursor-pointer rounded-lg border px-2 py-1 text-sm leading-tight transition-colors [overflow-wrap:anywhere] ${on ? "border-primary-gold bg-primary-gold text-primary-black font-semibold" : "border-primary-gold/20 text-primary-gold/75 hover:border-primary-gold/50"}`}
+                  className={`min-h-10 cursor-pointer rounded-lg border px-1.5 py-1 text-[13px] leading-tight transition-colors [overflow-wrap:anywhere] ${on ? "border-primary-gold bg-primary-gold/20 font-semibold text-primary-gold" : "border-primary-gold/20 text-primary-gold/75 hover:border-primary-gold/50"}`}
                 >
                   {m.name}
                 </button>
@@ -353,7 +341,7 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
           </div>
           <div className="grid auto-cols-fr grid-flow-col gap-2">
             <label className="relative flex flex-col gap-1">
-              <span className="text-[11px] text-primary-gold/65">
+              <span className="text-xs text-primary-gold/70">
                 Valor
                 <Key>{valueKey}</Key>
               </span>
@@ -367,12 +355,12 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                 }}
                 inputMode="decimal"
                 autoComplete="off"
-                className="h-11 rounded-lg border border-primary-gold/25 bg-secondary-black/70 px-2.5 text-right text-base font-semibold text-primary-gold outline-none tabular-nums focus:border-primary-gold"
+                className="h-11 w-full min-w-0 rounded-lg border border-primary-gold/25 bg-secondary-black/70 px-2.5 text-right text-base font-semibold text-primary-gold outline-none tabular-nums focus:border-primary-gold"
               />
             </label>
             {method?.kind === "dinheiro" ? (
               <label className="flex flex-col gap-1">
-                <span className="text-[11px] text-primary-gold/65">Recebido (troco)</span>
+                <span className="text-xs text-primary-gold/70">Recebido (troco)</span>
                 <input
                   value={received}
                   onChange={(e) => {
@@ -382,21 +370,13 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                   inputMode="decimal"
                   autoComplete="off"
                   placeholder="Ex.: 100"
-                  className="h-11 rounded-lg border border-primary-gold/20 bg-secondary-black/70 px-2.5 text-right text-base text-primary-gold sm:text-sm outline-none tabular-nums focus:border-primary-gold"
+                  className="h-11 w-full min-w-0 rounded-lg border border-primary-gold/20 bg-secondary-black/70 px-2.5 text-right text-base text-primary-gold outline-none tabular-nums focus:border-primary-gold"
                 />
               </label>
             ) : staffPay ? (
               <label className="flex flex-col gap-1">
-                <span className="text-[11px] text-primary-gold/65">Quem consumiu</span>
-                <select
-                  value={staffId}
-                  onChange={(e) => {
-                    setStaffId(e.target.value);
-                    setError("");
-                  }}
-                  aria-label="Quem da equipe consumiu"
-                  className="h-11 rounded-lg border border-primary-gold/25 bg-secondary-black/70 px-2 text-base text-primary-gold sm:text-sm outline-none focus:border-primary-gold"
-                >
+                <span className="text-xs text-primary-gold/70">Quem consumiu</span>
+                <select value={staffId} onChange={(e) => setStaffId(e.target.value)} className="h-11 w-full min-w-0 rounded-lg border border-primary-gold/25 bg-secondary-black/70 px-2 text-base text-primary-gold outline-none focus:border-primary-gold">
                   <option value="">Escolha…</option>
                   {staff.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -405,88 +385,47 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
                   ))}
                 </select>
               </label>
-            ) : !part && ((!!cents && cents < due) || !!person) ? (
-              <label className="flex flex-col gap-1">
-                <span className="text-[11px] text-primary-gold/65">De quem (opcional)</span>
-                <input
-                  value={person}
-                  onChange={(e) => setPerson(e.target.value)}
-                  maxLength={40}
-                  autoComplete="off"
-                  placeholder="Ex.: Ana"
-                  className="h-11 rounded-lg border border-primary-gold/20 bg-secondary-black/70 px-2.5 text-base text-primary-gold sm:text-sm outline-none focus:border-primary-gold"
-                />
-              </label>
             ) : null}
           </div>
+          {!divided && ((!!cents && cents < due) || !!person) && !staffPay && (
+            <input value={person} onChange={(e) => setPerson(e.target.value)} maxLength={40} autoComplete="off" placeholder="De quem (opcional)" aria-label="De quem (opcional)" className="h-11 rounded-lg border border-primary-gold/20 bg-secondary-black/70 px-2.5 text-base text-primary-gold outline-none focus:border-primary-gold" />
+          )}
           {change > 0 && <p className="text-sm font-semibold text-emerald-300">Troco: {formatBRL(change)}</p>}
-          {staffPay &&
-            (teste ? (
-              <p className="rounded-lg border border-dashed border-violet-300/45 bg-violet-300/[0.07] px-2.5 py-1.5 text-[11px] leading-relaxed text-violet-100/90">
-                Comanda de teste: o consumo não vai para o repique de ninguém.
-              </p>
-            ) : (
-              <p className="text-[11px] leading-relaxed text-primary-gold/60">
-                {staffPick ? `Sai do repique de ${staffPick.name} no fim do mês.` : "Não entra dinheiro: o valor sai do repique de quem consumiu, no fim do mês."}
-                {serviceOn
-                  ? " O serviço está ligado: esta parte paga o serviço, mas no Caixa ele não entra no repique. O serviço sai sozinho quando a conta da equipe é paga sem dividir e sem outros pagamentos (dá para fechar a comanda da pessoa separada)."
-                  : " Consumo da equipe não paga serviço."}
-              </p>
-            ))}
           {staffPay && staffPick && staffMonth && !teste && (
-            <StaffMonthNote
-              name={staffPick.name}
-              month={monthLabel(staffMonth.ym).split(" de ")[0]}
-              info={monthOf[staffPick.id]}
-              thisConta={payments.filter((p) => isStaffPayment(p) && p.staffId === staffPick.id).reduce((s, p) => s + p.amountCents, 0) + (cents && cents > 0 ? cents : 0)}
-            />
+            <StaffMonthNote name={staffPick.name} month={monthLabel(staffMonth.ym).split(" de ")[0]} info={monthOf[staffPick.id]} thisConta={payments.filter((p) => isStaffPayment(p) && p.staffId === staffPick.id).reduce((s, p) => s + p.amountCents, 0) + (cents && cents > 0 ? cents : 0)} />
           )}
           {error && (
             <p role="alert" className="text-xs text-orange-300">
               {error}
             </p>
           )}
-          <button type="submit" className="h-12 cursor-pointer rounded-xl bg-primary-gold/90 text-sm font-bold text-primary-black transition hover:bg-primary-gold">
-            Registrar pagamento
+          <button type="submit" className="h-12 cursor-pointer rounded-xl bg-primary-gold text-[15px] font-bold text-primary-black transition hover:brightness-105">
+            Receber {cents && cents > 0 ? formatBRL(cents) : ""}
+            {part ? ` ${ofPart(part.label).replace("Comanda ", "")}` : ""}
           </button>
         </form>
       ) : (
-        <p className="flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-400/[0.06] px-3 py-2.5 text-sm font-semibold text-emerald-300">
+        <p className="flex items-center gap-2 text-sm font-semibold text-emerald-300">
           <LuCheck size={16} /> Tudo pago. Falta só fechar.
         </p>
       )}
 
-      {/* Registrados */}
-      {payments.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <ul className="flex flex-col gap-1">
-            {payments.map((p) => (
-              <li key={p.id} className="flex items-center gap-2 border-t border-primary-gold/10 pl-1 pt-1 text-sm">
-                <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                  <span className="text-primary-gold/90">
-                    {p.methodName}
-                    {p.staffName && p.staffName !== p.person && <span className="text-primary-gold/65"> · {p.staffName}</span>}
-                    {p.person && <span className="text-primary-gold/65"> · {p.person}</span>}
-                  </span>
-                  {changeCents(p) > 0 && (
-                    <span className="text-[11px] text-emerald-300/85">
-                      Recebido {formatBRL(p.receivedCents ?? 0)} · troco {formatBRL(changeCents(p))}
-                    </span>
-                  )}
-                </span>
-                <span className="font-semibold text-primary-gold tabular-nums">{formatBRL(p.amountCents)}</span>
-                <button
-                  type="button"
-                  onClick={() => onRemove(p.id)}
-                  aria-label={`Tirar o pagamento de ${formatBRL(p.amountCents)} em ${p.methodName}`}
-                  className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-primary-gold/60 hover:bg-invalid-color/10 hover:text-invalid-color"
-                >
-                  <LuTrash2 size={14} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {loose.length > 0 && (
+        <ul className="flex flex-col">
+          {loose.map((p) => (
+            <li key={p.id} className="flex items-center gap-2 border-t border-primary-gold/10 py-0.5 text-sm">
+              <span className="min-w-0 flex-1 truncate text-primary-gold/90">
+                {p.methodName}
+                {p.person && <span className="text-primary-gold/65"> · {p.person}</span>}
+                {changeCents(p) > 0 && <span className="text-emerald-300/85"> · troco {formatBRL(changeCents(p))}</span>}
+              </span>
+              <span className="font-semibold text-primary-gold tabular-nums">{formatBRL(p.amountCents)}</span>
+              <button type="button" onClick={() => onRemove(p.id)} aria-label={`Tirar o pagamento de ${formatBRL(p.amountCents)} em ${p.methodName}`} className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-primary-gold/60 hover:text-invalid-color">
+                <LuTrash2 size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   );

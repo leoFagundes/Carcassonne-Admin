@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanNotice, moveNotice, noticeItems } from "../notice";
 import { moveFailText, planMesaMove, runMoves } from "../mesaMove";
-import { handOutProblem, nextHandOut, parseHandOut } from "../handOut";
+import { handOutLabel, handOutProblem, handOutText, liveHandOut, nextHandOut, parseHandOut, withSeparator } from "../handOut";
 import { ordersOf, waiterGroups } from "../whoLaunched";
 import { jobType } from "../printQueueView";
 import { sanitizePrintJob, ticketLayout, ticketText } from "../printJobs";
@@ -69,6 +69,31 @@ describe("entregar comandas", () => {
     expect(parseHandOut("1001,1004,1005").numbers).toEqual([1001, 1004, 1005]);
     expect(parseHandOut("1001 a 1003").numbers).toEqual([1001, 1002, 1003]);
     expect(parseHandOut("").numbers).toEqual([]);
+    expect(parseHandOut("1001 até 1003 e 1010").numbers).toEqual([1001, 1002, 1003, 1010]);
+    expect(parseHandOut("1001#1004").numbers).toEqual([1001, 1004]);
+  });
+  it("enquanto digita, mostra o que já dá para entender", () => {
+    expect(liveHandOut("1001-")).toEqual({ numbers: [1001], error: null });
+    expect(liveHandOut("1001,")).toEqual({ numbers: [1001], error: null });
+    expect(liveHandOut("1001-10")).toEqual({ numbers: [1001], error: null });
+    expect(liveHandOut("990,1001-1").numbers).toEqual([990, 1001]);
+    expect(liveHandOut("1001-1003").numbers).toEqual([1001, 1002, 1003]);
+    // Já inteiro e errado: explica
+    expect(liveHandOut("1006-1001").error).toMatch(/menor/);
+    expect(liveHandOut("1001-1099").error).toMatch(/máximo/);
+  });
+  it("escreve os números de volta no campo e por extenso", () => {
+    expect(handOutText([1003, 1001, 1002, 1010])).toBe("1001-1003,1010");
+    expect(handOutText([1001, 1002])).toBe("1001,1002");
+    expect(handOutText([])).toBe("");
+    expect(parseHandOut(handOutText([1, 2, 3, 7, 9, 10])).numbers).toEqual([1, 2, 3, 7, 9, 10]);
+    expect(handOutLabel([1001, 1002, 1003, 1010])).toBe("1001 até 1003 e 1010");
+    expect(handOutLabel([1001])).toBe("1001");
+  });
+  it("botões até e e: um sinal só", () => {
+    expect(withSeparator("1001", "-")).toBe("1001-");
+    expect(withSeparator("1001,", "-")).toBe("1001-");
+    expect(withSeparator("1001-1003 ", ",")).toBe("1001-1003,");
   });
   it("explica o que está errado", () => {
     expect(parseHandOut("abc").error).toMatch(/números/);

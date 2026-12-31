@@ -413,7 +413,7 @@ function RentalRow({
 
             {byAdmin && (
               <span
-                title={order?.createdBy ? `Criado no balcão por ${order.createdBy.name}` : "Criado no balcão"}
+                title={order?.createdBy ? `Criado no balcão por ${order.createdBy.name}` : undefined}
                 className="rounded-full border border-primary-gold/25 px-2 py-0.5 text-[10px] font-medium leading-4 text-primary-gold/60"
               >
                 Balcão
@@ -560,7 +560,6 @@ function RentalRow({
               <button
                 type="button"
                 onClick={() => onOpenOrder(order)}
-                title="Ver detalhes do pedido"
                 className="text-[11px] font-medium text-primary-gold/60 underline decoration-primary-gold/25 underline-offset-2 transition-colors hover:text-primary-gold"
               >
                 Pedido {order.code}

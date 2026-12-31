@@ -17,7 +17,7 @@ import {
 } from "electron";
 import os from "node:os";
 import path from "node:path";
-import type { TicketLine } from "../../../src/pedidos/printJobs";
+import { TEXT_SIZES, type TextSize, type TicketLine } from "../../../src/pedidos/printJobs";
 import { IPC, type PrintRequest, type TrayState, type WindowsPrinter } from "../shared/ipc";
 import { areaFor, isIp, isPort, printerProblem, printerTarget, sanitizePrinter, type PrinterConfig } from "../shared/settings";
 import { encodeTicket } from "./escpos";
@@ -181,6 +181,7 @@ function cleanLines(raw: unknown): TicketLine[] {
       align: o.align === "center" ? "center" : "left",
       bold: o.bold === true,
       big: o.big === true,
+      ...(TEXT_SIZES.includes(o.size as TextSize) ? { size: o.size as TextSize } : {}),
     };
   });
 }

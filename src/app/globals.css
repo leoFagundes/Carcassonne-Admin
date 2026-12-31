@@ -47,6 +47,23 @@ h6 {
   --color-invalid-color: #cc5826;
 }
 
+/* Janelas do admin (gavetas, avisos): a cor escolhida em Configurações → Temas.
+   O texto e as linhas usam o "dourado" com transparência: aqui ele vira a cor do
+   texto da janela, e volta a ser dourado no título, no botão principal e no que
+   está escolhido. Sem data-modal-color (original, e no site do cliente), nada muda. */
+html[data-modal-color] .modal-skin {
+  --color-primary-gold: var(--modal-ink);
+  --color-primary-black: var(--modal-input);
+  --color-secondary-black: var(--modal-input);
+  background-color: var(--modal-bg);
+}
+html[data-modal-color] .modal-skin:not([class*="border-invalid"], [class*="border-orange"]) {
+  border-color: var(--modal-edge);
+}
+html[data-modal-color] .modal-skin :is(h1, h2, .bg-primary-gold, .accent-primary-gold, .from-primary-gold, .to-primary-gold, .btn-gold, [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], [aria-current="true"]) {
+  --color-primary-gold: #e6c56b;
+}
+
 @layer utilities {
   #line1 {
     opacity: 0;

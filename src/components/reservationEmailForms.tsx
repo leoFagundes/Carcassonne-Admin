@@ -605,7 +605,7 @@ export default function ReservationEmailForms({
   };
 
   return (
-    <div className="relative bg-secondary-black/95 border border-primary-gold/20 rounded-none sm:rounded-2xl w-full sm:w-[96vw] h-full sm:h-[92vh] max-h-full max-w-none sm:max-w-[1200px] flex flex-col overflow-hidden shadow-2xl">
+    <div className="modal-skin relative bg-secondary-black/95 border border-primary-gold/20 rounded-none sm:rounded-2xl w-full sm:w-[96vw] h-full sm:h-[92vh] max-h-full max-w-none sm:max-w-[1200px] flex flex-col overflow-hidden shadow-2xl">
       {/* ── Header ── */}
       <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-primary-gold/10 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
@@ -1021,7 +1021,7 @@ export default function ReservationEmailForms({
           onClick={() => setConfirmAction(null)}
         >
           <div
-            className="bg-secondary-black border border-primary-gold/20 rounded-2xl w-full max-w-[380px] shadow-2xl p-5 flex flex-col gap-4"
+            className="modal-skin bg-secondary-black border border-primary-gold/20 rounded-2xl w-full max-w-[380px] shadow-2xl p-5 flex flex-col gap-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex flex-col gap-1">

@@ -22,14 +22,14 @@ import type { ClosingRules } from "@/pedidos/closingRules";
 import { findSector } from "@/pedidos/config";
 import { MAX_COMANDAS_PER_CONTA } from "@/pedidos/contas";
 import type { Comanda, ComandaOrder } from "@/pedidos/orders";
-import { pendingFor, type PendingConta } from "@/pedidos/pendingConta";
+import { leaveLock, pendingFor, type PendingConta } from "@/pedidos/pendingConta";
 import { sameWorkday } from "@/pedidos/workday";
 import { groupIds, initialAssign, lockedIds, normalizeAssign, planGroups, ruleNotes, withContaMates } from "@/pedidos/tableContas";
 import { coveredEntradas, liveValue, liveValueText } from "@/pedidos/liveTotal";
 import { formatBRL } from "@/rental/money";
 import BottomSheet from "../lancar/bottomSheet";
 import { LayerKeydown, isTypingTarget } from "../lancar/layers";
-import { groupBill, saveGroups } from "./contasMesaSave";
+import { computeGroups, groupsImpact, saveGroups } from "./contasMesaSave";
 import CortesiaSheet from "./cortesiaSheet";
 import type { LiveBilling } from "./liveComandas";
 
@@ -115,8 +115,14 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
   const count = groups.length;
   const { plans, drop } = planGroups(groups, relevant);
   const loading = !rules || shownIds.some((id) => !orders[id]);
-  const results = useMemo(
-    () => (loading || !rules ? null : plans.map((p) => groupBill(p.ids, p.pending, byId, orders, rules, billing.combos, { from: relevant, cortesias }))),
+  // Conta com pagamento ou item dividido que muda: o que avisar antes de gravar
+  const { results, impact } = useMemo(
+    () => {
+      if (loading || !rules) return { results: null, impact: null };
+      const input = { plans, byId, orders, rules, combos: billing.combos, from: relevant, cortesias };
+      const list = computeGroups(input);
+      return { results: list, impact: groupsImpact(input, list) };
+    },
     // plans muda a cada render; o que importa são os grupos e os dados
     [loading, rules, JSON.stringify(groups), relevant, orders, byId, billing.combos, cortesias],
   );
@@ -142,7 +148,6 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
       setAnivBusy(null);
     }
   }
-  const lockedConta = new Set(shownIds.flatMap((id, i) => (locked.has(id) ? [shownAssign[i]] : [])));
   const already = (i: number) => plans[i].status === "igual" && !!plans[i].pending && plans[i].pending!.printedAt !== null;
   const toPrint = plans.filter((_, i) => !already(i)).length;
   const tooBig = groups.find((g) => g.length > MAX_COMANDAS_PER_CONTA);
@@ -151,8 +156,6 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
   function put(id: string, n: number) {
     const i = ids.indexOf(id);
     if (i < 0 || locked.has(id) || n > MAX_CONTAS - 1) return;
-    // Conta com pagamento não recebe comanda nova por aqui
-    if (lockedConta.has(n) && !locked.has(id)) return;
     setFailed("");
     setAssign((a) => {
       // Trabalha nos números da tela (sem as que fecharam) e volta para a lista toda
@@ -223,6 +226,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
     if (busy || loading || !rules) return;
     if (tooBig) return setFailed(`No máximo ${MAX_COMANDAS_PER_CONTA} comandas numa conta.`);
     if (onApply) return onApply(groups, mode === "print");
+    if (impact?.blocked) return setFailed(`${impact.blocked} Mudar no fechamento.`);
     setBusy(mode);
     setFailed("");
     const r = await saveGroups({ plans, drop, byId, orders, rules, combos: billing.combos, byName: billing.myName, sector, print: mode === "print", services: billing.services, from: relevant, cortesias,
@@ -243,10 +247,12 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
     onClose();
   }
 
+  const lockWhy = (id: string) => leaveLock(pendingFor(relevant, id), id) ?? "Conta com pagamento lançado: mudar no fechamento";
   const statusOf = (id: string) => {
     const p = pendingFor(relevant, id);
     if (!p) return null;
     if (p.payments.length) return { text: "tem pagamento", tone: "text-orange-200" };
+    if (leaveLock(p, id)) return { text: "item dividido", tone: "text-orange-200" };
     return p.printedAt === null ? { text: "em montagem", tone: "text-sky-200" } : { text: "conta impressa", tone: "text-amber-200" };
   };
 
@@ -351,7 +357,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                         disabled={!!busy || !orders[id] || isLocked}
                         onClick={() => setCortesiaFor(id)}
                         aria-label={`Cortesia na comanda ${c.number}${n ? `: ${n}` : ""}`}
-                        title={isLocked ? "Tem pagamento lançado: mudar no fechamento" : "Escolher itens por conta da casa"}
+                        title={isLocked ? lockWhy(id) : "Escolher itens por conta da casa"}
                         className={`flex h-10 min-w-10 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-colors disabled:opacity-50 sm:h-8 ${
                           n ? "border-pink-300/50 bg-pink-300/15 text-pink-100" : "border-primary-gold/20 text-primary-gold/65 hover:border-primary-gold/50 hover:text-primary-gold"
                         }`}
@@ -370,10 +376,10 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                   aria-label={`Conta da comanda ${c.number}`}
                   className="flex min-w-0 basis-full flex-wrap items-center gap-1.5 sm:ml-auto sm:basis-auto sm:justify-end"
                 >
-                  {isLocked && <LuLock size={13} className="text-orange-200/70" aria-label="Tem pagamento: mudar no fechamento" />}
+                  {isLocked && <LuLock size={13} className="text-orange-200/70" aria-label={lockWhy(id)} />}
                   {Array.from({ length: count }, (_, n) => {
                     const on = cur === n;
-                    const blocked = !on && (isLocked || (lockedConta.has(n) && !isLocked));
+                    const blocked = !on && isLocked;
                     return (
                       <button
                         key={n}
@@ -383,7 +389,7 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
                         aria-label={`Conta ${n + 1}`}
                         tabIndex={on ? 0 : -1}
                         disabled={blocked || !!busy}
-                        title={blocked ? (isLocked ? "Tem pagamento lançado: mudar no fechamento" : "Esta conta tem pagamento lançado") : `Conta ${n + 1}`}
+                        title={blocked ? lockWhy(id) : `Conta ${n + 1}`}
                         onClick={() => put(id, n)}
                         className={`h-10 w-10 cursor-pointer rounded-lg border text-base font-bold tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
                           on ? "border-primary-gold bg-primary-gold text-primary-black" : "border-primary-gold/25 text-primary-gold/70 hover:border-primary-gold/60 hover:text-primary-gold"
@@ -481,6 +487,14 @@ export default function ContasMesa({ title, start, open, pendings, rules, billin
               );
             })}
           </ul>
+          {impact && (impact.notes.length > 0 || impact.blocked) && (
+            <div role="status" className="flex flex-col gap-1 rounded-xl border border-orange-300/35 bg-orange-300/[0.07] px-3 py-2.5 text-xs leading-relaxed text-orange-100">
+              {impact.notes.map((n) => (
+                <p key={n}>{n}</p>
+              ))}
+              {impact.blocked && !onApply && <p className="font-semibold">{impact.blocked} Mudar no fechamento.</p>}
+            </div>
+          )}
           <p className="text-[11px] leading-relaxed text-primary-gold/60">
             Entrada, serviço, combos e desconto de consumo valem dentro de cada conta. Aniversariante grava na hora; as cortesias, ao imprimir, separar ou abrir.{" "}
             <span className="hidden md:inline">Teclado (vale para a comanda marcada): ↑ ↓ trocam de comanda, ← → ou 1 a 9 escolhem a conta, + abre uma nova{billing.services.setComandaAniversariante ? ", A marca o aniversariante" : ""}{billing.canDiscount && !onApply ? ", C abre a cortesia" : ""}, Ctrl+Enter {onApply ? "separa e imprime" : "imprime"}.</span>

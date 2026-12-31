@@ -5,6 +5,7 @@
 import type { CashKind } from "@/caixa/types";
 import { sanitizeAddedLines, splitEqual, type Adjustment, type BillOptions, type BillResult } from "./bill";
 import { sanitizeManualCombos } from "./manualCombo";
+import { sanitizeShared } from "./sharedLines";
 import { sanitizeClosingRules, type ClosingRules } from "./closingRules";
 import { paperText, type BillPrintRow, type PrintJobItem } from "./printJobs";
 import { workdayDate } from "./workday";
@@ -165,6 +166,8 @@ export type ContaRow = {
   code?: number;
   /** Combo: códigos dos itens que entraram nele. */
   partCodes?: number[];
+  /** Dividida com outra conta do grupo: `out` = o item é desta conta; `in` = só a parte (não conta como item vendido). */
+  share?: { dir: "out" | "in"; of: "item" | "entrada" | "combo"; note: string };
 };
 export type ContaDiscount = { mode: Adjustment["mode"]; amount: number; reason: string; cents: number };
 
@@ -199,6 +202,7 @@ export function printableFromBill(bill: BillResult): PrintableBill {
       ...(r.halves ? { halves: r.halves } : {}),
       ...(r.code !== undefined ? { code: r.code } : {}),
       ...(r.partCodes ? { partCodes: r.partCodes } : {}),
+      ...(r.share ? { share: { dir: r.share.dir, of: r.share.of, note: r.share.note } } : {}),
     })),
     subtotalCents: bill.subtotalCents,
     contaAdjustments: bill.contaAdjustments.map((c) => ({ mode: c.adjustment.mode, amount: c.adjustment.amount, reason: c.adjustment.reason, cents: c.cents })),
@@ -249,7 +253,8 @@ export function billPrintRows(bill: PrintableBill, opts: { serviceOn: boolean; s
 
   for (const r of bill.rows) {
     if (r.adjust === "cancelar") continue;
-    if (r.type === "item" && !r.adjust) {
+    const note = () => r.share && rows.push({ left: r.share.note, sub: true });
+    if (r.type === "item" && !r.adjust && !r.share) {
       const key = `${r.label}|${r.detail}|${r.grossCents / r.qty}`;
       const cur = plain.get(key);
       if (cur) {
@@ -266,6 +271,7 @@ export function billPrintRows(bill: PrintableBill, opts: { serviceOn: boolean; s
       rows.push({ left: `1x ${r.label}`, right: printMoney(r.netCents) });
       for (const part of comboParts(r.detail)) rows.push({ left: `> ${part}`, sub: true });
       if (r.discountCents > 0) rows.push({ left: `economia de ${printMoney(r.discountCents)}`, sub: true });
+      note();
       continue;
     }
     rows.push({ left: `${r.qty}x ${r.label}`, right: printMoney(r.grossCents) });
@@ -273,6 +279,7 @@ export function billPrintRows(bill: PrintableBill, opts: { serviceOn: boolean; s
     else if (r.auto === "consumo" && r.discountCents > 0) rows.push({ left: "desconto por consumo", right: printMoney(-r.discountCents), sub: true });
     else if (r.auto === "aniversariante" && r.discountCents > 0) rows.push({ left: "aniversariante", right: printMoney(-r.discountCents), sub: true });
     else if (r.auto === "combo" && r.discountCents > 0) rows.push({ left: r.detail || "incluída no combo", right: printMoney(-r.discountCents), sub: true });
+    note();
   }
 
   rows.push({ rule: true });
@@ -445,6 +452,7 @@ export function sanitizeBillOptions(raw: unknown): BillOptions {
       .map((x) => str(x, 40)),
     manualCombos: sanitizeManualCombos(options.manualCombos),
     addedLines: sanitizeAddedLines(options.addedLines),
+    ...(Array.isArray(options.shared) && options.shared.length ? { shared: sanitizeShared(options.shared) } : {}),
   };
 }
 
@@ -483,6 +491,12 @@ function halvesOf(raw: unknown): { halves?: [string, string] } {
   return list.length === 2 && list[0] && list[1] ? { halves: [list[0], list[1]] } : {};
 }
 
+function shareOf(raw: unknown): Pick<ContaRow, "share"> {
+  const x = obj(raw);
+  if (x.dir !== "out" && x.dir !== "in") return {};
+  return { share: { dir: x.dir, of: x.of === "entrada" || x.of === "combo" ? x.of : "item", note: str(x.note, 160) } };
+}
+
 export function sanitizeConta(id: string, raw: unknown): Conta {
   const r = obj(raw);
   const split = obj(r.split);
@@ -517,6 +531,7 @@ export function sanitizeConta(id: string, raw: unknown): Conta {
         ...halvesOf(x.halves),
         ...(typeof x.code === "number" && Number.isInteger(x.code) && x.code >= 0 && x.code <= 99_999 ? { code: x.code } : {}),
         ...(Array.isArray(x.partCodes) ? { partCodes: x.partCodes.slice(0, 20).map(cents) } : {}),
+        ...shareOf(x.share),
       };
     }),
     subtotalCents: cents(r.subtotalCents),

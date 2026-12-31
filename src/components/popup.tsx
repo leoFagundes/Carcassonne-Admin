@@ -178,7 +178,7 @@ export default function Popup({ popupId, onClose, url, title, description }: Pop
         aria-label={title || "Aviso"}
         onKeyDown={keepFocusInside}
         onClick={(event) => event.stopPropagation()}
-        className={`relative flex flex-col max-w-full overflow-hidden rounded-2xl border border-primary-gold/20 bg-secondary-black shadow-[0_0_40px_rgba(0,0,0,0.6)] ${
+        className={`modal-skin relative flex flex-col max-w-full overflow-hidden rounded-2xl border border-primary-gold/20 bg-secondary-black shadow-[0_0_40px_rgba(0,0,0,0.6)] ${
           hasImage ? "w-fit min-w-[240px]" : "w-[360px]"
         }`}
       >

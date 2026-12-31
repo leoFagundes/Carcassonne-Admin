@@ -29,6 +29,7 @@ import { dayLabel, sameWorkday, workdayDate } from "@/pedidos/workday";
 import { MAX_COMANDAS_PER_CONTA } from "@/pedidos/contas";
 import { parseComandaInput, type Comanda } from "@/pedidos/orders";
 import type { PendingConta } from "@/pedidos/pendingConta";
+import { hasShared } from "@/pedidos/sharedLines";
 import { formatBRL } from "@/rental/money";
 import type { openEmptyComanda, setComandaAniversariante, subscribeComandaOrders } from "@/services/repositories/ComandaRepository";
 import type {
@@ -47,7 +48,7 @@ import type {
 } from "@/services/repositories/ContaRepository";
 import type { deleteTableSplit, subscribeTableSplits } from "@/services/repositories/TableSplitRepository";
 import type { MenuPick } from "./addToBill";
-import ContaBlock, { type ContaHandle, type ContaSummary } from "./contaBlock";
+import ContaBlock, { type ContaHandle, type ContaSummary, type GroupShare } from "./contaBlock";
 import CloseAllSheet from "./closeAllSheet";
 import ContaTabs, { type ContaTab } from "./contaTabs";
 import ContasMesa from "../contasMesa";
@@ -219,6 +220,18 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
 
   const dirty = openSlots.some((s) => summaries[s.key]?.dirty);
 
+  /** O que as outras contas do grupo mandam para esta (item dividido entre contas). */
+  const closedIds = slots.filter((s) => s.closed).flatMap((s) => s.ids);
+  const groupOf = (key: string): GroupShare => {
+    const others = slots.map((s, i) => ({ s, conta: i + 1 })).filter((x) => !x.s.closed && x.s.key !== key);
+    return {
+      mates: others.flatMap(({ s, conta }) => comandasOf(s).map((c) => ({ id: c.id, number: c.number, conta }))),
+      incoming: others.flatMap(({ s }) => summaries[s.key]?.outs ?? []),
+      ready: others.filter(({ s }) => summaries[s.key]?.ready).flatMap(({ s }) => s.ids),
+      closed: closedIds,
+    };
+  };
+
   // ── Juntar comanda: entra na conta escolhida, ou no grupo com uma conta só dela ──
   function addTo(c: Comanda, separate = false) {
     if (!active) return;
@@ -227,6 +240,8 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
     const together = theirs ? theirs.comandaIds.filter((id) => byId.has(id)) : [c.id];
     const k = contaOf(c.id);
     if (k >= 0) return setJoinError(many ? `A comanda ${c.number} já está na conta ${k + 1}.` : `A comanda ${c.number} já está na conta.`);
+    // Item dividido com outra conta do grupo dela: vem o grupo inteiro ou nada
+    if (theirs && hasShared(theirs.options)) return setJoinError(`A comanda ${c.number} tem item dividido com outra conta. Desfaça a divisão no fechamento dela antes de trazer.`);
     if (separate) {
       if (slots.length >= MAX_CONTAS) return setJoinError(`Um grupo vai até ${MAX_CONTAS} contas.`);
       const key = theirs?.id ?? `nova-${++seq.current}`;
@@ -308,7 +323,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
   // ── Separar em contas (janela de hoje, aplicada aqui) ──
   function applyGroups(groups: string[][], print: boolean) {
     const closed = slots.filter((s) => s.closed);
-    const r = regroup(openSlots, groups, () => `nova-${++seq.current}`);
+    const r = regroup(openSlots, groups, () => `nova-${++seq.current}`, locked);
     const carry: Record<string, Adjustment[]> = {};
     for (const m of r.moved) {
       const a = handles.current[m.from]?.take(m.id) ?? [];
@@ -395,7 +410,8 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
   );
   const joinKey = useShortcutLabel("fechar.juntar");
   const mesaTotal = openSlots.reduce((s, x) => s + (summaries[x.key]?.totalCents ?? 0), 0);
-  const locked = openSlots.filter((s) => summaries[s.key]?.hasPayments).flatMap((s) => s.ids);
+  // Não saem da conta: todas as de conta com pagamento; com divisão que já não muda, só as que participam dela
+  const locked = openSlots.flatMap((s) => (summaries[s.key]?.hasPayments ? s.ids : (summaries[s.key]?.fixedIds ?? [])));
 
   return (
     <div
@@ -469,7 +485,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
           <ul className="flex flex-wrap items-center gap-1.5 " aria-label={many ? `Comandas da conta ${activeIndex + 1}` : "Comandas na conta"}>
             {(active ? [active] : []).flatMap((s) =>
               comandasOf(s).map((c) => {
-                const lastPaid = s.ids.length === 1 && !!summaries[s.key]?.hasPayments;
+                const lastPaid = (s.ids.length === 1 && !!summaries[s.key]?.hasPayments) || !!summaries[s.key]?.fixed;
                 return (
                   <li
                     key={c.id}
@@ -600,6 +616,7 @@ export default function CloseBill({ first, alsoJoin = [], openComandas, pendings
                     codeCategory={codeCategory}
                     targets={{ top: topEl, side: sideEl, foot: footEl }}
                     incoming={incoming[s.key]}
+                    group={groupOf(s.key)}
                     onSummary={onSummary}
                     onClosing={onClosing}
                     onClosed={onClosed}

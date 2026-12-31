@@ -168,7 +168,7 @@ export default function TemplateEmailEditor({ id, onClose }: { id: EmailTemplate
   const requestClose = () => (isDirty ? setConfirm("discard") : onClose());
 
   return (
-    <div className="relative bg-secondary-black/95 border border-primary-gold/20 rounded-none sm:rounded-2xl w-full sm:w-[96vw] h-full sm:h-[92vh] max-h-full max-w-none sm:max-w-[1200px] flex flex-col overflow-hidden shadow-2xl">
+    <div className="modal-skin relative bg-secondary-black/95 border border-primary-gold/20 rounded-none sm:rounded-2xl w-full sm:w-[96vw] h-full sm:h-[92vh] max-h-full max-w-none sm:max-w-[1200px] flex flex-col overflow-hidden shadow-2xl">
       {/* Cabeçalho */}
       <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-primary-gold/10 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
@@ -422,7 +422,7 @@ export default function TemplateEmailEditor({ id, onClose }: { id: EmailTemplate
       {/* Confirmações */}
       {confirm && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-primary-black/70 p-4">
-          <div className="flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-primary-gold/25 bg-secondary-black p-4">
+          <div className="modal-skin flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-primary-gold/25 bg-secondary-black p-4">
             <p className="text-sm text-primary-gold">
               {confirm === "discard"
                 ? "Sair sem salvar? As alterações deste e-mail serão perdidas."

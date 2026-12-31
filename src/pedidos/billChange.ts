@@ -76,12 +76,17 @@ export function billChange(prev: BillResult, next: BillResult): BillChange | nul
     }
     if (!p) {
       if (!combosMoved && r.type === "item" && !(r.lineId && adjustedLines.has(r.lineId))) {
-        items.push(`+${r.qty}x ${r.label}`);
+        items.push(r.share?.dir === "in" ? `${r.label}: ${r.share.note.split(" · ")[0]}` : `+${r.qty}x ${r.label}`);
         rowKeys.push(r.key);
       }
       continue;
     }
     if (p.netCents === r.netCents) continue;
+    if ((p.share || r.share) && p.share?.note !== r.share?.note) {
+      reasons.push(r.share ? `${r.label} ${r.share.note.split(" · ")[0]}` : `${r.label} voltou inteiro`);
+      rowKeys.push(r.key);
+      continue;
+    }
     if (p.auto !== r.auto) {
       reasons.push(autoReason(p.auto, r.auto));
       rowKeys.push(r.key);

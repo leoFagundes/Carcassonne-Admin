@@ -1,8 +1,8 @@
 import type { GeneralConfigsType } from "@/types";
-import { reserveDateKey, type ContactReserve } from "./publicReserve";
+import { reserveDateKey, type PublicReserve } from "./publicReserve";
 
-// O cliente altera a própria reserva em "Consultar minha reserva" (achada pelo
-// e-mail e telefone), se a opção estiver ligada em Configurações → Reservas.
+// O cliente altera a própria reserva em Consultar / Editar (achada pelo código
+// que chegou no e-mail), se a opção estiver ligada em Configurações → Reservas.
 // Por padrão, desligada. O código da reserva não muda.
 // Diferente do admin, aqui as regras do site valem: lotação, máximo por
 // reserva, horários da lista e só até o horário da reserva.
@@ -63,6 +63,11 @@ export interface ClientEditView {
   maxPeople: number;
   /** Máximo por reserva do site (0 = sem limite). */
   perReserve: number;
+  /**
+   * Reserva acima do máximo do site (feita pela equipe): ao diminuir, vai
+   * direto para este número, ou menos. Null = a reserva está dentro do máximo.
+   */
+  lowerTo: number | null;
   /** Lugares livres no dia, sem contar esta reserva (null = sem limite de lotação). */
   dayFree: number | null;
   /** Por que não dá para aumentar (null = dá). */
@@ -98,14 +103,18 @@ export function clientEditView(raw: Raw, configs: Configs, today: string, now: D
     times,
     maxPeople,
     perReserve,
+    lowerTo: perReserve > 0 && before > perReserve ? perReserve : null,
     dayFree,
     increaseBlock,
     until: `${current || "o horário"} de ${date!.slice(8, 10)}/${date!.slice(5, 7)}`,
   };
 }
 
-/** Reserva da consulta por e-mail e telefone; com a opção ligada, traz o formulário e a referência para salvar. */
-export type EditableContactReserve = ContactReserve & { ref?: string; edit?: ClientEditView };
+/** Reserva consultada pelo código; quando dá para alterar, traz o que o formulário precisa. */
+export type EditableReserve = PublicReserve & { edit?: ClientEditView };
+
+/** Reserva guardada neste aparelho, dizendo se dá para alterar pelo site agora. */
+export type DeviceReserveView = PublicReserve & { editable?: boolean };
 
 export type ClientEditInput = { people?: unknown; time?: unknown; name?: unknown; observation?: unknown };
 
@@ -157,6 +166,10 @@ export function applyClientEdit(
             ? `O dia só tem lugar para até ${view.maxPeople} pessoas nesta reserva.`
             : `O máximo por reserva é de ${view.perReserve} pessoas.`,
         );
+      }
+      // Feita pela equipe acima do máximo: diminuir só para dentro da regra
+      if (view.lowerTo !== null && people > view.lowerTo) {
+        return fail("per_reserve", `O máximo por reserva é de ${view.lowerTo} pessoas: para mudar, escolha até ${view.lowerTo}.`);
       }
       patch.adults = people;
       patch.childs = 0;

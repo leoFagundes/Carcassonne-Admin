@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { saveGroups, type ContasSaveServices } from "../../app/(admin)/pedidos/contasMesaSave";
+import { computeGroups, groupsImpact, saveGroups, type ContasSaveServices } from "../../app/(admin)/pedidos/contasMesaSave";
 import { DEFAULT_CLOSING_RULES } from "../closingRules";
-import type { Comanda } from "../orders";
+import type { AutoCombo } from "../closingRules";
+import { formatBRL } from "@/rental/money";
+import type { Comanda, ComandaOrder } from "../orders";
 import type { PendingConta } from "../pendingConta";
 import { planGroups } from "../tableContas";
 
@@ -121,5 +123,59 @@ describe("gravar as contas da mesa: imprimir de novo", () => {
     const pendings = [pend("p1", ["a", "b"], { printedAt: 5 }), pend("p2", ["c"], { printedAt: 5 })];
     await saveGroups({ ...planGroups([["a", "b"], ["c"]], pendings), byId: BY_ID, orders: {}, rules: DEFAULT_CLOSING_RULES, combos: [], byName: "Ana", sector: "Bar", print: true, services, reprint: (p) => p.id === "p2" });
     expect(calls).toEqual(["impressa p2 c", "papel 1003"]);
+  });
+});
+
+describe("contas com pagamento ou item dividido", () => {
+  const rules = { ...DEFAULT_CLOSING_RULES };
+  const chopp = (id: string, name = "Chopp", unitCents = 3000) => [{ id: `o${id}`, comandaId: id, items: [{ key: `l${id}`, kind: "item", refId: null, optionId: null, code: name === "Chopp" ? 1 : 2, name, qty: 1, unitCents, addons: [], parts: [], note: "" }] }] as unknown as ComandaOrder[];
+  const orders = { a: chopp("a"), b: chopp("b"), c: chopp("c", "Fritas"), d: [], e: [] };
+  const input = (groups: string[][], list: PendingConta[], over: Partial<Parameters<typeof groupsImpact>[0]> = {}) => ({ ...planGroups(groups, list, over.was), byId: BY_ID, orders, rules, combos: [], from: list, ...over });
+  const pay = (amountCents: number) => [{ id: "x", methodId: "pix", methodName: "Pix", kind: "pix", amountCents, receivedCents: null, person: "" }] as unknown as PendingConta["payments"];
+  // A chave da linha na conta (para montar a divisão como a tela monta)
+  const row = computeGroups(input([["a"]], []))[0].bill.rows.find((r) => r.lineId !== null)!;
+  const out = { id: "s", dir: "out" as const, key: row.key, lineId: row.lineId, comandaId: "a", number: 1001, ownW: 1, to: [{ comandaId: "b", number: 1002, w: 1, cents: 1500, serviceBaseCents: 1500 }] };
+  const part = { id: "s", dir: "in" as const, comandaId: "b", label: "Chopp", of: "item" as const, qty: 1, code: 1, cents: 1500, serviceBaseCents: 1500, fromId: "a", fromNumber: 1001, wholeCents: 3000 };
+  const O = { service: true, autoCombos: true, consumo: true, skipCombos: [] };
+  const split = () => [pend("p1", ["a"], { grupo: "G", grupoN: 1, options: { ...O, shared: [out] } }), pend("p2", ["b"], { grupo: "G", grupoN: 2, options: { ...O, shared: [part] } })];
+  const combo = [{ id: "K", name: "Combo", active: true, priceCents: 4000, slots: [{ id: "s1", label: "Chopp", codes: [1], entrada: false }, { id: "s2", label: "Fritas", codes: [2], entrada: false }] }] as AutoCombo[];
+
+  it("entrar em conta paga: diz quanto já recebeu e quanto passa a faltar", () => {
+    const list = [pend("p1", ["a"], { payments: pay(1000) })];
+    const x = input([["a", "c"]], list);
+    const total = computeGroups(x)[0].bill.totalCents;
+    const r = groupsImpact(x);
+    expect(r.blocked).toBeNull();
+    expect(r.notes).toEqual([`A conta de 1001 já recebeu ${formatBRL(1000)}. Com a 1003, passa a faltar ${formatBRL(total - 1000)}.`]);
+  });
+  it("entrar em conta com item dividido: nada muda na divisão, nada a avisar", async () => {
+    const x = input([["a", "c"], ["b"]], split());
+    expect(groupsImpact(x)).toEqual({ notes: [], blocked: null });
+    expect(computeGroups(x).map((r) => r.state.options.shared)).toEqual([[out], [part]]);
+    const { calls, services } = fake();
+    await saveGroups({ ...x, byName: "", sector: "Bar", print: false, services, grupo: "G" });
+    expect(calls).toEqual(["montagem p1 a+c"]);
+  });
+  it("combo que leva o item dividido: avisa e desfaz nas duas contas", async () => {
+    const x = input([["a", "c"], ["b"]], split(), { combos: combo });
+    const res = computeGroups(x);
+    expect(res[0].bill.rows.some((r) => r.type === "combo")).toBe(true);
+    expect(res.map((r) => r.state.options.shared)).toEqual([undefined, undefined]);
+    expect(groupsImpact(x)).toMatchObject({ blocked: null, notes: [expect.stringMatching(/desfaz a divisão de Chopp da 1001 com a 1002/)] });
+    const { calls, services } = fake();
+    await saveGroups({ ...x, byName: "", sector: "Bar", print: false, services, grupo: "G" });
+    expect(calls).toEqual(["montagem p1 a+c", "montagem p2 b"]);
+  });
+  it("combo que mexeria no que a outra conta já pagou: não grava por aqui", () => {
+    const [p1, p2] = split();
+    expect(groupsImpact(input([["a", "c"], ["b"]], [p1, { ...p2, payments: pay(1500) }], { combos: combo })).blocked).toMatch(/conta de 1002, que já tem pagamento/);
+    const fixed = { ...p1, options: { ...O, shared: [{ ...out, to: [{ ...out.to[0], fixed: true }] }] } };
+    expect(groupsImpact(input([["a", "c"], ["b"]], [fixed, p2], { combos: combo })).blocked).toMatch(/já fechou/);
+  });
+  it("desfazer: a divisão e quem paga o quê voltam", () => {
+    const was = split().map((p) => ({ ...p, split: { ...p.split, mode: "igual" as const, people: 4 } }));
+    const now = [pend("p1", ["a", "c"], { grupo: "G", grupoN: 1 }), pend("p2", ["b"], { grupo: "G", grupoN: 2 })];
+    const res = computeGroups(input([["a"], ["b"]], now, { combos: combo, was }));
+    expect(res.map((r) => [r.state.options.shared, r.state.split.people])).toEqual([[[out], 4], [[part], 4]]);
   });
 });

@@ -81,10 +81,14 @@ export function favoriteEntries(counts: Favorites, index: Map<number, LaunchEntr
  * acompanhamento que ainda existem). O que saiu do cardápio ou está em falta
  * fica de fora, com o nome em `skipped`.
  */
-export function repeatOrder(old: OrderLine[], index: Map<number, LaunchEntry>): { lines: OrderLine[]; skipped: string[] } {
+export function repeatOrder(old: OrderLine[], index: Map<number, LaunchEntry>, canAvulso = true): { lines: OrderLine[]; skipped: string[] } {
   const lines: OrderLine[] = [];
   const skipped: string[] = [];
   for (const l of old) {
+    if (l.tag === "avulso" && !canAvulso) {
+      skipped.push(`${l.name} (avulso: precisa de permissão)`);
+      continue;
+    }
     if (l.tag) {
       lines.push({ ...l, key: newSaleId() });
       continue;

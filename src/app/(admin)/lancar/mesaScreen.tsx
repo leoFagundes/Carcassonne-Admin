@@ -102,6 +102,8 @@ type Props = {
   rules: ClosingRules;
   services: MesaServices;
   uid: string;
+  /** Permissão "Lançar item avulso". */
+  canAvulso: boolean;
   waiterName: string;
   /** Rascunho recuperado (a mesa volta como estava). */
   initial?: MesaGroup[];
@@ -134,7 +136,7 @@ const wantsDetails = (e: LaunchItem) => e.sides.length > 0 || e.addons.length > 
  */
 type Editing = { refs: LineRef[]; at: number; justAdded: boolean; same: boolean };
 
-export default function MesaScreen({ tables, index, menu, config, rules, services, uid, waiterName, initial, printWarningFor, onSent, onExit, onLeave, onLaunched, help, onNeedName, onMoved, favorites, info }: Props) {
+export default function MesaScreen({ tables, index, menu, config, rules, services, uid, canAvulso, waiterName, initial, printWarningFor, onSent, onExit, onLeave, onLaunched, help, onNeedName, onMoved, favorites, info }: Props) {
   const { addAlert } = useAlert();
   const [groups, setGroups] = useState<MesaGroup[]>(initial ?? []);
   const [selected, setSelected] = useState<number[]>([]);
@@ -389,7 +391,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
   }
 
   function openFree(tag: LineTag) {
-    if (sending || needSel() || tooMany(() => false)) return;
+    if ((tag === "avulso" && !canAvulso) || sending || needSel() || tooMany(() => false)) return;
     setFree({ tag, number: null, key: null });
   }
 
@@ -623,7 +625,7 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
   useShortcut("lancar.todas", toggleAll, bare);
   useShortcut("lancar.busca", () => searchInput.current?.focus(), bare);
   useShortcut("lancar.trocar", leave, bare && !sending);
-  useShortcut("lancar.avulso", () => openFree("avulso"), bare);
+  useShortcut("lancar.avulso", () => openFree("avulso"), bare && canAvulso);
   useShortcut("lancar.obs", () => openFree("obs"), bare);
   const keys = { todas: useShortcutLabel("lancar.todas"), send: useShortcutLabel("lancar.enviar") };
 
@@ -793,7 +795,6 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
           <button
             type="button"
             onClick={leave}
-            title="Voltar ao começo do Lançar"
             disabled={sending}
             className="flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-primary-gold/20 px-3 text-[13px] font-semibold text-primary-gold/85 hover:border-primary-gold/50 hover:text-primary-gold disabled:opacity-50"
           >
@@ -931,14 +932,16 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
           vibrate={vib}
           actions={
             <>
-              <button
-                type="button"
-                onClick={() => openFree("avulso")}
-                disabled={sending}
-                className="flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-primary-gold/30 px-3.5 text-sm whitespace-nowrap text-primary-gold/80 transition-colors hover:border-primary-gold/60 hover:text-primary-gold disabled:opacity-50"
-              >
-                <LuPlus size={14} /> Avulso
-              </button>
+              {canAvulso && (
+                <button
+                  type="button"
+                  onClick={() => openFree("avulso")}
+                  disabled={sending}
+                  className="flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-dashed border-primary-gold/30 px-3.5 text-sm whitespace-nowrap text-primary-gold/80 transition-colors hover:border-primary-gold/60 hover:text-primary-gold disabled:opacity-50"
+                >
+                  <LuPlus size={14} /> Avulso
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => openFree("obs")}

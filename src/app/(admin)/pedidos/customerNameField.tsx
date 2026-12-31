@@ -53,7 +53,6 @@ export default function CustomerNameField({ name, onSave, note, disabled }: Prop
           type="button"
           disabled={disabled}
           onClick={() => (setText(name), setEditing(true))}
-          title={name ? "Mudar o nome do cliente" : "Pôr o nome do cliente (opcional)"}
           className={`flex min-h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-left text-xs transition-colors disabled:cursor-default disabled:opacity-50 ${
             name ? "font-semibold text-primary-gold hover:bg-primary-gold/10" : "border border-dashed border-primary-gold/25 text-primary-gold/65 hover:border-primary-gold/50 hover:text-primary-gold"
           }`}

@@ -187,7 +187,7 @@ export default function EventForms({
   };
 
   return (
-    <div className="bg-secondary-black/95 border border-primary-gold/20 rounded-none sm:rounded-2xl w-full sm:w-[92vw] h-full sm:h-auto max-w-none sm:max-w-[440px] max-h-full sm:max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+    <div className="modal-skin bg-secondary-black/95 border border-primary-gold/20 rounded-none sm:rounded-2xl w-full sm:w-[92vw] h-full sm:h-auto max-w-none sm:max-w-[440px] max-h-full sm:max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
       {/* ── Header ── */}
       <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-primary-gold/10 shrink-0">
         <div className="flex items-center gap-3 min-w-0">

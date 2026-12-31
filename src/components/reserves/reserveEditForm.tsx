@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { LuInfo, LuMinus, LuPlus, LuTriangleAlert } from "react-icons/lu";
 import Loader from "@/components/loader";
-import { useAlert } from "@/contexts/alertProvider";
-import type { ClientEditView, EditableContactReserve } from "@/reserves/clientEdit";
+import type { ClientEditView, EditableReserve } from "@/reserves/clientEdit";
 import { reserveApi, type ReserveChanges } from "@/services/reserveApi";
 
 const fieldClass =
@@ -32,7 +31,9 @@ function maxMessage(edit: ClientEditView, before: number): string {
 function limitLines(edit: ClientEditView, before: number): string[] {
   const lines = [`Dá para alterar até as ${edit.until}.`];
   if (edit.fields.includes("people")) {
-    if (edit.increaseBlock === "day_full") {
+    if (edit.lowerTo !== null) {
+      lines.push(`Esta reserva foi combinada com o pub e passa do máximo de ${pessoas(edit.lowerTo)}. Para mudar, dá para ficar com até ${edit.lowerTo}.`);
+    } else if (edit.increaseBlock === "day_full") {
       lines.push("O dia está lotado: dá para diminuir as pessoas, mas não aumentar.");
     } else if (edit.increaseBlock === "per_reserve") {
       lines.push(`O máximo é de ${pessoas(edit.perReserve)} por reserva: dá para diminuir, mas não aumentar.`);
@@ -47,24 +48,19 @@ function limitLines(edit: ClientEditView, before: number): string[] {
 }
 
 /**
- * "Consultar minha reserva": o cliente altera o que a opção de Configurações →
- * Reservas libera. Os limites aparecem antes; o servidor confere de novo.
+ * Consultar / Editar: com o código, o cliente altera o que a opção de
+ * Configurações → Reservas libera. Os limites aparecem antes; o servidor confere de novo.
  */
 export default function ReserveEditForm({
   reserve,
-  email,
-  phone,
   onSaved,
   onClose,
 }: {
-  reserve: EditableContactReserve & { ref: string; edit: ClientEditView };
-  email: string;
-  phone: string;
-  onSaved: (reserve: EditableContactReserve) => void;
+  reserve: EditableReserve & { edit: ClientEditView };
+  onSaved: (reserve: EditableReserve) => void;
   onClose: () => void;
 }) {
   const { edit } = reserve;
-  const { addAlert } = useAlert();
   const startPeople = reserve.adults + reserve.childs;
   const [people, setPeople] = useState(startPeople);
   const [time, setTime] = useState(reserve.time);
@@ -82,7 +78,12 @@ export default function ReserveEditForm({
     ...(can("observation") && observation.trim() !== edit.observation ? { observation: observation.trim() } : {}),
   };
   const dirty = Object.keys(changes).length > 0;
-  const atMax = people >= edit.maxPeople;
+  // Acima do máximo (feita pela equipe): depois de diminuir, o teto passa a ser o do site
+  const atMax = people >= (edit.lowerTo !== null && people !== startPeople ? edit.lowerTo : edit.maxPeople);
+  const less = () => {
+    setTriedMore(false);
+    setPeople((p) => (edit.lowerTo !== null && p > edit.lowerTo ? edit.lowerTo : Math.max(1, p - 1)));
+  };
 
   const more = () => {
     if (atMax) {
@@ -100,7 +101,7 @@ export default function ReserveEditForm({
     }
     setSaving(true);
     setError("");
-    const res = await reserveApi.update(email, phone, reserve.ref, changes);
+    const res = await reserveApi.update(reserve.code, changes);
     setSaving(false);
     if (!res.ok) {
       setError(
@@ -110,13 +111,10 @@ export default function ReserveEditForm({
       );
       return;
     }
-    addAlert("Reserva alterada.");
     onSaved(res.data.reserve);
   }
 
   return (
-    // Fica dentro do formulário da consulta: por isso um <div> com botão próprio
-    // (um <form> dentro de outro faria o "Salvar" consultar de novo).
     <div
       role="group"
       aria-label="Alterar a reserva"
@@ -138,10 +136,7 @@ export default function ReserveEditForm({
             <div className="flex items-center overflow-hidden rounded-lg border border-primary-gold/20 bg-primary-black/40">
               <button
                 type="button"
-                onClick={() => {
-                  setTriedMore(false);
-                  setPeople((p) => Math.max(1, p - 1));
-                }}
+                onClick={less}
                 disabled={people <= 1}
                 aria-label="Uma pessoa a menos"
                 className="px-3 py-2 text-primary-gold/70 transition-colors hover:bg-primary-gold/10 hover:text-primary-gold disabled:opacity-30 cursor-pointer"
@@ -163,7 +158,21 @@ export default function ReserveEditForm({
                 <LuPlus size={14} />
               </button>
             </div>
-            {people !== startPeople && <span className="text-[11px] text-primary-gold/45">antes: {startPeople}</span>}
+            {people !== startPeople &&
+              (edit.lowerTo !== null ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTriedMore(false);
+                    setPeople(startPeople);
+                  }}
+                  className="cursor-pointer py-2 text-xs text-primary-gold/70 underline underline-offset-4 hover:text-primary-gold"
+                >
+                  Manter {startPeople}
+                </button>
+              ) : (
+                <span className="text-[11px] text-primary-gold/45">antes: {startPeople}</span>
+              ))}
           </div>
           {triedMore && atMax && (
             <p role="alert" className="flex items-start gap-1.5 text-[11px] leading-relaxed text-orange-300/90">
@@ -205,7 +214,7 @@ export default function ReserveEditForm({
             maxLength={120}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
-              // Enter salva a alteração (e não refaz a consulta de fora)
+              // Enter salva a alteração
               if (e.key === "Enter") {
                 e.preventDefault();
                 save();

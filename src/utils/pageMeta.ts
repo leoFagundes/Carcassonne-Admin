@@ -27,7 +27,7 @@ export const PAGE_META: Record<PageKey, PageMeta> = {
   forSale: { title: "Jogos à venda", description: "Jogos de tabuleiro à venda no Carcassonne Pub." },
   rental: { title: "Aluguel de jogos", description: "Jogos de tabuleiro para alugar e levar para casa." },
   reserve: { title: "Reservar mesa", description: "Reserva de mesa no Carcassonne Pub, direto pelo site." },
-  myReserves: { title: "Minhas reservas", description: "Consulta das reservas feitas pelo site." },
+  myReserves: { title: "Consultar reserva", description: "Consulta e alteração das reservas feitas pelo site." },
   cancelReserve: { title: "Cancelar reserva", description: "Cancelamento de uma reserva feita pelo site." },
   music: { title: "Sugerir música", description: "Sugestão de música ou playlist para tocar no pub." },
   salao: { title: "Nosso salão", description: "O mapa do salão e onde fica cada jogo nos armários." },

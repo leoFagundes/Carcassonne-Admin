@@ -77,6 +77,11 @@ describe("contas da mesa: o que muda no banco", () => {
     expect(spread.plans.map((p) => p.pending?.id ?? null)).toEqual(["p1", null, "old", null]);
     expect(planGroups([["a", "b", "c", "d"]], [pend("p1", ["a", "b"]), old]).drop.map((p) => p.id)).toEqual(["old"]);
   });
+  it("desfazer: a conta volta para o grupo com as comandas de antes, mesmo no empate", () => {
+    const now = pend("p1", ["c", "a"]);
+    expect(planGroups([["c"], ["a"]], [now]).plans.map((p) => p.pending?.id ?? null)).toEqual(["p1", null]);
+    expect(planGroups([["c"], ["a"]], [now], [pend("p1", ["a"])]).plans.map((p) => p.pending?.id ?? null)).toEqual([null, "p1"]);
+  });
   it("conta com pagamento lançado trava as comandas dela", () => {
     const pay = { id: "x", methodId: "pix", methodName: "Pix", kind: "pix", amountCents: 1000 } as unknown as PendingConta["payments"][number];
     expect([...lockedIds([pend("p1", ["a", "b"], { payments: [pay] }), pend("p2", ["c", "d"])])]).toEqual(["a", "b"]);
@@ -115,6 +120,15 @@ describe("contas da mesa: o que a conta leva quando muda", () => {
     expect(t.options.service).toBe(false);
     expect(t.options.addedLines?.map((l) => l.id)).toEqual(["x1"]);
     expect(t.split).toEqual({ mode: "livre", people: 2, owners: {}, moves: {} });
+  });
+  it("só entrou comanda: quem paga o quê continua", () => {
+    const split = { mode: "igual" as const, people: 5, owners: {}, moves: {} };
+    expect(trimState(pend("p1", ["a", "b"], { split }), ["a", "b", "c"], new Set()).split).toEqual(split);
+  });
+  it("saiu comanda de conta com item dividido: as outras trocas continuam", () => {
+    const shared = [{ id: "s", dir: "out" as const, key: "k", lineId: null, comandaId: "a", number: 1001, ownW: 1, to: [{ comandaId: "z", number: 9, w: 1, cents: 1, serviceBaseCents: 0 }] }];
+    const p = pend("p1", ["a", "b", "c"], { options: { service: true, autoCombos: true, shared }, split: { mode: "comanda", people: 2, owners: {}, moves: { L1: { a: 1, b: 1 }, L2: { c: 1 }, Lc: { a: 1 } } } });
+    expect(trimState(p, ["a", "b"], new Set(["Lc"])).split).toEqual({ mode: "comanda", people: 2, owners: {}, moves: { L1: { a: 1, b: 1 } } });
   });
   it("mesmas comandas: fica tudo como estava", () => {
     const p = pend("p1", ["a", "b"], { split: { mode: "comanda", people: 2, owners: {}, moves: { L: { a: 1 } } } });

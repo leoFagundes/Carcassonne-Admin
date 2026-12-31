@@ -96,7 +96,7 @@ export default function StaffChargeDetail({ title, entries, onClose }: { title: 
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[88vh] w-full max-w-lg flex-col gap-3 rounded-t-2xl border border-primary-gold/25 bg-primary-black p-4 shadow-card sm:rounded-2xl sm:p-5"
+        className="modal-skin flex max-h-[88vh] w-full max-w-lg flex-col gap-3 rounded-t-2xl border border-primary-gold/25 bg-primary-black p-4 shadow-card sm:rounded-2xl sm:p-5"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex flex-col">

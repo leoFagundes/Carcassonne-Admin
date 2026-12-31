@@ -109,7 +109,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             aria-labelledby="confirm-title"
             aria-describedby={pending.message ? "confirm-message" : undefined}
             onClick={(e) => e.stopPropagation()}
-            className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-primary-gold/25 bg-primary-black p-5 shadow-card"
+            className="modal-skin flex w-full max-w-md flex-col gap-4 rounded-2xl border border-primary-gold/25 bg-primary-black p-5 shadow-card"
           >
             <div className="flex items-start gap-3">
               {pending.danger && (

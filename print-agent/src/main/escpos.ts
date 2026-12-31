@@ -6,14 +6,27 @@
  * Margem (v0.6.2): feita com espaços na letra normal no começo de cada linha,
  * e não com o comando de margem da impressora (que nem toda marca entende).
  * Pelo mesmo motivo o centralizar é feito aqui, com espaços, dentro da área.
+ *
+ * Tamanhos (v0.7.0): "média" é a letra B da impressora (9 pontos de largura, a
+ * normal tem 12) dobrada: 18 pontos, 1,5x a normal. A letra B só é ligada nas
+ * linhas que usam (o papel no tamanho padrão sai com os mesmos comandos de antes).
  */
-import { plainText, type TicketLine } from "../../../src/pedidos/printJobs";
+import { lineSize, plainText, sizeCols, type TextSize, type TicketLine } from "../../../src/pedidos/printJobs";
 
 const ESC = 0x1b;
 const GS = 0x1d;
 
 const cmd = (...bytes: number[]) => Buffer.from(bytes);
 const text = (s: string) => Buffer.from(plainText(s), "ascii");
+
+/** Letra B? e o multiplicador (GS !: 4 bits da largura, 4 da altura, menos 1). */
+const SIZE_CMD: Record<TextSize, { fontB: boolean; scale: number }> = {
+  normal: { fontB: false, scale: 0x00 },
+  alta: { fontB: false, scale: 0x01 },
+  media: { fontB: true, scale: 0x11 },
+  mediaAlta: { fontB: true, scale: 0x12 },
+  grande: { fontB: false, scale: 0x11 },
+};
 
 /** `cols`: letras de texto por linha (já sem as margens); `left`: margem esquerda em letras. */
 export type EncodeOptions = { cols: number; left?: number; cut: boolean };
@@ -42,14 +55,18 @@ export function encodeTicket(lines: TicketLine[], { cols, left = 0, cut }: Encod
       parts.push(cmd(ESC, 0x64, Math.max(0, Math.min(10, line.lines))));
       continue;
     }
-    const avail = line.big ? Math.floor(cols / 2) : cols; // letra grande ocupa o dobro
+    const size = lineSize(line);
+    const { fontB, scale } = SIZE_CMD[size];
+    const avail = sizeCols(cols, size);
     for (const chunk of fit(line.text, avail)) {
       const pad = line.align === "center" ? Math.max(0, Math.floor((avail - chunk.length) / 2)) : 0;
       parts.push(
         ...lineStart(),
-        cmd(GS, 0x21, line.big ? 0x11 : 0x00), // letra dupla (altura e largura)
+        ...(fontB ? [cmd(ESC, 0x4d, 1)] : []),
+        cmd(GS, 0x21, scale),
         cmd(ESC, 0x45, line.bold ? 1 : 0),
         text(" ".repeat(pad) + chunk + "\n"),
+        ...(fontB ? [cmd(ESC, 0x4d, 0)] : []), // volta para a letra A
       );
     }
   }

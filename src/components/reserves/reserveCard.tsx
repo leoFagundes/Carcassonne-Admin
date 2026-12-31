@@ -4,8 +4,8 @@ import Link from "next/link";
 import { LuCalendarCheck, LuCheck, LuPartyPopper, LuUsers, LuX } from "react-icons/lu";
 import type { ContactReserve } from "@/reserves/publicReserve";
 
-/** Do aparelho vem com código (dá para cancelar); da consulta por e-mail, sem (só ver). */
-type CardReserve = ContactReserve & { code?: string };
+/** Do aparelho ou pelo código vem com código (altera e cancela); da consulta por e-mail, sem (só ver). */
+type CardReserve = ContactReserve & { code?: string; editable?: boolean };
 
 const WEEKDAYS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
@@ -41,9 +41,21 @@ function StatusChip({ r }: { r: CardReserve }) {
 
 /**
  * Uma reserva do cliente: dia, horário, pessoas e a situação de agora. Com o
- * código (reserva deste aparelho), mostra o código e o "Cancelar reserva".
+ * código (reserva deste aparelho), mostra o código, o "Cancelar reserva" e, quando dá, o "Alterar reserva".
  */
-export default function ReserveCard({ r, today, onForget }: { r: CardReserve; today: string; onForget?: () => void }) {
+export default function ReserveCard({
+  r,
+  today,
+  onForget,
+  onEdit,
+}: {
+  r: CardReserve;
+  today: string;
+  onForget?: () => void;
+  /** Já na página de consulta: abre a alteração ali mesmo, sem trocar de página. */
+  onEdit?: (code: string) => void;
+}) {
+  const { code } = r;
   const people = r.adults + r.childs;
   return (
     <div className="flex w-full flex-col gap-2 rounded-xl border border-primary-gold/25 bg-secondary-black/70 p-3 text-left backdrop-blur-sm">
@@ -55,7 +67,7 @@ export default function ReserveCard({ r, today, onForget }: { r: CardReserve; to
           <span className="text-sm font-bold text-primary-gold">
             {reserveDayLabel(r.date, today)} · {r.time}h
           </span>
-          <span className="flex items-center gap-1 truncate text-[11px] text-primary-gold/60">
+          <span className="flex flex-wrap items-center gap-x-1 text-[11px] text-primary-gold/60">
             <LuUsers size={11} className="shrink-0" />
             {r.firstName ? `${r.firstName} · ` : ""}
             {people} {people === 1 ? "pessoa" : "pessoas"}
@@ -71,6 +83,17 @@ export default function ReserveCard({ r, today, onForget }: { r: CardReserve; to
               Esquecer neste aparelho
             </button>
           )}
+          {r.editable &&
+            code &&
+            (onEdit ? (
+              <button type="button" onClick={() => onEdit(code)} className="cursor-pointer font-semibold text-primary-gold/70 transition-colors hover:text-primary-gold">
+                Alterar reserva
+              </button>
+            ) : (
+              <Link href={`/minhas-reservas?codigo=${encodeURIComponent(code)}`} className="font-semibold text-primary-gold/70 transition-colors hover:text-primary-gold">
+                Alterar reserva
+              </Link>
+            ))}
           {r.status === "confirmed" && !r.arrived && r.code && (
             <Link href={`/cancelreserve?codigo=${encodeURIComponent(r.code)}`} className="font-semibold text-primary-gold/70 transition-colors hover:text-primary-gold">
               Cancelar reserva

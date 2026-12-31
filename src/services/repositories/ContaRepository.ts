@@ -5,7 +5,8 @@ import { PEDIDOS_CONFIG_COLLECTION } from "@/pedidos/config";
 import { billFallbackItems, CONTAS, MAX_COMANDAS_PER_CONTA, reopenProblem, sanitizeConta, type Conta, type ContaDoc } from "@/pedidos/contas";
 import { sanitizeComanda, type Comanda } from "@/pedidos/orders";
 import { PRINT_JOBS_COLLECTION, type BillPrintRow } from "@/pedidos/printJobs";
-import { CONTAS_PENDENTES, sanitizePendingConta, type PendingConta, type PendingDoc } from "@/pedidos/pendingConta";
+import { hasShared } from "@/pedidos/sharedLines";
+import { CONTAS_PENDENTES, reopenedDraft, sanitizePendingConta, type PendingConta, type PendingDoc } from "@/pedidos/pendingConta";
 import type { CashMethod } from "@/caixa/types";
 import CashRepository from "./CashRepository";
 import { COMANDA_PEDIDOS, COMANDAS, COMANDAS_ABERTAS, TREINO } from "./ComandaRepository";
@@ -109,6 +110,8 @@ export async function reopenConta(contaId: string): Promise<void> {
       pointers.push({ key: c.key, exists: p.exists() });
     }
 
+    // Item dividido com outra conta do grupo: a divisão volta junto (a outra pode já ter pago a parte dela)
+    if (hasShared(conta.options)) tx.set(doc(collection(db, CONTAS_PENDENTES)), { ...plain(reopenedDraft(conta, comandas)), treino: TREINO, printedAt: null });
     canceledIds = conta.canceled ? comandas.map((c) => c.id) : [];
     tx.update(contaRef, { reopenedAt: serverTimestamp(), reopenedBy: user.uid, reopenedByName: user.name });
     for (const c of comandas) {

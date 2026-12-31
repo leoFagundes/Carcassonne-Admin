@@ -68,6 +68,12 @@ export const PERMISSION_SECTIONS = [
         description: "Para os garçons: abre a tela Lançar pedidos (comanda, mesa e códigos) e manda os itens para as impressoras. Não abre o resto de Pedidos.",
       },
       {
+        key: "pedidos.avulso",
+        label: "Lançar item avulso",
+        description: "No Lançar pedidos: põe na comanda um item fora do cardápio, com o nome e o preço digitados na hora. Sem ela, o botão Avulso não aparece.",
+        requires: "pedidos.lancar",
+      },
+      {
         key: "pedidos.salao",
         label: "Começar no Lançar pedidos",
         description:

@@ -60,6 +60,11 @@ export function daySummary(contas: Conta[]): DaySummary {
           const x = top.get(label) ?? { qty: 0, cents: 0 };
           top.set(label, { qty: x.qty + qty, cents: x.cents + cents });
         };
+        // Parte de um item de outra conta: soma o valor, sem contar mais um item (nem a entrada de lá)
+        if (r.share?.dir === "in") {
+          if (r.share.of !== "entrada") add(r.label, 0, r.netCents);
+          continue;
+        }
         // Meio a meio: cada sabor conta meia pizza e metade do valor
         if (r.halves) {
           const first = Math.ceil(r.netCents / 2);

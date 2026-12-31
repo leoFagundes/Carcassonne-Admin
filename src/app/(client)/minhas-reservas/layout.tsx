@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { pageMetadata } from "@/services/server/pageMetadata";
 
-// Minhas reservas: nome na aba do navegador e na prévia do link (a página roda no navegador).
+// Consultar / Editar reserva: nome na aba do navegador e na prévia do link (a página roda no navegador).
 export function generateMetadata(): Promise<Metadata> {
   return pageMetadata("myReserves", "/minhas-reservas");
 }

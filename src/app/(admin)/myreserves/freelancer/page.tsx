@@ -335,7 +335,7 @@ export default function FreelancerAdminPage() {
         >
           <BackToClose onBack={() => setConfirmModal(null)} />
           <div
-            className="bg-secondary-black border border-primary-gold/20 rounded-2xl w-full max-w-[380px] shadow-2xl overflow-hidden"
+            className="modal-skin bg-secondary-black border border-primary-gold/20 rounded-2xl w-full max-w-[380px] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 flex flex-col gap-4">

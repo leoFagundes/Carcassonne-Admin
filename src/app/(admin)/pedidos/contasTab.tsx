@@ -165,7 +165,8 @@ function CpfNota({ conta, services }: { conta: Conta; services: ContasServices }
   );
 }
 
-function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Conta; sectors: string[]; billSector: string; services: ContasServices; canReopen: boolean }) {
+/** A conta aberta: itens, pagamentos, CPF, reabrir e reimprimir (aqui e na busca do Ao vivo). */
+export function ContaDetail({ conta, sectors, billSector, services, canReopen }: { conta: Conta; sectors: string[]; billSector: string; services: ContasServices; canReopen: boolean }) {
   const { addAlert } = useAlert();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -247,6 +248,7 @@ function Detail({ conta, sectors, billSector, services, canReopen }: { conta: Co
               {r.auto === "consumo" && <span className="text-emerald-300/80"> · desconto por consumo</span>}
               {r.auto === "aniversariante" && <span className="text-emerald-300/80"> · aniversariante</span>}
               {r.type === "combo" && <span className="text-emerald-300/80"> · combo automático</span>}
+              {r.share && <span className="text-sky-200/80"> · {r.share.note}</span>}
             </span>
             <span className="shrink-0 tabular-nums text-primary-gold/70">{formatBRL(r.netCents)}</span>
           </li>
@@ -662,7 +664,7 @@ export default function ContasTab({
                 </span>
                 <LuChevronDown size={15} className={`shrink-0 text-primary-gold/60 transition-transform ${expanded ? "rotate-180" : ""}`} />
               </button>
-              {expanded && <Detail conta={c} sectors={sectors} billSector={billSector} services={services} canReopen={canReopen} />}
+              {expanded && <ContaDetail conta={c} sectors={sectors} billSector={billSector} services={services} canReopen={canReopen} />}
             </li>
           );
         })}

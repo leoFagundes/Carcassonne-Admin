@@ -38,6 +38,19 @@ describe("comanda em ESC/POS", () => {
     expect(has(buf, 0x1d, 0x21, 0x00, 0x1b, 0x45, 0)).toBe(true);
   });
 
+  it("tamanhos: alta só estica; média é a letra B dobrada, e volta para a letra A", () => {
+    const one = (size: "alta" | "media" | "mediaAlta") => encodeTicket([{ kind: "text", text: "BAR", size }], { cols: 42, left: 3, cut: false });
+    expect(has(one("alta"), 0x1d, 0x21, 0x01)).toBe(true);
+    expect(has(one("alta"), 0x1b, 0x4d)).toBe(false);
+    expect(has(one("media"), 0x1b, 0x4d, 1, 0x1d, 0x21, 0x11)).toBe(true);
+    expect(has(one("mediaAlta"), 0x1b, 0x4d, 1, 0x1d, 0x21, 0x12)).toBe(true);
+    expect(has(one("media"), 0x0a, 0x1b, 0x4d, 0)).toBe(true);
+  });
+
+  it("no tamanho padrão nenhum comando novo vai para a impressora", () => {
+    expect(has(encodeTicket(ticketLayout(job, 42), { cols: 42, left: 3, cut: true }), 0x1b, 0x4d)).toBe(false);
+  });
+
   it("a linha depois do título grande sai na letra normal", () => {
     const buf = encodeTicket([{ kind: "text", text: "BAR", big: true }, { kind: "rule" }], { cols: 32, cut: false });
     const rule = buf.indexOf(Buffer.from("-".repeat(32)));

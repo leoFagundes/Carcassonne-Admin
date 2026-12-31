@@ -14,6 +14,7 @@
  * Centavos sempre inteiros; repartições por maior resto (somam exato).
  */
 import { splitByShares } from "@/caixa/calc";
+import { allocateShared, inKey, inNote, outNote, type RowShare, type SharedIn, type SharedLine } from "./sharedLines";
 import { consumoRuleFor, entradaPriceFor, slotFits, type AutoCombo, type ClosingRules } from "./closingRules";
 import type { ManualCombo } from "./manualCombo";
 import { addonsCents } from "./addons";
@@ -46,6 +47,8 @@ export type BillOptions = {
   skipCombos?: string[];
   manualCombos?: ManualCombo[];
   addedLines?: AddedLine[];
+  /** Itens divididos com comandas de outra conta do grupo (sharedLines.ts). */
+  shared?: SharedLine[];
 };
 
 /**
@@ -123,6 +126,8 @@ export type BillRow = {
   code?: number;
   /** Combo: os códigos dos itens que entraram nele (sem a entrada). */
   partCodes?: number[];
+  /** Dividida com outra conta do grupo: o valor da linha já é só a parte desta conta. */
+  share?: RowShare;
 };
 
 export type BillResult = {
@@ -476,6 +481,9 @@ export function computeBill(launched: BillComanda[], rules: ClosingRules, adjust
     });
   }
 
+  // 5b. Itens divididos com outra conta do grupo
+  applyShared(rows, options.shared ?? [], comandas);
+
   // 6. Desconto na conta toda
   const subtotal = rows.reduce((s, r) => s + r.netCents, 0);
   let left = subtotal;
@@ -531,6 +539,66 @@ export function computeBill(launched: BillComanda[], rules: ClosingRules, adjust
     byComanda,
     warnings,
   };
+}
+
+/**
+ * Divisão com outra conta do grupo: a linha dividida fica só com a parte desta
+ * conta, e a parte que veio de outra entra como uma linha. Combos, consumo e
+ * ajustes já foram calculados: dividir não muda nenhum deles.
+ */
+function applyShared(rows: BillRow[], shared: SharedLine[], comandas: BillComanda[]) {
+  for (const x of shared) {
+    if (x.dir === "in") {
+      if (!comandas.some((c) => c.id === x.comandaId)) continue;
+      rows.push({
+        key: inKey(x),
+        type: "item",
+        label: x.label,
+        detail: "",
+        qty: 1,
+        grossCents: x.cents,
+        discountCents: 0,
+        netCents: x.cents,
+        adjustment: null,
+        auto: null,
+        lineId: null,
+        comandaId: x.comandaId,
+        parts: [{ comandaId: x.comandaId, label: x.label, cents: x.cents, serviceBaseCents: x.serviceBaseCents }],
+        serviceBaseCents: x.serviceBaseCents,
+        ...(x.code !== undefined ? { code: x.code } : {}),
+        share: { id: x.id, dir: "in", of: x.of, wholeCents: x.wholeCents, note: inNote(x), ownW: 1, to: [] },
+      });
+      continue;
+    }
+    // O item ganhou (ou perdeu) um desconto: a chave muda, a linha lançada não
+    const row = rows.find((r) => r.key === x.key && !r.share) ?? (x.lineId ? rows.find((r) => r.lineId === x.lineId && !r.share) : undefined);
+    if (!row) continue;
+    const net = allocateShared(row.netCents, x.ownW, x.to, x.to.map((t) => t.cents));
+    const base = allocateShared(row.serviceBaseCents, x.ownW, x.to, x.to.map((t) => t.serviceBaseCents));
+    const wholeCents = row.netCents;
+    const cents = shareOut(net.own, row.parts.map((p) => p.cents));
+    const bases = shareOut(base.own, row.parts.map((p) => p.serviceBaseCents));
+    row.parts = row.parts.map((p, i) => ({ ...p, cents: cents[i], serviceBaseCents: bases[i] }));
+    row.grossCents -= wholeCents - net.own;
+    row.netCents = net.own;
+    row.serviceBaseCents = base.own;
+    row.share = { id: x.id, dir: "out", of: row.type, wholeCents, note: outNote(x, wholeCents), ownW: x.ownW, to: x.to.map((t, i) => ({ ...t, cents: net.to[i], serviceBaseCents: base.to[i] })) };
+  }
+}
+
+/** Valor da linha antes de dividir com a outra conta (é sobre ele que se dá desconto). */
+export const wholeGross = (row: BillRow) => row.grossCents + (row.share?.dir === "out" ? row.share.wholeCents - row.netCents : 0);
+
+/** As partes que esta conta manda para as outras do grupo (as que já fecharam ficam como estão). */
+export function sharedOutOf(bill: BillResult, shared: SharedLine[] | undefined): SharedIn[] {
+  return bill.rows.flatMap((r) => {
+    const x = r.share?.dir === "out" ? shared?.find((s) => s.dir === "out" && s.id === r.share!.id) : undefined;
+    if (!x || x.dir !== "out" || !r.share) return [];
+    const { wholeCents, of } = r.share;
+    return r.share.to
+      .filter((t) => !t.fixed && t.cents > 0)
+      .map((t): SharedIn => ({ id: x.id, dir: "in", comandaId: t.comandaId, label: of === "entrada" ? r.label.replace(/ \(\d+\)$/, "") : r.label, of, qty: r.qty, ...(r.code !== undefined ? { code: r.code } : {}), cents: t.cents, serviceBaseCents: t.serviceBaseCents, fromId: x.comandaId, fromNumber: x.number, wholeCents }));
+  });
 }
 
 // ── Divisão ──

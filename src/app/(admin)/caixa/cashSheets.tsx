@@ -221,7 +221,7 @@ function ImportDialog({
         aria-modal="true"
         aria-label="Importar planilha"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90dvh] w-full max-w-2xl flex-col gap-3 rounded-2xl border border-primary-gold/25 bg-primary-black p-5 shadow-card"
+        className="modal-skin flex max-h-[90dvh] w-full max-w-2xl flex-col gap-3 rounded-2xl border border-primary-gold/25 bg-primary-black p-5 shadow-card"
       >
         <header className="flex items-start gap-3">
           <span className="flex min-w-0 flex-1 flex-col">

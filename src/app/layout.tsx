@@ -5,6 +5,7 @@ import { AlertProvider } from "@/contexts/alertProvider";
 import { Analytics } from "@vercel/analytics/next";
 import SiteThemeProvider from "@/components/siteTheme/SiteThemeProvider";
 import { TooltipProvider } from "@/components/Tooltip";
+import TitleTips from "@/components/titleTips";
 import { SiteConfigProvider } from "@/contexts/siteConfigProvider";
 import { loadShareMeta, shareImages } from "@/services/server/pageMetadata";
 import { BRAND_NAME } from "@/utils/pageMeta";
@@ -68,6 +69,8 @@ export default function RootLayout({
           <SiteConfigProvider>
             <SiteThemeProvider>
               <TooltipProvider>{children}</TooltipProvider>
+              {/* As dicas em title, no site todo, com o visual do balão */}
+              <TitleTips />
             </SiteThemeProvider>
           </SiteConfigProvider>
         </AlertProvider>

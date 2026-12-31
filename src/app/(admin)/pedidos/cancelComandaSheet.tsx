@@ -12,6 +12,7 @@ import { CANCEL_REASONS, cancelComandaDoc, cancelProblem } from "@/pedidos/cance
 import type { ClosingRules } from "@/pedidos/closingRules";
 import { liveLines, type Comanda, type ComandaOrder } from "@/pedidos/orders";
 import type { PendingConta } from "@/pedidos/pendingConta";
+import { hasShared } from "@/pedidos/sharedLines";
 import { formatBRL } from "@/rental/money";
 import type { closeConta, subscribeClosingRules } from "@/services/repositories/ContaRepository";
 import BottomSheet from "../lancar/bottomSheet";
@@ -45,7 +46,8 @@ export default function CancelComandaSheet({ comanda, orders, services, pending,
 
   const reason = choice === OTHER ? other : choice;
   const joinedWith = pending && pending.comandaIds.length > 1 ? pending.numbers.filter((n) => n !== comanda.number) : [];
-  const problem = cancelProblem({ reason, typed, number: comanda.number, joinedWith });
+  const shared = !!pending && hasShared(pending.options);
+  const problem = cancelProblem({ reason, typed, number: comanda.number, joinedWith, shared });
   const itemCount = useMemo(() => orders.reduce((s, o) => s + liveLines(o).filter((l) => l.tag !== "obs").reduce((n, l) => n + l.qty, 0), 0), [orders]);
 
   async function confirm() {
@@ -100,7 +102,7 @@ export default function CancelComandaSheet({ comanda, orders, services, pending,
       }
     >
       <div className="flex flex-col gap-4">
-        {joinedWith.length > 0 ? (
+        {joinedWith.length > 0 || shared ? (
           <p role="alert" className="rounded-lg border border-orange-300/40 bg-orange-300/10 px-3 py-2 text-sm text-orange-100">
             {problem}
           </p>

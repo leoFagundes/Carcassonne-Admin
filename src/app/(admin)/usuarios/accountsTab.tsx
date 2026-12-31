@@ -80,7 +80,7 @@ function PromoteDialog({
 
   return createPortal(
     <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
-      <div role="dialog" aria-modal="true" aria-labelledby="promote-title" className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-primary-gold/30 bg-[#15120f] p-5 shadow-[0_20px_60px_rgba(0,0,0,0.6)]">
+      <div role="dialog" aria-modal="true" aria-labelledby="promote-title" className="modal-skin flex w-full max-w-md flex-col gap-4 rounded-2xl border border-primary-gold/30 bg-[#15120f] p-5 shadow-[0_20px_60px_rgba(0,0,0,0.6)]">
         <div className="flex items-start justify-between gap-3">
           <span className="flex items-center gap-2.5">
             <span className={`flex h-10 w-10 items-center justify-center rounded-full ${step === 1 ? "bg-primary-gold/15 text-primary-gold" : "bg-yellow-500/15 text-yellow-300"}`}>
@@ -215,7 +215,7 @@ function DeleteDialog({ account, onCancel, onConfirm }: { account: AccountRow; o
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-title"
-        className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-invalid-color/40 bg-[#15120f] p-5 shadow-[0_20px_60px_rgba(0,0,0,0.6)]"
+        className="modal-skin flex w-full max-w-md flex-col gap-4 rounded-2xl border border-invalid-color/40 bg-[#15120f] p-5 shadow-[0_20px_60px_rgba(0,0,0,0.6)]"
       >
         <div className="flex items-start justify-between gap-3">
           <span className="flex items-center gap-2.5">

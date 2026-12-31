@@ -45,7 +45,7 @@ export function contaLines(conta: Conta): ListingLine[] {
   for (const r of conta.rows) {
     if (r.adjust === "cancelar") continue;
     if (r.type === "combo") {
-      out.push({ code: null, ...(r.partCodes ? { partCodes: r.partCodes } : {}), qty: r.qty, label: r.label, grossCents: r.grossCents, discountCents: r.discountCents, netCents: r.netCents, note: r.detail ? `combo: ${r.detail}` : "combo" });
+      out.push({ code: null, ...(r.partCodes ? { partCodes: r.partCodes } : {}), qty: r.qty, label: r.label, grossCents: r.grossCents, discountCents: r.discountCents, netCents: r.netCents, note: [r.detail ? `combo: ${r.detail}` : "combo", r.share?.note].filter(Boolean).join(" · ") });
       continue;
     }
     const line: ListingLine = {
@@ -55,9 +55,9 @@ export function contaLines(conta: Conta): ListingLine[] {
       grossCents: r.grossCents,
       discountCents: r.discountCents,
       netCents: r.netCents,
-      note: [r.detail, adjustNote(r)].filter(Boolean).join(" · "),
+      note: [r.detail, adjustNote(r), r.share?.note].filter(Boolean).join(" · "),
     };
-    if (r.type === "item" && !r.adjust && !r.auto) {
+    if (r.type === "item" && !r.adjust && !r.auto && !r.share) {
       const key = `${line.code ?? ""}|${r.label}|${r.detail}|${r.grossCents / r.qty}`;
       const cur = plain.get(key);
       if (cur) {
@@ -79,11 +79,14 @@ export function dayItems(contas: Conta[]): DayItem[] {
   for (const c of contas)
     for (const r of c.rows) {
       if (r.adjust === "cancelar") continue;
-      const code = codeOf(r);
-      const label = r.type === "entrada" ? "Entrada" : r.label;
-      const key = r.type === "entrada" ? "entrada" : r.type === "combo" ? `combo|${label}` : `${code ?? ""}|${label}`;
+      // Parte de um item de outra conta: soma no item de lá, sem contar mais uma unidade
+      const part = r.share?.dir === "in";
+      const type = part ? r.share!.of : r.type;
+      const code = type === "item" ? codeOf(r) : null;
+      const label = type === "entrada" ? "Entrada" : r.label;
+      const key = type === "entrada" ? "entrada" : type === "combo" ? `combo|${label}` : `${code ?? ""}|${label}`;
       const cur = map.get(key) ?? { code, label, qty: 0, grossCents: 0, netCents: 0 };
-      map.set(key, { ...cur, qty: cur.qty + r.qty, grossCents: cur.grossCents + r.grossCents, netCents: cur.netCents + r.netCents });
+      map.set(key, { ...cur, qty: cur.qty + (part ? 0 : r.qty), grossCents: cur.grossCents + r.grossCents, netCents: cur.netCents + r.netCents });
     }
   return [...map.values()].sort((a, b) => {
     if (a.code !== null && b.code !== null && a.code !== b.code) return a.code - b.code;

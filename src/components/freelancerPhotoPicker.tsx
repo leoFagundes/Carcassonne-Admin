@@ -160,7 +160,7 @@ export default function FreelancerPhotoPicker({
         noPadding
         patternCloseButton={false}
       >
-        <div className="bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-[95vw] max-w-[560px] max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+        <div className="modal-skin bg-secondary-black/95 border border-primary-gold/20 rounded-2xl w-[95vw] max-w-[560px] max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
           <div className="flex items-center justify-between px-5 py-3 border-b border-primary-gold/10 shrink-0">
             <span className="text-sm font-semibold text-primary-gold/70">
               Escolher foto do mural

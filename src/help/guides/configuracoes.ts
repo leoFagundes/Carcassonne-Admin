@@ -16,7 +16,7 @@ export const configuracoesGuides: Guide[] = [
     points: [
       "**Estatísticas**: Reservas, Aluguel, Links, E-mails e Banco de dados.",
       "**Configurações**: subabas **Reservas**, **Aluguel** e **Geral**.",
-      "**Temas**: o visual de datas especiais. **E-mails**: os e-mails que o site manda.",
+      "**Temas**: em **Temas sazonais**, o visual de datas especiais; em **Janelas do admin**, a cor das janelas que abrem por cima da tela. **E-mails**: os e-mails que o site manda.",
       "No fim da página, o editor do mural.",
     ],
     keywords: ["configurações", "ajustes", "preferências"],
@@ -41,6 +41,21 @@ export const configuracoesGuides: Guide[] = [
     ],
     keywords: ["onde fica", "configurar", "engrenagem"],
     link: CONF_RES,
+  },
+  {
+    id: "cor-das-janelas-admin",
+    area: "configuracoes",
+    section: "Onde fica cada coisa",
+    title: "Mudar a cor das janelas do admin",
+    summary: "O fundo das gavetas e dos avisos que abrem por cima da tela, em nove cores.",
+    steps: [
+      "Em **Configurações**, abra **Temas** e a aba **Janelas do admin**.",
+      "Para ver antes, toque em **Abrir exemplo** no cartão da cor: a janela abre naquela cor, sem mudar nada.",
+      "Toque na cor (ou em **Usar esta cor**, no exemplo). A troca é gravada na hora.",
+    ],
+    points: ["Vale para todos os usuários do admin, em todos os aparelhos. O site do cliente não muda.", "**Original** volta ao visual de sempre."],
+    keywords: ["cor", "modal", "janela", "gaveta", "tema", "fundo", "visual do admin"],
+    link: { href: "/carcassonne?tab=temas", label: "Abrir os Temas" },
   },
 
   // ── Reservas ──
@@ -217,16 +232,19 @@ export const configuracoesGuides: Guide[] = [
     area: "configuracoes",
     section: "Regras de reserva",
     title: "Deixar o cliente alterar a própria reserva",
-    summary: "Em Minhas reservas, depois de consultar pelo e-mail e telefone, o cliente muda pessoas, horário, nome ou observação. Desligado por padrão.",
+    summary: "Em Consultar / Editar, com o código do e-mail, o cliente muda pessoas, horário, nome ou observação. Desligado por padrão.",
     steps: [
       "Em Configurações → **Ajustes → Reservas**, no bloco **Cliente**, quadro **Cliente altera a reserva**, ligue a opção.",
       "Marque o que o cliente pode alterar: **Quantidade de pessoas**, **Horário**, **Nome** e **Observação**.",
       "Toque em **Salvar**.",
     ],
     points: [
-      "O cliente consulta em **Minhas reservas** com o e-mail e o telefone da reserva e toca em **Alterar reserva**. O código não muda, e cancelar continua pedindo o código do e-mail.",
+      "Com a opção ligada, o link **Consultar** da página de reserva vira **Consultar / Editar**. O cliente digita o **código** que chegou no e-mail e toca em **Alterar reserva**. O código não muda.",
+      "Pelo e-mail e telefone dá só para ver a reserva: sem o código, nada muda. **Cancelar** continua numa página separada, que serve só para cancelar.",
+      "No celular em que a reserva foi feita, o cartão **Sua reserva** mostra **Alterar reserva** e já leva o código preenchido.",
       "Antes de mexer, o cliente vê os limites: até quando dá para alterar, quantas pessoas a reserva pode ter (máximo por reserva e lugares livres no dia) e os horários disponíveis.",
       "Passou da lotação do dia ou do máximo por reserva, o + trava e o site avisa (para mais pessoas, falar com o pub). Horário só entre os da lista; dá para alterar até o horário da reserva.",
+      "Reserva feita pela equipe acima do máximo (ex.: 30 pessoas com máximo de 24): o cliente não consegue aumentar e, ao diminuir, vai direto para o máximo. O número é o de **Configurações**, na hora da mudança.",
       "Reserva cancelada ou com check-in não pode ser alterada.",
       "Em Reservas, a reserva alterada mostra **Alterada pelo cliente** com a data e o que mudou (ex.: Pessoas: 4 → 3).",
     ],

@@ -52,8 +52,8 @@ const timeSP = (value: number) =>
   new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** O papel da curiosidade: título (setor ou impressora), de onde veio, a curiosidade e o fim. */
-export function curiosityLayout(o: { title: string; subtitle: string; text: string; cols: number; now: number; feed: number }): TicketLine[] {
-  const lines: TicketLine[] = [];
+export function curiosityLayout(o: { title: string; subtitle: string; text: string; cols: number; now: number; feed: number; topFeed?: number }): TicketLine[] {
+  const lines: TicketLine[] = o.topFeed ? [{ kind: "feed", lines: o.topFeed }] : [];
   const add = (t: string, opts: { align?: "center"; bold?: boolean; big?: boolean } = {}) => lines.push({ kind: "text", text: plainText(t), ...opts });
   for (const l of wrap(o.title.toUpperCase(), Math.floor(o.cols / 2))) add(l, { align: "center", big: true, bold: true });
   for (const l of wrap(o.subtitle, o.cols)) add(l, { align: "center" });
@@ -83,8 +83,27 @@ export function jobLines(job: PrintJob, printer: PrinterConfig | null, now = Dat
       cols,
       now: job.createdAt ?? now,
       feed: printer?.style.feed ?? 3,
+      topFeed: printer?.style.topFeed,
     });
   return ticketLayout(job, cols, now, printer?.style);
+}
+
+/** Conta de exemplo para a prévia e o teste dos ajustes (sai marcada TESTE). */
+export function sampleBill(now: number): PrintJob {
+  return {
+    ...sampleJob("Caixa", now),
+    items: [],
+    bill: [
+      { left: "2x Chopp Pilsen 500ml", right: "36,00" },
+      { left: "1x Pizza 1/2 Calabresa + 1/2 Frango Cremoso (Grande)", right: "89,90" },
+      { left: "> Borda de catupiry", right: "12,00", sub: true },
+      { left: "1x Suco de Laranja", right: "14,00" },
+      { rule: true },
+      { left: "Subtotal", right: "151,90" },
+      { left: "Serviço 10%", right: "15,19" },
+      { left: "TOTAL", right: "R$ 167,09", bold: true },
+    ],
+  };
 }
 
 /** Comanda de exemplo para o teste dos ajustes (sai marcada TESTE: a cozinha não prepara). */

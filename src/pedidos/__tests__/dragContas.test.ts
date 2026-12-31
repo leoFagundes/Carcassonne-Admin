@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NEW_GRUPO, moveOptions, planDrop, planTableMove, scopeCalls, type DragItem, type DropTarget, type Scope } from "../dragContas";
+import { NEW_GRUPO, isHome, moveOptions, planDrop, planTableMove, scopeCalls, type DragItem, type DropTarget, type Scope } from "../dragContas";
 import type { PendingConta } from "../pendingConta";
 
 const pend = (id: string, comandaIds: string[], extra: Partial<PendingConta> = {}): PendingConta => ({
@@ -171,10 +171,39 @@ describe("arrastar: mesas", () => {
 });
 
 describe("arrastar: o que não aceita", () => {
-  it("conta com pagamento lançado (origem ou destino)", () => {
+  it("conta com pagamento lançado: ninguém sai, mas outra comanda (ou conta inteira) entra", () => {
     const paid = [{ ...pAB, payments: [{ id: "x", method: "pix", amountCents: 100, at: 0, byName: "", payer: "" }] } as unknown as PendingConta, g1, g2];
-    expect(drop(com("c"), { kind: "comanda", id: "a" }, paid)).toMatchObject({ ok: false, reason: expect.stringContaining("pagamento") });
+    expect(show(ok(drop(com("c"), { kind: "comanda", id: "a" }, paid)).after)).toEqual(["-: a+b+c"]);
+    const whole = ok(drop({ kind: "conta", pendingId: "pCDE" }, { kind: "conta", pendingId: "pAB" }, [paid[0], pend("pCDE", ["c", "d", "e"])]));
+    // Entraram mais do que já tinha: o pagamento continua na conta dele
+    const { calls, drop: gone } = scopeCalls(whole.after, [paid[0], pend("pCDE", ["c", "d", "e"])]);
+    expect([calls[0].plans.map((p) => p.pending?.id), gone.map((p) => p.id)]).toEqual([["pAB"], ["pCDE"]]);
     expect(drop(com("a"), { kind: "sozinha" }, paid)).toMatchObject({ ok: false, reason: expect.stringContaining("pagamento") });
+  });
+
+  it("item dividido: só quem participa da divisão fica; as outras saem e novas entram", () => {
+    const out = { id: "s", dir: "out", key: "k", lineId: "k", comandaId: "g", number: 3002, ownW: 1, to: [{ comandaId: "f", number: 3001, w: 1, cents: 1, serviceBaseCents: 0 }] };
+    const part = { id: "s", dir: "in", comandaId: "f", label: "Chopp", of: "item", qty: 1, cents: 1, serviceBaseCents: 0, fromId: "g", fromNumber: 3002, wholeCents: 2 };
+    const list = [pAB, { ...g1, options: { ...g1.options, shared: [part] } }, { ...g2, options: { ...g2.options, shared: [out] } }] as PendingConta[];
+    expect(show(ok(drop(com("h"), { kind: "sozinha" }, list)).after)).toEqual(["G: f | g", "-: h"]);
+    expect(show(ok(drop(com("c"), { kind: "conta", pendingId: "g2" }, list)).after)).toEqual(["G: f | g+h+c"]);
+    for (const id of ["f", "g"]) expect(drop(com(id), { kind: "sozinha" }, list)).toMatchObject({ ok: false, reason: expect.stringContaining("item dividido") });
+    expect(planTableMove("g", 9, { open, pendings: list })).toMatchObject({ ok: false });
+    expect(planTableMove("h", 9, { open, pendings: list })).toMatchObject({ ok: true });
+    expect(drop({ kind: "conta", pendingId: "g2" }, { kind: "sozinha" }, list)).toMatchObject({ ok: false });
+    expect(moveOptions("g", { open, pendings: list }).blocked).toContain("item dividido");
+    expect(moveOptions("h", { open, pendings: list }).blocked).toBeNull();
+    // Formar subconta com quem está presa também a tiraria da conta
+    const three = [pAB, list[1], { ...list[2], comandaIds: ["g", "h", "c"] }];
+    expect(drop(com("h"), { kind: "comanda", id: "g" }, three)).toMatchObject({ ok: false });
+    expect(drop(com("h"), { kind: "comanda", id: "c" }, three)).toMatchObject({ ok: true });
+  });
+  it("mesa com duas contas pagas não vira uma só; com uma, entra nela", () => {
+    const pay = [{ id: "x", amountCents: 1 }] as unknown as PendingConta["payments"];
+    const c = pend("pC", ["c"], { payments: pay });
+    const mesa: [DragItem, DropTarget] = [{ kind: "mesa", table: 2 }, { kind: "mesa", table: 1 }];
+    expect(drop(...mesa, [{ ...pAB, payments: pay }, c])).toMatchObject({ ok: false, reason: expect.stringContaining("mais de uma conta") });
+    expect(show(ok(drop(...mesa, [{ ...pAB, payments: pay }])).after)).toEqual(["-: a+b+c+d+e"]);
   });
 
   it("a própria conta", () => {
@@ -232,9 +261,8 @@ describe("arrastar: conta separada no grupo de uma conta junta", () => {
   it("conta impressa que não muda por dentro continua impressa", () => {
     expect(ok(sub(com("c"), [pend("pAB", ["a", "b"], { printedAt: 1 }), g1, g2])).printed).toEqual([]);
   });
-  it("com pagamento lançado também aceita (a conta paga não muda); entrar nela, não", () => {
+  it("com pagamento lançado também aceita (a conta paga não muda)", () => {
     expect(show(ok(sub(com("c"), [paidAB, g1, g2])).after)).toEqual([`${NEW_GRUPO}: a+b | c`]);
-    expect(drop(com("c"), { kind: "conta", pendingId: "pAB" }, [paidAB, g1, g2])).toMatchObject({ ok: false });
     expect(sub(com("a"), [paidAB, g1, g2])).toMatchObject({ ok: false });
   });
   it("comanda da própria conta: cada uma na sua, no mesmo grupo", () => {
@@ -363,9 +391,9 @@ describe("mover para (sem arrastar)", () => {
     expect(r.options).toEqual([]);
   });
 
-  it("destino com pagamento fica de fora", () => {
+  it("destino com pagamento também aparece (a tela confirma antes)", () => {
     const paid = pend("pAB", ["a", "b"], { payments: [{ id: "x", method: "pix", cents: 100, at: 1, byName: "" }] as unknown as PendingConta["payments"] });
-    expect(labels(opts("c", [paid, g1, g2]), "juntar")).not.toContain("Juntar na conta de 1001 + 1002");
+    expect(labels(opts("c", [paid, g1, g2]), "juntar")).toContain("Juntar na conta de 1001 + 1002");
   });
 });
 
@@ -422,5 +450,22 @@ describe("arrastar: a conta junta inteira", () => {
     const paid = pend("pAB", ["a", "b"], { payments: [{ id: "x", method: "pix", cents: 100, at: 1, byName: "" }] as unknown as PendingConta["payments"] });
     expect(drop(conta("pAB"), { kind: "comanda", id: "c" }, [paid, g1, g2])).toMatchObject({ ok: false });
     expect(drop(conta("pAB"), { kind: "mesa", table: 2 }, [paid, g1, g2])).toMatchObject({ ok: false });
+  });
+});
+
+describe("arrastar: o lugar de onde saiu", () => {
+  const home = (item: DragItem, target: DropTarget, ids: string[]) => isHome(item, target, ids, base);
+  it("a própria comanda, a conta e a mesa dela são o lugar de saída", () => {
+    expect(home(com("f"), { kind: "comanda", id: "f" }, ["f"])).toBe(true);
+    expect(home(com("g"), { kind: "conta", pendingId: "g2" }, ["g"])).toBe(true);
+    expect(home(com("c"), { kind: "mesa", table: 1, ids: ["a", "b", "c"] }, ["c"])).toBe(true);
+    expect(home({ kind: "conta", pendingId: "pAB" }, { kind: "comanda", id: "a" }, ["a", "b"])).toBe(true);
+  });
+  it("outra comanda, outra conta, o grupo e as faixas não são", () => {
+    expect(home(com("g"), { kind: "comanda", id: "h" }, ["g"])).toBe(false);
+    expect(home(com("g"), { kind: "conta", pendingId: "g1" }, ["g"])).toBe(false);
+    expect(home(com("g"), { kind: "nova", grupo: "G" }, ["g"])).toBe(false);
+    expect(home(com("g"), { kind: "sozinha" }, ["g"])).toBe(false);
+    expect(home(com("c"), { kind: "mesa", table: 2, ids: ["d", "e"] }, ["c"])).toBe(false);
   });
 });

@@ -71,6 +71,7 @@ function Row({
   onAdjust,
   onUndoCombo,
   onRemoveAdded,
+  onUndoShare,
   flash = false,
 }: {
   row: BillRow;
@@ -81,11 +82,14 @@ function Row({
   onAdjust: (row: BillRow) => void;
   onUndoCombo: (row: BillRow) => void;
   onRemoveAdded?: (row: BillRow) => void;
+  onUndoShare?: (row: BillRow) => void;
 }) {
   const added = addedLineId(row.lineId) !== null;
   const canceled = row.adjustment?.mode === "cancelar";
   // Entrada que um combo lançado já cobre não tem o que ajustar (o ajuste é no combo)
-  const clickable = canAdjust && row.type !== "combo" && row.auto !== "combo";
+  const clickable = canAdjust && row.type !== "combo" && row.auto !== "combo" && row.share?.dir !== "in";
+  // Alguém de outra conta já pagou a parte: não dá mais para desfazer
+  const canUndoShare = row.share?.dir === "out" && !row.share.to.some((t) => t.fixed) && !!onUndoShare;
   const body = (
     <>
       <span
@@ -129,6 +133,7 @@ function Row({
             )}
           </span>
         )}
+        {row.share && <span className="text-xs text-sky-200/85">{row.share.note}</span>}
         {row.auto === "consumo" && (
           <span className="text-xs text-emerald-300/85">
             Desconto por consumo · −{formatBRL(row.discountCents)}
@@ -177,6 +182,17 @@ function Row({
       ) : (
         <div className={cls}>{body}</div>
       )}
+      {canUndoShare && (
+        <button
+          type="button"
+          onClick={() => onUndoShare?.(row)}
+          aria-label={`Desfazer a divisão de ${row.label} com a outra conta`}
+          title="Desfazer a divisão com a outra conta"
+          className="flex w-10 shrink-0 cursor-pointer items-center justify-center text-sky-200/70 hover:bg-sky-200/10 hover:text-sky-100"
+        >
+          <LuUndo2 size={15} />
+        </button>
+      )}
       {added && onRemoveAdded && (
         <button
           type="button"
@@ -218,6 +234,8 @@ type Props = {
   /** Abre "Pôr na conta" (item do cardápio ou avulso, só na conta). */
   onAddToBill?: () => void;
   onRemoveAdded?: (row: BillRow) => void;
+  /** Desfaz a divisão da linha com outra conta do grupo. */
+  onUndoShare?: (row: BillRow) => void;
   /** Modelos de desconto ativos e quantos ajustes cada um pôs nesta conta. */
   templates?: { t: DiscountTemplate; applied: number }[];
   onToggleTemplate?: (t: DiscountTemplate) => void;
@@ -244,6 +262,7 @@ export default function BillLines({
   onRemoveContaAdjustment,
   onAddToBill,
   onRemoveAdded,
+  onUndoShare,
   templates = [],
   onToggleTemplate,
 }: Props) {
@@ -298,7 +317,7 @@ export default function BillLines({
                 )}
                 <ul className="divide-y divide-primary-gold/[0.07] py-1">
                   {g.rows.map((r) => (
-                    <Row key={r.key} row={r} number={null} canAdjust={canAdjust} onAdjust={onAdjust} onUndoCombo={onUndoCombo} onRemoveAdded={onRemoveAdded} flash={!!change?.rowKeys.includes(r.key)} />
+                    <Row key={r.key} row={r} number={null} canAdjust={canAdjust} onAdjust={onAdjust} onUndoCombo={onUndoCombo} onRemoveAdded={onRemoveAdded} onUndoShare={onUndoShare} flash={!!change?.rowKeys.includes(r.key)} />
                   ))}
                 </ul>
               </section>

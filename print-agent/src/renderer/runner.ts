@@ -53,7 +53,7 @@ import {
 import { ipcErrorMessage, type AgentApi, type AgentInfo } from "../shared/ipc";
 import { ALL_SECTORS, areaFor, fromRemote, type AgentSettings, type PrinterConfig } from "../shared/settings";
 import { printersDownWithJobs, type LiveHealth } from "../shared/status";
-import { curiosityLayout, jobLines, pickCuriosity, sampleJob } from "../shared/testPrints";
+import { curiosityLayout, jobLines, pickCuriosity, sampleBill, sampleJob } from "../shared/testPrints";
 
 /** Repete o aviso de impressora fora (com pedido esperando) a cada 3 min. */
 const ALERT_REPEAT_MS = 3 * 60_000;
@@ -490,15 +490,16 @@ export class Runner {
       cols: areaFor(printer).width,
       now: Date.now(),
       feed: printer.style.feed,
+      topFeed: printer.style.topFeed,
     });
     await this.printTest(printer, lines);
   }
 
-  /** Teste dentro da edição: comanda de exemplo com os ajustes da tela (mesmo sem salvar). */
-  async testStyle(printer: PrinterConfig): Promise<void> {
+  /** Teste dentro da edição: comanda (ou conta) de exemplo com os ajustes da tela (mesmo sem salvar). */
+  async testStyle(printer: PrinterConfig, bill = false): Promise<void> {
     const sector = printer.sectors.find((s) => s !== ALL_SECTORS) ?? printer.name;
     const now = Date.now();
-    await this.printTest(printer, ticketLayout(sampleJob(sector, now), areaFor(printer).width, now, printer.style), true);
+    await this.printTest(printer, ticketLayout(bill ? sampleBill(now) : sampleJob(sector, now), areaFor(printer).width, now, printer.style), true);
   }
 
   private async printTest(printer: PrinterConfig, lines: TicketLine[], draft = false): Promise<void> {

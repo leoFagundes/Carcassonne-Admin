@@ -20,12 +20,12 @@ export interface PublicReserve {
 
 /**
  * Reserva achada pela consulta de e-mail + telefone: só para ver. Sem o id e
- * sem o código: o código é o que cancela (vem no e-mail), e com o id dava para
+ * sem o código: o código é o que altera e cancela (vem no e-mail), e com o id dava para
  * pedir o código pela lista "Neste aparelho".
  */
 export type ContactReserve = Omit<PublicReserve, "id" | "code">;
 
-/** Tira o id e o código (o que permitiria cancelar). */
+/** Tira o id e o código (o que permitiria alterar ou cancelar). */
 export function toContactReserve(r: PublicReserve): ContactReserve {
   return { date: r.date, time: r.time, firstName: r.firstName, adults: r.adults, childs: r.childs, status: r.status, arrived: r.arrived };
 }
@@ -100,7 +100,7 @@ export function contactMatches(raw: unknown, email: string, phone: string): bool
 }
 
 /** Reservas de hoje em diante primeiro as mais próximas. */
-export function sortUpcoming(list: PublicReserve[], today: string): PublicReserve[] {
+export function sortUpcoming<T extends PublicReserve>(list: T[], today: string): T[] {
   return list.filter((r) => r.date >= today).sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 }
 
