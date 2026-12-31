@@ -12,7 +12,8 @@
  */
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import { LuChevronLeft, LuChevronRight, LuPackage, LuSearch, LuStar, LuX } from "react-icons/lu";
-import { EXTRA_PREFIX, matchesSearch, unavailableWord, type LaunchCombo, type LaunchGroup, type LaunchItem, type LaunchMenu } from "@/pedidos/orders";
+import { searchMenu } from "@/pedidos/menuSearch";
+import { EXTRA_PREFIX, isCodeTerm, matchesCode, unavailableWord, type LaunchCombo, type LaunchGroup, type LaunchItem, type LaunchMenu } from "@/pedidos/orders";
 import { directHalf, parseHalfTerm } from "@/pedidos/halfPizza";
 import { parseQtyTerm } from "@/pedidos/quick";
 import { formatBRL } from "@/rental/money";
@@ -66,9 +67,12 @@ function Count({ n }: { n: number | undefined }) {
 const halfBtn =
   "flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-sky-300/30 text-sm font-bold text-sky-200/85 transition-colors hover:border-sky-300/60 hover:bg-sky-300/10 active:bg-sky-300/15 disabled:cursor-default disabled:opacity-40";
 
+/** Achado pela descrição: o trecho que bateu, para dar para entender por que o item apareceu. */
+const NoteHit = ({ children }: { children: string }) => <span className="mt-1 line-clamp-2 text-[13px] leading-snug text-primary-gold/80 [overflow-wrap:anywhere]">{children}</span>;
+
 type HoldProps = { onInfo?: () => void; vibrate?: boolean };
 
-function ItemRow({ group, counts, onAdd, onHalf, disabled, onInfo, vibrate }: { group: LaunchGroup; counts: Map<number, number>; onAdd: (e: LaunchItem) => void; onHalf?: (e: LaunchItem) => void; disabled?: boolean } & HoldProps) {
+function ItemRow({ group, note, counts, onAdd, onHalf, disabled, onInfo, vibrate }: { group: LaunchGroup; /** Busca: o trecho da descrição que bateu. */ note?: string; counts: Map<number, number>; onAdd: (e: LaunchItem) => void; onHalf?: (e: LaunchItem) => void; disabled?: boolean } & HoldProps) {
   const hold = useHold(onInfo, vibrate);
   const hint = onInfo ? HOLD_HINT : undefined;
   const single = group.options.length === 1 ? group.options[0] : null;
@@ -97,6 +101,7 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled, onInfo, vibrate }: { 
               {group.subtype && <span>{group.subtype}</span>}
               {single.soldOut ? <span className="font-semibold text-orange-300">{single.offMenu ? "Indisponível" : "em falta"}</span> : extrasHint(single) && <span className="text-sky-200">{extrasHint(single)}</span>}
             </span>
+            {note && <NoteHit>{note}</NoteHit>}
           </span>
           <Count n={counts.get(single.code)} />
           <span className="shrink-0 text-[15px] font-semibold text-primary-gold tabular-nums">{formatBRL(single.priceCents)}</span>
@@ -116,6 +121,7 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled, onInfo, vibrate }: { 
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <span className="text-[15px] font-medium text-primary-gold/95">{group.name}</span>
           <span className="mt-0.5 text-[13px] text-primary-gold/80">{halfArmed ? <span className="text-sky-200/80">Meio a meio: toque no tamanho</span> : group.subtype}</span>
+          {note && <NoteHit>{note}</NoteHit>}
         </span>
         {canHalf && (
           <button
@@ -174,7 +180,7 @@ function ItemRow({ group, counts, onAdd, onHalf, disabled, onInfo, vibrate }: { 
   );
 }
 
-function ComboRow({ combo, count, onAdd, disabled, onInfo, vibrate }: { combo: LaunchCombo; count?: number; onAdd: () => void; disabled?: boolean } & HoldProps) {
+function ComboRow({ combo, note, count, onAdd, disabled, onInfo, vibrate }: { combo: LaunchCombo; note?: string; count?: number; onAdd: () => void; disabled?: boolean } & HoldProps) {
   const hold = useHold(onInfo, vibrate);
   return (
     <li className={holdLi} {...hold}>
@@ -193,6 +199,7 @@ function ComboRow({ combo, count, onAdd, disabled, onInfo, vibrate }: { combo: L
           <span className="mt-0.5 text-[13px] text-primary-gold/80">
             <span className="font-mono">{combo.code}</span> · {combo.soldOut ? <span className="font-semibold text-orange-300">em falta</span> : combo.slots.map((s) => (s.qty > 1 ? `${s.qty}x ${s.label}` : s.label)).join(" + ")}
           </span>
+          {note && <NoteHit>{note}</NoteHit>}
         </span>
         <Count n={count} />
         <span className="shrink-0 text-[15px] font-semibold text-primary-gold tabular-nums">{formatBRL(combo.priceCents)}</span>
@@ -242,15 +249,8 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
     if (el && el.getBoundingClientRect().top < parseFloat(getComputedStyle(el).scrollMarginTop)) el.scrollIntoView({ block: "start" });
   }, [active]);
 
-  // Busca: grupos de todas as categorias com alguma variação que bate
-  const found = useMemo(() => {
-    if (!searching) return null;
-    const groups = menu.categories.flatMap((c) =>
-      c.groups.filter((g) => g.options.some((o) => matchesSearch(`${g.name} ${o.name}`, o.code, term))).map((g) => ({ ...g, options: g.options.filter((o) => matchesSearch(`${g.name} ${o.name}`, o.code, term)) })),
-    );
-    const combos = menu.combos.filter((c) => matchesSearch(c.name, c.code, term));
-    return { groups, combos };
-  }, [menu, term, searching]);
+  // Busca em todas as categorias: nome, código e, embaixo, quem só bate pela descrição ou observação
+  const found = useMemo(() => (searching ? searchMenu(menu, term, info) : null), [menu, term, searching, info]);
 
   // Quantos de cada categoria já estão na comanda (bolinha na grade)
   const inCategory = useMemo(() => {
@@ -283,8 +283,13 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
               }
               return;
             }
-            const list = found ? [...found.groups.flatMap((g) => g.options), ...found.combos] : [];
-            const exact = /^\d+$/.test(t) ? list.find((o) => String(o.code) === t) : undefined;
+            const byCode = isCodeTerm(t);
+            const named = found ? [...found.groups.flatMap((g) => g.options), ...found.combos] : [];
+            // Número no Enter é sempre código: o "310 ml" do nome aparece na lista, mas só entra tocando
+            const list = byCode ? named.filter((o) => matchesCode(o.code, t)) : named;
+            // Achado só pela descrição: também não lança (quem busca assim está escolhendo, não pedindo)
+            if (!list.length && (named.length || (found && found.groupsByText.length + found.combosByText.length > 0))) return setError(byCode ? `Nenhum código ${t}: toque no item (ou digite o código dele).` : "Encontrado pela descrição: toque no item (ou digite o código).");
+            const exact = byCode ? list.find((o) => String(o.code) === t) : undefined;
             const msg = onSubmitSearch(t, exact ?? (list.length === 1 ? list[0] : null), qty);
             if (msg) setError(msg);
             else {
@@ -316,8 +321,8 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
               disabled={disabled}
               autoComplete="off"
               enterKeyHint="search"
-              placeholder="Buscar item ou código"
-              aria-label="Buscar item ou código"
+              placeholder={info ? "Item, código ou descrição" : "Buscar item ou código"}
+              aria-label={info ? "Buscar item por nome, código ou descrição" : "Buscar item ou código"}
               className="min-w-0 flex-1 bg-transparent text-base text-primary-gold outline-none placeholder:text-primary-gold/55"
             />
             {qty > 1 && searching && <span className="shrink-0 rounded-md bg-primary-gold/15 px-1.5 py-0.5 text-[13px] font-bold text-primary-gold tabular-nums">{qty}×</span>}
@@ -367,7 +372,7 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
       </div>
 
       {pair ? null : found ? (
-        found.groups.length + found.combos.length === 0 ? (
+        found.groups.length + found.combos.length + found.groupsByText.length + found.combosByText.length === 0 ? (
           <p className="rounded-xl border border-dashed border-primary-gold/20 px-4 py-6 text-center text-sm text-primary-gold/80">Nada encontrado para “{term.trim()}”.</p>
         ) : (
           <ul className="flex flex-col gap-2">
@@ -376,6 +381,12 @@ const MenuBrowser = forwardRef<HTMLInputElement, Props>(function MenuBrowser({ m
             ))}
             {found.combos.map((c) => (
               <ComboRow key={c.code} combo={c} count={counts.get(c.code)} onAdd={() => onAddCombo(c)} disabled={disabled} onInfo={comboInfo(c)} vibrate={vibrate} />
+            ))}
+            {found.groupsByText.map(({ group: g, text }) => (
+              <ItemRow key={g.itemId} group={g} note={text} counts={counts} onAdd={onAddItem} onHalf={onAddHalf} disabled={disabled} onInfo={groupInfo(g)} vibrate={vibrate} />
+            ))}
+            {found.combosByText.map(({ combo: c, text }) => (
+              <ComboRow key={c.code} combo={c} note={text} count={counts.get(c.code)} onAdd={() => onAddCombo(c)} disabled={disabled} onInfo={comboInfo(c)} vibrate={vibrate} />
             ))}
           </ul>
         )

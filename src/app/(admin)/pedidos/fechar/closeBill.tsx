@@ -46,7 +46,7 @@ import type {
   fetchStaffMonth,
   updatePendingConta,
 } from "@/services/repositories/ContaRepository";
-import type { deleteTableSplit, subscribeTableSplits } from "@/services/repositories/TableSplitRepository";
+import type { deleteTableSplit, subscribeRecentTableSplits, subscribeTableSplits } from "@/services/repositories/TableSplitRepository";
 import type { MenuPick } from "./addToBill";
 import ContaBlock, { type ContaHandle, type ContaSummary, type GroupShare } from "./contaBlock";
 import CloseAllSheet from "./closeAllSheet";
@@ -74,6 +74,8 @@ export type CloseServices = {
   deletePendingConta: typeof deletePendingConta;
   openEmptyComanda: typeof openEmptyComanda;
   subscribeTableSplits: typeof subscribeTableSplits;
+  /** Ao vivo: o que já foi recebido na mesa (Lançar → Dividir conta). */
+  subscribeRecentTableSplits?: typeof subscribeRecentTableSplits;
   deleteTableSplit: typeof deleteTableSplit;
   /** Aniversariante na comanda (a entrada sai pela regra). */
   setComandaAniversariante?: typeof setComandaAniversariante;

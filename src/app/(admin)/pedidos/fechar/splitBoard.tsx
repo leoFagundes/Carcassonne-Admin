@@ -33,7 +33,8 @@ type Props = {
   groupOf?: (row: BillRow) => string;
   units: boolean;
   help: string;
-  onPay: () => void;
+  /** Sem ele, o quadro fica sem o pé (a tela tem o seu, com os totais). */
+  onPay?: () => void;
 };
 
 const money = (c: number) => (c / 100).toFixed(2).replace(".", ",");
@@ -191,7 +192,7 @@ export default function SplitBoard({ rows, columns, totals, weightsOf, onWeights
       </ul>
 
       {/* Total de cada um, sempre à vista no pé do quadro */}
-      <div className="sticky bottom-0 flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-b-2xl border-t border-primary-gold/20 bg-[#1b1713] px-3 py-2.5 sm:px-4">
+      {onPay && <div className="sticky bottom-0 flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-b-2xl border-t border-primary-gold/20 bg-[#1b1713] px-3 py-2.5 sm:px-4">
         {columns.map((c, i) => (
           <span key={c.id} className="flex items-baseline gap-1.5 text-sm tabular-nums">
             <span className="text-primary-gold/70">{c.label}</span>
@@ -201,7 +202,7 @@ export default function SplitBoard({ rows, columns, totals, weightsOf, onWeights
         <button type="button" onClick={onPay} className="ml-auto flex h-11 cursor-pointer items-center gap-1.5 rounded-xl bg-primary-gold px-4 text-sm font-bold text-primary-black hover:brightness-105 max-sm:w-full max-sm:justify-center lg:hidden">
           Receber <LuArrowRight size={15} aria-hidden />
         </button>
-      </div>
+      </div>}
     </section>
   );
 }

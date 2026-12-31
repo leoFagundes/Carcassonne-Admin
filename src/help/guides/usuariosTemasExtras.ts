@@ -57,7 +57,7 @@ export const usuariosGuides: Guide[] = [
       "O ícone **Carcassonne** aparece na tela inicial e abre o admin em tela cheia.",
     ],
     points: [
-      "No Android, segurar o ícone mostra atalhos: **Lançar**, **Calculadora**, **Pedidos** e **Caixa**.",
+      "No Android, segurar o ícone mostra atalhos: **Lançar**, **Dividir conta**, **Pedidos** e **Caixa**.",
       "O login continua o mesmo do site; sair da conta vale para o app também.",
       "Atualizações do site chegam sozinhas no app, sem instalar de novo.",
     ],

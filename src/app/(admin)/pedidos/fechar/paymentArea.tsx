@@ -18,6 +18,8 @@ import type { CashMethod } from "@/caixa/types";
 import type { BillResult } from "@/pedidos/bill";
 import { changeCents, MAX_PAYMENTS, nextOpenPart, ofPart, overpayNote, partStatus, type Payment, type SplitMode, type SplitShare } from "@/pedidos/contas";
 import { isStaffPayment, STAFF_METHOD_ID } from "@/pedidos/staffPay";
+import { formsFor } from "@/pedidos/tableSplit";
+import { kindMethod, kindOfMethodId } from "@/pedidos/payKinds";
 import { monthLabel } from "@/caixa/dates";
 import { formatBRL } from "@/rental/money";
 import { useShortcut, useShortcutLabel } from "../shortcuts";
@@ -56,6 +58,8 @@ type Props = {
   byComanda: boolean;
   onAdd: (p: Payment) => void;
   onRemove: (id: string) => void;
+  /** Pagamento da mesa, que só sabe o tipo: a forma do Caixa (Crédito → Crédito Visa). */
+  onForm: (id: string, method: CashMethod) => void;
   /** Os atalhos desta conta valem agora (conta escolhida, sem janela por cima). */
   shortcutsOn?: boolean;
   /** A forma escolhida passou a ser (ou deixou de ser) Descontar do repique. */
@@ -91,7 +95,7 @@ function StaffMonthNote({ name, month, info, thisConta }: { name: string; month:
 }
 
 const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
-  { title = "Pagamento", bill, methods, staff = [], staffMonth, teste = false, mode, onMode, people, onPeople, shares, over = [], absorbedBy = [], payments, remaining, byComanda, onAdd, onRemove, shortcutsOn = false, onStaffMethod, boardOpen, onBoard },
+  { title = "Pagamento", bill, methods, staff = [], staffMonth, teste = false, mode, onMode, people, onPeople, shares, over = [], absorbedBy = [], payments, remaining, byComanda, onAdd, onRemove, onForm, shortcutsOn = false, onStaffMethod, boardOpen, onBoard },
   amountRef,
 ) {
   const valueKey = useShortcutLabel("fechar.valor");
@@ -205,6 +209,9 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
   const partLabels = new Set(parts.map((p) => p.label));
   // Dividida: o pagamento aparece na linha de quem pagou; aqui só o que não é de nenhuma parte
   const loose = divided ? payments.filter((p) => !partLabels.has(p.person)) : payments;
+  // Da mesa vem só o tipo; com mais de uma forma no Caixa, dá para dizer qual foi
+  const toForm = payments.map((p) => ({ p, forms: formsFor(p, methods) })).filter((x) => x.forms.length > 0);
+  const formsLeft = toForm.filter((x) => kindOfMethodId(x.p.methodId)).length;
   const step = "flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-primary-gold/25 text-primary-gold hover:border-primary-gold/60";
 
   return (
@@ -426,6 +433,37 @@ const PaymentArea = forwardRef<HTMLInputElement, Props>(function PaymentArea(
             </li>
           ))}
         </ul>
+      )}
+
+      {toForm.length > 0 && (
+        <div role="group" aria-label="Forma dos pagamentos da mesa" className="flex flex-col gap-1.5 border-t border-primary-gold/12 pt-3">
+          <p className="text-xs leading-snug text-primary-gold/75">{formsLeft > 0 ? "Da mesa vem só o tipo. Escolher a forma é opcional: o que ficar sem ela é separado no Caixa → Fechar dia." : "Pagamentos da mesa, com a forma escolhida."}</p>
+          {toForm.map(({ p, forms }) => {
+            const byKind = kindMethod(p.kind);
+            const known = forms.some((m) => m.id === p.methodId);
+            return (
+              <label key={p.id} className="flex items-center gap-2 text-sm">
+                <span className="min-w-0 flex-1 truncate text-primary-gold/90">
+                  {p.person ? `${short(p.person)} · ` : ""}
+                  <span className="font-semibold tabular-nums text-primary-gold">{formatBRL(p.amountCents)}</span>
+                </span>
+                <select
+                  value={known ? p.methodId : byKind.id}
+                  onChange={(e) => onForm(p.id, forms.find((m) => m.id === e.target.value) ?? byKind)}
+                  aria-label={`Forma do pagamento de ${formatBRL(p.amountCents)}${p.person ? ` ${ofPart(p.person)}` : ""}`}
+                  className={`h-10 w-[55%] min-w-0 shrink-0 cursor-pointer rounded-lg border bg-secondary-black/70 px-2 text-sm outline-none focus:border-primary-gold ${known ? "border-primary-gold/45 font-semibold text-primary-gold" : "border-primary-gold/20 text-primary-gold/75"}`}
+                >
+                  <option value={byKind.id}>{byKind.name} (só o tipo)</option>
+                  {forms.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            );
+          })}
+        </div>
       )}
     </section>
   );

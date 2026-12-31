@@ -27,6 +27,8 @@ describe("filterPickItems", () => {
   it("número: o código exato vem primeiro, depois os que começam com ele", () => {
     const more = [...list, { code: 2, name: "Água", category: "Bebidas" }];
     expect(filterPickItems(more, "2", "").map((i) => i.code)).toEqual([2, 22, 201]);
+    const lata = [{ code: 7, name: "Coca (Lata 220 ml)", category: "Bebidas" }, ...more];
+    expect(filterPickItems(lata, "22", "").map((i) => i.code)).toEqual([22, 7]);
   });
   it("filtra pela categoria (junto com a busca)", () => {
     expect(filterPickItems(list, "", "Pizzas").map((i) => i.code)).toEqual([101]);

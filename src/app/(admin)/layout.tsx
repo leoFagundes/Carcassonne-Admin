@@ -6,6 +6,7 @@ import AuthStateRequired from "./AuthStateRequired";
 import SessionTimer from "./sessionTimer";
 import PresencePing from "./presencePing";
 import SendQueueFlusher from "./lancar/sendQueueFlusher";
+import DivideFlusher from "./lancar/dividir/divideFlusher";
 import { PermissionsProvider } from "@/permissions/PermissionsProvider";
 import PermissionGate from "@/permissions/PermissionGate";
 import AdminScroll from "./adminScroll";
@@ -48,6 +49,8 @@ export default function RootLayout({
         <PresencePing />
         {/* Pedidos do Lançar guardados sem internet: saem sozinhos de qualquer tela */}
         <SendQueueFlusher />
+        {/* O que foi recebido na mesa (Dividir conta): idem */}
+        <DivideFlusher />
         {/* Nome da página na aba do navegador */}
         <DocumentTitle />
         {/* Última página aberta: o "Voltar ao admin" do site leva de volta para ela */}

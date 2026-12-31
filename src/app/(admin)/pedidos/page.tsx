@@ -56,7 +56,7 @@ import { AlsoInNote } from "../carcassonne/settings-ui";
 import { canOpenRoute } from "@/permissions/catalog";
 import ContasTab, { type ContasServices } from "./contasTab";
 import type { CloseServices } from "./fechar/closeBill";
-import { deleteTableSplit, subscribeTableSplits } from "@/services/repositories/TableSplitRepository";
+import { deleteTableSplit, subscribeRecentTableSplits, subscribeTableSplits } from "@/services/repositories/TableSplitRepository";
 import LiveComandas, { type LiveServices } from "./liveComandas";
 import { setPrepMarks, subscribePrepState } from "@/services/repositories/PreparoRepository";
 import PrintQueue from "./printQueue";
@@ -89,6 +89,7 @@ const CLOSE_SERVICES: CloseServices = {
   openEmptyComanda,
   setComandaAniversariante,
   subscribeTableSplits,
+  subscribeRecentTableSplits,
   deleteTableSplit,
 };
 const NIGHT_SERVICES: NightCloseServices = { subscribeOpenComandas, subscribePendingContas, subscribeOpenJobs, subscribeContasOfDay, subscribePaymentMethods, setContaCatedral };

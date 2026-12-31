@@ -25,6 +25,8 @@ import {
   EXTRA_PREFIX,
   lineProblem,
   lineTotalCents,
+  isCodeTerm,
+  matchesCode,
   matchesSearch,
   type LaunchEntry,
   type LaunchItem,
@@ -199,8 +201,9 @@ export default function LineEditor({
   const halfInput = useRef<HTMLInputElement>(null);
   // Veio do "½" e a outra metade ainda não foi escolhida: a tela pede isso primeiro
   const askHalf = !!line.needsHalf && !!halfEntry && !line.half;
+  // Número aqui é só código (Enter escolhe a primeira: "35" não pode trazer toda pizza de 35 cm)
   const shownChoices = choices.filter((c) =>
-    matchesSearch(
+    isCodeTerm(halfTerm) ? matchesCode(c.entry.code, halfTerm) : matchesSearch(
       `${flavorOf(c.entry)} ${c.entry.name}`,
       c.entry.code,
       halfTerm,

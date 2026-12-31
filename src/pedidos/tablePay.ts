@@ -1,131 +1,163 @@
 /**
- * Pagamentos na mesa (Calculadora): valores fixos ("fulano paga R$ 50",
- * "fulano paga R$ 30 da comanda 1002"), pagamentos de cada parte (dinheiro na
- * mão com troco, cartão, Pix…) e redividir o que falta. Só contas: a tela
- * guarda o estado e o fechamento recebe o resultado.
+ * Dividir a conta na mesa (Lançar → Dividir conta): quanto cada parte paga, o
+ * que já entrou e o que falta. Só contas, sem banco e sem tela.
+ *
+ * O que já foi pago nunca se perde: pagamento de uma parte que não existe mais
+ * (a divisão mudou) ou sem nome (lançado no computador) abate do total antes de
+ * dividir. Assim a soma do que falta em cada parte é sempre o que falta na conta.
  */
 import type { CashKind } from "@/caixa/types";
-import type { SplitShare } from "./contas";
+import { splitEqual } from "./bill";
+import { adjustSharesForPayments, overpayNote, type Payment, type SplitMode, type SplitShare } from "./contas";
 
-/** Alguém paga um valor fixo: da conta toda (`from` null) ou da parte de alguém (rótulo da parte). */
+/** Valor fixo da Calculadora antiga: só para ler o que já estava gravado. */
 export type Contribution = { id: string; label: string; cents: number; from: string | null };
 
-/** Um pagamento na mesa, de uma parte (`person` = rótulo do cartão). */
+/** Um pagamento na mesa, de uma parte (`person` = rótulo da parte). */
 export type TablePayment = { id: string; kind: CashKind; amountCents: number; receivedCents: number | null; person: string };
+
+/** O mesmo, com a origem: na mesa ou lançado no computador (só para ler). */
+export type PartPayment = TablePayment & { computer?: string };
 
 export const MAX_CONTRIBUTIONS = 20;
 export const MAX_TABLE_PAYMENTS = 30;
 
-const sumOf = (list: { cents: number }[]) => list.reduce((t, s) => t + s.cents, 0);
+/** Conta sem dividir: uma parte só. */
+export const WHOLE_PART = "Conta inteira";
 
-/** Tira `amount` das partes na proporção do que cada uma deve (centavos pelo maior resto). */
-function reduceProportional(cents: number[], amount: number): number[] {
-  const total = cents.reduce((a, b) => a + b, 0);
+export type TablePart = SplitShare & { paidCents: number; leftCents: number; changeCents: number; payments: PartPayment[] };
+
+export type TableView = {
+  parts: TablePart[];
+  /** Pagamentos sem parte (a divisão mudou, ou o computador lançou sem nome): já abatidos. */
+  loose: PartPayment[];
+  paidCents: number;
+  leftCents: number;
+  /** Recebido além do total (algo saiu da conta depois de pago). */
+  overCents: number;
+  /** "Pessoa 1 pagou R$ 5,00 a mais; …" */
+  note: string;
+};
+
+const sum = (list: { amountCents: number }[]) => list.reduce((t, p) => t + p.amountCents, 0);
+const change = (p: TablePayment) => (p.receivedCents !== null && p.receivedCents > p.amountCents ? p.receivedCents - p.amountCents : 0);
+
+/** Tira `amount` na proporção de `room` (centavos pelo maior resto), sem passar do espaço de cada um. */
+function takeFrom(room: number[], amount: number): number[] {
+  const total = room.reduce((a, b) => a + b, 0);
   const take = Math.min(Math.max(0, amount), total);
-  if (!take || !total) return [...cents];
-  const exact = cents.map((c) => (take * c) / total);
+  if (!take) return room.map(() => 0);
+  const exact = room.map((r) => (take * r) / total);
   const cut = exact.map(Math.floor);
   let left = take - cut.reduce((a, b) => a + b, 0);
   const order = exact.map((e, i) => ({ i, frac: e - Math.floor(e) })).sort((a, b) => b.frac - a.frac || a.i - b.i);
   for (const { i } of order) {
     if (left <= 0) break;
-    if (cut[i] < cents[i]) {
+    if (cut[i] < room[i]) {
       cut[i] += 1;
       left -= 1;
     }
   }
-  return cents.map((c, i) => c - cut[i]);
+  return cut;
 }
 
-/** "Pessoa 3" livre (o nome da parte não pode repetir o de um valor fixo). */
-function freeLabel(label: string, taken: Set<string>): string {
-  if (!taken.has(label)) return label;
-  const m = label.match(/^(.*?)(\d+)$/);
-  const stem = m ? m[1] : `${label} `;
-  for (let n = m ? Number(m[2]) + 1 : 2; ; n++) {
-    const next = `${stem}${n}`;
-    if (!taken.has(next)) return next;
+/** As partes com o que cada uma pagou e o que falta. `base`: a divisão pura (soma = total). */
+export function tableView(total: number, base: SplitShare[], payments: PartPayment[], mode: SplitMode): TableView {
+  const labels = new Set(base.map((s) => s.label));
+  const named = payments.filter((p) => labels.has(p.person));
+  const loose = payments.filter((p) => !labels.has(p.person));
+  const paid = sum(payments);
+  const paidBy = base.map((s) => sum(named.filter((p) => p.person === s.label)));
+  let shares: SplitShare[];
+  let note = "";
+  if (paid >= total) {
+    // Tudo pago (ou a mais): cada parte é o que ela pagou
+    shares = base.map((s, i) => ({ ...s, cents: paidBy[i] }));
+  } else {
+    const looseCents = sum(loose);
+    const equal = mode === "igual" ? splitEqual(total - looseCents, base.length) : null;
+    const cut = equal
+      ? []
+      : takeFrom(
+          base.map((s, i) => Math.max(0, s.cents - paidBy[i])),
+          looseCents,
+        );
+    const reduced = base.map((s, i) => ({ ...s, cents: equal ? equal[i] : s.cents - cut[i] }));
+    const r = adjustSharesForPayments(
+      reduced,
+      named.map((p): Payment => ({ ...p, methodId: "", methodName: "" })),
+      mode,
+    );
+    shares = r.shares;
+    note = overpayNote(r.over, r.absorbedBy, mode, shares.filter((s, i) => s.cents > paidBy[i]).length);
   }
+  return {
+    parts: shares.map((s, i) => {
+      const mine = named.filter((p) => p.person === s.label);
+      return { ...s, paidCents: paidBy[i], leftCents: Math.max(0, s.cents - paidBy[i]), changeCents: mine.reduce((t, p) => t + change(p), 0), payments: mine };
+    }),
+    loose,
+    paidCents: paid,
+    leftCents: Math.max(0, total - paid),
+    overCents: Math.max(0, paid - total),
+    note,
+  };
 }
 
 /**
- * As partes finais: primeiro os valores fixos (cada um é um cartão), depois as
- * partes da divisão, já sem o que os fixos cobriram. A soma continua o total.
+ * Receber de uma ou mais partes de uma vez (o casal paga junto): um pagamento
+ * por parte, na ordem. `amount` maior que a soma fica com a primeira (a sobra
+ * sai das outras partes da conta). O troco do dinheiro fica no último.
  */
-export function sharesWithContributions(base: SplitShare[], contributions: Contribution[]): SplitShare[] {
-  if (!contributions.length) return base;
-  const cents = base.map((s) => s.cents);
-  const fixedCards: SplitShare[] = [];
-  const fromAll: number[] = [];
-  // Da parte de alguém primeiro (só ela diminui); o que não acha a parte vale para a conta toda
-  for (const c of contributions) {
-    const i = c.from === null ? -1 : base.findIndex((s) => s.label === c.from);
-    if (i < 0) {
-      fromAll.push(fixedCards.length);
-      fixedCards.push({ label: c.label, cents: Math.max(0, c.cents) });
-      continue;
-    }
-    const take = Math.min(Math.max(0, c.cents), cents[i]);
-    cents[i] -= take;
-    fixedCards.push({ label: c.label, cents: take });
-  }
-  // Da conta toda: na proporção do que sobrou de cada parte
-  const available = cents.reduce((a, b) => a + b, 0);
-  let wanted = 0;
-  for (const k of fromAll) {
-    const take = Math.min(fixedCards[k].cents, available - wanted);
-    fixedCards[k].cents = take;
-    wanted += take;
-  }
-  const reduced = reduceProportional(cents, wanted);
-  // Só a parte com o mesmo nome de um fixo troca de nome (para um que ninguém usa)
-  const fixedNames = new Set(fixedCards.map((f) => f.label));
-  const taken = new Set([...fixedNames, ...base.map((s) => s.label)]);
-  const rest: SplitShare[] = [];
-  let renamed = false;
-  base.forEach((s, i) => {
-    if (reduced[i] <= 0) return;
-    const label = fixedNames.has(s.label) ? freeLabel(s.label, taken) : s.label;
-    renamed ||= label !== s.label;
-    taken.add(label);
-    rest.push({ label, cents: reduced[i] });
+export function paymentsFor(parts: Pick<TablePart, "label" | "leftCents">[], amount: number, kind: CashKind, received: number | null, newId: () => string): TablePayment[] {
+  const out: TablePayment[] = [];
+  let left = amount;
+  const total = parts.reduce((t, p) => t + p.leftCents, 0);
+  parts.forEach((p, i) => {
+    const cents = Math.min(left, i === 0 ? p.leftCents + Math.max(0, amount - total) : p.leftCents);
+    if (cents <= 0) return;
+    left -= cents;
+    out.push({ id: newId(), kind, amountCents: cents, receivedCents: null, person: p.label });
   });
-  // Com nome trocado, em ordem ("Pessoa 2, Pessoa 3", não "Pessoa 3, Pessoa 2")
-  if (renamed) rest.sort((a, b) => a.label.localeCompare(b.label, "pt-BR", { numeric: true }));
-  return [...fixedCards.filter((f) => f.cents > 0), ...rest];
+  const last = out[out.length - 1];
+  if (last && kind === "dinheiro" && received !== null && received > amount) last.receivedCents = last.amountCents + received - amount;
+  return out;
 }
 
-/** Até quanto um valor fixo novo pode ser (da parte `from`, ou da conta toda com null). */
-export function maxContribution(base: SplitShare[], contributions: Contribution[], from: string | null): number {
-  if (from === null) return Math.max(0, sumOf(base) - sumOf(contributions));
-  const share = base.find((s) => s.label === from);
-  if (!share) return 0;
-  const used = contributions.filter((c) => c.from === from).reduce((t, c) => t + c.cents, 0);
-  return Math.max(0, share.cents - used);
-}
+/** Prefixo do pagamento da mesa depois que o fechamento usou a divisão. */
+export const TABLE_PAYMENT_PREFIX = "m:";
+export const importedId = (id: string) => `${TABLE_PAYMENT_PREFIX}${id}`.slice(0, 24);
 
-export type TablePart = SplitShare & { paidCents: number; leftCents: number; changeCents: number; payments: TablePayment[] };
-
-/** Pago, falta e troco de cada parte; `loose`: pagamentos de uma parte que não existe mais. */
-export function tableParts(shares: SplitShare[], payments: TablePayment[]): { parts: TablePart[]; loose: TablePayment[]; paidCents: number } {
-  const labels = new Set(shares.map((s) => s.label));
-  const parts = shares.map((s) => {
-    const mine = payments.filter((p) => p.person === s.label);
-    const paid = mine.reduce((t, p) => t + p.amountCents, 0);
-    const change = mine.reduce((t, p) => t + (p.receivedCents !== null && p.receivedCents > p.amountCents ? p.receivedCents - p.amountCents : 0), 0);
-    return { ...s, paidCents: paid, leftCents: Math.max(0, s.cents - paid), changeCents: change, payments: mine };
-  });
-  return { parts, loose: payments.filter((p) => !labels.has(p.person)), paidCents: payments.reduce((t, p) => t + p.amountCents, 0) };
+/**
+ * O que o computador já lançou nesta conta e a mesa não sabe. Os que vieram da
+ * própria mesa (o fechamento usou a divisão) não entram de novo.
+ */
+export function computerPayments(pending: Payment[], mine: TablePayment[]): PartPayment[] {
+  const known = new Set(mine.map((p) => importedId(p.id)));
+  return pending
+    .filter((p) => p.amountCents > 0 && !known.has(p.id))
+    .map((p) => ({ id: `pc:${p.id}`, kind: p.kind, amountCents: p.amountCents, receivedCents: p.receivedCents, person: p.person, computer: p.methodName || "computador" }));
 }
 
 /**
- * Redividir o que falta: o que cada parte já pagou vira valor fixo dela (da
- * conta toda) e o resto divide igual entre `people`.
+ * Dois aparelhos na mesma conta: junta os pagamentos dos dois. `base` = os que
+ * os dois já conheciam: o que sumiu de um lado depois disso foi apagado lá.
  */
-export function redivide(shares: SplitShare[], payments: TablePayment[], people: number, idFor: (i: number) => string): { contributions: Contribution[]; people: number } {
-  const { parts } = tableParts(shares, payments);
-  const contributions = parts
-    .filter((p) => p.paidCents > 0)
-    .map((p, i) => ({ id: idFor(i), label: p.label, cents: Math.min(p.paidCents, p.cents), from: null }));
-  return { contributions, people };
+export function mergePayments(mine: TablePayment[], remote: TablePayment[], base: string[]): TablePayment[] {
+  const known = new Set(base);
+  const there = new Set(remote.map((p) => p.id));
+  const here = new Set(mine.map((p) => p.id));
+  return [...mine.filter((p) => there.has(p.id) || !known.has(p.id)), ...remote.filter((p) => !here.has(p.id) && !known.has(p.id))].slice(0, MAX_TABLE_PAYMENTS);
+}
+
+/** Notas que o cliente costuma entregar: o valor exato e as próximas redondas. */
+export function cashSuggestions(cents: number): number[] {
+  if (cents <= 0) return [];
+  const out = new Set<number>([cents]);
+  for (const step of [1000, 2000, 5000, 10000]) {
+    const up = Math.ceil(cents / step) * step;
+    if (up > cents) out.add(up);
+    if (out.size >= 4) break;
+  }
+  return [...out].sort((a, b) => a - b).slice(0, 4);
 }

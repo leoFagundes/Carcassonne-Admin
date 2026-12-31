@@ -62,6 +62,7 @@ import type { ComandaOrder, OrderLine } from "@/pedidos/orders";
 import LineActionSheet, { type LineActionMode } from "./lineActionSheet";
 import MoveAllSheet from "./moveAllSheet";
 import { contaLock } from "@/pedidos/contaLock";
+import { splitFor, type TableSplit } from "@/pedidos/tableSplit";
 import { groupByMesa, leaveLock, lockText, pendingChanges, pendingFor, stuckIds, type ContaGroup, type MesaGroup, type PendingConta } from "@/pedidos/pendingConta";
 import { cleanLiveQuery, closedMatches, liveMatches, liveTargets, missingNumbers, parseLiveQuery } from "@/pedidos/liveSearch";
 
@@ -174,6 +175,8 @@ export default function LiveComandas({
   const [moveAllFor, setMoveAllFor] = useState<{ comanda: Comanda; orders: ComandaOrder[] } | null>(null);
   // Contas impressas, aguardando pagamento (só quem fecha conta)
   const [pendings, setPendings] = useState<PendingConta[]>([]);
+  // Divisões feitas na mesa (Lançar → Dividir conta): o que o garçom já recebeu
+  const [splits, setSplits] = useState<TableSplit[]>([]);
   const { addAlert } = useAlert();
   // Contas da mesa (2+ comandas da mesa, ou "Separar em contas" do fechamento)
   const [contasFor, setContasFor] = useState<{ title: string; list: Comanda[]; key: number } | null>(null);
@@ -211,6 +214,7 @@ export default function LiveComandas({
     if (!pendingServices) return;
     return pendingServices.subscribePendingContas(setPendings, (e) => console.error("Erro ao ler as contas impressas:", e));
   }, [pendingServices]);
+  useEffect(() => pendingServices?.subscribeRecentTableSplits?.(setSplits, (e) => console.error("Erro ao ler as divisões da mesa:", e)), [pendingServices]);
 
   useEffect(
     () =>
@@ -806,7 +810,16 @@ export default function LiveComandas({
   const byDay = useMemo(() => splitByWorkday(shown, now), [shown, now]);
   const total = valueOf(comandas ?? []);
 
+  /** "Recebido na mesa: R$ 50". Em conta junta, só na primeira comanda (não repete em todas). */
+  const splitNote = (c: Comanda, inGroup: boolean): string | null => {
+    const s = splitFor(splits, [c.id], now);
+    if (!s || (inGroup && s.comandaIds.find((id) => (comandas ?? []).some((x) => x.id === id)) !== c.id)) return null;
+    const paid = s.payments.reduce((t, p) => t + p.amountCents, 0);
+    return paid > 0 ? `Recebido na mesa: ${formatBRL(paid)}` : "Dividida na mesa";
+  };
+
   const row = (c: Comanda, inGroup = false) => {
+    const atTable = splitNote(c, inGroup);
     const expanded = openId === c.id;
     const pend = pendingFor(pendings, c.id);
     const draft = pend?.printedAt === null;
@@ -854,7 +867,7 @@ export default function LiveComandas({
                 : `Aberta ${since(c.openedAt, now)} · ${c.itemCount} ${c.itemCount === 1 ? "item" : "itens"} · ${c.orderCount} ${c.orderCount === 1 ? "envio" : "envios"}`}
             </span>
             {/* No grupo, o cabeçalho já diz da conta; aqui só o que é desta comanda */}
-            {((pend && (!inGroup || changed)) || idle || isFresh) && (
+            {((pend && (!inGroup || changed)) || idle || isFresh || atTable) && (
               <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
                 {isFresh && (
                   <span className="live-fresh-chip flex items-center gap-1 rounded bg-emerald-400/15 px-1.5 py-0.5 font-semibold text-emerald-200">
@@ -872,6 +885,7 @@ export default function LiveComandas({
                     {pend.comandaIds.length > 1 ? ` · junto com ${pend.numbers.filter((n) => n !== c.number).join(", ")}` : ""}
                   </span>
                 )}
+                {atTable && <span className="rounded bg-violet-300/15 px-1.5 py-0.5 font-semibold text-violet-200">{atTable}</span>}
                 {changed && <span className="rounded bg-orange-300/15 px-1.5 py-0.5 font-semibold text-orange-200">pedido novo depois</span>}
               </span>
             )}
@@ -1247,6 +1261,7 @@ export default function LiveComandas({
           pendings={pendings}
           now={now}
           valueOf={valueOf}
+          splitNote={splitNote}
           isIdle={isIdleNow}
           isFresh={isFreshNow}
           isOpen={(id) => (comandas ?? []).some((c) => c.id === id)}
@@ -1283,6 +1298,7 @@ export default function LiveComandas({
           pendings={pendings}
           now={now}
           valueOf={valueOf}
+          splitNote={splitNote}
           isIdle={isIdleNow}
           isFresh={isFreshNow}
           openId={blockId}

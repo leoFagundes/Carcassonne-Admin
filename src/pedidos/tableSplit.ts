@@ -1,19 +1,18 @@
 /**
- * Divisão da mesa (coleção divisoesMesa): o garçom divide e recebe na mesa pela
- * Calculadora e leva o resultado para quem fecha. No fechamento daquelas
- * comandas aparece "Divisão da mesa… Usar", que preenche a divisão e os
- * pagamentos; quem fecha confere e fecha. Nada fecha sozinho.
+ * Divisão da mesa (coleção divisoesMesa): o garçom divide e recebe na mesa
+ * (Lançar → Dividir conta) e o resultado vai para quem fecha. No fechamento
+ * daquelas comandas aparece "Divisão da mesa… Usar", que preenche a divisão, os
+ * 10% e os pagamentos; quem fecha confere e fecha. Nada fecha sozinho.
  */
 import type { CashKind, CashMethod } from "@/caixa/types";
-import { isEmptyId } from "./calculator";
-import type { CalcMode } from "./calcStore";
-import { sanitizeContributions, sanitizeTablePayments } from "./calcStore";
+import { isEmptyId, realId } from "./calculator";
+import { sanitizeCalcMode, sanitizeContributions, sanitizeTablePayments, type CalcMode } from "./calcStore";
 import { movesFromList, movesToList, type ComandaMoves } from "./comandaSplit";
 import { MAX_COMANDAS_PER_CONTA, type Payment, type SplitMode } from "./contas";
 import { MAX_SPLIT_PEOPLE, ownersFrom, ownersToList } from "./pendingConta";
 import { kindMethod, kindOfMethodId } from "./payKinds";
 import { STAFF_METHOD_ID } from "./staffPay";
-import type { Contribution, TablePayment } from "./tablePay";
+import { importedId, TABLE_PAYMENT_PREFIX, WHOLE_PART, type Contribution, type TablePayment } from "./tablePay";
 
 export const DIVISOES_MESA = "divisoesMesa";
 
@@ -27,6 +26,9 @@ export type TableSplitDoc = {
   people: number;
   owners: { key: string; who: number[] }[];
   moves: { key: string; by: { id: string; w: number }[] }[];
+  /** Os 10%, só se o garçom mexeu neles (sem o campo: como está no computador). */
+  service?: boolean;
+  /** Valores fixos da Calculadora antiga (hoje vai sempre vazio). */
   contributions: Contribution[];
   payments: TablePayment[];
   totalCents: number;
@@ -47,7 +49,7 @@ export function tableSplitDocFrom(input: {
   people: number;
   owners: Record<string, number[]>;
   moves: ComandaMoves;
-  contributions: Contribution[];
+  service?: boolean | null;
   payments: TablePayment[];
   totalCents: number;
   byUid: string;
@@ -61,7 +63,8 @@ export function tableSplitDocFrom(input: {
     people: input.people,
     owners: ownersToList(input.owners),
     moves: movesToList(input.moves),
-    contributions: input.contributions,
+    ...(typeof input.service === "boolean" ? { service: input.service } : {}),
+    contributions: [],
     payments: input.payments,
     totalCents: input.totalCents,
     byUid: input.byUid,
@@ -89,10 +92,11 @@ export function sanitizeTableSplit(id: string, raw: unknown): TableSplit {
       .map((x) => x.slice(0, 64)),
     emptyNumbers: list(r.emptyNumbers).map(int).filter((n) => n > 0).slice(0, MAX_COMANDAS_PER_CONTA),
     numbers: list(r.numbers).map(int).filter((n) => n > 0).slice(0, MAX_COMANDAS_PER_CONTA),
-    mode: r.mode === "itens" || r.mode === "comanda" ? r.mode : "igual",
+    mode: sanitizeCalcMode(r.mode),
     people,
     owners: ownersFrom(r.owners, people),
     moves: movesFromList(r.moves),
+    ...(typeof r.service === "boolean" ? { service: r.service } : {}),
     contributions: sanitizeContributions(r.contributions),
     payments: sanitizeTablePayments(r.payments),
     totalCents: Math.max(0, int(r.totalCents)),
@@ -100,6 +104,22 @@ export function sanitizeTableSplit(id: string, raw: unknown): TableSplit {
     byName: typeof r.byName === "string" ? r.byName.slice(0, 60) : "",
     sentAt: ms(r.sentAt),
   };
+}
+
+/**
+ * A divisão em texto, para saber se mudou (sem os pagamentos e sem o total).
+ * Só o que vale no modo: pessoas em Igual e Itens, donos em Itens, trocas em Comandas.
+ */
+export function splitConfig(s: Pick<TableSplit, "comandaIds" | "emptyNumbers" | "mode" | "people" | "owners" | "moves" | "service">): string {
+  const sorted = <T,>(o: Record<string, T>) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1));
+  return JSON.stringify([
+    tableSplitId(s.comandaIds, s.emptyNumbers),
+    s.mode,
+    s.mode === "igual" || s.mode === "itens" ? s.people : 0,
+    s.mode === "itens" ? sorted(s.owners).filter(([, who]) => who.length) : [],
+    s.mode === "comanda" ? sorted(s.moves).map(([k, by]) => [k, sorted(by)]) : [],
+    s.service ?? null,
+  ]);
 }
 
 export type TableSplitMatch = {
@@ -132,21 +152,18 @@ export type ImportedTableSplit = {
   people: number;
   owners: Record<string, number[]>;
   moves: ComandaMoves;
+  /** Os 10%, se o garçom mexeu neles. */
+  service?: boolean;
   payments: Payment[];
   /** Pagamentos de um tipo sem forma ativa no Caixa (lançar na mão). */
   unmatched: { kind: CashKind; amountCents: number; person: string }[];
 };
 
-/** "vazia:1003" (só entrada na calculadora) vira o id da comanda aberta no fechamento. */
-function realIdFor(byNumber: Map<number, string>) {
-  return (s: string) => s.replace(/vazia:(\d+)(?=$|:)/g, (m, n: string) => byNumber.get(Number(n)) ?? m);
-}
-
 /**
- * O que o fechamento preenche: sem valor fixo, a divisão como estava; com valor
- * fixo, divisão "Não" (as partes não batem com nenhum modo) e só os pagamentos.
+ * O que o fechamento preenche: a divisão, os 10% e os pagamentos. Divisão antiga
+ * com valor fixo entra como Inteira (as partes não batem com nenhum modo).
  */
-export function importTableSplit(split: TableSplit, methods: CashMethod[], closing: { id: string; number: number }[], newId: () => string): ImportedTableSplit {
+export function importTableSplit(split: TableSplit, methods: CashMethod[], closing: { id: string; number: number }[]): ImportedTableSplit {
   // Descontar do repique não é forma de pagamento da mesa
   const active = methods.filter((m) => m.active && m.id !== STAFF_METHOD_ID).sort((a, b) => a.order - b.order);
   const payments: Payment[] = [];
@@ -160,11 +177,52 @@ export function importTableSplit(split: TableSplit, methods: CashMethod[], closi
       unmatched.push({ kind: p.kind, amountCents: p.amountCents, person: p.person });
       continue;
     }
-    payments.push({ id: newId(), methodId: m.id, methodName: m.name, kind: m.kind, amountCents: p.amountCents, receivedCents: p.kind === "dinheiro" ? p.receivedCents : null, person: p.person });
+    payments.push({ id: importedId(p.id), methodId: m.id, methodName: m.name, kind: m.kind, amountCents: p.amountCents, receivedCents: p.kind === "dinheiro" ? p.receivedCents : null, person: p.person === WHOLE_PART ? "" : p.person });
   }
-  if (split.contributions.length) return { mode: "livre", people: split.people, owners: {}, moves: {}, payments, unmatched };
-  const real = realIdFor(new Map(closing.filter((c) => split.emptyNumbers.includes(c.number)).map((c) => [c.number, c.id])));
+  const service = typeof split.service === "boolean" ? { service: split.service } : {};
+  if (split.contributions.length) return { mode: "livre", people: split.people, owners: {}, moves: {}, ...service, payments, unmatched };
+  const real = realId(new Map(closing.filter((c) => split.emptyNumbers.includes(c.number)).map((c) => [c.number, c.id])));
   const owners = Object.fromEntries(Object.entries(split.owners).map(([k, v]) => [real(k), v]));
   const moves: ComandaMoves = Object.fromEntries(Object.entries(split.moves).map(([k, by]) => [real(k), Object.fromEntries(Object.entries(by).map(([id, w]) => [real(id), w]))]));
-  return { mode: split.mode, people: split.mode === "igual" ? Math.max(2, split.people) : split.people, owners, moves, payments, unmatched };
+  return { mode: split.mode, people: split.mode === "igual" ? Math.max(2, split.people) : split.people, owners, moves, ...service, payments, unmatched };
+}
+
+/** A forma escolhida no fechamento (Crédito → Crédito Visa) continua, se o tipo ainda é o mesmo. */
+const keepForm = (p: Payment, before: Payment | undefined): Payment =>
+  before && before.kind === p.kind && kindOfMethodId(p.methodId) && !kindOfMethodId(before.methodId) ? { ...p, methodId: before.methodId, methodName: before.methodName } : p;
+
+/**
+ * Formas para trocar um pagamento que entrou só com o tipo (veio da mesa) pela
+ * forma do Caixa: Crédito → Visa, Master, Elo. Já escolhida, dá para corrigir.
+ * Vazio: não há o que escolher (uma forma só, ou o fechamento usa só o tipo).
+ */
+export function formsFor(p: Payment, methods: CashMethod[]): CashMethod[] {
+  if (!p.id.startsWith(TABLE_PAYMENT_PREFIX) || p.methodId === STAFF_METHOD_ID) return [];
+  const list = methods.filter((m) => m.active && m.kind === p.kind && m.id !== STAFF_METHOD_ID && !kindOfMethodId(m.id));
+  return list.length > 1 ? list : [];
+}
+
+/**
+ * Pagamentos da conta depois de usar a divisão: os lançados no computador ficam,
+ * os da mesa entram uma vez só (usar de novo atualiza, não repete) e o que foi
+ * apagado na mesa sai. `others`: o que veio de outra divisão da mesma conta fica.
+ */
+export function mergeImported(current: Payment[], imported: Payment[], others: TablePayment[] = []): Payment[] {
+  const now = new Set(imported.map((p) => p.id));
+  const before = new Map(current.map((p) => [p.id, p]));
+  const elsewhere = new Set(others.map((p) => importedId(p.id)));
+  return [...current.filter((p) => !now.has(p.id) && (!p.id.startsWith(TABLE_PAYMENT_PREFIX) || elsewhere.has(p.id))), ...imported.map((p) => keepForm(p, before.get(p.id)))];
+}
+
+/** O fechamento já está com tudo desta divisão (pagamentos e 10%)? */
+export function alreadyImported(split: TableSplit, payments: Payment[]): boolean {
+  const has = new Set(payments.map((p) => p.id));
+  return split.payments.length > 0 && split.payments.every((p) => has.has(importedId(p.id)));
+}
+
+const DAY_MS = 24 * 3_600_000;
+
+/** Ao vivo: a divisão mais nova que cita alguma destas comandas (as de ontem não contam). */
+export function splitFor(splits: TableSplit[], comandaIds: string[], now: number): TableSplit | null {
+  return splits.filter((s) => (s.sentAt === null || now - s.sentAt < DAY_MS) && s.comandaIds.some((id) => comandaIds.includes(id))).sort((a, b) => (b.sentAt ?? Infinity) - (a.sentAt ?? Infinity))[0] ?? null;
 }

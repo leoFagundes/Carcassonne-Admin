@@ -21,7 +21,16 @@ describe("cor das janelas do admin", () => {
   it("cor desconhecida ou vazia volta para a original", () => {
     expect(modalColorOf(undefined).id).toBe("hoje");
     expect(modalColorOf("roxo").id).toBe("hoje");
-    expect(modalColorOf("vinho").id).toBe("vinho");
+    expect(modalColorOf("mogno").id).toBe("mogno");
+  });
+  it("quem usava uma cor que saiu da lista fica com a mais parecida", () => {
+    expect(["feltro", "vinho", "noite", "preto"].map((id) => modalColorOf(id).id)).toEqual(["bronze", "mogno", "ebano", "ebano"]);
+  });
+  it("só tons quentes (mais vermelho que azul) ou o cinza neutro: nada de verde ou azul", () => {
+    for (const c of MODAL_COLORS.filter((x) => x.id !== "carvao")) {
+      const [r, g, b] = rgb(c.bg);
+      expect(r >= g && g >= b, c.id).toBe(true);
+    }
   });
   it("texto apagado (60%), títulos e botão dourados continuam fáceis de ler em todas", () => {
     for (const c of MODAL_COLORS)
@@ -31,6 +40,6 @@ describe("cor das janelas do admin", () => {
       }
   });
   it("vira as variáveis do CSS", () => {
-    expect(modalColorVars(modalColorOf("noite"))["--modal-bg"]).toBe("#171d28");
+    expect(modalColorVars(modalColorOf("mogno"))["--modal-bg"]).toBe("#28170f");
   });
 });

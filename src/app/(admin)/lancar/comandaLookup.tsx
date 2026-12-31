@@ -5,13 +5,12 @@
  * a prévia da conta (mesmo cálculo do fechamento: entrada do dia, combos
  * automáticos, desconto por consumo e serviço) e, em "Quem lançou", os envios com
  * filtro por garçom. Se não está aberta,
- * diz se fechou hoje. "Dividir na calculadora" abre a página Calculadora já com
- * esta comanda (ou a conta junta dela).
+ * diz se fechou hoje. "Dividir conta" abre a divisão já com esta comanda
+ * (ou a conta junta dela).
  * Enter = lançar nesta comanda; Esc fecha.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { LuCalculator, LuChevronDown, LuLink, LuPackage, LuPlus } from "react-icons/lu";
+import { LuChevronDown, LuLink, LuPackage, LuPlus, LuReceiptText } from "react-icons/lu";
 import { workdayStartMs, type ClosingRules } from "@/pedidos/closingRules";
 import { workdayTurnHour } from "@/pedidos/turnHour";
 import { comandaPreview, lastClosedToday } from "@/pedidos/lookup";
@@ -57,10 +56,12 @@ type Props = {
   onLaunch: (number: number, isOpen: boolean) => void;
   /** "Pedir de novo": copia um envio para a comanda que está sendo lançada. */
   onRepeat?: (order: ComandaOrder) => void;
+  /** Dividir a conta destes números. */
+  onDivide: (numbers: number[]) => void;
   onClose: () => void;
 };
 
-export default function ComandaLookup({ number, services, catalog, onLaunch, onRepeat, onClose }: Props) {
+export default function ComandaLookup({ number, services, catalog, onLaunch, onRepeat, onDivide, onClose }: Props) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
@@ -306,13 +307,14 @@ export default function ComandaLookup({ number, services, catalog, onLaunch, onR
           )}
 
           {open && (bill?.totalCents ?? 0) > 0 && (
-            <Link
-              href={`/calculadora?c=${(joined && pending ? pending.numbers : [number]).join(",")}`}
-              className="flex h-12 items-center gap-2 rounded-xl border border-primary-gold/30 px-3 text-sm font-semibold text-primary-gold/90 transition-colors hover:border-primary-gold"
+            <button
+              type="button"
+              onClick={() => onDivide(joined && pending ? pending.numbers : [number])}
+              className="flex h-12 cursor-pointer items-center gap-2 rounded-xl border border-primary-gold/30 px-3 text-sm font-semibold text-primary-gold/90 transition-colors hover:border-primary-gold"
             >
-              <LuCalculator size={16} aria-hidden /> Dividir na calculadora
-              <span className="ml-auto text-[13px] font-normal text-primary-gold/80">{joined && pending ? `conta junta ${pending.numbers.join(" + ")}` : "igual, por item ou por comanda"}</span>
-            </Link>
+              <LuReceiptText size={16} aria-hidden /> Dividir conta
+              <span className="ml-auto text-[13px] font-normal text-primary-gold/80">{joined && pending ? `conta junta ${pending.numbers.join(" + ")}` : "e receber na mesa"}</span>
+            </button>
           )}
 
           </>

@@ -416,6 +416,10 @@ describe("cardápio para tocar (categorias)", () => {
     expect(matchesSearch("Caipirinha de limão", 110, "11")).toBe(true);
     expect(matchesSearch("Caipirinha de limão", 110, "chopp")).toBe(false);
     expect(matchesSearch("Caipirinha", 110, "")).toBe(true);
+    // Número no nome: só o começo de um número, com 2 algarismos ou mais
+    for (const t of ["310", "31", "310 ml", "310ml", "coca 310", "coca cola 310", "lata coca"]) expect(matchesSearch("Coca-Cola (Lata 310 ml)", 102, t)).toBe(true);
+    for (const t of ["3", "10", "0", "coca 350"]) expect(matchesSearch("Coca-Cola (Lata 310 ml)", 205, t)).toBe(false);
+    expect(matchesSearch("Coca-Cola 310ml", 102, "310 ml")).toBe(true);
   });
 });
 

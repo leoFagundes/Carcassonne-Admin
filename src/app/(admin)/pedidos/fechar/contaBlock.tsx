@@ -7,8 +7,8 @@
  * com a mesa separada, há um bloco por conta (só o da aba escolhida aparece; os
  * outros seguem montados, para imprimir e fechar todas), e o bloco escolhido
  * manda o pagamento, os avisos e o rodapé para os lugares da casca.
- * Divisão levada da Calculadora (garçom na mesa): aviso "Divisão da mesa…
- * Usar", que preenche a divisão e os pagamentos; ao fechar, ela é apagada.
+ * Divisão feita na mesa (Lançar → Dividir conta): aviso "Divisão da mesa…
+ * Usar", que preenche a divisão, os 10% e os pagamentos; ao fechar, ela é apagada.
  */
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
@@ -46,7 +46,7 @@ import type { Comanda, ComandaOrder } from "@/pedidos/orders";
 import { formatBRL } from "@/rental/money";
 import { cleanMoves, movesToList, splitByComanda, type ComandaMoves } from "@/pedidos/comandaSplit";
 import { ownersToList, pendingDocFrom, splitSourceFrom } from "@/pedidos/pendingConta";
-import { importTableSplit, type TableSplit } from "@/pedidos/tableSplit";
+import { importTableSplit, mergeImported, type TableSplit } from "@/pedidos/tableSplit";
 import { fillPayments } from "@/pedidos/closeAll";
 import { kindMethods } from "@/pedidos/payKinds";
 import { STAFF_METHOD_ID, withStaffMethod } from "@/pedidos/staffPay";
@@ -267,7 +267,7 @@ export default function ContaBlock({
     // Só quando a lista de comandas muda de verdade (idKey)
   }, [idKey, services]);
 
-  // Divisões da mesa (Calculadora) que citam alguma comanda desta conta
+  // Divisões da mesa (Lançar → Dividir conta) que citam alguma comanda desta conta
   const [splitsBy, setSplitsBy] = useState<Record<string, TableSplit[]>>({});
   useEffect(() => {
     const stops = ids.map((id) =>
@@ -758,19 +758,32 @@ export default function ContaBlock({
     },
   }));
 
-  function applyTableSplit(split: TableSplit) {
-    if (!payMethods) return;
+  /** O que a divisão da mesa traz, já somado ao que foi lançado aqui (o que veio da mesa entra uma vez só). */
+  function fromTable(split: TableSplit) {
     const r = importTableSplit(
       split,
-      payMethods,
+      payMethods ?? [],
       selected.map((c) => ({ id: c.id, number: c.number })),
-      newId,
     );
+    const others = tableSplits.filter((s) => s.id !== split.id).flatMap((s) => s.payments);
+    return { ...r, merged: mergeImported(payments, r.payments, others) };
+  }
+  /** Como a conta ficaria: total com os 10% como na mesa, e o que estaria pago. */
+  function tableSplitPreview(split: TableSplit) {
+    if (!bill || !billRules) return null;
+    const totalCents = split.service === undefined || split.service === options.service ? bill.totalCents : computeBill(billComandas, billRules, adjustments, { ...options, service: split.service }).totalCents;
+    return { totalCents, paidCents: paidCents(fromTable(split).merged) };
+  }
+  function applyTableSplit(split: TableSplit) {
+    if (!payMethods) return;
+    const r = fromTable(split);
     setMode(r.mode === "comanda" && !byComanda ? "livre" : r.mode);
     setPeople(Math.max(2, r.people));
     setOwners(r.owners);
     setMoves(r.moves);
-    setPayments(r.payments);
+    const service = r.service;
+    if (service !== undefined) setOptions((o) => ({ ...o, service }));
+    setPayments(r.merged);
     setError("");
     if (r.unmatched.length)
       addAlert(
@@ -919,9 +932,10 @@ export default function ContaBlock({
         <TableSplitBanner
           splits={tableSplits}
           comandas={selected.map((c) => ({ id: c.id, number: c.number }))}
-          billTotal={bill?.totalCents ?? null}
+          preview={tableSplitPreview}
+          serviceOn={options.service}
           ready={!!bill && !!payMethods && !loading}
-          hasPayments={payments.length > 0}
+          payments={payments}
           onUse={applyTableSplit}
           onJoin={onJoinNumber}
           joining={false}
@@ -960,6 +974,7 @@ export default function ContaBlock({
             setError("");
           }}
           onRemove={(id) => setPayments((list) => list.filter((p) => p.id !== id))}
+          onForm={(id, m) => setPayments((list) => list.map((p) => (p.id === id ? { ...p, methodId: m.id, methodName: m.name } : p)))}
         />
       ) : (
         <div className="h-40 animate-pulse rounded-2xl bg-primary-gold/5" />

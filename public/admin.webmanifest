@@ -17,7 +17,7 @@
   ],
   "shortcuts": [
     { "name": "Lançar pedidos", "short_name": "Lançar", "url": "/lancar", "icons": [{ "src": "/pwa/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Calculadora", "url": "/calculadora", "icons": [{ "src": "/pwa/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Dividir conta", "url": "/lancar?dividir=", "icons": [{ "src": "/pwa/icon-192.png", "sizes": "192x192" }] },
     { "name": "Pedidos", "url": "/pedidos", "icons": [{ "src": "/pwa/icon-192.png", "sizes": "192x192" }] },
     { "name": "Caixa", "url": "/caixa", "icons": [{ "src": "/pwa/icon-192.png", "sizes": "192x192" }] }
   ]

@@ -605,10 +605,27 @@ export function buildLaunchMenu(
 
 export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-/** Busca da tela de lançar: nome sem acento, ou o começo do código. */
+/** Só números na busca: pode ser um código. */
+export const isCodeTerm = (term: string) => /^\d+$/.test(term.trim());
+
+/** O número digitado é o código, ou o começo dele. */
+export const matchesCode = (code: number, term: string) => isCodeTerm(term) && String(code).startsWith(term.trim());
+
+/**
+ * O texto tem tudo o que foi digitado, sem acento e em qualquer ordem ("coca 310"
+ * acha "Coca-Cola (310 ml)"). Só números: um número do texto que começa assim
+ * ("310" acha "310 ml", mas "10" não), a partir de 2 algarismos.
+ */
+export function matchesText(text: string, term: string): boolean {
+  const t = fold(term.trim());
+  const name = fold(text);
+  if (isCodeTerm(t)) return t.length > 1 && new RegExp(`(^|\\D)${t}`).test(name);
+  // "310ml" acha "310 ml"
+  const tight = name.replace(/\s+/g, "");
+  return t.split(/\s+/).every((w) => name.includes(w) || (/^\d/.test(w) && tight.includes(w)));
+}
+
+/** Busca de itens: o começo do código ou o nome. */
 export function matchesSearch(name: string, code: number, term: string): boolean {
-  const t = term.trim();
-  if (!t) return true;
-  if (/^\d+$/.test(t)) return String(code).startsWith(t);
-  return fold(name).includes(fold(t));
+  return !term.trim() || matchesCode(code, term) || matchesText(name, term);
 }

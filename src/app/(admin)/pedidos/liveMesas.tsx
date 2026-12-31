@@ -26,6 +26,8 @@ type Props = {
   pendings: PendingConta[];
   now: number;
   valueOf: (list: Comanda[]) => LiveValue;
+  /** O que já foi recebido (ou dividido) na mesa. */
+  splitNote: (c: Comanda, inGroup: boolean) => string | null;
   isIdle: (c: Comanda) => boolean;
   isFresh: (c: Comanda) => boolean;
   isOpen: (id: string) => boolean;
@@ -59,7 +61,7 @@ const mesaList = (ts: number[]) => (ts.length > 1 ? `${ts.slice(0, -1).join(", "
 
 const action = "flex h-10 flex-auto cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-[13px] font-semibold transition-colors";
 
-export default function LiveMesas({ tables, pendings, now, valueOf, isIdle, isFresh, isOpen, openId, onOpen, onKey, dragOn, lockOf, onLock, onBill, onMesa, onMoveMesa, printMesa, separate }: Props) {
+export default function LiveMesas({ tables, pendings, now, valueOf, splitNote, isIdle, isFresh, isOpen, openId, onOpen, onKey, dragOn, lockOf, onLock, onBill, onMesa, onMoveMesa, printMesa, separate }: Props) {
   const [area, cols] = useColumns(MIN, GAP, 1);
 
   const line = (c: Comanda, showTable: boolean, boxed = false) => {
@@ -71,10 +73,13 @@ export default function LiveMesas({ tables, pendings, now, valueOf, isIdle, isFr
     // Numa conta com outras (mesmo de outra mesa): o separar fica no fim da linha
     const canSep = !!onBill && !!pend && pend.comandaIds.some((id) => id !== c.id && isOpen(id));
     const asking = separate.asking === c.id;
+    const atTable = splitNote(c, boxed);
     const [text, color, dot] = fresh
       ? ["Chegou pedido", "font-semibold text-emerald-200", "bg-emerald-300"]
       : changed
         ? ["Pedido novo após a conta", "font-semibold text-orange-200", "bg-orange-300"]
+        : atTable
+          ? [atTable, "font-semibold text-violet-200", "bg-violet-300"]
         : idle
           ? [`Parada há ${idleLabel(idleMinutes(c, now))}`, "font-semibold text-orange-200", "bg-orange-300"]
           : !boxed && lockOf(pend)

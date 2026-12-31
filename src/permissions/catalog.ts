@@ -305,7 +305,8 @@ export const ROUTE_ACCESS: { prefix: string; anyOf: Permission[]; title: string 
   { prefix: "/caixa", anyOf: ["caixa.ver"], title: "Caixa" },
   { prefix: "/pedidos", anyOf: ["pedidos.ver"], title: "Pedidos" },
   { prefix: "/lancar", anyOf: ["pedidos.lancar"], title: "Lançar pedidos" },
-  { prefix: "/calculadora", anyOf: ["pedidos.lancar", "pedidos.fechar"], title: "Calculadora" },
+  // Endereço antigo: leva para o Lançar → Dividir conta
+  { prefix: "/calculadora", anyOf: ["pedidos.lancar"], title: "Dividir conta" },
   { prefix: "/menu/pdf", anyOf: ["cardapio.pdf"], title: "PDF do cardápio" },
   { prefix: "/menu", anyOf: ["cardapio.ver"], title: "Cardápio" },
   { prefix: "/collection", anyOf: ["colecao.ver"], title: "Coleção" },

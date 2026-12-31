@@ -26,6 +26,8 @@ type Props = {
   pendings: PendingConta[];
   now: number;
   valueOf: (list: Comanda[]) => LiveValue;
+  /** O que já foi recebido (ou dividido) na mesa. */
+  splitNote: (c: Comanda, inGroup: boolean) => string | null;
   isIdle: (c: Comanda) => boolean;
   isFresh: (c: Comanda) => boolean;
   /** Comanda aberta na gaveta. */
@@ -52,7 +54,7 @@ const foot = "flex flex-wrap gap-2 [&>button]:h-10 [&>button]:flex-auto [&>butto
 const comandasOf = (g: ContaGroup<Comanda> | MesaGroup<Comanda>) => ("contas" in g ? g.contas.flatMap((k) => k.comandas) : g.comandas);
 const first = (list: Comanda[]) => Math.min(...list.map((c) => c.number));
 
-export default function LiveBlocks({ older, today, pendings, now, valueOf, isIdle, isFresh, openId, onOpen, onKey, dragOn, lockOf, onLock, onBill, organize, printMesa }: Props) {
+export default function LiveBlocks({ older, today, pendings, now, valueOf, splitNote, isIdle, isFresh, openId, onOpen, onKey, dragOn, lockOf, onLock, onBill, organize, printMesa }: Props) {
   const [area, cols] = useColumns(MIN, GAP, 2);
   const block = (c: Comanda, inGroup = false) => {
     const pend = pendingFor(pendings, c.id);
@@ -61,11 +63,14 @@ export default function LiveBlocks({ older, today, pendings, now, valueOf, isIdl
     const fresh = isFresh(c);
     const value = valueOf([c]);
     const lock = inGroup ? null : lockOf(pend);
+    const atTable = splitNote(c, inGroup);
     // Uma situação por bloco: a mais importante agora (cor do ponto, cor do texto)
     const state: [string, string, string] | null = fresh
       ? ["Chegou pedido", "bg-emerald-300", "text-emerald-200"]
       : changed
         ? ["Pedido novo após a conta", "bg-orange-300", "text-orange-200"]
+        : atTable
+          ? [atTable, "bg-violet-300", "text-violet-200"]
         : idle
           ? [`Parada há ${idleLabel(idleMinutes(c, now))}`, "bg-orange-300", "text-orange-200"]
           : lock

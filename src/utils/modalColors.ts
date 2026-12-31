@@ -13,17 +13,20 @@ export const MODAL_COLORS = [
   { id: "grafite", name: "Grafite quente", about: "Cinza quente, um pouco mais claro que a tela.", bg: "#211e1b", edge: "#ffffff1f", input: "#171513", ink: "#f3ecdc" },
   { id: "cafe", name: "Café", about: "Marrom escuro, com bordas douradas.", bg: "#261d15", edge: "#e6c56b33", input: "#1a130d", ink: "#f5e9d0" },
   { id: "carvao", name: "Carvão", about: "Cinza neutro, sem tom quente.", bg: "#1f1f21", edge: "#ffffff21", input: "#161617", ink: "#eeeeec" },
-  { id: "feltro", name: "Verde feltro", about: "Verde escuro, de mesa de jogo.", bg: "#1a211c", edge: "#ffffff1f", input: "#121814", ink: "#edeedd" },
-  { id: "vinho", name: "Vinho", about: "Vermelho fechado, de rolha e barril.", bg: "#26171a", edge: "#ffffff1f", input: "#1a0f11", ink: "#f5e6e0" },
-  { id: "noite", name: "Azul-noite", about: "Azul bem escuro, o mais frio de todos.", bg: "#171d28", edge: "#ffffff21", input: "#0f141c", ink: "#e8ecf3" },
-  { id: "preto", name: "Preto", about: "Fundo preto e campos mais claros: o maior contraste.", bg: "#0b0b0b", edge: "#ffffff2e", input: "#1a1a1a", ink: "#f4f1ea" },
+  { id: "bronze", name: "Bronze", about: "Dourado bem escuro, como metal envelhecido.", bg: "#2a1e0e", edge: "#e6c56b3d", input: "#1c1408", ink: "#f3e7c4" },
+  { id: "carvalho", name: "Carvalho", about: "Madeira clara de barril, o mais claro de todos.", bg: "#30251a", edge: "#e6c56b38", input: "#211910", ink: "#f8eed8" },
+  { id: "mogno", name: "Mogno", about: "Madeira avermelhada, com bordas douradas.", bg: "#28170f", edge: "#e6c56b33", input: "#1b0f09", ink: "#f7e6d3" },
+  { id: "ebano", name: "Ébano", about: "Preto quente com campos mais claros: o maior contraste.", bg: "#0c0a08", edge: "#e6c56b4d", input: "#1c1814", ink: "#f6efdf" },
 ] as const satisfies readonly ModalColor[];
+
+/** Cores que saíram da lista: quem usava fica com a mais parecida das novas. */
+const REPLACED: Record<string, string> = { feltro: "bronze", vinho: "mogno", noite: "ebano", preto: "ebano" };
 
 export type ModalColorId = (typeof MODAL_COLORS)[number]["id"];
 export const DEFAULT_MODAL_COLOR: ModalColorId = "hoje";
 
 /** O que veio do banco (ou da memória do aparelho); desconhecida = original. */
-export const modalColorOf = (id: unknown): ModalColor & { id: ModalColorId } => MODAL_COLORS.find((c) => c.id === id) ?? MODAL_COLORS[0];
+export const modalColorOf = (id: unknown): ModalColor & { id: ModalColorId } => MODAL_COLORS.find((c) => c.id === (typeof id === "string" ? (REPLACED[id] ?? id) : id)) ?? MODAL_COLORS[0];
 
 /** Variáveis usadas pelo .modal-skin. */
 export const modalColorVars = (c: ModalColor): Record<string, string> => ({ "--modal-bg": c.bg, "--modal-edge": c.edge, "--modal-input": c.input, "--modal-ink": c.ink });

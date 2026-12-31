@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { LuChevronDown, LuPackageX, LuSearch, LuSoup, LuX } from "react-icons/lu";
 import { AvailabilitySwitch } from "@/components/sideDishesManager";
 import { useAlert } from "@/contexts/alertProvider";
-import { matchesSearch } from "@/pedidos/orders";
+import { isCodeTerm, matchesCode, matchesSearch } from "@/pedidos/orders";
 import { activeSoldOut, toggleSoldOut, type SoldOutDoc } from "@/pedidos/soldOutItems";
 import type { saveSoldOutItems, subscribeSoldOutItems } from "@/services/repositories/SaleCatalogRepository";
 import type { setSideDishAvailable, subscribeSideDishes } from "@/services/repositories/SideDishRepository";
@@ -169,7 +169,8 @@ export default function SoldOutPanel({ services, active, items }: { services: So
                   value={term}
                   onChange={(e) => setTerm(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && results.length === 1) {
+                    // Número no Enter é código: achado só pelo nome ("310 ml"), precisa tocar
+                    if (e.key === "Enter" && results.length === 1 && (!isCodeTerm(term) || results[0].codes.some((c) => matchesCode(c, term)))) {
                       e.preventDefault();
                       void toggleItem(results[0]);
                       setTerm("");

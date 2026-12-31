@@ -21,6 +21,7 @@ import { quickNotesFor, type ClosingRules } from "@/pedidos/closingRules";
 import { newSaleId } from "@/pedidos/catalog";
 import type { PedidosConfig } from "@/pedidos/config";
 import { addHalf, halfPendingLine, resolveHalf, halfName } from "@/pedidos/halfPizza";
+import { heldName, type HeldLaunch } from "@/pedidos/heldLaunch";
 import { clearMesaDraft, writeMesaDraft } from "@/pedidos/launchDraft";
 import {
   addEntry,
@@ -107,6 +108,8 @@ type Props = {
   waiterName: string;
   /** Rascunho recuperado (a mesa volta como estava). */
   initial?: MesaGroup[];
+  /** Item tocado antes de escolher a mesa: com uma comanda só, entra sozinho; com mais, espera marcar. */
+  first?: HeldLaunch;
   /** Aviso do setor sem impressora agora (programa desligado etc.). */
   printWarningFor: (sectors: string[]) => string | null;
   onSent: (sent: SentOrder) => void;
@@ -136,10 +139,11 @@ const wantsDetails = (e: LaunchItem) => e.sides.length > 0 || e.addons.length > 
  */
 type Editing = { refs: LineRef[]; at: number; justAdded: boolean; same: boolean };
 
-export default function MesaScreen({ tables, index, menu, config, rules, services, uid, canAvulso, waiterName, initial, printWarningFor, onSent, onExit, onLeave, onLaunched, help, onNeedName, onMoved, favorites, info }: Props) {
+export default function MesaScreen({ tables, index, menu, config, rules, services, uid, canAvulso, waiterName, initial, first, printWarningFor, onSent, onExit, onLeave, onLaunched, help, onNeedName, onMoved, favorites, info }: Props) {
   const { addAlert } = useAlert();
   const [groups, setGroups] = useState<MesaGroup[]>(initial ?? []);
   const [selected, setSelected] = useState<number[]>([]);
+  const [waiting, setWaiting] = useState<HeldLaunch | null>(first ?? null);
   const [openList, setOpenList] = useState<Comanda[] | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [picker, setPicker] = useState<{ combo: LaunchCombo; qty: number } | null>(null);
@@ -378,6 +382,20 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
     setGroups(addToSelected(groups, sel, (ls) => addEntry(ls, entry, picks, null, qty)));
     added(`+${qty} ${entry.name} ${who(sel)}`, before);
   }
+
+  function launchWaiting() {
+    if (!waiting || needSel()) return;
+    setWaiting(null);
+    if (waiting.kind === "item") addItem(waiting.entry, waiting.qty);
+    else if (waiting.kind === "combo") addCombo(waiting.entry, undefined, waiting.qty);
+    else if (waiting.kind === "half") addHalfStart(waiting.entry);
+    else addHalfPizza(waiting.entry.code, waiting.partner.code, waiting.qty);
+  }
+  // Uma comanda só na mesa, já marcada: não há o que escolher
+  const alone = !!waiting && !!openList && groups.length === 1 && sel.length === 1;
+  useEffect(() => {
+    if (alone) launchWaiting();
+  }, [alone]);
 
   function submitSearch(term: string, single: LaunchItem | LaunchCombo | null, qty = 1): string | null {
     if (single) {
@@ -905,6 +923,21 @@ export default function MesaScreen({ tables, index, menu, config, rules, service
           <span role="alert" className="text-[13px] text-orange-300">
             {addErr}
           </span>
+        )}
+        {waiting && !alone && openList && (
+          <div role="status" className="flex items-center gap-2 rounded-xl border border-orange-300/40 bg-orange-300/[0.07] py-1.5 pl-3 pr-1.5 text-[13px] text-orange-100">
+            <span className="min-w-0 flex-1 leading-snug">
+              <strong className="font-semibold">{heldName(waiting)}</strong> espera: {groups.length ? "marque para quem é." : "ponha o número da comanda."}
+            </span>
+            {groups.length > 0 && (
+              <button type="button" onClick={launchWaiting} disabled={!sel.length} className="h-10 shrink-0 cursor-pointer rounded-lg bg-orange-300 px-3.5 text-sm font-bold text-primary-black hover:brightness-105 disabled:cursor-default disabled:opacity-40">
+                Pôr
+              </button>
+            )}
+            <button type="button" onClick={() => setWaiting(null)} aria-label={`Desistir de ${heldName(waiting)}`} className="flex h-10 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-orange-100/80 hover:text-orange-100">
+              <LuX size={15} />
+            </button>
+          </div>
         )}
         {openList && groups.length === 0 && <span className="text-[13px] text-primary-gold/80">Nenhuma comanda aberta {multi ? "nestas mesas" : "nesta mesa"}. Ponha o número de cada pessoa em &quot;comanda&quot;.</span>}
         </div>

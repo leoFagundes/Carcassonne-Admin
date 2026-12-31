@@ -1420,7 +1420,7 @@ html[data-site-theme]:not([data-site-theme="default"]) .settings-jump button:not
 
 /* iPhone: tocar num campo com letra menor que 16px dá zoom na tela inteira (e
    o garçom precisa desfazer com os dedos). Só no Safari do iPhone/iPad; campo
-   de letra grande (ex.: valor da calculadora) fica como está. */
+   de letra grande (ex.: número da comanda) fica como está. */
 @supports (-webkit-touch-callout: none) {
   /* Na camada dos utilitários e sem peso: vence o padrão dos campos e perde para qualquer text-* */
   @layer utilities {
